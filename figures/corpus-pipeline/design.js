@@ -161,8 +161,9 @@ const DESIGNS = {
     return S;
   },
 
-  // D. Worked example: one polygon flows to labelled sentences.
-  D_example(N = { poly: '2.62M', sent: '98.4M', lfm: '33.0%', gemma: '35.9%' }) {
+  // D. Worked example: one polygon flows to labelled sentences. The numbers are the Corpus card's
+  // (2,603,270 polygons, 99,887,086 sentences, 31.8% / 36.2% relevant).
+  D_example(N = { poly: '2.60M', sent: '99.9M', lfm: '31.8%', gemma: '36.2%' }) {
     const H = 132, S = mkSvg(PW, H), cy = 66;
     // 1. a single polygon on a tiny map
     S.add(S.rc.rectangle(6, cy - 30, 70, 60, { fill: C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
@@ -216,8 +217,6 @@ const DESIGNS = {
     text(S, (c1 + c2) / 2, by + 9.5, 'relevant', { size: 6.8, color: C.muted, anchor: 'middle' });
     return S;
   },
-  // Same figure with the Corpus v4.0 dataset-card numbers (2,603,270 polygons, 99,887,086 sentences, 31.8% / 36.2%).
-  D_example_v4() { return DESIGNS.D_example({ poly: '2.60M', sent: '99.9M', lfm: '31.8%', gemma: '36.2%' }); },
 };
 
 // The design used in the published figure; render.mjs writes it as figure.pdf / .svg / .png.
