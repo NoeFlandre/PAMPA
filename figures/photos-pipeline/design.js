@@ -132,7 +132,7 @@ function example(opt = {}) {
   const hx = 78;
   for (const y of ys) arrow(S, px + 10, y, hx - 26, cy + (y - cy) * 0.35, { width: 0.8, color: C.muted });
   pi.hexes(S, hx, cy, 10.5);
-  text(S, hx, hy, '1,000 per cell', { size: 6.3, weight: 500, anchor: 'middle', color: C.muted });
+  text(S, hx, hy, '1,000 per platform per cell', { size: 6.3, weight: 500, anchor: 'middle', color: C.muted });
   // 3. a stored photo
   const phx = 158;
   arrow(S, hx + 22, cy, phx - 23, cy, { width: 0.8, color: C.muted });
@@ -185,7 +185,7 @@ function finalDesign() {
   const hx = 106;
   for (const y of ys) arrow(S, px + 11, y, hx - 29, cy + (y - cy) * 0.35, M);
   pi.hexes(S, hx, cy, 11.5);
-  text(S, hx, hy, '1,000 per cell', { size: 6.5, weight: 500, anchor: 'middle', color: C.muted });
+  text(S, hx, hy, '1,000 per platform per cell', { size: 6.5, weight: 500, anchor: 'middle', color: C.muted });
   // 3. a stored photo
   const phx = 224;
   arrow(S, hx + 25, cy, phx - 27, cy, M);
@@ -222,7 +222,7 @@ const DESIGNS = {
     const H = 100, S = mkSvg(PW, H), cy = 40;
     const st = [
       ['platforms', (x) => { pi.camera(S, x - 9, cy - 8, 6.5); pi.road(S, x + 9, cy - 8, 6.5); pi.leaf(S, x - 9, cy + 9, 6.5); pi.trap(S, x + 9, cy + 9, 6.5); }],
-      ['cap per cell', (x) => pi.hexes(S, x, cy, 8.4)],
+      ['cap per platform per cell', (x) => pi.hexes(S, x, cy, 8.4)],
       ['photo', (x) => pi.photo(S, x, cy, 30, 24)],
       ['captions ×2', (x) => { pi.caption(S, x - 15, cy - 14, 'Gemma', { w: 26, h: 14, cw: 23 }); pi.caption(S, x - 11, cy + 3, 'LFM', { w: 26, h: 14, cw: 17 }); }],
       ['Harrier', (x) => { pi.vector(S, x - 13, cy - 8, 0); pi.vector(S, x - 13, cy + 3, 2); }],
