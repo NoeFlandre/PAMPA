@@ -61,6 +61,18 @@ def test_counts_map_bins_values_on_the_blue_ramp(tmp_path) -> None:
     assert _png(path)
 
 
+def test_a_map_saved_as_pdf_keeps_text_as_vectors_and_dense_cells_as_pixels(tmp_path) -> None:
+    fig, ax = worldmap.new_map(land=LAND)
+    few = worldmap.draw_cells(ax, CELLS, np.ones((len(CELLS), 4)))
+    many = worldmap.draw_cells(ax, np.repeat(CELLS[:1], worldmap.DENSE + 1), np.ones((worldmap.DENSE + 1, 4)))
+
+    path = worldmap.save(fig, tmp_path / "map.pdf")
+
+    assert path.read_bytes().startswith(b"%PDF")
+    assert many.get_rasterized()
+    assert not few.get_rasterized()
+
+
 def test_counts_map_of_no_cells(tmp_path) -> None:
     assert _png(
         worldmap.counts_map(np.array([], np.uint64), np.array([]), tmp_path / "m.png", "x", land=LAND)

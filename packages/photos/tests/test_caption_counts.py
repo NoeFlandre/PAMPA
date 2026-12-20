@@ -63,6 +63,15 @@ def test_the_map_is_written(tmp_path):
     assert path.read_bytes().startswith(b"\x89PNG")
 
 
+def test_the_map_takes_another_label_under_its_key(tmp_path, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(caption_counts.worldmap, "save", lambda fig, path: drawn.append(fig) or path)
+    keys = pl.DataFrame({"platform": ["flickr"], "photo_id": ["a"]})
+    cells = caption_counts.cell_counts(keys, _points([("flickr", "a", PARIS)]))
+    caption_counts.counts_map(cells, tmp_path / "map.pdf", label="")
+    assert drawn[0].axes[1].get_xlabel() == ""
+
+
 def test_the_card_shows_the_map_under_the_summary():
     template = (maps.ASSETS.parent / "TEMPLATE.md").read_text(encoding="utf-8")
     assert f"]({layout.CAPTION_COUNTS})" in template

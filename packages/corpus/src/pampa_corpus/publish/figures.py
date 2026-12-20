@@ -19,6 +19,7 @@ from matplotlib.lines import Line2D
 from matplotlib.text import Annotation, Text
 from matplotlib.ticker import FuncFormatter, MaxNLocator
 from matplotlib.transforms import Bbox
+from pampa_common import worldmap
 from pampa_common.worldmap import ACCENT as BAR
 from pampa_common.worldmap import RAMP, SURFACE, TEXT_SECONDARY
 
@@ -33,8 +34,8 @@ def _figure(width: float, height: float, dpi: int = 200) -> tuple[Figure, Axes]:
 
 
 def _save(fig: Figure, path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, bbox_inches="tight", facecolor=SURFACE)
+    """Write the chart in the format the suffix of ``path`` names (PNG, or PDF for print)."""
+    worldmap.save(fig, path)
     plt.close(fig)
     return path
 
@@ -50,8 +51,11 @@ def _count(value: float) -> str:
     return f"{value / THOUSAND:.0f}k" if value >= THOUSAND else f"{value:,.0f}"
 
 
-def language_bars(top: pl.DataFrame, path: Path) -> Path:
-    """Columns of sentences per language label (language + script), largest first, each named by its code."""
+def language_bars(top: pl.DataFrame, path: Path, *, titled: bool = True) -> Path:
+    """Columns of sentences per language label (language + script), largest first, each named by its code.
+
+    Without ``titled``, the chart has no title: a caption says what it shows.
+    """
     fig, ax = _figure(8, 3)
     codes, values = top["language"].to_list(), top["sentences"].to_list()
     ax.bar(range(top.height), values, color=BAR, width=0.72)
@@ -59,12 +63,13 @@ def language_bars(top: pl.DataFrame, path: Path) -> Path:
         ax.text(x, value, _count(value), ha="center", va="bottom", fontsize=6.5, color=TEXT_SECONDARY)
     ax.set_xticks(range(top.height), codes, rotation=45, ha="right", fontsize=7.5, color=TEXT)
     ax.set_xlim(-0.6, top.height - 0.4)
-    ax.set_title(
-        f"Sentences per language label (language + script), top {top.height}",
-        loc="left",
-        fontsize=10,
-        color=TEXT,
-    )
+    if titled:
+        ax.set_title(
+            f"Sentences per language label (language + script), top {top.height}",
+            loc="left",
+            fontsize=10,
+            color=TEXT,
+        )
     ax.yaxis.set_major_formatter(
         FuncFormatter(lambda y, _: f"{y / MILLION:g}M" if y >= MILLION else f"{y:,.0f}")
     )
@@ -91,8 +96,8 @@ def _thousands(y: float, _: object) -> str:
     return f"{y / THOUSAND:g}k" if y >= THOUSAND else f"{y:,.0f}"
 
 
-def area_histogram(bins: pl.DataFrame, median_m2: float, path: Path) -> Path:
-    """Polygons per bin of area, on a log axis of area, with the median marked."""
+def area_histogram(bins: pl.DataFrame, median_m2: float, path: Path, *, titled: bool = True) -> Path:
+    """Polygons per bin of area, on a log axis of area, the median marked, titled as ``language_bars``."""
     fig, ax = _figure(8, 3.2)
     lower, upper = bins["lower_m2"].to_numpy(), bins["upper_m2"].to_numpy()
     ax.bar(lower, bins["polygons"].to_numpy(), width=upper - lower, align="edge", color=BAR, linewidth=0)
@@ -102,12 +107,13 @@ def area_histogram(bins: pl.DataFrame, median_m2: float, path: Path) -> Path:
     ax.minorticks_off()
     ax.axvline(median_m2, color=TEXT, linewidth=1, linestyle="--")
     ax.text(median_m2, ax.get_ylim()[1], " median", va="top", fontsize=8, color=TEXT)
-    ax.set_title(
-        f"Polygons with text per area, {int(bins['polygons'].sum()):,} polygons",
-        loc="left",
-        fontsize=10,
-        color=TEXT,
-    )
+    if titled:
+        ax.set_title(
+            f"Polygons with text per area, {int(bins['polygons'].sum()):,} polygons",
+            loc="left",
+            fontsize=10,
+            color=TEXT,
+        )
     ax.set_xlabel("area (log scale)", fontsize=8, color=TEXT_SECONDARY)
     ax.set_ylabel("polygons", fontsize=8, color=TEXT_SECONDARY)
     ax.yaxis.set_major_formatter(FuncFormatter(_thousands))

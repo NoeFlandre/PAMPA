@@ -21,6 +21,14 @@ def test_hex_counts_sums_points_per_cell():
     assert out.schema == {"cell": pl.UInt64, "n": pl.Int64}
 
 
+def test_hex_counts_come_in_cell_order_so_a_map_draws_its_cells_in_the_same_order_every_run():
+    pts = pl.DataFrame(
+        {"lat": [-33.9, 48.85, 35.68, 48.85], "lon": [18.4, 2.35, 139.69, 2.35], "n": [1, 2, 3, 4]}
+    )
+    cells = geo.hex_counts(pts)["cell"].to_list()
+    assert cells == sorted(cells)
+
+
 def test_hex_counts_defaults_to_the_cell_resolution():
     pts = pl.DataFrame({"lat": [48.85], "lon": [2.35], "n": [1]})
     assert geo.hex_counts(pts)["cell"].item() == _cell(48.85, 2.35, geo.CELL_RESOLUTION)

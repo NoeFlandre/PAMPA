@@ -148,6 +148,16 @@ def test_cell_counts_count_an_object_in_two_extracts_once(tmp_path):
     assert dict(zip(cells.tolist(), counts.tolist(), strict=True)) == {_cell(*PARIS): 2, _cell(*CAPE_TOWN): 1}
 
 
+def test_the_map_takes_another_label_under_its_key(tmp_path, monkeypatch):
+    cells = tmp_path / "cells"
+    cells.mkdir()
+    _cells_file(cells / "a.parquet", ("way", 1, PARIS))
+    drawn = []
+    monkeypatch.setattr(geofabrik.worldmap, "save", lambda fig, path: drawn.append(fig) or path)
+    assert geofabrik.draw(cells, tmp_path / "map.pdf", label="") == 1
+    assert drawn[0].axes[1].get_xlabel() == ""
+
+
 def test_draw_and_the_commands(tmp_path, monkeypatch):
     cells = tmp_path / "cells"
     cells.mkdir()

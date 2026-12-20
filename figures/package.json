@@ -4,7 +4,7 @@
   "description": "rough.js diagrams of the PAMPA pipelines, rendered to PDF, SVG and PNG",
   "type": "module",
   "scripts": {
-    "render": "node render.mjs corpus-pipeline && node render.mjs ground-truth && node render.mjs photos-pipeline && node render.mjs teaser"
+    "render": "node render.mjs assessment && node render.mjs corpus-pipeline && node render.mjs ground-truth && node render.mjs photos-pipeline && node render.mjs teaser"
   },
   "dependencies": {
     "@fontsource/kalam": "5.3.1",

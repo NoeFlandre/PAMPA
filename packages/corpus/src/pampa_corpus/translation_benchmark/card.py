@@ -81,13 +81,18 @@ def numbers(scores: pl.LazyFrame, rows: pl.LazyFrame, points: pl.DataFrame) -> d
     }
 
 
+def pareto(points: pl.DataFrame, path: Path) -> Path:
+    """The figure of the card: each metric against model size, its frontier, and the corpus's model ringed."""
+    frontiers = {m: results.frontier(points, m) for m in results.METRICS}
+    chosen = points.with_columns(chosen=pl.col("model") == NLLB)
+    return figures.translation_pareto(chosen, frontiers, results.METRICS, path)
+
+
 def write(scores: pl.LazyFrame, models: pl.DataFrame, out: Path) -> Path:
     """Write ``out/README.md`` and ``out/plots/pareto.png``, and return the card's path."""
     rows = results.common(scores)
     points = results.points(rows, models)
-    frontiers = {m: results.frontier(points, m) for m in results.METRICS}
-    chosen = points.with_columns(chosen=pl.col("model") == NLLB)
-    figures.translation_pareto(chosen, frontiers, results.METRICS, out / FIGURE)
+    pareto(points, out / FIGURE)
     text = (
         ASSETS.joinpath("README.md")
         .read_text()

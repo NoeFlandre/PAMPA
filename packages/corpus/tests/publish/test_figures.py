@@ -27,6 +27,22 @@ def test_language_bars_are_short_columns_named_by_code(tmp_path, monkeypatch):
     assert saved[0].get_size_inches()[1] <= 3.5
 
 
+def test_the_charts_can_leave_out_their_title_and_be_saved_as_pdf(tmp_path, monkeypatch):
+    """The report says in a caption what a chart's title says, and takes vector PDF."""
+    saved = []
+    monkeypatch.setattr(
+        figures, "_save", lambda fig, path: saved.append(fig) or figures.worldmap.save(fig, path)
+    )
+    bins = stats.area_histogram(pl.LazyFrame({"area_m2": [3.0, 50.0, 2e4, 7e6]}))
+    top = pl.DataFrame({"language": ["fra_Latn", "eng_Latn"], "sentences": [10, 5]})
+    paths = [
+        figures.area_histogram(bins, 50.0, tmp_path / "areas.pdf", titled=False),
+        figures.language_bars(top, tmp_path / "languages.pdf", titled=False),
+    ]
+    assert [fig.axes[0].get_title(loc="left") for fig in saved] == ["", ""]
+    assert all(path.read_bytes().startswith(b"%PDF") for path in paths)
+
+
 def test_area_histogram_draws_a_png(tmp_path):
     bins = stats.area_histogram(pl.LazyFrame({"area_m2": [3.0, 50.0, 2e4, 7e6]}))
     path = figures.area_histogram(bins, 50.0, tmp_path / "areas.png")

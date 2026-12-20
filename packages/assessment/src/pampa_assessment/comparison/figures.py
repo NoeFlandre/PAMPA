@@ -229,6 +229,11 @@ def _k_legend(figure: Figure) -> None:
 
 
 def texts_figure(pools: list[Variant]) -> bytes:
+    """The PNG of ``texts_chart``."""
+    return _png(texts_chart(pools))
+
+
+def texts_chart(pools: list[Variant]) -> Figure:
     """Draw the language model's micro F1 on the land-use split and on translated sentences."""
     panels = [(landuse_rows(pools), LANDUSE_SERIES), (translated_rows(pools), TRANSLATED_SERIES)]
     figure = Figure(figsize=(12.0, 1.0 + 0.7 * max(len(rows) for rows, _ in panels)), dpi=DPI)
@@ -244,7 +249,7 @@ def texts_figure(pools: list[Variant]) -> bytes:
         )
         _legend(axes, tuple(style for style in series if style[2] != "|"), 2)
         axes.set_title(title, color=TEXT, fontsize=FONT + 1, pad=34)
-    return _png(figure)
+    return figure
 
 
 # Each group of the texts chart: its majority class as a tick, then the language model as a dot.

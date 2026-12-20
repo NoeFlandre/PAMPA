@@ -211,9 +211,14 @@ def cell_counts(paths: Iterable[Path]) -> tuple[np.ndarray, np.ndarray]:
     return counts["cell"].to_numpy(), counts["n"].to_numpy()
 
 
-def draw(cells_dir: Path, path: Path) -> int:
-    """The map of every polygon counted in ``cells_dir``; return the number of distinct polygons."""
+MAP_LABEL = f"Polygons per H3 cell (resolution {geo.CELL_RESOLUTION}). Light grey: land with no polygon."
+
+
+def draw(cells_dir: Path, path: Path, *, label: str = MAP_LABEL) -> int:
+    """The map of every polygon counted in ``cells_dir``, with ``label`` under its key.
+
+    Returns the number of distinct polygons.
+    """
     cells, values = cell_counts(sorted(cells_dir.glob("*.parquet")))
-    label = f"Polygons per H3 cell (resolution {geo.CELL_RESOLUTION}). Light grey: land with no polygon."
     worldmap.counts_map(cells, values, path, label)
     return int(values.sum())
