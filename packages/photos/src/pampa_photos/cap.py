@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
-CAP = 1000  # photos per H3 cell
+CAP = 1000  # photos per platform per H3 cell
 RESOLUTION = 5  # H3 resolution of the capped cells (about 250 km²), as in the iNaturalist subset
 SEED = "pampa-cap-v1"
 
