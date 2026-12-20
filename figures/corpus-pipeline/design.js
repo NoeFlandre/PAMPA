@@ -182,7 +182,7 @@ const DESIGNS = {
       S.add(S.rc.rectangle(dx + 20, y - 5, 15, 10, { fill: C.accent, fillStyle: 'solid', stroke: 'none', roughness: 0.4 }));
       text(S, dx + 27.5, y + 0.3, l, { size: 6.5, weight: 600, color: C.white, anchor: 'middle' });
     });
-    // 4. sentences with two relevance ticks, EN, vector
+    // 4. sentences with two relevance ticks, EN, and a vector for the relevant ones
     const tx = 212;
     for (const y of sy) arrow(S, 184, y, tx - 4, cy - 30 + (y - sy[0]) * 0.6 + 10, { width: 0.8, color: C.muted });
     const marks = [[1, 1], [1, 0], [0, 0], [1, 1], [0, 0], [1, 1]];
@@ -199,7 +199,8 @@ const DESIGNS = {
       });
       S.add(S.rc.rectangle(ex, y, 13, 8, { stroke: C.ink, strokeWidth: 0.6, fill: C.panel, fillStyle: 'solid', roughness: 0.4 }));
       text(S, ex + 6.5, y + 4.3, 'EN', { size: 5.2, weight: 600, anchor: 'middle' });
-      for (let j = 0; j < 5; j++) S.add(el('rect', { x: vx + j * 5.2, y: y + 1.2, width: 4.2, height: 5.6, fill: [C.accent, C.light, C.panel, C.muted, C.accent][(i + j) % 5], stroke: C.ink, 'stroke-width': 0.3 }));
+      // only relevant sentences get a vector: LFM2.5 said yes (or failed and Gemma said yes, not drawn)
+      if (r[0]) for (let j = 0; j < 5; j++) S.add(el('rect', { x: vx + j * 5.2, y: y + 1.2, width: 4.2, height: 5.6, fill: [C.accent, C.light, C.panel, C.muted, C.accent][(i + j) % 5], stroke: C.ink, 'stroke-width': 0.3 }));
     });
     const hy = cy - 44;
     text(S, c1, hy, 'LFM2.5', { size: 6.3, weight: 500, anchor: 'middle', color: C.muted });
