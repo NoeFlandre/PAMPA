@@ -27,7 +27,11 @@ def h3_cells(lon: np.ndarray, lat: np.ndarray, resolution: int = CELL_RESOLUTION
 
 
 def hex_counts(points: pl.DataFrame) -> pl.DataFrame:
-    """Sum ``n`` per H3 ``cell`` (64-bit id, at ``CELL_RESOLUTION``) of each (lat, lon) point."""
+    """Sum ``n`` per H3 ``cell`` (64-bit id, at ``CELL_RESOLUTION``) of each (lat, lon) point, in cell order.
+
+    A map draws its cells in this order, and neighbours overlap at their edges: a fixed order draws the same
+    map on every run.
+    """
     cells = h3_cells(points["lon"].to_numpy(), points["lat"].to_numpy(), CELL_RESOLUTION)
     counts = pl.DataFrame({"cell": cells, "n": points["n"]}, schema={"cell": pl.UInt64, "n": pl.Int64})
-    return counts.group_by("cell").agg(pl.col("n").sum())
+    return counts.group_by("cell").agg(pl.col("n").sum()).sort("cell")

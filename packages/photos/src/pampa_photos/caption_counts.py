@@ -46,10 +46,10 @@ def cell_counts(keys: pl.DataFrame, points: pl.DataFrame) -> pl.DataFrame:
     return placed.group_by("h3_cell").agg(photos=pl.len()).sort("h3_cell")
 
 
-def counts_map(cells: pl.DataFrame, path: Path) -> Path:
-    """`cell_counts` as a map, in log-spaced bins."""
+def counts_map(cells: pl.DataFrame, path: Path, *, label: str = LABEL) -> Path:
+    """`cell_counts` as a map, in log-spaced bins, with `label` under the key."""
     return worldmap.counts_map(
-        cells["h3_cell"].to_numpy(), cells["photos"].to_numpy().astype(float), path, LABEL
+        cells["h3_cell"].to_numpy(), cells["photos"].to_numpy().astype(float), path, label
     )
 
 

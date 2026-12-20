@@ -21,10 +21,12 @@ from pampa_assessment.comparison.figures import (
     LANDUSE_SERIES,
     SIGNAL_FIGURE,
     TEXTS_FIGURE,
+    TEXTS_TITLES,
     by_k_chart,
     by_k_figure,
     card_figures,
     held_out_panels,
+    texts_chart,
 )
 from pampa_assessment.comparison.readme import render_comparison
 from test_comparison import make_variant
@@ -196,3 +198,12 @@ def test_the_k_chart_is_also_given_as_a_figure_to_save_in_any_format(legend: Leg
 
     assert len(figure.axes) == len(EVALS)
     assert figure.axes[0].get_title(loc="left") == LABELS
+
+
+def test_the_texts_chart_is_also_given_as_a_figure_to_save_in_any_format(legend: Legend) -> None:
+    yes = make_variant(legend, "yes", 10)
+    pools = [yes, make_variant(legend, "no", 20), replace(yes, sentences="translated", folder="t/")]
+
+    figure = texts_chart(pools)
+
+    assert len(figure.axes) == len(TEXTS_TITLES)

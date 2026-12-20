@@ -2,6 +2,7 @@
 //
 //   npm ci
 //   node render.mjs corpus-pipeline            # its final design -> corpus-pipeline/figure.{pdf,svg,png}
+//   node render.mjs assessment                 # its final designs -> assessment/<file>.{pdf,svg,png}
 //   node render.mjs corpus-pipeline --all      # every design -> corpus-pipeline/out/<design>.{pdf,svg,png}
 //
 // CHROME=/path/to/chrome overrides the browser (default /usr/bin/google-chrome).
@@ -44,7 +45,9 @@ async function open() {
 const first = await open();
 const [names, final] = await first.evaluate(() => [Object.keys(DESIGNS), FINAL]);
 await first.close();
-const jobs = flag === '--all' ? names.map((n) => [n, path.join(figure, 'out', n)]) : [[final, path.join(figure, 'figure')]];
+// FINAL names one design (drawn as figure.*) or maps file names to designs, for a folder of several figures.
+const finals = typeof final === 'string' ? [[final, 'figure']] : Object.entries(final).map(([file, n]) => [n, file]);
+const jobs = flag === '--all' ? names.map((n) => [n, path.join(figure, 'out', n)]) : finals.map(([n, file]) => [n, path.join(figure, file)]);
 for (const [name, base] of jobs) {
   const p = await open();
   const [w, h, svg] = await p.evaluate((n) => {

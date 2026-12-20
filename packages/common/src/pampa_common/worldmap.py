@@ -331,11 +331,27 @@ def wrapped(text: str) -> str:
     return "\n".join(textwrap.fill(line, CAPTION_WIDTH) for line in text.split("\n"))
 
 
+DENSE = 2000  # a layer of more cells than this is drawn as pixels in a PDF, as one image
+PDF_RASTER_DPI = 200  # those pixels per inch: about 370 at the width of a printed page
+
+
 def save(fig: Figure, path: Path) -> Path:
-    """Write the map as PNG to ``path``, its folder made if needed; return the path."""
+    """Write the figure to ``path`` (its folder made if needed) in the format of its suffix, and return it.
+
+    A PDF keeps text, lines and small layers as vectors, and draws each dense layer of cells (the land, the
+    data) as pixels: a vector world of H3 cells weighs tens of megabytes and slows any PDF viewer.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, bbox_inches="tight", facecolor=SURFACE)
+    pdf = path.suffix == ".pdf"
+    for layer in _dense_layers(fig) if pdf else []:
+        layer.set_rasterized(True)
+    fig.savefig(path, bbox_inches="tight", facecolor=SURFACE, dpi=PDF_RASTER_DPI if pdf else "figure")
     return path
+
+
+def _dense_layers(fig: Figure) -> list[PolyCollection]:
+    """The layers of ``fig`` with more than ``DENSE`` cells."""
+    return [layer for layer in fig.findobj(PolyCollection) if len(layer.get_paths()) > DENSE]
 
 
 def log_edges(top: float, levels: int) -> list[int]:
