@@ -4,7 +4,7 @@ What is done and what is next. Last update: 2026-12-15. Open items are the [open
 
 ## Done
 
-Published on the Hub as [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos), version **v4.1.2** (reviewed and locked by Noé on 2026-12-12 at v4.1; latest Hub tag v4.1.1, v4.1.2 to be tagged; history squashed on 2026-12-08, so tags `v1.0` and `v1.1` are gone):
+Published on the Hub as [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos), version **v4.1.3** (reviewed and locked by Noé on 2026-12-12 at v4.1, tags up to v4.1.1 then v4.1.3, v4.1.2 never tagged, history squashed on 2026-12-08, so tags `v1.0` and `v1.1` are gone):
 
 - **Photos:** recovered from eight platforms, at most 1,000 per H3 cell, stored as Parquet shards under 50 MB, with an index of every photo of the source table.
 - **Licenses:** the images of the 2,128,220 photos whose license does not allow sharing them ("All Rights Reserved", "Do not reuse", none) are in the private dataset `NoeFlandre/PAMPA-Photos-private`. Their public rows keep everything but `image` ([ADR 0005](adr/0005-closed-licence-images-are-private.md)).
@@ -22,6 +22,7 @@ Published on the Hub as [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datas
   per platform, `assets/` one folder per kind of figure.
 - **v4.1.1:** landscape score mosaics with a public-facing header and band labels in powers of ten.
 - **v4.1.2:** every map at H3 resolution 5, in the shared PAMPA map style.
+- **v4.1.3:** the PAMPA name, the preprint author order and every figure in the pampas green. The version the preprint cites.
 - **Card:** maps and caption PCA at H3 resolution 5, caption configs named after their models.
 - **Explorer:** the [PAMPA Photos Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Photos-Explorer) Space and its data repository, with a card.
 - **Code:** package `pampa_photos`; `make check` green with 100% coverage and CRAP at most 5.
