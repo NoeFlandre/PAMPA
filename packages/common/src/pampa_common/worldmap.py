@@ -342,18 +342,16 @@ def save(fig: Figure, path: Path) -> Path:
     data) as pixels: a vector world of H3 cells weighs tens of megabytes and slows any PDF viewer.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.suffix == ".pdf":
-        for ax in fig.axes:
-            for layer in ax.collections:
-                if isinstance(layer, PolyCollection) and len(layer.get_paths()) > DENSE:
-                    layer.set_rasterized(True)
-    fig.savefig(
-        path,
-        bbox_inches="tight",
-        facecolor=SURFACE,
-        dpi=PDF_RASTER_DPI if path.suffix == ".pdf" else "figure",
-    )
+    pdf = path.suffix == ".pdf"
+    for layer in _dense_layers(fig) if pdf else []:
+        layer.set_rasterized(True)
+    fig.savefig(path, bbox_inches="tight", facecolor=SURFACE, dpi=PDF_RASTER_DPI if pdf else "figure")
     return path
+
+
+def _dense_layers(fig: Figure) -> list[PolyCollection]:
+    """The layers of ``fig`` with more than ``DENSE`` cells."""
+    return [layer for layer in fig.findobj(PolyCollection) if len(layer.get_paths()) > DENSE]
 
 
 def log_edges(top: float, levels: int) -> list[int]:
