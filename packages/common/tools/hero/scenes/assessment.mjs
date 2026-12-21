@@ -1,4 +1,4 @@
-// The scene of the dataset card's hero image: the whole eval in hand-drawn icons (rough.js), bold labels only.
+// The scene of the dataset card's hero image: the whole eval in flat vector icons, bold labels only.
 //
 // Sentences and photo captions go to a predictor (an LLM, or nearest neighbours in
 // embedding space); their predicted land classes are checked against the map at their

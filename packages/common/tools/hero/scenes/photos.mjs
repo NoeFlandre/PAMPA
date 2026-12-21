@@ -1,4 +1,4 @@
-// The scene of the dataset card's hero image: the whole pipeline in hand-drawn icons (rough.js).
+// The scene of the dataset card's hero image: the whole pipeline in flat vector icons.
 //
 // Photo links from eight platforms become stored photos (deduplicated, capped per H3
 // cell); SigLIP2 embeds and scores each photo, Gemma and LFM3-VL caption it, Harrier

@@ -1,4 +1,4 @@
-// The scene of the dataset card's hero image: the whole pipeline in hand-drawn icons (rough.js).
+// The scene of the dataset card's hero image: the whole pipeline in flat vector icons.
 //
 // OpenStreetMap polygons link to websites, `description` tags and Wikipedia /
 // Wikivoyage articles; their text is split into sentences in many languages, two LLMs
