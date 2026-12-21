@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the caption dispatcher, from the Nancy frontend, unless one is already running or waiting.
-#   bash pampa_corpus/scripts/g5k/start.sh
+#   bash pampa/scripts/g5k/start.sh
 set -euo pipefail
 cd "$HOME"
 mkdir -p pampa-logs/PAMPA-Photos
@@ -8,4 +8,4 @@ if oarstat -u -J | python3 -c 'import json, sys; sys.exit(not any(j["name"] == "
     echo "a dispatcher is already running or waiting:" && oarstat -u | grep gdisp
     exit 0
 fi
-eval "$(PYTHONPATH=pampa_corpus/src python3 -m pampa_photos.g5k.oar)"
+eval "$(PYTHONPATH=pampa/src python3 -m pampa_photos.g5k.oar)"

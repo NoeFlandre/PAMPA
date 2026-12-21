@@ -2,7 +2,7 @@
 # One caption worker: a one-GPU job the dispatcher submits. Unpacks the caption environment of the model on the
 # node, copies the model into memory, and captions shards of the site's queue until the queue stays empty or
 # BUDGET_MINUTES pass (python -m pampa_photos caption). Everything it writes on the node is deleted at the end.
-#   bash pampa_corpus/scripts/g5k/caption_worker.sh BUDGET_MINUTES CODE_COMMIT MODEL
+#   bash pampa/scripts/g5k/caption_worker.sh BUDGET_MINUTES CODE_COMMIT MODEL
 set -euo pipefail
 BUDGET="${1:?usage: caption_worker.sh BUDGET_MINUTES CODE_COMMIT MODEL}"
 COMMIT="${2:?usage: caption_worker.sh BUDGET_MINUTES CODE_COMMIT MODEL}"

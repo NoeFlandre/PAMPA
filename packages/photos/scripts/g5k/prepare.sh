@@ -3,7 +3,7 @@
 #   ~/<venv>/venv.tar.zst   the captioner's virtualenv, unpacked by each worker on its node
 #   ~/<venv>/model          the model files named by the captioner's model file (pampa_photos/g5k/models.py)
 # then writes FINGERPRINT to ~/pampa-work/READY. About 20 GB in all, under the 25 GB home quota.
-#   bash pampa_corpus/scripts/g5k/prepare.sh FINGERPRINT CAPTIONER
+#   bash pampa/scripts/g5k/prepare.sh FINGERPRINT CAPTIONER
 set -euo pipefail
 FINGERPRINT="${1:?usage: prepare.sh FINGERPRINT CAPTIONER}"
 CAPTIONER="${2:?usage: prepare.sh FINGERPRINT CAPTIONER}"

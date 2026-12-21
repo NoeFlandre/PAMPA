@@ -53,8 +53,8 @@ PREPARE_BLOCK = timedelta(minutes=30)
 REFUSED_BLOCK = timedelta(hours=1)
 WORKER_MARGIN_MIN = 20  # a worker starts no shard in the last minutes of its walltime
 ROOT = "pampa-work"
-WORKSITE = "pampa_corpus/src/pampa_photos/g5k/worksite.py"
-WORKER_SCRIPT = "pampa_corpus/scripts/g5k/caption_worker.sh"
+WORKSITE = "pampa/src/pampa_photos/g5k/worksite.py"
+WORKER_SCRIPT = "pampa/scripts/g5k/caption_worker.sh"
 SEPARATOR = "@@"
 LIMITS = Limits()
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]

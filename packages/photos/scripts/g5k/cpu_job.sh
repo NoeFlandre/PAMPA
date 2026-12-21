@@ -4,7 +4,7 @@
 # stay in the node's /tmp and are deleted at the end. Submit it from a frontend, for example in the Abaca queue,
 # which has no daytime quota:
 #   oarsub -q abaca -p gpu_count=0 -l host=1,walltime=1:00 -O pampa-logs/PAMPA-Photos/%jobid%.out \
-#       -E pampa-logs/PAMPA-Photos/%jobid%.err "bash pampa_corpus/scripts/g5k/cpu_job.sh card"
+#       -E pampa-logs/PAMPA-Photos/%jobid%.err "bash pampa/scripts/g5k/cpu_job.sh card"
 # The repository it runs is the git checkout this script sits in (pampa/ or any other clone).
 # Commands run this way: card, verify, landscape-score, landscape-mosaic preview|publish, mapillary-fetch,
 # maps, origin, shape (python -m pampa_photos lists them all).

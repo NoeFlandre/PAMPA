@@ -34,7 +34,7 @@ class Profile:
     arg: str = ""  # the --model value of that command (the name, when empty)
 
 
-PREPARE = "pampa_corpus/scripts/g5k/prepare.sh"
+PREPARE = "pampa/scripts/g5k/prepare.sh"
 EMBED_ENV = (
     "scripts/g5k/lfm-env/pyproject.toml",
     "scripts/g5k/lfm-env/uv.lock",
