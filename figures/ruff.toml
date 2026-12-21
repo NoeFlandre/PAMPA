@@ -1,0 +1,7 @@
+# The figure scripts follow the packages' Ruff rules. They are standalone scripts run from their own folder,
+# not a package, and their tests use bare asserts.
+extend = "../packages/ruff.toml"
+
+[lint.per-file-ignores]
+"*.py" = ["INP001"]
+"test_*.py" = ["S101"]

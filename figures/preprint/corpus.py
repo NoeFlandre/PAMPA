@@ -25,14 +25,13 @@ from pathlib import Path
 
 import polars as pl
 from pampa_common import worldmap
-from style import DEJAVU, style
-
 from pampa_corpus import hub
 from pampa_corpus.label import attach
 from pampa_corpus.publish import card, figures, pareto, report, stats
 from pampa_corpus.translation_benchmark import card as translation_card
 from pampa_corpus.translation_benchmark import config as translation_config
 from pampa_corpus.translation_benchmark import results as translation_results
+from style import DEJAVU, style
 
 REPO = "NoeFlandre/PAMPA-Corpus"
 REVISION = hub.Revision("2b84dee42278cc951a083423b65cac8389f9cd71")  # tag v5.2, the release the report cites
