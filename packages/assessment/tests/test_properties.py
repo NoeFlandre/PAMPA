@@ -14,6 +14,7 @@ from pampa_assessment.identifiers import Cell
 from pampa_assessment.knn import choose_test_area, vote
 from pampa_assessment.parsing import parse_prediction
 from pampa_assessment.sampling import round_robin, stable_key
+from support import counted_scores
 
 LABELS = st.sampled_from(["MA2", "MA21", "MA211", "T1", "T12", "URBAN"])
 label_sets = st.frozensets(LABELS, max_size=3)
@@ -64,35 +65,45 @@ def test_every_prefix_of_the_order_is_balanced_across_cells(pool, seed):
 @given(pairs)
 def test_f1_scores_are_shares_and_do_not_care_which_side_is_gold(rows):
     gold, predicted = [g for g, _ in rows], [p for _, p in rows]
-    scores = metrics.score(gold, predicted)
+    scores = metrics.score(metrics.label_counts(gold, predicted))
     assert 0 <= scores.micro_f1 <= 1
     assert 0 <= scores.macro_f1 <= 1
-    assert scores == metrics.score(predicted, gold)
+    assert scores == metrics.score(metrics.label_counts(predicted, gold))
+
+
+@given(pairs)
+def test_scores_are_what_counting_text_by_text_gives(rows):
+    gold, predicted = [g for g, _ in rows], [p for _, p in rows]
+    fast, slow = metrics.score(metrics.label_counts(gold, predicted)), counted_scores(gold, predicted)
+    np.testing.assert_allclose([fast.micro_f1, fast.macro_f1], [slow.micro_f1, slow.macro_f1], atol=1e-12)
+    assert fast.labels == slow.labels
 
 
 @given(st.lists(label_sets.filter(bool), min_size=1, max_size=40))
 def test_perfect_answers_score_one(gold):
-    assert metrics.score(gold, gold) == metrics.F1Scores(1.0, 1.0, len(set().union(*gold)))
+    assert metrics.score(metrics.label_counts(gold, gold)) == metrics.F1Scores(
+        1.0, 1.0, len(set().union(*gold))
+    )
 
 
 @settings(deadline=None)
 @given(pairs)
 def test_bootstrap_intervals_are_shares_in_order(rows):
     gold, predicted = [g for g, _ in rows], [p for _, p in rows]
-    for interval in metrics.bootstrap_f1(gold, predicted, resamples=50):
+    for interval in metrics.weighted_intervals(metrics.label_counts(gold, predicted), resamples=50):
         assert 0 <= interval.low <= interval.high <= 1
 
 
 @settings(deadline=None)
 @given(st.lists(st.tuples(label_sets, label_sets), min_size=1, max_size=30), seeds, st.integers(1, 20))
-def test_the_vectorised_resamples_score_as_score_does_on_each_draw(rows, seed, draws):
-    """Differential: the bootstrap's numpy scoring of a draw against ``score`` on the same texts."""
+def test_the_vectorised_resamples_score_as_counting_does_on_each_draw(rows, seed, draws):
+    """Differential: the bootstrap's numpy scoring of a draw against ``counted_scores`` on the same texts."""
     gold, predicted = [g for g, _ in rows], [p for _, p in rows]
     resampled = metrics.resample_weights(np.random.default_rng(seed), draws, len(rows))
     fast = metrics.weighted_f1(metrics.label_counts(gold, predicted), resampled)
     picks = np.random.default_rng(seed).integers(0, len(rows), size=(draws, len(rows)))
     for draw, chosen in zip(fast, picks, strict=True):
-        slow = metrics.score([gold[i] for i in chosen], [predicted[i] for i in chosen])
+        slow = counted_scores([gold[i] for i in chosen], [predicted[i] for i in chosen])
         np.testing.assert_allclose(draw, [slow.micro_f1, slow.macro_f1], atol=1e-6)
 
 

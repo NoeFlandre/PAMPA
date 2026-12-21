@@ -1,25 +1,26 @@
 import numpy as np
 import pytest
 
+from pampa_assessment import metrics
 from pampa_assessment.legend import Legend
 from pampa_assessment.metrics import (
-    bootstrap_f1,
-    bootstrap_levels,
-    f1,
+    F1Scores,
+    Interval,
+    LevelScores,
+    bootstrap_draws,
     label_counts,
-    score,
     score_levels,
     weighted_f1,
     weighted_intervals,
 )
 
 
-def test_f1_is_zero_when_nothing_is_present() -> None:
-    assert f1(0, 0, 0) == 0.0
+def score(gold: list[frozenset[str]], predicted: list[frozenset[str]]) -> F1Scores:
+    return metrics.score(label_counts(gold, predicted))
 
 
-def test_f1_matches_the_standard_formula() -> None:
-    assert f1(2, 1, 1) == pytest.approx(4 / 6)
+def bootstrap_f1(gold: list[frozenset[str]], predicted: list[frozenset[str]]) -> tuple[Interval, Interval]:
+    return weighted_intervals(label_counts(gold, predicted))
 
 
 def test_score_is_perfect_when_predictions_match() -> None:
@@ -49,8 +50,8 @@ def test_score_levels_rolls_up_before_scoring(legend: Legend) -> None:
     gold = [frozenset({"MA211"})]
     predicted = [frozenset({"MA22"})]
     scores = score_levels(legend, gold, predicted)
-    assert scores[1].micro_f1 == pytest.approx(1.0)
-    assert scores[3].micro_f1 == pytest.approx(0.0)
+    assert scores[1].scores.micro_f1 == pytest.approx(1.0)
+    assert scores[3].scores.micro_f1 == pytest.approx(0.0)
 
 
 def test_bootstrap_interval_of_a_perfect_slice_is_a_point() -> None:
@@ -98,20 +99,37 @@ def test_bootstrap_of_no_texts_is_zero() -> None:
     assert (micro.low, micro.high, macro.low, macro.high) == (0.0, 0.0, 0.0, 0.0)
 
 
-def test_bootstrap_levels_rolls_the_labels_up(legend: Legend) -> None:
+def test_score_levels_gives_each_level_the_scores_and_intervals_of_its_labels(legend: Legend) -> None:
     gold = [frozenset({"MA211"}), frozenset({"URBAN"})] * 5
     predicted = [frozenset({"MA22"}), frozenset({"URBAN"})] * 5
 
-    intervals = bootstrap_levels(legend, gold, predicted)
+    levels = score_levels(legend, gold, predicted)
 
-    assert sorted(intervals) == [1, 2, 3]
-    assert intervals[1] == bootstrap_f1(
-        [legend.roll_up(labels, 1) for labels in gold],
-        [legend.roll_up(labels, 1) for labels in predicted],
-    )
+    assert sorted(levels) == [1, 2, 3]
+    for level, found in levels.items():
+        truth = [legend.roll_up(labels, level) for labels in gold]
+        guess = [legend.roll_up(labels, level) for labels in predicted]
+        assert found == LevelScores(score(truth, guess), *bootstrap_f1(truth, guess))
     # At level 1 both answers are right; at level 3 MA22 misses MA211.
-    assert intervals[1][0].low == 1.0
-    assert intervals[3][0].high < 1.0
+    assert levels[1].micro.low == 1.0
+    assert levels[3].micro.high < 1.0
+
+
+def test_bootstrap_draws_pick_as_many_texts_as_there_are_in_every_resample() -> None:
+    draws = np.concatenate(bootstrap_draws(50, 30))
+
+    assert draws.shape == (30, 50)
+    np.testing.assert_array_equal(draws.sum(axis=1), 50)
+
+
+def test_bootstrap_draws_are_made_once_for_tables_of_as_many_texts() -> None:
+    assert bootstrap_draws(7) is bootstrap_draws(7)
+
+
+def test_bootstrap_draws_in_small_batches_cover_every_resample(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(metrics, "BATCH_CELLS", 40)
+
+    assert [len(batch) for batch in bootstrap_draws(10, 9, seed=3)] == [4, 4, 1]
 
 
 def test_label_counts_mark_each_true_positive_false_positive_and_false_negative_once() -> None:
