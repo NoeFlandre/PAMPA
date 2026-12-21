@@ -25,18 +25,19 @@ from pathlib import Path
 
 import polars as pl
 from pampa_common import worldmap
+from style import DEJAVU, style
+
 from pampa_corpus import hub
 from pampa_corpus.label import attach
 from pampa_corpus.publish import card, figures, pareto, report, stats
 from pampa_corpus.translation_benchmark import card as translation_card
 from pampa_corpus.translation_benchmark import config as translation_config
 from pampa_corpus.translation_benchmark import results as translation_results
-from style import DEJAVU, style
 
 REPO = "NoeFlandre/PAMPA-Corpus"
 REVISION = hub.Revision("2b84dee42278cc951a083423b65cac8389f9cd71")  # tag v5.2, the release the report cites
 TRANSLATION_SCORES = "benchmarks/translation/scores"
-# Its path at v5.2. Later releases name it benchmarks/relevance/results.csv (#524).
+# Its path at v5.2. Later releases hold it in benchmarks/relevance/runs.parquet (#524).
 RELEVANCE_RESULTS = "benchmarks/relevance/reports/aggregates.csv"
 FILES = [
     "data/*",
@@ -75,7 +76,7 @@ def charts(data: pl.LazyFrame, polygons: pl.LazyFrame, out: Path) -> None:
 
 def benchmarks(release: Path, out: Path) -> None:
     """The Pareto charts of the relevance and translation benchmarks, as on their cards."""
-    points = pareto.read_points(release / RELEVANCE_RESULTS)
+    points = pareto.points(pl.read_csv(release / RELEVANCE_RESULTS), pareto.read_models())
     figures.pareto_frontier(points, pareto.frontier(points), out / "pareto-frontier.pdf")
     scores = translation_results.read_scores(release / TRANSLATION_SCORES)
     models = translation_config.read_models()

@@ -325,7 +325,7 @@ pampa-corpus extract --source website pbf/albania-latest.osm.pbf website/albania
 ## Draw the relevance benchmark's Pareto frontier
 
 `benchmarks/relevance/plots/pareto.png` plots each checkpoint's balanced accuracy, averaged over the 85
-languages of the benchmark, against its total parameters. `pampa-corpus relevance-pareto` reads `results.csv`
+languages of the benchmark, against its total parameters. `pampa-corpus relevance-pareto` reads `runs.parquet`
 from the Hub and writes the PNG (`src/pampa_corpus/publish/pareto.py`). A size is every parameter the
 checkpoint stores, as the Hub counts them, kept in `publish/assets/relevance_models.csv`. Runtime variants
 (`@sglang`, `+DSpark`) repeat a checkpoint and have no point.

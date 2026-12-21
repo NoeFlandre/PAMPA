@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import polars as pl
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, hub
@@ -196,14 +197,19 @@ def test_text_lengths_reads_texts_at_the_revision_and_writes_the_json(tmp_path, 
     assert calls == [("refs/pr/31", out, Path("/tmp/pampa-text-lengths"))]
 
 
-def test_relevance_pareto_draws_the_hub_results(tmp_path, monkeypatch):
-    results = tmp_path / "results.csv"
-    results.write_text(
-        "model_id,language_count,balanced_accuracy_macro\nQwen/Qwen3.5-9B,85,0.78\nQwen/Qwen3-0.6B,85,0.5\n"
-    )
+def test_relevance_pareto_draws_the_hub_runs(tmp_path, monkeypatch):
+    results = tmp_path / "runs.parquet"
+    pl.DataFrame(
+        {
+            "run": ["Qwen/Qwen3.5-9B", "Qwen/Qwen3-0.6B"],
+            "model_id": ["Qwen/Qwen3.5-9B", "Qwen/Qwen3-0.6B"],
+            "language_count": [85, 85],
+            "balanced_accuracy_macro": [0.78, 0.5],
+        }
+    ).write_parquet(results)
     monkeypatch.setattr(cli.hub, "revision", lambda repo: "abc")
     monkeypatch.setattr(
-        cli.hub, "download", lambda repo, path, rev: results if path == cli.pareto.RESULTS else None
+        cli.hub, "download", lambda repo, path, rev: results if path == cli.pareto.RUNS else None
     )
     out = tmp_path / "pareto.png"
     result = runner.invoke(cli.app, ["relevance-pareto", "--out", str(out)])
