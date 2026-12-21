@@ -258,7 +258,7 @@ filterwarnings = ["error"]  # a warning is a bug: a deprecation today is a failu
 [tool.mutmut]
 source_paths = ["src/pampa_photos/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-also_copy = ["scripts/", "space/", "dataset/", "docs/", ".github/", "Dockerfile", "README.md", "CITATION.cff"]  # read by the tests
+also_copy = ["scripts/", "space/", "dataset/", "docs/", ".github/", "Dockerfile", "README.md"]  # read by the tests
 # These tests read the source text (statement order, imports), which mutmut rewrites; they kill no mutant.
 pytest_add_cli_args = ["--ignore=tests/test_run_as_script.py"]
 # Mutate only the lines the tests run: what coverage excludes (`pragma: no cover`, omitted files)

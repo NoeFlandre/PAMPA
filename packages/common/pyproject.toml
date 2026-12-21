@@ -108,7 +108,7 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/pampa_common/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-also_copy = ["CITATION.cff", "scripts/", "shared/"]  # read by test_version.py, test_dispatch_job_sh.py, test_image_sh.py
+also_copy = ["scripts/", "shared/"]  # read by test_dispatch_job_sh.py, test_image_sh.py
 mutate_only_covered_lines = true
 # Drawing only, as in the assessment: its mutants are matplotlib arguments no test can tell apart.
 do_not_mutate = ["src/pampa_common/worldmap.py"]

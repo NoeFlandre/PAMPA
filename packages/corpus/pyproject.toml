@@ -216,7 +216,7 @@ norecursedirs = [".*", "data", "__pycache__"]
 [tool.mutmut]
 source_paths = ["src/pampa_corpus/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-also_copy = ["scripts/", "space/", "Dockerfile", "CITATION.cff"]  # read by the job-script, Space-contract, image and version tests
+also_copy = ["scripts/", "space/", "Dockerfile"]  # read by the job-script, Space-contract and image tests
 # Matplotlib styling only; checked visually (see the module docstring).
 do_not_mutate = ["src/pampa_corpus/publish/figures.py"]
 # Mutate only the lines the tests run: what coverage excludes (`pragma: no cover`, omitted files)

@@ -179,7 +179,7 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-also_copy = ["scripts/", "Dockerfile", "CITATION.cff"]  # read by the job-script, image and version tests
+also_copy = ["scripts/", "Dockerfile"]  # read by the job-script and image tests
 # polars' thread pool does not survive fork(): fork workers from a clean server instead.
 process_isolation = "forkserver"
 forkserver_warmup = "none"
