@@ -97,19 +97,24 @@ def plan(scratch: Path, bucket: Bucket | None = None) -> dict[str, int]:  # prag
     keys = kept(published, config.read_models()).select(SEGMENT_KEY).collect()
     existing = set(bucket.files("work/")) | set(bucket.files("results/"))
     planned: dict[str, int] = {}
+    pairs: list[tuple[Path, str]] = []
     for name in config.read_models()["model"].to_list():
         left = todo(segments, keys, name)
         planned[name] = len(left)
-        _put_shards(left, f"work/{name}", existing, scratch, bucket)
+        pairs += shards(left, f"work/{name}", existing, scratch)
         say(f"{name}: {len(left)} segments to translate")
+    bucket.put(pairs)  # one call: the Hub library sends it in a few large batches
     shutil.rmtree(scratch)
     return planned
 
 
-def _put_shards(  # pragma: no cover (bucket)
-    segments: pl.DataFrame, folder: str, existing: set[str], scratch: Path, bucket: Bucket
-) -> None:
-    """Upload one shard per test set and language of ``segments``, unless it is already to do or done."""
+def shards(segments: pl.DataFrame, folder: str, existing: set[str], scratch: Path) -> list[tuple[Path, str]]:
+    """Write one shard per test set and language of ``segments`` under ``scratch``, the pairs to upload.
+
+    A shard already to do or done in the bucket (``existing``) is skipped. Each pair is ``(local file, path in
+    the bucket)``.
+    """
+    pairs = []
     for (benchmark, language), part in segments.group_by("benchmark", "corpus_lang", maintain_order=True):
         path = f"{folder}/{benchmark}.{language}.parquet"
         if path in existing or path.replace("work/", "results/", 1) in existing:
@@ -117,7 +122,8 @@ def _put_shards(  # pragma: no cover (bucket)
         local = scratch / path
         local.parent.mkdir(parents=True, exist_ok=True)
         part.write_parquet(local)
-        bucket.put([(local, path)])
+        pairs.append((local, path))
+    return pairs
 
 
 def _neural() -> dict[str, bool]:

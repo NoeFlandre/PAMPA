@@ -14,10 +14,11 @@ NLLB takes no prompt: ``generate`` gives it the source with its language code. `
 with each translation: 5 for these templates, 6 for NLLB's source codes as the corpus maps them (#464).
 """
 
-import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
+
+from pampa_common.digest import sha256_text
 
 from pampa_corpus.translate import checks
 
@@ -61,7 +62,7 @@ class Prompt:
     @property
     def sha256(self) -> str:
         """The prompt text's hash, stored with the translation."""
-        return hashlib.sha256(self.text.encode()).hexdigest()
+        return sha256_text(self.text)
 
 
 def _chat(tokenizer: Tokenizer, content: str | list[dict[str, str]], **options: bool) -> Prompt:

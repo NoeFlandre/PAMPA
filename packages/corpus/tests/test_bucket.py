@@ -31,6 +31,7 @@ def test_bucket_calls_the_hub_with_its_id():
     bucket = store.Bucket("me/b", cast("HfApi", api))
     bucket.create()
     assert bucket.files("work/") == ["work/a.parquet", "work/b.parquet"]
+    bucket.put([])
     bucket.put([(b"", "claims/x")])
     bucket.delete([])
     bucket.delete(["work/a.parquet"])

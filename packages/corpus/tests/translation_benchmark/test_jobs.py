@@ -129,3 +129,17 @@ def test_neural_scores_go_to_the_languages_comet_and_metricx_know():
     neural = jobs._neural()
     assert neural["fra_Latn"]
     assert not neural["yor_Latn"]
+
+
+def test_shards_writes_one_file_per_test_set_and_language_unless_already_to_do_or_done(tmp_path):
+    segments = pl.DataFrame(
+        {
+            "benchmark": ["flores", "flores", "flores", "tatoeba"],
+            "corpus_lang": ["fra_Latn", "fra_Latn", "deu_Latn", "fra_Latn"],
+            "segment_id": ["1", "2", "1", "9"],
+        }
+    )
+    existing = {"work/m/flores.deu_Latn.parquet", "results/m/tatoeba.fra_Latn.parquet"}
+    pairs = jobs.shards(segments, "work/m", existing, tmp_path)
+    assert pairs == [(tmp_path / "work/m/flores.fra_Latn.parquet", "work/m/flores.fra_Latn.parquet")]
+    assert pl.read_parquet(pairs[0][0])["segment_id"].to_list() == ["1", "2"]

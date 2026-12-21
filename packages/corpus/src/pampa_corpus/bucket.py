@@ -36,9 +36,10 @@ class Bucket:
         return sorted(entry.path for entry in entries if entry.type == "file")
 
     def put(self, files: Sequence[tuple[Path | bytes, str]]) -> None:
-        """Upload ``(local file or bytes, path in the bucket)`` pairs."""
+        """Upload ``(local file or bytes, path in the bucket)`` pairs (none: no call)."""
         pairs: list[Any] = list(files)
-        self.api.batch_bucket_files(self.id, add=pairs)
+        if pairs:
+            self.api.batch_bucket_files(self.id, add=pairs)
 
     def delete(self, paths: list[str]) -> None:
         """Delete ``paths`` from the bucket."""
