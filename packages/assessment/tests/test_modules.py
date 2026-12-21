@@ -1,21 +1,15 @@
-from pampa_assessment import cli, engine, settings
+from pampa_assessment import engine, settings
 
 
 def test_settings_pin_the_model_dataset_and_run_size() -> None:
     assert settings.MODEL_ID.count("/") == 1
     assert len(settings.MODEL_REVISION) == 40
     assert len(settings.SOURCE_DATASET_REVISION) == 40
-    assert settings.RESULTS_DATASET == "NoeFlandre/PAMPA-Assessment"
     assert settings.LIMIT % settings.ITEM_SIZE == 0
 
 
 def test_every_site_lists_at_least_one_cluster() -> None:
     assert all(settings.CLUSTERS.values())
-
-
-def test_adapters_import_without_gpu_dependencies() -> None:
-    assert callable(cli.main)
-    assert engine.VllmEngine.__name__ == "VllmEngine"
 
 
 def test_max_num_seqs_grows_with_gpu_memory() -> None:

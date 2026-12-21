@@ -1,5 +1,9 @@
+from pathlib import Path
+
 from pampa_photos import layout
 from pampa_photos.g5k import models
+
+PACKAGE = Path(__file__).parents[1]
 
 
 def test_each_captioner_publishes_its_captions_to_its_model_folder():
@@ -7,17 +11,10 @@ def test_each_captioner_publishes_its_captions_to_its_model_folder():
     assert models.PROFILES["lfm"].folder == f"captions/{layout.LFM}"
 
 
-def test_lfm_runs_in_its_own_environment_with_the_model_in_it():
-    lfm = models.PROFILES["lfm"]
-    assert lfm.venv == "pampa-lfm-env"
-    assert lfm.model == "pampa-lfm-env/model"
-    assert lfm.project == "scripts/g5k/lfm-env"
-    assert lfm.model_file == "src/pampa_photos/lfm.txt"
-
-
-def test_each_captioner_is_named_for_the_worker_command():
-    assert {name: profile.name for name, profile in models.PROFILES.items()} == {
-        "gemma": "gemma",
-        "lfm": "lfm",
-        "lfm-embed": "lfm-embed",
-    }
+def test_each_profile_names_its_worker_and_ships_its_environment():
+    for name, profile in models.PROFILES.items():
+        assert profile.name == name
+        assert profile.model == f"{profile.venv}/model"
+        assert (PACKAGE / profile.project / "pyproject.toml").is_file()
+        assert profile.model_file in profile.env_files
+        assert all((PACKAGE / path).is_file() for path in profile.env_files)
