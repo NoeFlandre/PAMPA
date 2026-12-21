@@ -223,7 +223,7 @@ def test_themed_card_lists_the_embeddings():
 
 def test_themes_step_follows_the_last_method_step():
     text = card.render(replace(_context(), themes=(_themes(),)))
-    assert "in 85 languages.\n6. **Embeddings of the relevant sentences.**" in text
+    assert "into 84 other languages.\n6. **Embeddings of the relevant sentences.**" in text
 
 
 def test_english_pca_shares_the_sentences_vectors():

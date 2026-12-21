@@ -172,7 +172,7 @@ The configs are $config_names. Each folder has a README. The [STAC Collection](s
 2. **Text.** Each source fetched its text once. [Trafilatura](https://trafilatura.readthedocs.io) read the web pages. The Wikipedia and Wikivoyage articles are at a fixed revision. All this text is in [`texts/`](https://huggingface.co/datasets/$repo_id/tree/main/texts).
 3. **Language.** [GlotLID v3](https://huggingface.co/cis-lmu/glotlid) reads each web page. [Lingua](https://github.com/pemistahl/lingua-py) reads each description. Wikipedia and Wikivoyage give the language of the article.
 4. **Sentences.** [SaT](https://huggingface.co/segment-any-text/sat-3l-sm) splits the text into sentences. Very short sentences and edit links are removed.
-5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/$repo_id/tree/main/benchmarks/relevance) chose them, from 52 models and 25,500 hand-labelled sentences in 85 languages.
+5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/$repo_id/tree/main/benchmarks/relevance) chose them. It compares 52 model runs on 300 hand-labelled English sentences and their machine translations into 84 other languages.
 $method_steps
 
 The two labelling models:
