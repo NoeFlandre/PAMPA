@@ -167,11 +167,11 @@ def test_a_hub_folder_reads_back_its_location_scores_at_every_k(tmp_path: Path, 
 
 def test_links_to_missing_files_and_unlinked_figures_are_found() -> None:
     card = (
-        "![Hero](assets/pipeline.png)\n[a](eunis/x/README.md) [b](https://example.org/y.png) [c](#results)\n"
+        "![Hero](assets/pipeline.svg)\n[a](eunis/x/README.md) [b](https://example.org/y.png) [c](#results)\n"
         "![Gone](assets/landscape/scores.png)\n"
     )
     files = [
-        "assets/pipeline.png",
+        "assets/pipeline.svg",
         "eunis/x/README.md",
         "assets/quality/orphan.png",
         "eunis/x/assets/map.png",

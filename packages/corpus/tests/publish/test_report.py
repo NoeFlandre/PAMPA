@@ -1,5 +1,4 @@
 import json
-import struct
 from dataclasses import replace
 
 import polars as pl
@@ -25,19 +24,18 @@ def test_build_card(layout):
     assert (layout.out / "assets" / "areas.png").exists()
     assert json.loads((layout.out / stac.PATH).read_text())["id"] == "me-data"
     assert f"]({stac.PATH})" in text
-    assert (layout.out / "assets" / "pipeline.png").read_bytes()[:4] == b"\x89PNG"
-    assert text.index("# PAMPA Corpus") < text.index("](assets/pipeline.png)")
+    assert (layout.out / "assets" / "pipeline.svg").read_text().startswith("<svg ")
+    assert text.index("# PAMPA Corpus") < text.index("](assets/pipeline.svg)")
     assert report.partitions(layout.out) == [("website", "eng_Latn"), ("wikipedia", "fra_Latn")]
 
 
 def test_plain_card_uses_plain_hero(layout):
     report.build_card(layout, "me/data")
-    assert (layout.out / "assets" / "pipeline.png").read_bytes() == report.HERO.read_bytes()
+    assert (layout.out / "assets" / "pipeline.svg").read_bytes() == report.HERO.read_bytes()
 
 
 def test_hero_is_the_pipeline_drawing_of_tools_hero():
-    width, height = struct.unpack(">II", report.HERO.read_bytes()[16:24])
-    assert (width, height) == (2920, 840)  # common/tools/hero: a 1460 x 420 canvas at twice the size
+    assert 'viewBox="0 0 1460 420"' in report.HERO.read_text()  # common/tools/hero: the corpus canvas
 
 
 def test_hero_alt_text_walks_the_pipeline():

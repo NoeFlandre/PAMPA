@@ -94,7 +94,7 @@ def test_comparison_operations_write_the_root_readme_and_its_image() -> None:
     assert (card.path_in_repo, card.path_or_fileobj) == ("README.md", b"# card")
     assert hero.path_in_repo == HERO
     assert isinstance(hero.path_or_fileobj, bytes)
-    assert hero.path_or_fileobj.startswith(b"\x89PNG\r\n")
+    assert hero.path_or_fileobj.startswith(b"<svg ")
 
 
 def _published_folder(snapshot: Path, name: str, unit: str) -> Path:

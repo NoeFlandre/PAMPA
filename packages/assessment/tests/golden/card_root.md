@@ -26,7 +26,7 @@ tags:
 
 From a text to the EUNIS habitat and the WorldCover land cover at its place:
 
-![The evaluation: corpus sentences and photo captions go to two predictors, nearest neighbours and a language model; their classes are checked against the EUNIS or WorldCover map at the text's place, and F1 with 95% intervals scores the match.](assets/pipeline.png)
+![The evaluation: corpus sentences and photo captions go to two predictors, nearest neighbours and a language model; their classes are checked against the EUNIS or WorldCover map at the text's place, and F1 with 95% intervals scores the match.](assets/pipeline.svg)
 
 *Figure: the evaluation, step by step; [How the evaluation works](#how-the-evaluation-works) gives each step.*
 
