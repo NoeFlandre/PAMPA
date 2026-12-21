@@ -1,4 +1,6 @@
+import os
 import re
+from pathlib import Path
 
 import polars as pl
 
@@ -21,14 +23,18 @@ def _scores():
     return pl.LazyFrame(rows), models
 
 
-def test_the_card_fills_every_placeholder_and_draws_its_figure(tmp_path, monkeypatch):
+SNAPSHOT = Path(__file__).parents[1] / "data" / "translation_card_snapshot.md"
+
+
+def test_the_card_fills_every_placeholder_as_the_snapshot(tmp_path, monkeypatch):
+    """Every table and number of the card. Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change."""
     monkeypatch.setattr(card.figures, "translation_pareto", lambda points, frontiers, higher, path: path)
     scores, models = _scores()
     text = card.write(scores, models, tmp_path).read_text()
+    if os.environ.get("UPDATE_SNAPSHOTS"):
+        SNAPSHOT.write_text(text)
+    assert text == SNAPSHOT.read_text()
     assert not re.search(r"\{[a-z_]+\}", text)
-    assert "| **NLLB-200 3.3B** | 3.3B |" in text
-    assert "on the same 10 segments in 2 languages" in text
-    assert "| Model | FLORES+ | NTREX-128 | Tatoeba | WMT22 | WMT23 |" in text
     assert "; " not in text.split("## Citation")[0].replace("&#59;", "")
     assert "—" not in text
 
