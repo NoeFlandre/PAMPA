@@ -37,11 +37,7 @@ From a text to the EUNIS habitat and the WorldCover land cover at its place:
 
 ## Results
 
-Each eval is run on several *pools*, samples of up to 100,000 texts that differ by labelling model and land-use label (sentences) or by captioning model (photos), 6 in all, one folder each. Level-1 F1 (0 to 1, higher is better) of the pool where the language model scores highest in each eval, against the two baselines that never read the text:
-
-![Level-1 micro and macro F1 of each eval's best pool: the majority class, nearest neighbours by location alone, nearest neighbours by text and the language model, each with its 95% interval.](assets/results/signal.png)
-
-*Figure: one row per eval; markers are scores, thin lines their 95% bootstrap intervals (location only, which has none, is a paired gap to the text in the `location/` tables).*
+Each eval is run on several *pools*, samples of up to 100,000 texts that differ by labelling model and land-use label (sentences) or by captioning model (photos), 6 in all, one folder each. Level-1 F1 (0 to 1, higher is better) of the pool where the language model scores highest in each eval, against the two baselines that never read the text.
 
 **A like-for-like comparison.** All four score the very same texts: those of the held-out regions (20% of the H3 resolution-2 cells), against the same truth, with the same F1 and bootstrap. Nearest neighbours learn only from texts outside those regions, both with k = 25 fixed in advance (not tuned on these texts), and the language model learns from none; the majority class is the most common true class of those same texts. The language model's scores on them are in `llm/held_out.parquet`.
 
