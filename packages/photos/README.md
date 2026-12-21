@@ -8,7 +8,7 @@
 [![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/NoeFlandre/PAMPA/actions/workflows/ci.yml?query=branch%3Amain)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](../../CODE_OF_CONDUCT.md)
 
-![How the dataset is made](dataset/assets/pipeline.png)
+![How the dataset is made](dataset/assets/pipeline.svg)
 
 Recovers the photos behind the public links of the geotagged photo table of the PAMPA Corpus, stores them as
 Parquet on the Hugging Face Hub, and describes each one: a SigLIP2 embedding, a landscape score, two one-paragraph

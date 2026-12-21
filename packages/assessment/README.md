@@ -8,7 +8,7 @@
 [![Coverage 100%](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/NoeFlandre/PAMPA/actions/workflows/ci.yml?query=branch%3Amain)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](../../CODE_OF_CONDUCT.md)
 
-![How the corpus and the photo captions are scored](src/pampa_assessment/assets/pipeline.png)
+![How the corpus and the photo captions are scored](src/pampa_assessment/assets/pipeline.svg)
 
 Measures how much the [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) and the
 [PAMPA photo captions](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) tell about the

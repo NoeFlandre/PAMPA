@@ -199,7 +199,7 @@ def test_one_refresh_redraws_the_figures_and_every_folder_card_but_keeps_the_roo
     name = "worldcover/photos/gemma4"
     write_photo_folder(tmp_path / name, legend)
     (tmp_path / name / "README.md").write_text("# Old\n")
-    figures = "".join(f"![x]({path})\n\n" for path in ("assets/pipeline.png", BY_K_FIGURE, TEXTS_FIGURE))
+    figures = "".join(f"![x]({path})\n\n" for path in ("assets/pipeline.svg", BY_K_FIGURE, TEXTS_FIGURE))
     live = f"---\nconfigs:\n---\n\nHand edited.\n\n{figures}"
     (tmp_path / "README.md").write_text(live)
     files = [
@@ -243,7 +243,7 @@ def test_a_refresh_uploads_only_the_figures_the_live_root_card_shows(tmp_path: P
     with_intervals(tmp_path / "worldcover/photos/gemma4/knn/metrics.parquet")
     for shown in ([BY_K_FIGURE], [BY_K_FIGURE, TEXTS_FIGURE]):
         (tmp_path / "README.md").write_text(
-            "".join(f"![x]({path})\n" for path in ["assets/pipeline.png", *shown])
+            "".join(f"![x]({path})\n" for path in ["assets/pipeline.svg", *shown])
         )
 
         operations = refresh_operations(tmp_path, ["README.md"])

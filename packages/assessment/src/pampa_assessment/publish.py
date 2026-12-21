@@ -53,9 +53,9 @@ if TYPE_CHECKING:
     from pampa_assessment.legend import Legend
 
 EXTRAS = (LLM_PREDICTIONS, LLM_METRICS, LLM_LANGUAGES, "README.md", SUMMARY, MAP)
-# The hand-drawn eval at the top of the root card: drawn by common/tools/hero, shipped in
+# The eval drawing at the top of the root card: drawn by common/tools/hero, shipped in
 # the package, and committed with the card at the same path.
-HERO = "assets/pipeline.png"
+HERO = "assets/pipeline.svg"
 KEPT_AT_ROOT = ("README.md", ".gitattributes", "CITATION.cff", HERO)
 # The root card's frozen structure (headings in order, table columns), shipped in the
 # package. Only generated numbers change between releases: a change of structure

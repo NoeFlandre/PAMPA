@@ -55,7 +55,7 @@ configs:
 # PAMPA Photos
 
 
-![Photo links from eight platforms are stored, deduplicated and capped per H3 cell; SigLIP2 embeds and scores each photo, Gemma 4 E4B and LFM3-VL-2B caption it, Harrier embeds the captions; every table is published here, joined on the photo.](assets/pipeline.png)
+![Photo links from eight platforms are stored, deduplicated and capped per H3 cell; SigLIP2 embeds and scores each photo, Gemma 4 E4B and LFM3-VL-2B caption it, Harrier embeds the captions; every table is published here, joined on the photo.](assets/pipeline.svg)
 
 *Figure: the pipeline, step by step. [How it was built](#how-it-was-built) gives the details of each step.*
 

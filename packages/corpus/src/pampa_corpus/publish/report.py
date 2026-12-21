@@ -23,7 +23,7 @@ SENTENCE_MAPS = {
     "map_description.png": pl.col("source") == "osm_description",
     "map_wikimedia.png": pl.col("source").is_in(["wikipedia", "wikivoyage"]),
 }
-HERO = files("pampa_corpus.publish").joinpath("assets/hero.png")
+HERO = files("pampa_corpus.publish").joinpath("assets/hero.svg")
 
 
 def partitions(out: Path) -> list[tuple[str, str]]:
@@ -153,7 +153,7 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         english=english_context(layout.out),
         worldcover=worldcover_context(layout.out),
     )
-    shutil.copyfile(str(HERO), layout.out / "assets" / "pipeline.png")
+    shutil.copyfile(str(HERO), layout.out / "assets" / "pipeline.svg")
     stac.write(data.select("lat", "lon"), layout.out, repo_id)
     citation.write(context, layout.out)
     readme = layout.out / "README.md"

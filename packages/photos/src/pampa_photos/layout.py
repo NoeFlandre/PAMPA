@@ -6,7 +6,7 @@ then per platform: folder/<model>/<source>/.
 
 The card's figures sit under ``assets/``, one folder per kind of figure (the paths below): ``maps/`` (one
 folder per map, one file per platform, and per caption model for the caption PCA), ``mosaics/`` (the landscape
-score mosaics, one per platform) and ``charts/``. The pipeline drawing stays at ``assets/pipeline.png``. The
+score mosaics, one per platform) and ``charts/``. The pipeline drawing stays at ``assets/pipeline.svg``. The
 card's own figures are kept in git under ``dataset/`` at the same paths.
 """
 
@@ -16,7 +16,7 @@ GEMMA = "gemma4"  # the captions of google/gemma-4-E4B-it
 LFM = "lfm3_vl"  # the captions of LiquidAI/LFM3-VL-2B
 CAPTION_MODELS = (GEMMA, LFM)
 
-HERO = "assets/pipeline.png"  # drawn by common/tools/hero
+HERO = "assets/pipeline.svg"  # drawn by common/tools/hero
 PHOTO_COUNTS = "assets/maps/photo_counts/{source}.png"  # `maps`: photos per H3 cell
 PHOTO_PCA = "assets/maps/photo_pca/{source}.png"  # `maps`: PCA of the photo embeddings per H3 cell
 CAPTION_COUNTS = "assets/maps/caption_counts.png"  # `caption-counts`: captioned photos per H3 cell, pooled

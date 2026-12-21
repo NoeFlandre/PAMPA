@@ -1,7 +1,7 @@
 # The targets every PAMPA package shares. A package's Makefile sets its variables, then includes this file:
 #   MUTATION_FLOOR  the mutation score the nightly gate keeps (it only goes up)
 #   DATASET         the package's Hub dataset, and SKELETON its card's frozen structure (`card`)
-#   HERO, HERO_OUT  its scene in common/tools/hero, and the PNG `hero` writes
+#   HERO, HERO_OUT  its scene in common/tools/hero, and the SVG `hero` writes
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
@@ -65,7 +65,7 @@ ifdef DATASET
 card:
 	uv run python -m pampa_common.card_check $(DATASET) --skeleton $(SKELETON)
 
-# The pipeline drawing at the top of the dataset card (Node, rough.js): test the drawings and render this
+# The pipeline drawing at the top of the dataset card (Node, SVG): test the drawings and write this
 # package's, scene $(HERO) of common/tools/hero, to $(HERO_OUT).
 hero:
 	cd ../common/tools/hero && npm ci && npm test && node hero.mjs $(HERO) $(CURDIR)/$(HERO_OUT)

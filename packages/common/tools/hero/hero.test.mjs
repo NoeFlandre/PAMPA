@@ -62,7 +62,7 @@ test("corpus: the pipeline names its places, sources, steps, models and output",
 });
 
 test("corpus: the counts are read from the card's headline", () => {
-  const alt = "![… split into sentences in 85 languages; …](assets/pipeline.png)";
+  const alt = "![… split into sentences in 85 languages; …](assets/pipeline.svg)";
   assert.deepEqual(
     cardCounts(`# PAMPA-Corpus\n\n${alt}\n\n${HEADLINE}\n\n## How it is made\n\n${METHOD}\n`),
     COUNTS,

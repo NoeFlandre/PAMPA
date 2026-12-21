@@ -8,7 +8,7 @@ $front_matter
 
 The corpus in one picture:
 
-![$hero_alt](assets/pipeline.png)
+![$hero_alt](assets/pipeline.svg)
 
 *Figure: how the corpus is made, from OpenStreetMap polygons to labelled sentences.*
 
