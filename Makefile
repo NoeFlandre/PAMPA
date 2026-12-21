@@ -2,9 +2,9 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check workflows docs $(PACKAGES)
+.PHONY: check workflows figures docs $(PACKAGES)
 
-check: workflows $(PACKAGES)  ## Everything CI runs, for every package
+check: workflows figures $(PACKAGES)  ## Everything CI runs, for every package
 
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
@@ -14,6 +14,11 @@ workflows:  ## The CI scripts' tests; the packages' versions and job scripts agr
 	bash .github/scripts/test-package-files.sh
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
 	git ls-files -z '*.sh' | xargs -0 uv run --project packages/common shellcheck
+
+figures:  ## The report's figure scripts: lint, format and their tests, in the Corpus environment they run in
+	cd packages/common && uv run ruff check ../../figures && uv run ruff format --check ../../figures
+	cd figures/preprint && uv run --project ../../packages/corpus --with pytest pytest -q -p no:cacheprovider
+	cd figures/caption-example && uv run --project ../../packages/corpus --with pytest pytest -q -p no:cacheprovider
 
 docs:  ## The documentation site: docs/ (the landing page and its assets), and each package's docs under site/<package>/
 	rm -rf site && mkdir site && cp -R docs/. site/
