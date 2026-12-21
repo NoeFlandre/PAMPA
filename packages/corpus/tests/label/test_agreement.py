@@ -8,16 +8,16 @@ from pampa_corpus.label.agreement import JSON_KEYS, Agreement, agreement, read
 
 LFM = pl.DataFrame(
     {
-        "id": ["a", "b", "c", "d", "e"],
-        "decision": ["yes", "no", "failed", "failed", "yes"],
-        "failure": [None, None, "truncated", None, None],
+        "id": ["a", "b", "c", "d", "e", "f"],
+        "decision": ["yes", "no", "failed", "failed", "yes", "no"],
+        "failure": [None, None, "truncated", None, None, None],
     }
 )
 GEMMA = pl.DataFrame(
     {
-        "id": ["a", "b", "c", "d", "e"],
-        "decision": ["yes", "yes", "no", "yes", "failed"],
-        "failure": [None, None, None, None, "empty"],
+        "id": ["a", "b", "c", "d", "e", "f"],
+        "decision": ["yes", "yes", "no", "yes", "failed", "no"],
+        "failure": [None, None, None, None, "empty", None],
     }
 )
 
@@ -26,14 +26,14 @@ def test_agreement_counts_each_round_and_the_sentences_both_decided_alike():
     result = agreement(LFM.lazy(), GEMMA.lazy())
 
     assert result == Agreement(
-        rows=5,
+        rows=6,
         lfm_yes=2,
         gemma_yes=3,
         lfm_failed=2,
         lfm_unlabelled=1,
         gemma_failed=1,
-        both_decided=2,
-        agree=1,
+        both_decided=3,
+        agree=2,
     )
     assert result.disagree == 1
 
@@ -43,9 +43,9 @@ def test_json_keeps_the_keys_of_labels_agreement_json():
 
     assert tuple(data) == JSON_KEYS
     assert data == {
-        "rows": 5,
-        "both_decided": 2,
-        "agree": 1,
+        "rows": 6,
+        "both_decided": 3,
+        "agree": 2,
         "disagree": 1,
         "lfm_failed": 2,
         "gemma_failed": 1,

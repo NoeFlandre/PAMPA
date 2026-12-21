@@ -33,7 +33,12 @@ def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
     _write(
         tmp_path,
         "osm/descriptions",
-        pl.DataFrame({"description_identity": ["a", "a", "b"], "original_text": ["Short", "Short", "Park"]}),
+        pl.DataFrame(
+            {
+                "description_identity": ["a", "a", "b"],
+                "original_text": ["Short", "A second, longer text", "P"],
+            }
+        ),
     )
     _write(
         tmp_path,
@@ -56,7 +61,8 @@ def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
     )
     _write(tmp_path, "wikipedia/sections", pl.DataFrame({"section_id": ["s"], "text": ["A section"]}))
     found = {(row["source"], row["unit"]): row for row in lengths.table(tmp_path)}
-    assert found["OSM descriptions", "tag value"]["n"] == 2
+    assert found["OSM descriptions", "tag value"]["n"] == 2  # a one-letter text counts
+    assert found["OSM descriptions", "tag value"]["chars_mean"] == 3  # "Short" and "P": a key keeps its first
     assert found["Websites", "page"]["n"] == 2  # one per URL and field
     assert found["Wikipedia", "article"]["n"] == 1  # a blank article is no text
     assert found["Wikipedia", "section"]["n"] == 1
