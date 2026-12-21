@@ -34,7 +34,7 @@ function tickMark(S, mx, my, s = 1, col = C.accent) {
 // small filled chip with white text (model names)
 function tag(S, x, y, s, o = {}) {
   const t = text1(S, 0, -50, s, { size: o.size || 6, weight: 600 }); const w = t.getComputedTextLength() + 8; t.remove();
-  S.add(S.rc.rectangle(x, y - 5, w, 10, { fill: o.fill || C.accent, fillStyle: 'solid', stroke: 'none', roughness: 0.4 }));
+  S.add(S.draw.rectangle(x, y - 5, w, 10, { fill: o.fill || C.accent, fillStyle: 'solid', stroke: 'none' }));
   text1(S, x + w / 2, y + 0.3, s, { size: o.size || 6, weight: 600, color: C.white, anchor: 'middle' });
   return w;
 }
@@ -48,18 +48,18 @@ function placeMap(S, x, y, w, h) {
   const pad = 0.1, sc = Math.min(w / ((x1 - x0) * (1 + 2 * pad)), h / ((y1 - y0) * (1 + 2 * pad)));
   const cx = x + w / 2, cy = y + h / 2, mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
   const P = (lon, lat) => [cx + (lon * k - mx) * sc, cy - (lat - my) * sc];
-  // paper + faint heath hachure inside the polygon
-  S.add(S.rc.rectangle(x, y, w, h, { fill: C.panel, fillStyle: 'solid', stroke: 'none', roughness: 0.5 }));
+  // paper + faint heath tint inside the polygon
+  S.add(S.draw.rectangle(x, y, w, h, { fill: C.panel, fillStyle: 'solid', stroke: 'none' }));
   for (const r of DATA.rings) {
     const pts = r.map(p => P(p[0], p[1]));
     S.add(el('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: C.white }));
-    S.add(S.rc.polygon(pts, { fill: C.light, fillStyle: 'hachure', hachureGap: 3.2, fillWeight: 0.5, hachureAngle: 45, stroke: C.accent, strokeWidth: 1.8, roughness: 0.9 }));
+    S.add(S.draw.polygon(pts, { fill: C.light, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.8 }));
   }
   // scale bar: 200 m
   const m200 = 200 / 111320 * sc; // degrees of latitude per 200 m, times scale
   const sbx = x + 6, sby = y + h - 7;
-  S.add(S.rc.line(sbx, sby, sbx + m200, sby, { stroke: C.ink, strokeWidth: 1, roughness: 0.4 }));
-  for (const t of [sbx, sbx + m200]) S.add(S.rc.line(t, sby - 2, t, sby + 2, { stroke: C.ink, strokeWidth: 0.8, roughness: 0.3 }));
+  S.add(S.draw.line(sbx, sby, sbx + m200, sby, { stroke: C.ink, strokeWidth: 1 }));
+  for (const t of [sbx, sbx + m200]) S.add(S.draw.line(t, sby - 2, t, sby + 2, { stroke: C.ink, strokeWidth: 0.8 }));
   text1(S, sbx + m200 + 4, sby, '200 m', { size: 6, color: C.muted });
   // north arrow
   const nx = x + w - 9, ny = y + 9;
@@ -73,7 +73,7 @@ function placeMap(S, x, y, w, h) {
 function photoBox(S, x, y, w) {
   const h = w * 533 / 800;
   S.add(el('image', { href: 'data:image/jpeg;base64,' + IMAGES['photo.jpg'], x, y, width: w, height: h, preserveAspectRatio: 'xMidYMid slice' }));
-  S.add(S.rc.rectangle(x, y, w, h, { stroke: C.ink, strokeWidth: 1.1, roughness: 0.8 }));
+  S.add(S.draw.rectangle(x, y, w, h, { stroke: C.ink, strokeWidth: 1.1 }));
   return h;
 }
 
@@ -83,10 +83,10 @@ function labelRow(S, x, y, scheme, poly, share, photo, o = {}) {
   text1(S, x, y + h / 2 + 0.3, scheme, { size: 6.8, weight: 600, color: C.muted });
   const ax = x + (o.lw || 44);
   for (const [bx, lab] of [[ax, poly + `  ${Math.round(share * 100)}%`], [ax + cw + 18, photo]]) {
-    S.add(S.rc.rectangle(bx, y, cw, h, { fill: C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8, roughness: 0.7 }));
+    S.add(S.draw.rectangle(bx, y, cw, h, { fill: C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8 }));
     text1(S, bx + cw / 2, y + h / 2 + 0.3, lab, { size: 6.8, weight: 500, anchor: 'middle' });
   }
-  S.add(el('text', { x: ax + cw + 9, y: y + h / 2 + 0.3, 'font-family': 'Kalam', 'font-size': 9, 'font-weight': 600, fill: C.accent, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, '='));
+  S.add(el('text', { x: ax + cw + 9, y: y + h / 2 + 0.3, 'font-family': FONT, 'font-size': 9, 'font-weight': 600, fill: C.accent, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, '='));
   return h;
 }
 

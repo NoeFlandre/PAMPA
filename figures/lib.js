@@ -1,15 +1,19 @@
-// Shared helpers of the diagrams (rough.js, "field notebook" style): palette, text, icons, arrows.
+// Shared helpers of the diagrams (clean vector style): palette, shapes, text, icons, arrows.
 const C = { accent: '#4E7A2C', ink: '#1F2A30', panel: '#EAF5E2', muted: '#7A8490', light: '#98CC71', white: '#FFFFFF' };
 const NS = 'http://www.w3.org/2000/svg';
-const SEED = 7;
+const FONT = 'Fira Sans';
+// Strokes are drawn this much thinner than the widths the designs give, for thin, precise lines.
+const STROKE = 0.7;
+// A 'tint' fill is the fill colour mixed with this much white.
+const TINT = 0.6;
 
-// Example land-cover classes (WorldCover-like names, generic enough for EUNIS too).
+// Example land-cover classes (WorldCover-like names, generic enough for EUNIS too), each a flat colour.
 const CLS = {
-  tree:  { name: 'Tree cover', o: { fill: C.accent, fillStyle: 'hachure', hachureGap: 3, fillWeight: 0.55, hachureAngle: -45 } },
-  grass: { name: 'Grassland',  o: { fill: C.light,  fillStyle: 'hachure', hachureGap: 4.2, fillWeight: 0.55, hachureAngle: 45 } },
-  crop:  { name: 'Cropland',   o: { fill: C.muted,  fillStyle: 'hachure', hachureGap: 3.2, fillWeight: 0.5, hachureAngle: 0 } },
-  built: { name: 'Built-up',   o: { fill: C.ink,    fillStyle: 'cross-hatch', hachureGap: 2.6, fillWeight: 0.45 } },
-  water: { name: 'Water',      o: { fill: C.accent, fillStyle: 'zigzag', hachureGap: 3.6, fillWeight: 0.5, hachureAngle: 90 } },
+  tree:  { name: 'Tree cover', o: { fill: '#6E9A4C', fillStyle: 'solid' } },
+  grass: { name: 'Grassland',  o: { fill: '#CFE7BC', fillStyle: 'solid' } },
+  crop:  { name: 'Cropland',   o: { fill: '#CDD2D6', fillStyle: 'solid' } },
+  built: { name: 'Built-up',   o: { fill: '#56616B', fillStyle: 'solid' } },
+  water: { name: 'Water',      o: { fill: '#9CC3CF', fillStyle: 'solid' } },
 };
 
 // Map regions in normalised coords; later = on top. Background is grassland.
@@ -54,14 +58,49 @@ function mkSvg(w, h) {
   svg.setAttribute('width', w + 'pt'); svg.setAttribute('height', h + 'pt');
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
   document.body.appendChild(svg);
-  const rc = rough.svg(svg, { options: { seed: SEED, roughness: 1.1, bowing: 0.8, strokeWidth: 0.9, stroke: C.ink } });
-  return { svg, rc, add: (n) => { svg.appendChild(n); return n; } };
+  return { svg, draw: shapes(), add: (n) => { svg.appendChild(n); return n; } };
 }
 function el(tag, attrs, text) {
   const e = document.createElementNS(NS, tag);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
   if (text != null) e.textContent = text;
   return e;
+}
+
+// Fill colour mixed with white: (1 - k) of the colour.
+function tint(col, k = TINT) {
+  const c = [1, 3, 5].map((i) => parseInt(col.slice(i, i + 2), 16));
+  return '#' + c.map((v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')).join('');
+}
+// Shape options: stroke (default ink, 'none' for no outline), strokeWidth (default 0.9), strokeLineDash, and
+// fill with fillStyle 'solid' (default) or 'tint' (a light shade of the fill).
+function paint(o, closed = true) {
+  const a = { stroke: o.stroke ?? C.ink, 'stroke-width': +((o.strokeWidth ?? 0.9) * STROKE).toFixed(3), 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+  if (o.strokeLineDash) a['stroke-dasharray'] = o.strokeLineDash.join(' ');
+  a.fill = closed && o.fill && o.fill !== 'none' ? (o.fillStyle === 'tint' ? tint(o.fill) : o.fill) : 'none';
+  return a;
+}
+// Catmull-Rom spline through the points, as cubic Beziers.
+function spline(p) {
+  let d = `M${p[0][0]},${p[0][1]}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const p0 = p[i - 1] || p[i], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2] || p2;
+    d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+}
+// The basic shapes, as SVG elements (sizes in pt, circle and ellipse by diameter).
+function shapes() {
+  const pts = (p) => p.map((q) => q.join(',')).join(' ');
+  return {
+    rectangle: (x, y, width, height, o = {}) => el('rect', { x, y, width, height, ...paint(o) }),
+    polygon: (p, o = {}) => el('polygon', { points: pts(p), ...paint(o) }),
+    line: (x1, y1, x2, y2, o = {}) => el('line', { x1, y1, x2, y2, ...paint(o, false) }),
+    path: (d, o = {}) => el('path', { d, ...paint(o) }),
+    circle: (cx, cy, dia, o = {}) => el('circle', { cx, cy, r: dia / 2, ...paint(o) }),
+    ellipse: (cx, cy, w, h, o = {}) => el('ellipse', { cx, cy, rx: w / 2, ry: h / 2, ...paint(o) }),
+    curve: (p, o = {}) => el('path', { d: spline(p), ...paint(o, false) }),
+  };
 }
 // The web font subset lacks ≥ and →, so draw them as strokes.
 function text(S, x, y, s, o = {}) {
@@ -90,7 +129,7 @@ function text(S, x, y, s, o = {}) {
 }
 function text1(S, x, y, s, o = {}) {
   return S.add(el('text', {
-    x, y, 'font-family': 'Kalam', 'font-size': o.size || 8, 'font-weight': o.weight || 400,
+    x, y, 'font-family': FONT, 'font-size': o.size || 8, 'font-weight': o.weight || 400,
     fill: o.color || C.ink, 'text-anchor': o.anchor || 'start', 'dominant-baseline': o.base || 'middle',
     ...(o.italic ? { 'font-style': 'italic' } : {}),
   }, s));
@@ -105,11 +144,11 @@ function landMap(S, x, y, w, h, o = {}) {
   const cp = el('clipPath', { id: clip }); cp.appendChild(el('rect', { x, y, width: w, height: h })); defs.appendChild(cp);
   const inner = el('g', { 'clip-path': `url(#${clip})`, opacity: o.opacity ?? 0.55 }); g.appendChild(inner);
   const pad = 6;
-  inner.appendChild(S.rc.rectangle(x - pad, y - pad, w + 2 * pad, h + 2 * pad, { ...CLS.grass.o, stroke: 'none' }));
+  inner.appendChild(S.draw.rectangle(x - pad, y - pad, w + 2 * pad, h + 2 * pad, { ...CLS.grass.o, stroke: 'none' }));
   for (const [k, poly] of REGIONS) {
     const pts = scale(poly.map(([u, v]) => [u < 0.001 ? -0.05 : u > 0.999 ? 1.05 : u, v < 0.001 ? -0.05 : v > 0.999 ? 1.05 : v]), x, y, w, h);
     inner.appendChild(el('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: C.white }));
-    inner.appendChild(S.rc.polygon(pts, { ...CLS[k].o, stroke: C.muted, strokeWidth: 0.5, roughness: 0.9 }));
+    inner.appendChild(S.draw.polygon(pts, { ...CLS[k].o, stroke: C.muted, strokeWidth: 0.5 }));
   }
   if (o.grid) {
     const n = o.grid, cw = w / n, rows = Math.round(h / cw), ch = h / rows;
@@ -121,7 +160,7 @@ function landMap(S, x, y, w, h, o = {}) {
     const pp = scale(OSM, x, y, w, h);
     g.appendChild(el('path', { d: `M${x},${y}h${w}v${h}h${-w}Z M` + pp.map(p => p.join(',')).join(' L') + 'Z', 'fill-rule': 'evenodd', fill: C.white, opacity: o.veil, 'clip-path': `url(#${clip})` }));
   }
-  g.appendChild(S.rc.rectangle(x, y, w, h, { stroke: C.ink, strokeWidth: 1 }));
+  g.appendChild(S.draw.rectangle(x, y, w, h, { stroke: C.ink, strokeWidth: 1 }));
   g.at = (u, v) => [x + u * w, y + v * h];
   g.poly = (poly) => scale(poly, x, y, w, h);
   return g;
@@ -129,50 +168,49 @@ function landMap(S, x, y, w, h, o = {}) {
 function osmOutline(S, m, o = {}) {
   const pts = m.poly(OSM);
   S.add(el('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: C.white, opacity: o.veil ?? 0 }));
-  S.add(S.rc.polygon(pts, { stroke: C.accent, strokeWidth: 2.2, roughness: 1.2 }));
+  S.add(S.draw.polygon(pts, { stroke: C.accent, strokeWidth: 2.2 }));
   return pts;
 }
 function pin(S, x, y, s = 1) {
   // teardrop tip at (x, y)
   const r = 4.2 * s;
   const d = `M ${x} ${y} C ${x - 1.5 * s} ${y - 4 * s}, ${x - r} ${y - 6 * s}, ${x - r} ${y - 9 * s} A ${r} ${r} 0 1 1 ${x + r} ${y - 9 * s} C ${x + r} ${y - 6 * s}, ${x + 1.5 * s} ${y - 4 * s}, ${x} ${y} Z`;
-  S.add(S.rc.path(d, { fill: C.accent, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8, roughness: 0.6 }));
+  S.add(S.draw.path(d, { fill: C.accent, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8 }));
   S.add(el('circle', { cx: x, cy: y - 9 * s, r: 1.5 * s, fill: C.white }));
 }
 function pixelBox(S, cell) {
   const [x, y, w, h] = cell;
-  S.add(S.rc.rectangle(x, y, w, h, { stroke: C.accent, strokeWidth: 2, roughness: 0.6 }));
+  S.add(S.draw.rectangle(x, y, w, h, { stroke: C.accent, strokeWidth: 2 }));
 }
 function docIcon(S, x, y, w = 34, h = 26, o = {}) {
-  S.add(S.rc.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
+  S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
   const n = o.lines || 3;
   for (let i = 0; i < n; i++) {
     const ly = y + (i + 1) * h / (n + 1), lw = i === n - 1 ? w * 0.45 : w - 10;
-    S.add(S.rc.line(x + 5, ly, x + 5 + lw, ly, { stroke: C.muted, strokeWidth: 1.1, roughness: 0.8 }));
+    S.add(S.draw.line(x + 5, ly, x + 5 + lw, ly, { stroke: C.muted, strokeWidth: 1.1 }));
   }
 }
 function cameraIcon(S, x, y, w = 34, h = 24) {
-  S.add(S.rc.rectangle(x + w * 0.32, y - 4, w * 0.3, 5, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
-  S.add(S.rc.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
-  S.add(S.rc.circle(x + w / 2, y + h / 2 + 1, h * 0.62, { stroke: C.ink, strokeWidth: 1, fill: C.panel, fillStyle: 'solid', roughness: 0.5 }));
+  S.add(S.draw.rectangle(x + w * 0.32, y - 4, w * 0.3, 5, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
+  S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
+  S.add(S.draw.circle(x + w / 2, y + h / 2 + 1, h * 0.62, { stroke: C.ink, strokeWidth: 1, fill: C.panel, fillStyle: 'solid' }));
   S.add(el('circle', { cx: x + w / 2, cy: y + h / 2 + 1, r: h * 0.14, fill: C.accent }));
 }
 function arrow(S, x1, y1, x2, y2, o = {}) {
-  const col = o.color || C.ink, sw = o.width || 1;
-  if (o.curve) {
-    const [cx, cy] = o.curve;
-    S.add(S.rc.curve([[x1, y1], [cx, cy], [x2, y2]], { stroke: col, strokeWidth: sw, roughness: 0.7, disableMultiStroke: true }));
-    x1 = cx; y1 = cy;
-  } else S.add(S.rc.line(x1, y1, x2, y2, { stroke: col, strokeWidth: sw, roughness: 0.7, disableMultiStroke: true }));
-  const a = Math.atan2(y2 - y1, x2 - x1), L = 5.5;
-  for (const s of [-1, 1]) S.add(S.rc.line(x2, y2, x2 - L * Math.cos(a + s * 0.45), y2 - L * Math.sin(a + s * 0.45), { stroke: col, strokeWidth: sw, roughness: 0.5 }));
+  const col = o.color || C.ink, sw = (o.width || 1) * STROKE;
+  let d;
+  if (o.curve) { const [cx, cy] = o.curve; d = spline([[x1, y1], [cx, cy], [x2, y2]]); x1 = cx; y1 = cy; }
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 3.2 + 1.6 * sw, hw = L * 0.42;
+  const bx = x2 - L * Math.cos(a), by = y2 - L * Math.sin(a);
+  S.add(el('path', { d: d || `M${x1},${y1} L${bx},${by}`, stroke: col, 'stroke-width': +sw.toFixed(3), fill: 'none' }));
+  S.add(el('polygon', { points: `${x2},${y2} ${bx - hw * Math.sin(a)},${by + hw * Math.cos(a)} ${bx + hw * Math.sin(a)},${by - hw * Math.cos(a)}`, fill: col }));
 }
 function dashed(S, x1, y1, x2, y2, o = {}) {
   S.add(el('line', { x1, y1, x2, y2, stroke: o.color || C.muted, 'stroke-width': o.width || 0.9, 'stroke-dasharray': o.dash || '2.5 2', 'stroke-linecap': 'round' }));
 }
 function swatch(S, k, x, y, w = 10, h = 10) {
   S.add(el('rect', { x, y, width: w, height: h, fill: C.white }));
-  S.add(S.rc.rectangle(x, y, w, h, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7, roughness: 0.7 }));
+  S.add(S.draw.rectangle(x, y, w, h, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
 }
 // Label chip: swatch + name (+ optional share). Returns width.
 function chip(S, k, x, y, o = {}) {
@@ -181,9 +219,9 @@ function chip(S, k, x, y, o = {}) {
   const tw = t.getComputedTextLength(); t.remove();
   const h = o.h || 15, w = tw + 24;
   const off = !!o.off;
-  S.add(S.rc.rectangle(x, y, w, h, { fill: off ? C.white : C.panel, fillStyle: 'solid', stroke: off ? C.muted : C.ink, strokeWidth: 0.9, roughness: 0.8 }));
+  S.add(S.draw.rectangle(x, y, w, h, { fill: off ? C.white : C.panel, fillStyle: 'solid', stroke: off ? C.muted : C.ink, strokeWidth: 0.9 }));
   swatch(S, k, x + 4, y + (h - 8) / 2, 8, 8);
   text(S, x + 16, y + h / 2 + 0.3, label, { size: o.size || 7.5, weight: 500, color: off ? C.muted : C.ink });
-  if (off) S.add(S.rc.line(x - 2, y + h / 2, x + w + 2, y + h / 2, { stroke: C.accent, strokeWidth: 0.8, roughness: 1, disableMultiStroke: true }));
+  if (off) S.add(S.draw.line(x - 2, y + h / 2, x + w + 2, y + h / 2, { stroke: C.accent, strokeWidth: 0.8 }));
   return w;
 }

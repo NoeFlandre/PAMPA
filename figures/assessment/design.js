@@ -6,7 +6,7 @@
 // held out (TEST_SHARE), a class predicted when half the neighbours carry it (VOTE_SHARE).
 const W = 454;
 const hexPts = (cx, cy, r) => [0, 1, 2, 3, 4, 5].map((i) => [cx + r * Math.cos(i * Math.PI / 3), cy + r * Math.sin(i * Math.PI / 3)]);
-function hex(S, cx, cy, r, o = {}) { return S.add(S.rc.polygon(hexPts(cx, cy, r), { stroke: C.ink, strokeWidth: 0.9, roughness: 0.6, ...o })); }
+function hex(S, cx, cy, r, o = {}) { return S.add(S.draw.polygon(hexPts(cx, cy, r), { stroke: C.ink, strokeWidth: 0.9, ...o })); }
 const head = (S, x, y, s, o = {}) => text(S, x, y, s, { size: 7, weight: 500, anchor: 'middle', color: C.muted, ...o });
 const title = (S, x, y, s, o = {}) => text(S, x, y, s, { size: 8.5, weight: 600, color: C.accent, ...o });
 function dot(S, x, y, kind, r = 2.4) {
@@ -80,8 +80,8 @@ function staircase(S, x0, y0) {
     hex(S, cx, y0 + 12, 11, { fill: C.panel, fillStyle: 'solid' });
     for (let rd = 0; rd < n; rd++) {
       const y = y0 + 32 + rd * rowH, k = pos[c][rd] <= CUT;
-      S.add(S.rc.rectangle(cx - sq / 2, y, sq, sq, k ? { fill: C.panel, fillStyle: 'solid', stroke: C.accent, strokeWidth: 1.1, roughness: 0.6 }
-        : { stroke: C.muted, strokeWidth: 0.7, roughness: 0.6 }));
+      S.add(S.draw.rectangle(cx - sq / 2, y, sq, sq, k ? { fill: C.panel, fillStyle: 'solid', stroke: C.accent, strokeWidth: 1.1 }
+        : { stroke: C.muted, strokeWidth: 0.7 }));
       text(S, cx, y + sq / 2 + 0.5, String(pos[c][rd]), { size: 7.5, weight: 600, anchor: 'middle', color: k ? C.accent : C.muted });
     }
   });
@@ -93,9 +93,9 @@ function staircase(S, x0, y0) {
   head(S, (cx0 + cx0 + 5 * cw) / 2, y0 + 32 + 5 * rowH + 14, 'read round by round, cells in a fixed random order');
   // right: the cut
   stat(S, xr + 52, y0 + 60, 'first 100k', 'of this order');
-  S.add(S.rc.rectangle(xr + 26, y0 + 86, 12, 12, { fill: C.panel, fillStyle: 'solid', stroke: C.accent, strokeWidth: 1.1, roughness: 0.6 }));
+  S.add(S.draw.rectangle(xr + 26, y0 + 86, 12, 12, { fill: C.panel, fillStyle: 'solid', stroke: C.accent, strokeWidth: 1.1 }));
   text(S, xr + 44, y0 + 92.5, 'sampled', { size: 7, color: C.ink });
-  S.add(S.rc.rectangle(xr + 26, y0 + 104, 12, 12, { stroke: C.muted, strokeWidth: 0.7, roughness: 0.6 }));
+  S.add(S.draw.rectangle(xr + 26, y0 + 104, 12, 12, { stroke: C.muted, strokeWidth: 0.7 }));
   text(S, xr + 44, y0 + 110.5, 'left out', { size: 7, color: C.muted });
 }
 
@@ -124,7 +124,7 @@ function textsIn(cells, seed) {
 function splitMap(S, x0, y0, mode) {
   const cells = grid(x0, y0), pts = textsIn(cells, 11);
   for (const h of cells) hex(S, h.x, h.y, GR, h.test
-    ? { fill: C.accent, fillStyle: 'hachure', hachureGap: 2.8, fillWeight: 0.5, stroke: C.accent, strokeWidth: 1.4 }
+    ? { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.4 }
     : { stroke: C.muted, strokeWidth: 0.8 });
   const qh = cells.find((h) => h.c === 2 && h.r === 1);
   const q = { x: qh.x - 2, y: qh.y + 1 };
@@ -132,7 +132,7 @@ function splitMap(S, x0, y0, mode) {
   let nn;
   if (mode === 'location') nn = [...train].sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y)).slice(0, 5);
   else { const R = rng(5); nn = [...train].filter((p) => Math.hypot(p.x - q.x, p.y - q.y) > 55).sort(() => R() - 0.5).slice(0, 5); }
-  if (mode) for (const p of nn) S.add(S.rc.line(q.x, q.y, p.x, p.y, { stroke: C.accent, strokeWidth: 0.9, roughness: 0.5, disableMultiStroke: true }));
+  if (mode) for (const p of nn) S.add(S.draw.line(q.x, q.y, p.x, p.y, { stroke: C.accent, strokeWidth: 0.9 }));
   for (const p of pts) {
     if (p.test) { if (!(Math.abs(p.x - q.x) < 6 && Math.abs(p.y - q.y) < 6)) S.add(el('circle', { cx: p.x, cy: p.y, r: 2.1, fill: C.white, stroke: C.ink, 'stroke-width': 0.8 })); }
     else dot(S, p.x, p.y, mode && nn.includes(p) ? 'dark' : 'light', mode && nn.includes(p) ? 2.6 : 2);
@@ -144,9 +144,9 @@ function splitMap(S, x0, y0, mode) {
   return { w: GR * 2 + (COLS - 1) * 1.5 * GR, h: (ROWS + 0.5) * Math.sqrt(3) * GR, cells, q };
 }
 function splitLegend(S, x, y, o = {}) {
-  S.add(S.rc.rectangle(x, y - 5, 12, 10, { fill: C.accent, fillStyle: 'hachure', hachureGap: 2.6, fillWeight: 0.5, stroke: C.accent, strokeWidth: 1.1, roughness: 0.5 }));
+  S.add(S.draw.rectangle(x, y - 5, 12, 10, { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.1 }));
   let t = text(S, x + 16, y + 0.4, o.testLabel || 'test region', { size: 7, color: C.ink }); x += 16 + t.getBBox().width + 14;
-  S.add(S.rc.rectangle(x, y - 5, 12, 10, { stroke: C.muted, strokeWidth: 0.8, roughness: 0.5 }));
+  S.add(S.draw.rectangle(x, y - 5, 12, 10, { stroke: C.muted, strokeWidth: 0.8 }));
   t = text(S, x + 16, y + 0.4, 'train region', { size: 7, color: C.ink }); x += 16 + t.getBBox().width + 14;
   S.add(el('circle', { cx: x + 3, cy: y, r: 2.1, fill: C.white, stroke: C.ink, 'stroke-width': 0.8 }));
   t = text(S, x + 9, y + 0.4, 'test text', { size: 7, color: C.ink }); x += 9 + t.getBBox().width + 14;
@@ -165,7 +165,7 @@ function vote(S, x0, y0) {
   const nx = x0 + 92, rowH = 21;
   NEIGH.forEach((ks, i) => {
     const y = y0 + 12 + i * rowH;
-    S.add(S.rc.line(x0 + 44, y0 + 65, nx - 4, y + 7, { stroke: C.muted, strokeWidth: 0.7, roughness: 0.5, disableMultiStroke: true }));
+    S.add(S.draw.line(x0 + 44, y0 + 65, nx - 4, y + 7, { stroke: C.muted, strokeWidth: 0.7 }));
     docIcon(S, nx, y, 20, 14, { lines: 2 });
     ks.forEach((k, j) => swatch(S, k, nx + 26 + j * 13, y + 2, 10, 10));
   });
@@ -177,7 +177,7 @@ function vote(S, x0, y0) {
     const y = y0 + 26 + i * 24, on = v >= 2.5;
     swatch(S, k, tx - 16, y + 1, 10, 10);
     S.add(el('rect', { x: tx, y, width: v * unit, height: 12, fill: C.white }));
-    S.add(S.rc.rectangle(tx, y, v * unit, 12, { ...CLS[k].o, stroke: on ? C.ink : C.muted, strokeWidth: 0.8, roughness: 0.6 }));
+    S.add(S.draw.rectangle(tx, y, v * unit, 12, { ...CLS[k].o, stroke: on ? C.ink : C.muted, strokeWidth: 0.8 }));
     text(S, tx + v * unit + 4, y + 6.5, `${v} / 5`, { size: 7.5, weight: 600, color: on ? C.ink : C.muted });
   });
   const hx = tx + 2.5 * unit;
@@ -205,7 +205,7 @@ function bar(S, x, y, w, h, mix, o = {}) {
   for (const [k, s] of mix) {
     const L = w * s / 100, ghost = o.ghost && !(k in TARGET);
     S.add(el('rect', { x: cx, y, width: L, height: h, fill: C.white }));
-    S.add(S.rc.rectangle(cx, y, L, h, ghost ? { stroke: C.muted, strokeWidth: 0.6, roughness: 0.6, strokeLineDash: [2, 2] } : { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7, roughness: 0.6 }));
+    S.add(S.draw.rectangle(cx, y, L, h, ghost ? { stroke: C.muted, strokeWidth: 0.6, strokeLineDash: [2, 2] } : { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
     if (o.weights) {
       const wt = k in TARGET ? (TARGET[k] * (100 - mix.filter(([q]) => !(q in TARGET)).reduce((a, [, v]) => a + v, 0)) / 100 / s) : 0;
       text(S, cx + L / 2, y + h + 8, '×' + (wt === 0 ? '0' : wt.toFixed(1).replace(/\.0$/, '')), { size: 7, weight: 600, anchor: 'middle', color: wt === 0 ? C.muted : C.accent });
@@ -277,10 +277,10 @@ const DESIGNS = {
     const a = splitMap(S, 10, 6, null);
     // right: what each side is used for
     const x = a.w + 40;
-    S.add(S.rc.rectangle(x, 22, 14, 12, { fill: C.accent, fillStyle: 'hachure', hachureGap: 2.6, fillWeight: 0.5, stroke: C.accent, strokeWidth: 1.2, roughness: 0.5 }));
+    S.add(S.draw.rectangle(x, 22, 14, 12, { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.2 }));
     title(S, x + 22, 28, '20% of H3 res-2 regions');
     text(S, x + 22, 41, 'their sampled texts are scored', { size: 7.5, color: C.ink });
-    S.add(S.rc.rectangle(x, 66, 14, 12, { stroke: C.muted, strokeWidth: 0.9, roughness: 0.5 }));
+    S.add(S.draw.rectangle(x, 66, 14, 12, { stroke: C.muted, strokeWidth: 0.9 }));
     text(S, x + 22, 72, 'other regions', { size: 8.5, weight: 600, color: C.ink });
     text(S, x + 22, 85, 'their sampled texts are the only', { size: 7.5, color: C.ink });
     text(S, x + 22, 96, 'neighbours kNN can use', { size: 7.5, color: C.ink });
@@ -322,9 +322,9 @@ const DESIGNS = {
   },
 };
 function splitLegendSmall(S, x, y) {
-  S.add(S.rc.rectangle(x, y - 5, 12, 10, { fill: C.accent, fillStyle: 'hachure', hachureGap: 2.6, fillWeight: 0.5, stroke: C.accent, strokeWidth: 1.1, roughness: 0.5 }));
+  S.add(S.draw.rectangle(x, y - 5, 12, 10, { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.1 }));
   let t = text(S, x + 16, y + 0.4, 'test 20%', { size: 7, color: C.ink }); x += 16 + t.getBBox().width + 10;
-  S.add(S.rc.rectangle(x, y - 5, 12, 10, { stroke: C.muted, strokeWidth: 0.8, roughness: 0.5 }));
+  S.add(S.draw.rectangle(x, y - 5, 12, 10, { stroke: C.muted, strokeWidth: 0.8 }));
   t = text(S, x + 16, y + 0.4, 'train', { size: 7, color: C.ink }); x += 16 + t.getBBox().width + 10;
   dot(S, x + 3, y, 'dark', 2.6); text(S, x + 9, y + 0.4, 'k nearest by text', { size: 7, color: C.ink });
 }

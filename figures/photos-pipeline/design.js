@@ -8,7 +8,7 @@ function tick(S, mx, my, s = 1) {
 
 // ---------- icons (centred on cx, cy) ----------
 const pi = {
-  ring(S, cx, cy, r) { S.add(S.rc.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid', roughness: 0.6 })); },
+  ring(S, cx, cy, r) { S.add(S.draw.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid' })); },
   // photo sharing: a small camera
   camera(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
@@ -27,7 +27,7 @@ const pi = {
   // media archive: W
   wiki(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
-    S.add(el('text', { x: cx, y: cy + r * 0.42, 'text-anchor': 'middle', 'font-family': 'Kalam', 'font-weight': 600, 'font-size': r * 1.2, fill: C.ink }, 'W'));
+    S.add(el('text', { x: cx, y: cy + r * 0.42, 'text-anchor': 'middle', 'font-family': FONT, 'font-weight': 600, 'font-size': r * 1.2, fill: C.ink }, 'W'));
   },
   // citizen science: a leaf
   leaf(S, cx, cy, r = 7) {
@@ -49,7 +49,7 @@ const pi = {
   },
   // H3 cells, one crowded and capped (kept dots in accent, dropped ones hollow)
   hexes(S, cx, cy, r = 11) {
-    const hex = (x, y, o) => S.add(S.rc.polygon([0, 1, 2, 3, 4, 5].map(i => [x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3)]), { stroke: C.ink, strokeWidth: 0.8, roughness: 0.6, ...o }));
+    const hex = (x, y, o) => S.add(S.draw.polygon([0, 1, 2, 3, 4, 5].map(i => [x + r * Math.cos(i * Math.PI / 3), y + r * Math.sin(i * Math.PI / 3)]), { stroke: C.ink, strokeWidth: 0.8, ...o }));
     const dx = 1.5 * r, dy = Math.sqrt(3) / 2 * r;
     const cells = [[cx - dx, cy - dy], [cx - dx, cy + dy], [cx, cy], [cx + dx, cy - dy], [cx + dx, cy + dy], [cx, cy - 2 * dy], [cx, cy + 2 * dy]];
     cells.forEach(([x, y], i) => hex(x, y, i === 2 ? { fill: C.panel, fillStyle: 'solid', stroke: C.accent, strokeWidth: 1.4 } : {}));
@@ -68,8 +68,8 @@ const pi = {
   // one photo: frame, hills, sun
   photo(S, cx, cy, w = 38, h = 30) {
     const x = cx - w / 2, y = cy - h / 2;
-    S.add(S.rc.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
-    S.add(S.rc.polygon([[x + 3, y + h - 3], [x + w * 0.35, y + h * 0.42], [x + w * 0.55, y + h * 0.65], [x + w * 0.72, y + h * 0.5], [x + w - 3, y + h - 3]], { fill: C.accent, fillStyle: 'hachure', hachureGap: 2.4, fillWeight: 0.5, stroke: C.accent, strokeWidth: 1, roughness: 0.7 }));
+    S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
+    S.add(S.draw.polygon([[x + 3, y + h - 3], [x + w * 0.35, y + h * 0.42], [x + w * 0.55, y + h * 0.65], [x + w * 0.72, y + h * 0.5], [x + w - 3, y + h - 3]], { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1 }));
     S.add(el('circle', { cx: x + w * 0.76, cy: y + h * 0.27, r: 2.6, fill: C.light }));
   },
   // a caption: document with a model chip
@@ -77,7 +77,7 @@ const pi = {
     const w = o.w || 34, h = o.h || 20;
     docIcon(S, x, y, w, h, { lines: 2 });
     const cw = o.cw || 24;
-    S.add(S.rc.rectangle(x + w - cw + 6, y - 5, cw, 10, { fill: C.accent, fillStyle: 'solid', stroke: 'none', roughness: 0.4 }));
+    S.add(S.draw.rectangle(x + w - cw + 6, y - 5, cw, 10, { fill: C.accent, fillStyle: 'solid', stroke: 'none' }));
     text(S, x + w - cw / 2 + 6, y + 0.3, name, { size: 6, weight: 600, color: C.white, anchor: 'middle' });
   },
   vector(S, x, y, seed = 0, n = 5, k = 1) {
@@ -87,15 +87,15 @@ const pi = {
   cosine(S, cx, cy, s = 22) {
     const ox = cx - s / 2, oy = cy + s * 0.32;
     const a1 = -0.62, a2 = -0.22, L = s;
-    S.add(S.rc.line(ox, oy, ox + L * Math.cos(a1), oy + L * Math.sin(a1), { stroke: C.accent, strokeWidth: 1.3, roughness: 0.5 }));
-    S.add(S.rc.line(ox, oy, ox + L * Math.cos(a2), oy + L * Math.sin(a2), { stroke: C.accent, strokeWidth: 1.3, roughness: 0.5 }));
+    S.add(S.draw.line(ox, oy, ox + L * Math.cos(a1), oy + L * Math.sin(a1), { stroke: C.accent, strokeWidth: 1.3 }));
+    S.add(S.draw.line(ox, oy, ox + L * Math.cos(a2), oy + L * Math.sin(a2), { stroke: C.accent, strokeWidth: 1.3 }));
     const R = s * 0.48;
     S.add(el('path', { d: `M${ox + R * Math.cos(a1)},${oy + R * Math.sin(a1)} A${R},${R} 0 0 1 ${ox + R * Math.cos(a2)},${oy + R * Math.sin(a2)}`, stroke: C.ink, 'stroke-width': 0.8, fill: 'none' }));
     S.add(el('circle', { cx: ox, cy: oy, r: 1.3, fill: C.ink }));
   },
   // image embedding (SigLIP2) + landscape score gauge
   score(S, x, y, w = 26, v = 0.72) {
-    S.add(S.rc.rectangle(x, y, w, 6, { stroke: C.ink, strokeWidth: 0.7, fill: C.white, fillStyle: 'solid', roughness: 0.4 }));
+    S.add(S.draw.rectangle(x, y, w, 6, { stroke: C.ink, strokeWidth: 0.7, fill: C.white, fillStyle: 'solid' }));
     S.add(el('rect', { x: x + 0.8, y: y + 0.8, width: (w - 1.6) * v, height: 4.4, fill: C.light }));
   },
   pennant(S, x, y, s = 1) {
@@ -110,7 +110,7 @@ function flagTable(S, x, y0, o = {}) {
   const w = o.w || 62, h = o.h || 12, gap = o.gap || 4;
   FLAGS.forEach((f, i) => {
     const y = y0 + i * (h + gap);
-    S.add(S.rc.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8, roughness: 0.6 }));
+    S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8 }));
     pi.pennant(S, x + 7, y + h / 2 + 0.6, 0.95);
     text(S, x + 15, y + h / 2 + 0.3, f, { size: 6.4, weight: 500 });
   });
@@ -227,12 +227,12 @@ const DESIGNS = {
       ['captions ×2', (x) => { pi.caption(S, x - 15, cy - 14, 'Gemma', { w: 26, h: 14, cw: 23 }); pi.caption(S, x - 11, cy + 3, 'LFM', { w: 26, h: 14, cw: 17 }); }],
       ['Harrier', (x) => { pi.vector(S, x - 13, cy - 8, 0); pi.vector(S, x - 13, cy + 3, 2); }],
       ['cosine', (x) => pi.cosine(S, x, cy, 22)],
-      ['flags', (x) => { for (let i = 0; i < 3; i++) { S.add(S.rc.rectangle(x - 13, cy - 13 + i * 9, 26, 7, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.7, roughness: 0.5 })); pi.pennant(S, x - 8, cy - 9 + i * 9, 0.7); } }],
+      ['flags', (x) => { for (let i = 0; i < 3; i++) { S.add(S.draw.rectangle(x - 13, cy - 13 + i * 9, 26, 7, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.7 })); pi.pennant(S, x - 8, cy - 9 + i * 9, 0.7); } }],
     ];
     const x0 = 30, step = (PW - 60) / 6;
     st.forEach(([lab, f], i) => {
       const cx = x0 + i * step;
-      S.add(S.rc.circle(cx, cy, 48, { fill: C.panel, fillStyle: 'solid', stroke: 'none', roughness: 0.5 }));
+      S.add(S.draw.circle(cx, cy, 48, { fill: C.panel, fillStyle: 'solid', stroke: 'none' }));
       f(cx);
       text(S, cx, cy + 33, lab, { size: 7, anchor: 'middle', weight: 500 });
       if (i < 6) arrow(S, cx + 26, cy, cx + step - 26, cy, { width: 0.9 });
@@ -251,7 +251,7 @@ const DESIGNS = {
   // C. Two rows: collect photos, then describe them.
   C_two_rows() {
     const H = 170, S = mkSvg(PW, H), r1 = 44, r2 = 128;
-    S.add(S.rc.rectangle(4, 4, PW - 8, 82, { fill: C.panel, fillStyle: 'solid', stroke: 'none', roughness: 0.5 }));
+    S.add(S.draw.rectangle(4, 4, PW - 8, 82, { fill: C.panel, fillStyle: 'solid', stroke: 'none' }));
     text(S, 12, 14, 'photos', { size: 7, weight: 600, color: C.accent });
     text(S, 12, 96, 'text', { size: 7, weight: 600, color: C.accent });
     const ys = [r1 - 28, r1 - 14, r1, r1 + 14, r1 + 28];

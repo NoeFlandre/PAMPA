@@ -6,40 +6,40 @@ const ic = {
   extracts(S, cx, cy, s = 30) {           // stack of map tiles
     for (let i = 2; i >= 0; i--) {
       const x = cx - s / 2 + i * 4 - 4, y = cy - s / 2 + 4 - i * 4 + 4;
-      S.add(S.rc.rectangle(x, y, s - 8, s - 8, { fill: i ? C.white : C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9, roughness: 0.8 }));
+      S.add(S.draw.rectangle(x, y, s - 8, s - 8, { fill: i ? C.white : C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
     }
     const x0 = cx - s / 2 - 4, y0 = cy - s / 2 + 8;
-    S.add(S.rc.polygon([[x0 + 5, y0 + 6], [x0 + 13, y0 + 3], [x0 + 16, y0 + 10], [x0 + 8, y0 + 14]], { stroke: C.accent, strokeWidth: 1.1, roughness: 0.7 }));
-    S.add(S.rc.polygon([[x0 + 14, y0 + 15], [x0 + 19, y0 + 13], [x0 + 20, y0 + 19], [x0 + 15, y0 + 19]], { stroke: C.accent, strokeWidth: 1.1, roughness: 0.6 }));
+    S.add(S.draw.polygon([[x0 + 5, y0 + 6], [x0 + 13, y0 + 3], [x0 + 16, y0 + 10], [x0 + 8, y0 + 14]], { stroke: C.accent, strokeWidth: 1.1 }));
+    S.add(S.draw.polygon([[x0 + 14, y0 + 15], [x0 + 19, y0 + 13], [x0 + 20, y0 + 19], [x0 + 15, y0 + 19]], { stroke: C.accent, strokeWidth: 1.1 }));
   },
   areas(S, cx, cy, s = 30) {               // closed polygon kept, open way dropped
     const h = s / 2;
-    S.add(S.rc.polygon([[cx - h, cy - 2], [cx - h + 9, cy - h + 2], [cx + 1, cy - 4], [cx - 3, cy + h - 3], [cx - h + 2, cy + h - 4]], { fill: C.accent, fillStyle: 'hachure', hachureGap: 2.6, fillWeight: 0.5, stroke: C.accent, strokeWidth: 1.4, roughness: 0.8 }));
-    S.add(S.rc.curve([[cx + 5, cy + h - 4], [cx + 9, cy - 3], [cx + 13, cy + 3], [cx + h + 2, cy - h + 3]], { stroke: C.muted, strokeWidth: 1, roughness: 0.6 }));
-    S.add(S.rc.line(cx + 6, cy - h + 3, cx + h + 2, cy + h - 3, { stroke: C.ink, strokeWidth: 1, roughness: 0.5 }));
+    S.add(S.draw.polygon([[cx - h, cy - 2], [cx - h + 9, cy - h + 2], [cx + 1, cy - 4], [cx - 3, cy + h - 3], [cx - h + 2, cy + h - 4]], { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.4 }));
+    S.add(S.draw.curve([[cx + 5, cy + h - 4], [cx + 9, cy - 3], [cx + 13, cy + 3], [cx + h + 2, cy - h + 3]], { stroke: C.muted, strokeWidth: 1 }));
+    S.add(S.draw.line(cx + 6, cy - h + 3, cx + h + 2, cy + h - 3, { stroke: C.ink, strokeWidth: 1 }));
   },
   www(S, cx, cy, r = 9) {
-    S.add(S.rc.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid', roughness: 0.6 }));
-    S.add(S.rc.ellipse(cx, cy, r, 2 * r, { stroke: C.accent, strokeWidth: 0.7, roughness: 0.5 }));
-    S.add(S.rc.line(cx - r, cy, cx + r, cy, { stroke: C.accent, strokeWidth: 0.7, roughness: 0.4 }));
+    S.add(S.draw.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid' }));
+    S.add(S.draw.ellipse(cx, cy, r, 2 * r, { stroke: C.accent, strokeWidth: 0.7 }));
+    S.add(S.draw.line(cx - r, cy, cx + r, cy, { stroke: C.accent, strokeWidth: 0.7 }));
   },
   wiki(S, cx, cy, r = 9) {
-    S.add(S.rc.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid', roughness: 0.6 }));
-    S.add(el('text', { x: cx, y: cy + r * 0.42, 'text-anchor': 'middle', 'font-family': 'Kalam', 'font-weight': 600, 'font-size': r * 1.2, fill: C.ink }, 'W'));
+    S.add(S.draw.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid' }));
+    S.add(el('text', { x: cx, y: cy + r * 0.42, 'text-anchor': 'middle', 'font-family': FONT, 'font-weight': 600, 'font-size': r * 1.2, fill: C.ink }, 'W'));
   },
   tag(S, cx, cy, r = 9) {                  // OSM description tag
     const x = cx - r, y = cy - r * 0.7, w = 2 * r, h = 1.4 * r;
-    S.add(S.rc.polygon([[x + 5, y], [x + w, y], [x + w, y + h], [x + 5, y + h], [x, y + h / 2]], { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid', roughness: 0.6 }));
+    S.add(S.draw.polygon([[x + 5, y], [x + w, y], [x + w, y + h], [x + 5, y + h], [x, y + h / 2]], { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid' }));
     S.add(el('circle', { cx: x + 5, cy: y + h / 2, r: 1.3, fill: C.accent }));
-    S.add(S.rc.line(x + 9, y + h / 2 - 2, x + w - 3, y + h / 2 - 2, { stroke: C.muted, strokeWidth: 0.8, roughness: 0.4 }));
-    S.add(S.rc.line(x + 9, y + h / 2 + 2, x + w - 6, y + h / 2 + 2, { stroke: C.muted, strokeWidth: 0.8, roughness: 0.4 }));
+    S.add(S.draw.line(x + 9, y + h / 2 - 2, x + w - 3, y + h / 2 - 2, { stroke: C.muted, strokeWidth: 0.8 }));
+    S.add(S.draw.line(x + 9, y + h / 2 + 2, x + w - 6, y + h / 2 + 2, { stroke: C.muted, strokeWidth: 0.8 }));
   },
   sources(S, cx, cy) {                     // three source icons stacked
     ic.www(S, cx, cy - 20, 8); ic.wiki(S, cx, cy, 8); ic.tag(S, cx, cy + 20, 8);
   },
   lang(S, cx, cy, s = 30) {                // speech bubble with language codes
     const x = cx - s / 2 - 2, y = cy - s / 2 + 2, w = s + 4, h = s - 8;
-    S.add(S.rc.path(`M${x},${y} h${w} v${h} h${-w * 0.55} l-6,6 l1,-6 h${-w * 0.45 + 5} Z`, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid', roughness: 0.6 }));
+    S.add(S.draw.path(`M${x},${y} h${w} v${h} h${-w * 0.55} l-6,6 l1,-6 h${-w * 0.45 + 5} Z`, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: 'solid' }));
     text(S, cx, y + h * 0.33, 'fr  ja', { size: 6.5, weight: 600, color: C.accent, anchor: 'middle' });
     text(S, cx, y + h * 0.72, 'sw  de', { size: 6.5, weight: 600, color: C.accent, anchor: 'middle' });
   },
@@ -47,7 +47,7 @@ const ic = {
     const x = cx - s / 2;
     for (let i = 0; i < 4; i++) {
       const y = cy - s / 2 + i * 8 + 1, w = [s, s - 6, s - 2, s - 12][i];
-      S.add(S.rc.rectangle(x + (i % 2) * 2, y, w, 5.5, { stroke: C.ink, strokeWidth: 0.8, fill: i === 1 ? C.panel : C.white, fillStyle: 'solid', roughness: 0.6 }));
+      S.add(S.draw.rectangle(x + (i % 2) * 2, y, w, 5.5, { stroke: C.ink, strokeWidth: 0.8, fill: i === 1 ? C.panel : C.white, fillStyle: 'solid' }));
     }
   },
   relevance(S, cx, cy, s = 30) {           // sentence strips with ✓ / ✗ from two models
@@ -55,7 +55,7 @@ const ic = {
     const rows = [[1, 1], [0, 0], [1, 0]];
     rows.forEach((r, i) => {
       const y = cy - 13 + i * 10;
-      S.add(S.rc.rectangle(x - 2, y, s - 12, 6, { stroke: C.ink, strokeWidth: 0.8, fill: C.white, fillStyle: 'solid', roughness: 0.6 }));
+      S.add(S.draw.rectangle(x - 2, y, s - 12, 6, { stroke: C.ink, strokeWidth: 0.8, fill: C.white, fillStyle: 'solid' }));
       r.forEach((ok, k) => {
         const mx = x + s - 10 + k * 7, my = y + 3;
         if (ok) S.add(el('path', { d: `M${mx - 2.4},${my} l1.8,2 l3.2,-4.2`, stroke: C.accent, 'stroke-width': 1.3, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
@@ -65,12 +65,12 @@ const ic = {
   },
   enEmbed(S, cx, cy, s = 30) {             // EN chip + vector
     const x = cx - s / 2 - 2, y = cy - s / 2 + 2;
-    S.add(S.rc.rectangle(x, y, 16, 12, { stroke: C.ink, strokeWidth: 0.9, fill: C.panel, fillStyle: 'solid', roughness: 0.6 }));
+    S.add(S.draw.rectangle(x, y, 16, 12, { stroke: C.ink, strokeWidth: 0.9, fill: C.panel, fillStyle: 'solid' }));
     text(S, x + 8, y + 6.3, 'EN', { size: 6.5, weight: 600, anchor: 'middle' });
     const shades = [C.accent, C.light, C.panel, C.accent, C.light, C.muted, C.panel, C.accent];
     shades.forEach((f, i) => {
       const vx = x + 21 + (i % 2) * 6, vy = y + Math.floor(i / 2) * 6.5;
-      S.add(S.rc.rectangle(vx, vy, 5, 5, { stroke: C.ink, strokeWidth: 0.5, fill: f, fillStyle: 'solid', roughness: 0.4 }));
+      S.add(S.draw.rectangle(vx, vy, 5, 5, { stroke: C.ink, strokeWidth: 0.5, fill: f, fillStyle: 'solid' }));
     });
   },
 };
@@ -97,7 +97,7 @@ const DESIGNS = {
     const x0 = 30, step = (PW - 60) / 6, cy = 40;
     STAGES.forEach(([k, lab], i) => {
       const cx = x0 + i * step;
-      S.add(S.rc.circle(cx, cy, 46, { fill: C.panel, fillStyle: 'solid', stroke: 'none', roughness: 0.5 }));
+      S.add(S.draw.circle(cx, cy, 46, { fill: C.panel, fillStyle: 'solid', stroke: 'none' }));
       ic[k](S, cx, cy, 26);
       text(S, cx, cy + 32, lab, { size: 7, anchor: 'middle', weight: 500 });
       if (i < 6) arrow(S, cx + 25, cy, cx + step - 25, cy, { width: 0.9 });
@@ -115,7 +115,7 @@ const DESIGNS = {
     const cy = 72, L = 8, M = 200, R = PW - 8;
     // band: wide (846M) -> narrow (2.62M) -> wide (98.4M)
     const band = [[L, cy - 44], [M - 45, cy - 24], [M + 5, cy - 24], [R, cy - 40], [R, cy + 40], [M + 5, cy + 24], [M - 45, cy + 24], [L, cy + 44]];
-    S.add(S.rc.polygon(band, { fill: C.panel, fillStyle: 'solid', stroke: C.light, strokeWidth: 0.9, roughness: 0.6 }));
+    S.add(S.draw.polygon(band, { fill: C.panel, fillStyle: 'solid', stroke: C.light, strokeWidth: 0.9 }));
     // stations along the band
     const xs = [34, 98, 175, 250, 310, 370, 428];
     STAGES.forEach(([k, lab], i) => {
@@ -137,7 +137,7 @@ const DESIGNS = {
   C_two_rows() {
     const H = 176, S = mkSvg(PW, H);
     const r1 = 44, r2 = 136;
-    S.add(S.rc.rectangle(4, 4, PW - 8, 82, { fill: C.panel, fillStyle: 'solid', stroke: 'none', roughness: 0.5 }));
+    S.add(S.draw.rectangle(4, 4, PW - 8, 82, { fill: C.panel, fillStyle: 'solid', stroke: 'none' }));
     text(S, 12, 14, 'OSM', { size: 7, weight: 600, color: C.accent });
     text(S, 12, 102, 'text', { size: 7, weight: 600, color: C.accent });
     ic.extracts(S, 56, r1, 28); text(S, 54, r1 + 26, 'OSM extracts', { size: 7, anchor: 'middle', weight: 500 });
@@ -166,10 +166,10 @@ const DESIGNS = {
   D_example(N = { poly: '2.60M', sent: '99.9M', lfm: '31.8%', gemma: '36.2%' }) {
     const H = 132, S = mkSvg(PW, H), cy = 66;
     // 1. a single polygon on a tiny map
-    S.add(S.rc.rectangle(6, cy - 30, 70, 60, { fill: C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
+    S.add(S.draw.rectangle(6, cy - 30, 70, 60, { fill: C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
     const pg = [[18, cy - 14], [46, cy - 22], [64, cy - 2], [50, cy + 20], [22, cy + 14]];
-    S.add(S.rc.polygon(pg, { fill: C.accent, fillStyle: 'hachure', hachureGap: 3, fillWeight: 0.5, stroke: C.accent, strokeWidth: 2 }));
-    S.add(S.rc.curve([[10, cy + 26], [36, cy + 22], [70, cy + 27]], { stroke: C.muted, strokeWidth: 1 }));
+    S.add(S.draw.polygon(pg, { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 2 }));
+    S.add(S.draw.curve([[10, cy + 26], [36, cy + 22], [70, cy + 27]], { stroke: C.muted, strokeWidth: 1 }));
     // 2. three sources fan out
     const sy = [cy - 34, cy, cy + 34], sx = 120;
     ic.www(S, sx, sy[0], 9); ic.wiki(S, sx, sy[1], 9); ic.tag(S, sx, sy[2], 9);
@@ -180,7 +180,7 @@ const DESIGNS = {
       const y = sy[i] - 10;
       arrow(S, sx + 12, sy[i], dx - 3, sy[i], { width: 0.8, color: C.muted });
       docIcon(S, dx, y, 30, 20, { lines: 2 });
-      S.add(S.rc.rectangle(dx + 20, y - 5, 15, 10, { fill: C.accent, fillStyle: 'solid', stroke: 'none', roughness: 0.4 }));
+      S.add(S.draw.rectangle(dx + 20, y - 5, 15, 10, { fill: C.accent, fillStyle: 'solid', stroke: 'none' }));
       text(S, dx + 27.5, y + 0.3, l, { size: 6.5, weight: 600, color: C.white, anchor: 'middle' });
     });
     // 4. sentences with two relevance ticks, EN, and a vector for the relevant ones
@@ -191,14 +191,14 @@ const DESIGNS = {
     marks.forEach((r, i) => {
       const y = cy - 33 + i * 11.5;
       const w = [92, 70, 84, 64, 80, 74][i];
-      S.add(S.rc.rectangle(tx, y, w, 8, { stroke: C.ink, strokeWidth: 0.8, fill: C.white, fillStyle: 'solid', roughness: 0.6 }));
-      S.add(S.rc.line(tx + 4, y + 4, tx + w - 6, y + 4, { stroke: C.muted, strokeWidth: 0.8, roughness: 0.3 }));
+      S.add(S.draw.rectangle(tx, y, w, 8, { stroke: C.ink, strokeWidth: 0.8, fill: C.white, fillStyle: 'solid' }));
+      S.add(S.draw.line(tx + 4, y + 4, tx + w - 6, y + 4, { stroke: C.muted, strokeWidth: 0.8 }));
       r.forEach((ok, k) => {
         const mx = k ? c2 : c1, my = y + 4;
         if (ok) S.add(el('path', { d: `M${mx - 2.6},${my} l2,2.2 l3.4,-4.6`, stroke: C.accent, 'stroke-width': 1.4, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
         else S.add(el('path', { d: `M${mx - 2},${my - 2} l4,4 M${mx + 2},${my - 2} l-4,4`, stroke: C.muted, 'stroke-width': 1.1, fill: 'none', 'stroke-linecap': 'round' }));
       });
-      S.add(S.rc.rectangle(ex, y, 13, 8, { stroke: C.ink, strokeWidth: 0.6, fill: C.panel, fillStyle: 'solid', roughness: 0.4 }));
+      S.add(S.draw.rectangle(ex, y, 13, 8, { stroke: C.ink, strokeWidth: 0.6, fill: C.panel, fillStyle: 'solid' }));
       text(S, ex + 6.5, y + 4.3, 'EN', { size: 5.2, weight: 600, anchor: 'middle' });
       // only relevant sentences get a vector: LFM2.5 said yes (or failed and Gemma said yes, not drawn)
       if (r[0]) for (let j = 0; j < 5; j++) S.add(el('rect', { x: vx + j * 5.2, y: y + 1.2, width: 4.2, height: 5.6, fill: [C.accent, C.light, C.panel, C.muted, C.accent][(i + j) % 5], stroke: C.ink, 'stroke-width': 0.3 }));
