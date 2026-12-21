@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 
 import polars as pl
@@ -91,13 +92,30 @@ def test_with_nllb_of_only_unknown_languages_is_empty_with_the_columns():
 def test_provenance_records_the_run(monkeypatch):
     monkeypatch.setenv("CODE_COMMIT", "a" * 40)
     monkeypatch.setenv("OAR_JOB_ID", "42")
-    nllb = generate.provenance(config.model(config.NLLB), "GPU", ["polars"])
-    assert nllb["backend"] == "ctranslate2"
-    assert nllb["dtype"] == "float16"
-    assert nllb["prompt_version"] == "6"
-    assert nllb["budget_ceiling"] == 1020
-    assert nllb["job_id"] == "42"
-    assert nllb["software"].startswith("polars=")
+    monkeypatch.setattr(generate.platform, "node", lambda: "chuc-3")
+    monkeypatch.setattr(generate, "version", lambda name: {"polars": "2.2", "vllm": "0.9"}[name])
+    nllb = generate.provenance(config.model(config.NLLB), "GPU", ["polars", "vllm"])
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00", nllb.pop("generated_at"))
+    assert nllb == {
+        "cached": False,
+        "model_repo": "facebook/nllb-200-3.3B",
+        "model_revision": config.model(config.NLLB).revision,
+        "prompt_template": "nllb_tag",
+        "prompt_version": "6",
+        "decoding": "greedy",
+        "seed": 0,
+        "budget_ratio": 3.0,
+        "budget_floor": 32,
+        "budget_ceiling": 1020,
+        "thinking": "not_applicable",
+        "dtype": "float16",
+        "backend": "ctranslate2",
+        "software": "polars=2.2; vllm=0.9",
+        "gpu": "GPU",
+        "node": "chuc-3",
+        "job_id": "42",
+        "code_commit": "a" * 40,
+    }
     qwen = generate.provenance(config.model("qwen3.8-27b"), "GPU", [])
     assert (qwen["backend"], qwen["dtype"], qwen["prompt_template"], qwen["prompt_version"]) == (
         "vllm",

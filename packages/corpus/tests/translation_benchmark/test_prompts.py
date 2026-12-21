@@ -5,9 +5,12 @@ class Tokenizer:
     """Renders a chat as ``<user>content|options</user>`` and counts one token per word."""
 
     def apply_chat_template(self, conversation, **options):
-        content = conversation[0]["content"]
-        extra = {k: v for k, v in options.items() if k not in {"tokenize", "add_generation_prompt"}}
-        return f"<user>{content}|{extra}</user>"
+        extra = dict(options)
+        # text, ending on the model's turn
+        assert (extra.pop("tokenize"), extra.pop("add_generation_prompt")) == (False, True)
+        [turn] = conversation
+        assert turn["role"] == "user"
+        return f"<user>{turn['content']}|{extra}</user>"
 
     def encode(self, text, *, add_special_tokens):
         return [len(word) for word in text.split()] + ([0] if add_special_tokens else [])
@@ -26,7 +29,8 @@ def test_qwen_turns_thinking_off():
 
 def test_translategemma_names_the_language_or_falls_back_to_the_plain_instruction():
     coded = prompts.prompt("translategemma", Tokenizer(), "Hallo", "de")
-    assert "'source_lang_code': 'de'" in coded.text
+    content = [{"type": "text", "source_lang_code": "de", "target_lang_code": "en", "text": "Hallo"}]
+    assert coded.text == f"<user>{content}|{{}}</user>"
     plain = prompts.prompt("translategemma", Tokenizer(), "Silav", None)
     assert (
         plain.text
