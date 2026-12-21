@@ -149,3 +149,16 @@ def test_the_waits_never_shrink_and_stay_under_the_cap(attempts, first_s):
     assert len(slept) == attempts - 1
     assert slept == sorted(slept)
     assert all(0 < wait <= retry.MAX_WAIT_S for wait in slept)
+
+
+def test_pacer_spaces_the_calls_of_one_process():
+    now, slept = [0.0], []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        now[0] += seconds
+
+    pacer = retry.Pacer(2.5, clock=lambda: now[0], sleep=sleep)
+    for _ in range(3):
+        pacer.wait()
+    assert slept == [0.4, 0.4]

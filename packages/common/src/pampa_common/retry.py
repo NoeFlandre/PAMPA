@@ -5,12 +5,13 @@ an unknown host, as ``requests`` and ``urllib`` raise, or the ``TransportError``
 server asks to slow down (429 Too Many Requests) or when it failed (5xx). Any other answer is final and raised
 at once: a missing file stays missing, a refused token stays refused. The server's ``Retry-After`` sets the
 wait; otherwise it doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a
-job's log shows it.
+job's log shows it. ``Pacer`` keeps a process under a request rate, so that it rarely needs a retry at all.
 """
 
 from __future__ import annotations
 
 import sys
+import threading
 import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING, TypeVar, cast
@@ -80,3 +81,27 @@ def retry(
             sys.stderr.write(f"{error}: retry {attempt + 1} of {attempts - 1} in {wait:.0f} s\n")
             (sleep or time.sleep)(wait)
     return call()
+
+
+class Pacer:
+    """Spaces the calls of one process so that it makes at most ``per_second`` of them, on average."""
+
+    def __init__(
+        self,
+        per_second: float,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._gap = 1.0 / per_second
+        self._clock, self._sleep = clock, sleep
+        self._next = 0.0
+        self._lock = threading.Lock()
+
+    def wait(self) -> None:
+        """Block until the next call may start."""
+        with self._lock:
+            now = self._clock()
+            start = max(now, self._next)
+            self._next = start + self._gap
+        if start > now:
+            self._sleep(start - now)

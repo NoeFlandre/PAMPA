@@ -6,9 +6,7 @@ is transient (``pampa_common.retry``).
 
 import contextlib
 import shutil
-import threading
-import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
 from typing import NewType
@@ -26,6 +24,7 @@ from huggingface_hub import (
 from huggingface_hub.errors import EntryNotFoundError
 from pampa_common import retry
 from pampa_common.log import say
+from pampa_common.retry import Pacer
 
 from pampa_corpus import contracts
 
@@ -213,30 +212,6 @@ def release(repo_id: str, number: int, tag_name: str) -> None:
         api.change_discussion_status(repo_id, number, "open", repo_type="dataset")
     api.merge_pull_request(repo_id, number, repo_type="dataset")
     api.create_tag(repo_id, tag=tag_name, repo_type="dataset")
-
-
-class Pacer:
-    """Spaces the calls of one process so that it makes at most ``per_second`` of them, on average."""
-
-    def __init__(
-        self,
-        per_second: float,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
-        self._gap = 1.0 / per_second
-        self._clock, self._sleep = clock, sleep
-        self._next = 0.0
-        self._lock = threading.Lock()
-
-    def wait(self) -> None:
-        """Block until the next call may start."""
-        with self._lock:
-            now = self._clock()
-            start = max(now, self._next)
-            self._next = start + self._gap
-        if start > now:
-            self._sleep(start - now)
 
 
 PACER = Pacer(DOWNLOADS_PER_SECOND)
