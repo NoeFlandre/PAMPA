@@ -1,5 +1,3 @@
-import pytest
-
 from pampa_corpus.translation_benchmark import prompts
 
 
@@ -41,11 +39,6 @@ def test_plamo_uses_its_format_with_the_bos_and_stops():
     assert "<|plamo:tag|>input<|plamo:msg|>こんにちは" in made.text
     assert made.special_tokens
     assert made.stop == prompts.PLAMO_STOP
-
-
-def test_an_unknown_template_is_refused():
-    with pytest.raises(ValueError, match="no prompt template 'nllb_tag'"):
-        prompts.prompt("nllb_tag", Tokenizer(), "x", None)
 
 
 def test_budget_is_three_times_the_source_tokens_at_least_32():

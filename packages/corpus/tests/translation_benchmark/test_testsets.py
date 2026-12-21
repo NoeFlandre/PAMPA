@@ -18,7 +18,7 @@ def test_flores_pairs_on_id_and_leaves_out_empty_sources():
 
 def test_lines_pair_by_position_and_refuse_a_length_mismatch():
     assert testsets.pair_lines(["a", "b"], ["A", "B"]) == [("0", "a", "A"), ("1", "b", "B")]
-    with pytest.raises(ValueError, match="2 sources for 1"):
+    with pytest.raises(ValueError, match="shorter"):
         testsets.pair_lines(["a", "b"], ["A"])
 
 

@@ -91,8 +91,6 @@ TEMPLATES: dict[str, Callable[[Tokenizer, str, str | None], Prompt]] = {
 
 def prompt(template: str, tokenizer: Tokenizer, source: str, code: str | None) -> Prompt:
     """The prompt of ``template`` for ``source``, with ``code`` the language's prompt code, if any."""
-    if template not in TEMPLATES:
-        raise ValueError(f"no prompt template {template!r}")
     return TEMPLATES[template](tokenizer, source, code)
 
 

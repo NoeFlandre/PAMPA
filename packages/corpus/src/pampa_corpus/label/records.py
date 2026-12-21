@@ -68,42 +68,20 @@ def rule_decided_no(text_sha256: str, prompt_tokens: int) -> Generation:
     )
 
 
-def _is_recordable_token_count(token_count: int) -> bool:
-    return 0 < token_count <= MAX_RECORDED_TOKEN_COUNT
-
-
-def _input_overflow_marker(input_tokens: int, context_limit: int) -> str:
-    if input_tokens < context_limit:
-        raise ValueError("input token count must meet or exceed the context limit")
-    operator = ">=" if input_tokens == context_limit else ">"
-    return f"{input_tokens}{operator}{context_limit}"
-
-
-def _budget_overflow_marker(input_tokens: int, context_limit: int, max_new_tokens: int) -> str:
-    requested_tokens = input_tokens + max_new_tokens
-    if input_tokens >= context_limit or not context_limit < requested_tokens <= MAX_RECORDED_TOKEN_COUNT:
-        raise ValueError("requested token count must exceed a positive context limit")
-    return f"{input_tokens}+{max_new_tokens}>{context_limit}"
-
-
-def _context_overflow_marker(input_tokens: int, context_limit: int, max_new_tokens: int | None) -> str:
-    if max_new_tokens is None:
-        return _input_overflow_marker(input_tokens, context_limit)
-    return _budget_overflow_marker(input_tokens, context_limit, max_new_tokens)
-
-
 def input_too_long_failure(
     text_sha256: str,
     input_tokens: int,
     context_limit: int,
     max_new_tokens: int | None = None,
 ) -> Generation:
-    """Record a terminal failure when the prompt or the requested completion will not fit."""
-    if not _is_recordable_token_count(context_limit):
-        raise ValueError("context limit must be positive")
-    if not _is_recordable_token_count(input_tokens):
-        raise ValueError("input token count must be positive and recordable")
-    failure = _context_overflow_marker(input_tokens, context_limit, max_new_tokens)
+    """Record a terminal failure when the prompt or the requested completion will not fit.
+
+    The counts come from SGLang's rejection, which ``engine.context_length_overflow`` has already checked.
+    """
+    if max_new_tokens is None:
+        failure = f"{input_tokens}{'>=' if input_tokens == context_limit else '>'}{context_limit}"
+    else:
+        failure = f"{input_tokens}+{max_new_tokens}>{context_limit}"
     return Generation(
         text_sha256=text_sha256,
         raw_output=f"luf_failure:input_too_long:{failure}",

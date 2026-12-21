@@ -44,9 +44,7 @@ def pair_flores(source_lines: list[str], reference_lines: list[str]) -> list[tup
 
 
 def pair_lines(source_lines: list[str], reference_lines: list[str]) -> list[tuple[str, str, str]]:
-    """NTREX-128: one sentence per line, the same line in every language."""
-    if len(source_lines) != len(reference_lines):
-        raise ValueError(f"{len(source_lines)} sources for {len(reference_lines)} references")
+    """NTREX-128: one sentence per line, the same line in every language (a length mismatch raises)."""
     return [(str(i), s, r) for i, (s, r) in enumerate(zip(source_lines, reference_lines, strict=True))]
 
 

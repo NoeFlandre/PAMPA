@@ -53,11 +53,6 @@ def test_score_bands_have_no_empty_band_for_a_small_lowest_threshold():
     assert bands[0][0] == 0.0
 
 
-def test_score_bands_need_two_thresholds():
-    with pytest.raises(ValueError, match="at least two"):
-        mosaic.score_bands((0.1,))
-
-
 def test_band_labels_say_below_between_and_above():
     labels = [mosaic.band_label(b) for b in mosaic.score_bands((0.3, 0.4, 0.5))]
     assert labels == [
@@ -283,13 +278,6 @@ def test_preview_main_writes_the_previews_into_its_folder(hub_root, write_table,
 
     assert [path.name for path in (tmp_path / "previews").iterdir()] == ["preview_flickr.jpg"]
     assert hub.uploads == []
-
-
-def test_publish_refuses_a_source_without_thresholds(hub_root, monkeypatch, tmp_path):
-    monkeypatch.setattr(mosaic, "PUBLISHED", ("flickr",))
-    hub = FakeHub(hub_root)
-    with pytest.raises(ValueError, match="no thresholds for flickr"):
-        mosaic.publish(hub, hub, tmp_path, {})
 
 
 def test_preview_writes_one_file_per_source(hub_root, write_table, tmp_path, monkeypatch):

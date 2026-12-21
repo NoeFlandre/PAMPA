@@ -81,8 +81,6 @@ def score_bands(thresholds: Sequence[float]) -> list[Band]:
     keep every band non-empty (the gap of the two lowest thresholds can go below zero).
     """
     edges = sorted(thresholds)
-    if len(edges) < 2:  # noqa: PLR2004 (a band needs a lower and an upper edge)
-        raise ValueError("the mosaic needs at least two thresholds")
     below = [edges[0] * k / (BELOW + 1) for k in range(1, BELOW + 1)]
     points = [0.0, *below, *edges, math.inf]
     return list(pairwise(points))
@@ -337,14 +335,7 @@ def publish(
     Returns each file and repo path.
     """
     sources = PUBLISHED if sources is None else tuple(sources)
-    _check_thresholds(sources, thresholds)
     return [_mosaic(api, fs, work, source, thresholds[source]) for source in sources]
-
-
-def _check_thresholds(sources: Sequence[str], thresholds: dict[str, tuple[float, ...]]) -> None:
-    missing = [s for s in sources if s not in thresholds]
-    if missing:
-        raise ValueError(f"no thresholds for {', '.join(missing)} in dataset/landscape_thresholds.json")
 
 
 def _mosaic(api: HubApi, fs: HubFs, work: Path, source: str, thresholds: Sequence[float]) -> tuple[Path, str]:
