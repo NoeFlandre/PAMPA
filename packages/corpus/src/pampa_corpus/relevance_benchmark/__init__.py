@@ -5,4 +5,5 @@ not. The results are ``benchmarks/relevance/`` in the PAMPA Corpus on the Hub. T
 benchmark is not ported yet (#515). This package reads and lays out what it published.
 
 * ``fold``: folds the folder's old ``reports/`` into the tables beside them, and checks no value is lost.
+* ``card``: the folder's ``README.md``, written from ``results.csv`` and ``thresholds.csv``.
 """
