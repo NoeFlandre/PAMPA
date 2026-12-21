@@ -22,7 +22,6 @@ import ast
 import posixpath
 import re
 import sys
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -31,6 +30,7 @@ import polars as pl
 from huggingface_hub import DatasetCard, HfApi
 from huggingface_hub.hf_api import RepoFile
 
+from pampa_common import retry
 from pampa_common.skeleton import changes
 
 _FIELD_HEADER = re.compile(r"\|\s*(field|column)\s*\|", re.IGNORECASE)
@@ -40,7 +40,6 @@ _DIGITS = re.compile(r"\d+")
 _CODE = re.compile(
     r"^```(\w*)\n(.*?)^```", re.MULTILINE | re.DOTALL
 )  # a fenced block: its language, its code
-RETRY_WAITS = (5, 30, 120)  # seconds before each retry of a failed read (the Hub throttles bursts)
 
 
 def _listed(value: str | list[str]) -> list[str]:
@@ -62,14 +61,10 @@ def patterns(config: dict[str, Any]) -> list[str]:
 
 def unmatched(configs: list[dict[str, Any]], files: list[str]) -> list[str]:
     """The patterns of ``configs`` that no file of ``files`` matches (``*`` stays within a folder)."""
-    pairs = _named_patterns(configs)
+    pairs = [(config["config_name"], pattern) for config in configs for pattern in patterns(config)]
     return [
         f"config {name}: no file matches {pattern}" for name, pattern in pairs if not _matched(pattern, files)
     ]
-
-
-def _named_patterns(configs: list[dict[str, Any]]) -> list[tuple[str, str]]:
-    return [(config["config_name"], pattern) for config in configs for pattern in patterns(config)]
 
 
 # A glob's wildcards as regular expressions: ``**`` spans folders (``**/`` also none), ``*`` and ``?`` do not.
@@ -223,12 +218,12 @@ def parquet_columns(repo: str) -> Callable[[str], list[str]]:  # pragma: no cove
     """A reader of the columns of one Parquet file of ``repo``, from its footer only, with a few retries."""
 
     def columns(file: str) -> list[str]:
-        for wait in RETRY_WAITS:
-            try:
-                return pl.scan_parquet(f"hf://datasets/{repo}/{file}").collect_schema().names()
-            except pl.exceptions.ComputeError:
-                time.sleep(wait)
-        return pl.scan_parquet(f"hf://datasets/{repo}/{file}").collect_schema().names()
+        return retry.retry(
+            lambda: pl.scan_parquet(f"hf://datasets/{repo}/{file}").collect_schema().names(),
+            attempts=4,
+            first_s=15,  # then 30 and 60 s: the Hub throttles bursts
+            again=lambda error: isinstance(error, pl.exceptions.ComputeError),
+        )
 
     return columns
 
