@@ -336,12 +336,15 @@ pampa-corpus relevance-pareto --out pareto.png  # a few seconds, no GPU
 
 ## Fold the relevance benchmark's reports
 
-Up to v5.2, `benchmarks/relevance/` kept 18 report files in `reports/` beside its three tables.
-`pampa-corpus relevance-fold` moves every value of those files into `runs.parquet`, `results.csv`,
-`thresholds.csv`, `plots/` and `audits/`, writes the README (`src/pampa_corpus/relevance_benchmark/`), then
-lists any value no kept file holds and fails if there is one ([#524](https://github.com/NoeFlandre/PAMPA/issues/524)).
+Up to v5.2, `benchmarks/relevance/` kept 18 report files in `reports/` beside its three tables, with JSON
+text columns. `pampa-corpus relevance-fold` writes four typed Parquet tables, one per level: `items.parquet`
+(unchanged), `runs.parquet` (one row per run), `scores.parquet` (one per run and language) and
+`predictions.parquet` (one per run and item). It copies the Pareto plot, drops the two run folders (their
+manifests stay at v5.2) and writes the README (`src/pampa_corpus/relevance_benchmark/`). Then it lists any
+value of the old folder that no kept file holds, and fails if there is one
+([#524](https://github.com/NoeFlandre/PAMPA/issues/524)).
 
 ```bash
 hf download NoeFlandre/PAMPA-Corpus --repo-type dataset --revision v5.2 --include "benchmarks/relevance/*" --local-dir old
-pampa-corpus relevance-fold old/benchmarks/relevance new  # about 2 seconds, no GPU
+pampa-corpus relevance-fold old/benchmarks/relevance new  # about 10 seconds, no GPU
 ```

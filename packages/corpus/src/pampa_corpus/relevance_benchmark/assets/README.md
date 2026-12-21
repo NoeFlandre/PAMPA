@@ -11,26 +11,27 @@ administration, people or events.
 
 ## Files
 
-| File | Rows | What |
-|---|---:|---|
-| `items.parquet` | 25,500 | The gold set. Columns: `item_id`, `source_item_id` (shared by the translations of one sentence), `language`, `sentence`, `label`, `polygon_name`, `h3_cell`, `lat`, `lon`, `source`, `region`, `source_url` |
-| `predictions.parquet` | 1,326,000 | One row per run and item: `run`, `language`, `item_id`, `expected`, `predicted` (the parsed verdict), `raw_output` (the model's text or scores), `truncated`, `extra` (JSON: tokens, latency, label scores, when the runtime wrote them) |
-| `runs.parquet` | 4,420 | One row per run and language: `run`, `language`, `model_id`, `metrics` (accuracy, balanced accuracy, confusion counts, F1, MCC, precision, recall, unparsed rate), `metadata` and `speed` (the run's own JSON records: model revision, prompt SHA-256, settings), `path` (the run's original file), then the telemetry (`truncated`, durations, latencies, tokens, `runtime`, `generation_mode`, `peak_vram_bytes`, `model_revision`), the 95% bootstrap intervals (`*_ci95`, a list of two bounds) and the McNemar test against the best run in that language (`mcnemar_top_run`, `mcnemar_p_vs_top`) |
-| `results.csv` | {runs} | One row per run: the metrics averaged over the 85 languages (`*_macro`, with the spread of F1), its runtime totals, and for a scoring model its best thresholds |
-| `thresholds.csv` | {sweep} | Each scoring model's metrics averaged over languages at each threshold |
-| `plots/` | | `pareto.png` (balanced accuracy against model size) and `items-map.png` (where the 300 sentences are) |
-| `audits/` | | The manifest and audit of the two runs published apart: `gliclass-ultra.json` (file hashes, token lengths) and `d1-3b.json` (file hashes, ties at 0.5) |
+Four Parquet tables, one per level, and the Pareto plot.
 
-`run` links the four tables. In `results.csv` and `thresholds.csv` a run is named by `model_id`, the model
-with its runtime variant (`@sglang-throughput-b16`, `+DSpark-throughput-b16`, `@logprob`).
+| File | Rows | One row per | What |
+|---|---:|---|---|
+| `items.parquet` | 25,500 | item | The gold set: `item_id`, `source_item_id` (shared by the translations of one sentence), `language`, `sentence`, `label`, `polygon_name`, `h3_cell`, `lat`, `lon`, `source`, `region`, `source_url` |
+| `runs.parquet` | {runs} | run | The run's settings (model and revision, decoding, decision rule, prompt SHA-256, batch size, runtime, draft model), its metrics averaged over the 85 languages (`*_macro`, with the spread of F1), its runtime totals, and for a scoring model its best thresholds and its whole sweep (`thresholds`, {sweep} rows in all) |
+| `scores.parquet` | 4,420 | run and language | The metrics and confusion counts, the 95% bootstrap intervals (`*_ci95`), the McNemar test against the best run in that language (`mcnemar_top_run`, `mcnemar_p_vs_top`), the device, dtype, code commit and timings |
+| `predictions.parquet` | 1,326,000 | run and item | `predicted` (the parsed verdict), `raw_output` (the model's text or scores), `truncated`, and the telemetry each runtime wrote (`generated_tokens`, `latency_seconds`, `parse_mode`, draft counts, `score_yes`, `score_no`) |
+| `plots/pareto.png` | | | Balanced accuracy against model size |
+
+`run` links the tables, and `item_id` links predictions to items. A run is named by its model with its
+runtime variant (`@sglang-throughput-b16`, `+DSpark-throughput-b16`, `@logprob`). The expected label of a
+prediction is the `label` of its item.
 
 ```python
 import polars as pl
 
 base = "hf://datasets/NoeFlandre/PAMPA-Corpus/benchmarks/relevance"
-results = pl.read_csv(f"{{base}}/results.csv").sort("balanced_accuracy_macro", descending=True)
+runs = pl.read_parquet(f"{{base}}/runs.parquet").sort("balanced_accuracy_macro", descending=True)
 items = pl.read_parquet(f"{{base}}/items.parquet")
-predictions = pl.read_parquet(f"{{base}}/predictions.parquet")
+predictions = pl.read_parquet(f"{{base}}/predictions.parquet").join(items, on=["item_id", "language"])
 ```
 
 ## Results
@@ -55,11 +56,8 @@ disagreements, which a human reviewed again. Sixteen labels changed (13 `no` to 
 giving 160 `yes` and 140 `no`. The 300 sentences are 100 each from OSM descriptions, websites and Wikipedia.
 Only `sentence` was translated, by gpt-5.6-luna at max reasoning through the Codex harness. Every
 translation keeps the English label and metadata, in the same row order. The non-English items are machine
-translations, not native text.
-
-![Where the 300 benchmark sentences are](plots/items-map.png)
-
-*Figure: the places of the 300 sentences. The basemap is Natural Earth 1:110m land, in the public domain.*
+translations, not native text. A map of the 300 places is at
+[tag v5.2](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/blob/v5.2/benchmarks/relevance/reports/v3-world-distribution.png).
 
 ## Method
 
@@ -90,7 +88,7 @@ TARGET SENTENCE: {{}}
 A scoring model gives each item a score from 0 to 1, and one fixed rule turns it into a verdict. No
 threshold was tuned for the results above. Every scoring run uses batch 16 and seed 0, in `bfloat16` except
 `fastino/gliner2.5-multi-v1` (`float32`) and `convaiinnovations/laya-multilingual` (its dtype varies and is in
-each run's `metadata`).
+each row of `scores.parquet`).
 
 | Model | Input | Score and rule | Sequence length (tokens) | Revision |
 |---|---|---|---|---|
@@ -121,29 +119,33 @@ as premise and this hypothesis: "This sentence contains information useful for i
 cover of the associated geographic place."
 
 The best threshold of each scoring model was picked on these same labels, so read the table below as an upper
-bound, not a held-out result. ROC-AUC needs no threshold. `thresholds.csv` holds the whole sweep. d1-3B had no
-sweep.
+bound, not a held-out result. ROC-AUC needs no threshold. The `thresholds` column of `runs.parquet` holds the whole
+sweep. d1-3B had no sweep.
 
 {thresholds_table}
 
-*Table: each scoring model's best metric over the thresholds of `thresholds.csv`, with the threshold that
-gives it.*
+*Table: each scoring model's best metric over its sweep, with the threshold that gives it.*
 
 ### Notes on single runs
 
 - **LiquidAI/d1-3B** uses its official interface, with the rubric as one typed `noul` question per sentence.
   It runs all 85 languages, although its model card lists 16. Its 861 items with the published score
   `0.500000` are all `no`. The full-precision scores were not stored, so these may be exact ties or values
-  just under 0.5. Replaying the stored scores with `P(yes) > 0.5` gives back all 25,500 saved verdicts.
-  `audits/d1-3b.json` holds the run's manifest (code commit, dataset revision, Transformers 5.17.0) and this
-  tie audit.
+  just under 0.5. Replaying the stored scores with `P(yes) > 0.5` gives back all 25,500 saved verdicts. The
+  run used code commit `53608400649507118903868ec571746f91d734ea`, Transformers 5.17.0, and the gold set at
+  `NoeFlandre/landuse-sentence-relevance-golden-human-set@d431a6c522b3c3a616e4f3d2814906c3011843e7` (whole-set
+  SHA-256 `7ab151eb5515a46f3a1c10b4f7df06bd53166db503790747f0f753cff43ee5f0`).
 - **knowledgator/gliclass-multilang-ultra** runs in GLiClass multi-label mode, with the model and tokenizer
   pinned. Its model card lists 20 training languages, so the other 65 results are cross-lingual. All 25,500
   inputs are 29 to 212 tokens long, under the 512-token cap, and no prediction is truncated. It ran on one
-  NVIDIA A100-SXM4-40GB (OAR jobs 2075413 and 2075414) in about 4 minutes. The load log reports the T5
-  embedding as missing because it is tied to `shared.weight`, which
+  NVIDIA A100-SXM4-40GB (OAR jobs 2075413 and 2075414) in about 4 minutes, with Python 3.12.14, PyTorch
+  2.14.0+cu130, Transformers 5.17.0 and GLiClass 0.1.20, from code commit
+  `98f9e9d230287034c4650d076e196693b26e72bd`, on the same gold set. The load log reports the T5 embedding as
+  missing because it is tied to `shared.weight`, which
   [GLiClass 0.1.20 handles](https://github.com/Knowledgator/GLiClass/blob/68132def761c2dccc20d1a71c04abdc5db35463f/gliclass/model.py).
-  `audits/gliclass-ultra.json` holds its manifest with file hashes and the token-length audit.
+- The manifests and audits of these two runs (`liquidai-d1-3b-20261013T1022Z` and
+  `gliclass-ultra-20261013-v1`), with the SHA-256 of every file they wrote, stay in
+  [`reports/` at tag v5.2](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v5.2/benchmarks/relevance/reports).
 - **LFM2.5-2.6B, log-probabilities against generation.** Same model, prompt and languages.
 
   | Method | F1 | MCC | Unparsed | ROC-AUC | GPU hours | ms per item |
@@ -156,8 +158,8 @@ gives it.*
 
 ### Runtime
 
-`results.csv` holds each run's runtime, device, batch size, wall time and throughput, summed over its 85
-language runs. Devices and runtimes differ, so compare speed only between runs with the same runtime, mode and
+`runs.parquet` holds each run's runtime, device, batch size, wall time and throughput, over its 85 language
+runs, and `scores.parquet` the same per language. Devices and runtimes differ, so compare speed only between runs with the same runtime, mode and
 GPU. The GPU also changes some verdicts. On 15 overlapping languages, LFM2.5-2.6B with SGLang changed 474 of
 4,500 verdicts between an A40 and an RTX 6000 Ada. LFM2.5-8B-A1B changed 31 of 300 across GPU types. VL-3B
 with SGLang changed 158 of 25,500 between an RTX A6000 and an RTX 6000 Ada, and 0 of 25,500 with DSpark on the
@@ -182,7 +184,7 @@ The benchmark ran from `NoeFlandre/benchmark-llms-landuse-relevance` (gold set
 `NoeFlandre/landuse-sentence-relevance-golden-human-set`). Its code is kept as a git bundle at Corpus tag
 v4.0.2, in [`provenance/code/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code).
 It is not in the PAMPA repository yet ([#515](https://github.com/NoeFlandre/PAMPA/issues/515)). Each run's
-`metadata` in `runs.parquet` records its model revision, prompt SHA-256 and settings. The files were laid out
+row in `runs.parquet` records its model revision, prompt SHA-256 and settings. The files were laid out
 by `pampa_corpus.relevance_benchmark`, which checks that no value of the former `reports/` folder is lost
 ([#524](https://github.com/NoeFlandre/PAMPA/issues/524)).
 
