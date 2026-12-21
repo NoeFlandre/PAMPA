@@ -25,7 +25,7 @@ WAITING_STATES = frozenset({"Waiting", "toLaunch", "Hold", "toAckReservation"})
 ROLES = {PREPARE: "prepare", DISPATCHER: "dispatcher"}
 PREPARE_WALLTIME = timedelta(hours=1)
 DISPATCHER_WALLTIME = timedelta(hours=12)
-DISPATCH_SCRIPT = "bash pampa_corpus/scripts/g5k/dispatch.sh"
+DISPATCH_SCRIPT = "bash pampa/scripts/g5k/dispatch.sh"
 
 
 @dataclass(frozen=True)

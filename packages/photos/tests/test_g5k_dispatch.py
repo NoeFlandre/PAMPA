@@ -130,7 +130,7 @@ def test_a_cycle_submits_one_worker_per_cluster_with_its_budget(grid, tmp_path):
         ("nancy", "gcap-gres"),
         ("sophia", "gcap-musa"),
     ]
-    assert grid.submitted[0][1][-1] == "bash pampa_corpus/scripts/g5k/caption_worker.sh 220 abc gemma"
+    assert grid.submitted[0][1][-1] == "bash pampa/scripts/g5k/caption_worker.sh 220 abc gemma"
 
 
 def test_running_workers_get_shards_in_their_site_queue(grid, tmp_path):
@@ -270,7 +270,7 @@ def test_a_site_without_its_environment_is_prepared_and_blocked_after_a_failure(
     (grid.site("sophia").root / "READY").unlink()
     dispatcher = make(grid, tmp_path, pools=(MUSA,))
     dispatcher.cycle(NOW)
-    assert grid.submitted[0][1][-1] == "bash pampa_corpus/scripts/g5k/prepare.sh fp gemma"
+    assert grid.submitted[0][1][-1] == "bash pampa/scripts/g5k/prepare.sh fp gemma"
     prepare_id = next(iter(grid.jobs["sophia"]))
     grid.end("sophia", prepare_id)
     grid.submitted.clear()

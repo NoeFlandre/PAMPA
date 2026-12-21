@@ -89,7 +89,7 @@ def test_prepare_submission_is_one_cpu_node():
 
 def test_dispatcher_submission_waits_for_the_previous_dispatcher():
     argv = oar.dispatcher_command("777")
-    assert argv[-1] == "bash pampa_corpus/scripts/g5k/dispatch.sh"
+    assert argv[-1] == "bash pampa/scripts/g5k/dispatch.sh"
     assert argv[argv.index("-a") + 1] == "777"
     assert argv[argv.index("-n") + 1] == "gdisp"
     assert argv[:3] == ["oarsub", "-q", "abaca"]
