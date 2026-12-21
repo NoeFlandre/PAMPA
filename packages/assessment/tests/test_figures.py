@@ -19,7 +19,6 @@ from pampa_assessment.comparison.figures import (
     BY_K_FIGURE,
     HELD_OUT_FIGURE,
     LANDUSE_SERIES,
-    SIGNAL_FIGURE,
     TEXTS_FIGURE,
     TEXTS_TITLES,
     by_k_chart,
@@ -90,7 +89,7 @@ def test_both_charts_come_out_as_png_images(legend: Legend) -> None:
 
     figures = card_figures(pools)
 
-    assert list(figures) == [SIGNAL_FIGURE, BY_K_FIGURE, TEXTS_FIGURE, HELD_OUT_FIGURE]
+    assert list(figures) == [BY_K_FIGURE, TEXTS_FIGURE, HELD_OUT_FIGURE]
     assert all(image.startswith(PNG) for image in figures.values())
 
 

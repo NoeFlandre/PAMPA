@@ -1,10 +1,7 @@
 """The root card's result charts, drawn from the scores, in green, white and grey on white.
 
-- ``assets/results/signal.png``: for each eval's best pool, level-1 micro and macro F1 of the
-  majority class, nearest neighbours by location alone, nearest neighbours by text and the
-  language model, each with its 95% interval.
-- ``assets/results/by_k.png``: the same pools, level-1 micro and macro F1 of both nearest neighbours
-  against k, with the majority class and the language model, which do not depend on k, as flat lines.
+- ``assets/results/by_k.png``: for each eval's best pool, level-1 micro and macro F1 of both
+  nearest neighbours against k, with the majority class and the language model, which do not depend on k, as flat lines.
 - ``assets/results/texts.png``: what changes the signal, per eval and labeller: sentences
   labelled as describing land use against the others, and non-English machine-translated sentences against
   English sentences of the same cells (language model, level-1 micro F1, 95% intervals).
@@ -14,8 +11,7 @@
 The points come from ``comparison.chart_rows``; this module only draws them.
 
 Series tell apart by colour, fill and marker shape at once, so no reading rests on colour
-alone: the language model is solid green, the readings that never use a model are white with a
-green or grey edge, and the majority class, a baseline, is a tick.
+alone, and the majority class, a baseline, is a tick.
 """
 
 from __future__ import annotations
@@ -35,7 +31,6 @@ from pampa_assessment.comparison.chart_rows import (
     k_curves,
     landuse_rows,
     short_name,
-    signal_points,
     translated_rows,
 )
 from pampa_assessment.comparison.headline import best_pools
@@ -48,7 +43,6 @@ if TYPE_CHECKING:
 
     from pampa_assessment.comparison.pools import Variant
 
-SIGNAL_FIGURE = "assets/results/signal.png"
 BY_K_FIGURE = "assets/results/by_k.png"
 TEXTS_FIGURE = "assets/results/texts.png"
 HELD_OUT_FIGURE = "assets/results/held_out.png"
@@ -57,7 +51,6 @@ FONT = 11
 # The project's map green, its grey, and the white of the page.
 GREEN, GREY, WHITE = ACCENT, "#8b93a5", "#ffffff"
 TEXT, RULE = "#1f2933", "#e3e6eb"  # labels and the grid, on white
-MEASURES = (("micro_f1", "Micro F1, level 1"), ("macro_f1", "Macro F1, level 1"))
 # A series: its name, line colour, marker and marker fill.
 Style = tuple[str, str, str, str]
 # The series of a chart, in drawing order.
@@ -67,34 +60,12 @@ Series = tuple[Style, ...]
 def card_figures(pools: list[Variant]) -> dict[str, bytes]:
     """Return the root card's result charts, by their path in the dataset: no map without neighbours."""
     figures = {
-        SIGNAL_FIGURE: signal_figure(pools),
         BY_K_FIGURE: by_k_figure(pools),
         TEXTS_FIGURE: _png(texts_chart(pools)),
     }
     if panels := held_out_panels(pools):
         figures[HELD_OUT_FIGURE] = _png(split_panels(panels))
     return figures
-
-
-def signal_figure(pools: list[Variant]) -> bytes:
-    """Draw each eval's best pool: the two baselines and the two readings of the text."""
-    best = best_pools(pools)
-    figure = Figure(figsize=(11.0, 1.0 + 0.9 * len(best)), dpi=DPI, facecolor=WHITE)
-    panels = figure.subplots(1, len(MEASURES), sharey=True)
-    for axes, (metric, label) in zip(panels, MEASURES, strict=True):
-        rows = [(f"{heading}\n{short_name(pool)}", signal_points(pool, metric)) for heading, pool in best]
-        _dots(axes, rows, label)
-    _legend(panels[0], SIGNAL_SERIES, len(SIGNAL_SERIES), figure)
-    return _png(figure)
-
-
-# The signal chart's series, from the least to the most informed: name, colour, marker.
-SIGNAL_SERIES = (
-    ("Majority class", GREY, "|", GREY),
-    ("Location only", GREY, "D", WHITE),
-    ("Text, nearest neighbours", GREEN, "o", WHITE),
-    ("Text, language model", GREEN, "s", GREEN),
-)
 
 
 # The tasks of the held-out map, in its order: the world first, then Europe.
@@ -104,7 +75,7 @@ HELD_OUT_TASKS = (("worldcover", "WorldCover land cover"), ("eunis", "EUNIS habi
 def held_out_panels(pools: list[Variant]) -> list[tuple[str, pl.DataFrame]]:
     """Return a lettered title and the KNN regions of each task's best corpus-sentence pool.
 
-    The best pool is the signal chart's. Pools of one task hold out nearly the same regions, so one
+    The best pool is the one ``best_pools`` picks. Pools of one task hold out nearly the same regions, so one
     pool stands for its task. A task whose best pool has no nearest neighbours is left out.
     """
     regions = _sentence_regions(pools)
@@ -240,7 +211,6 @@ def texts_chart(pools: list[Variant]) -> Figure:
             rows,
             "Micro F1, level 1: language model (dots), majority class (ticks)",
             series,
-            joined=True,
         )
         _legend(axes, tuple(style for style in series if style[2] != "|"), 2)
         axes.set_title(title, color=TEXT, fontsize=FONT + 1, pad=34)
@@ -263,19 +233,16 @@ TRANSLATED_SERIES = (
 )
 
 
-def _dots(
-    axes: Axes, rows: Rows, label: str, series: Series = SIGNAL_SERIES, *, joined: bool = False
-) -> None:
+def _dots(axes: Axes, rows: Rows, label: str, series: Series) -> None:
     """Draw one row per entry, top first: each series as a marker with its interval as a thin line.
 
-    ``joined`` links a row's markers with a faint line, to read a change from one to the next.
+    A faint line links a row's markers, to read a change from one to the next.
     """
     for y, (_, points) in enumerate(reversed(rows)):
         _row(
             axes,
             y,
             [(style, point) for style, point in zip(series, points, strict=True) if point is not None],
-            joined=joined,
         )
     axes.set_yticks(range(len(rows)), [name for name, _ in reversed(rows)])
     axes.set_xlabel(label, color=TEXT, fontsize=FONT)
@@ -284,10 +251,9 @@ def _dots(
     _style(axes)
 
 
-def _row(axes: Axes, y: int, shown: list[tuple[Style, Point]], *, joined: bool) -> None:
-    """Draw one row's points, linked by a faint line when ``joined``."""
-    if joined:
-        _link(axes, y, [point for (_, _, marker, _), point in shown if marker != "|"])
+def _row(axes: Axes, y: int, shown: list[tuple[Style, Point]]) -> None:
+    """Draw one row's points, linked by a faint line."""
+    _link(axes, y, [point for (_, _, marker, _), point in shown if marker != "|"])
     for style, point in shown:
         _marker(axes, (y, point), style)
 
@@ -318,8 +284,8 @@ def _marker(axes: Axes, at: tuple[int, Point], style: Style) -> None:
     )
 
 
-def _legend(axes: Axes, series: Series, columns: int, figure: Figure | None = None) -> None:
-    """Name the series above ``axes``, or above the whole ``figure`` when given, in ``columns``."""
+def _legend(axes: Axes, series: Series, columns: int) -> None:
+    """Name the series above ``axes``, in ``columns``."""
     handles = [
         axes.plot(
             [],
@@ -341,10 +307,7 @@ def _legend(axes: Axes, series: Series, columns: int, figure: Figure | None = No
         "labelcolor": TEXT,
         "fontsize": FONT,
     }
-    if figure is not None:
-        figure.legend(handles, names, bbox_to_anchor=(0.5, figure.subplotpars.top + 0.01), **where)
-    else:
-        axes.legend(handles, names, bbox_to_anchor=(0.5, 1.0), **where)
+    axes.legend(handles, names, bbox_to_anchor=(0.5, 1.0), **where)
 
 
 def _style(axes: Axes) -> None:
