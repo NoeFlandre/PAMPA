@@ -27,6 +27,10 @@ dev = ["pytest>=9.0", "pytest-cov>=7.0", "radon>=6.0", "ruff>=0.17", "ty>=0.0.91
 [tool.uv]
 package = false
 
+[tool.uv.audit]
+# orjson 3.13.0 is the latest release and no fixed one exists yet. `make audit` reports these again once it does.
+ignore-until-fixed = ["PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"]
+
 [tool.ruff]
 extend = "../pyproject.toml"  # the same rules as the package
 

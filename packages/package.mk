@@ -6,7 +6,7 @@
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
-.PHONY: sync format check lint spelling imports deps dead-code duplicates type test crap mutate docs
+.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test crap mutate docs
 
 CHECK := lint type test crap $(if $(HAS_SPACE),space) docs
 LINT := spelling dead-code duplicates $(if $(LIBRARY),,imports) deps
@@ -32,6 +32,12 @@ imports:  ## Import boundaries: the contracts in pyproject.toml
 
 deps:  ## Every import declared, every declared dependency used
 	uv run deptry src
+
+# Not part of `check`: a flaw published today must not fail a pull request that has nothing to do with it. The
+# Audit workflow runs it every night. Each accepted flaw is listed with its reason in [tool.uv.audit].
+audit:  ## Known security flaws in the locked libraries, the Space's included (needs the network)
+	uv audit --locked --preview-features audit
+	$(if $(HAS_SPACE),cd space && uv audit --locked --preview-features audit)
 
 dead-code:  ## Unused code, then (except in a library) code only the tests use
 	uv run vulture

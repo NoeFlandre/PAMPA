@@ -2,12 +2,15 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check workflows figures docs $(PACKAGES)
+.PHONY: check audit workflows figures docs $(PACKAGES)
 
 check: workflows figures $(PACKAGES)  ## Everything CI runs, for every package
 
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
+
+audit:  ## Known security flaws in every package's locked libraries (needs the network)
+	set -e; for package in $(PACKAGES); do $(MAKE) -C packages/$$package audit; done
 
 workflows:  ## The CI scripts' tests; the packages' versions and job scripts agree; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh

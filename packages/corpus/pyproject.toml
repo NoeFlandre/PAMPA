@@ -79,6 +79,13 @@ conflicts = [
     [{ extra = "vllm" }, { extra = "tokenize" }],
 ]
 
+[tool.uv.audit]
+# orjson 3.13.0 is the latest release and no fixed one exists yet. `make audit` reports these again once it does.
+ignore-until-fixed = ["PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"]
+# vLLM needs setuptools below 81. These flaws concern building packages on macOS and installing old wheels on
+# Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
+ignore = ["GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w"]
+
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
 pampa-common = { path = "../common", editable = true }
