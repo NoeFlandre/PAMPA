@@ -226,3 +226,14 @@ def test_benchmark_commands_call_their_jobs(tmp_path, monkeypatch):
     runner.invoke(cli.app, ["benchmark-put", str(tmp_path), "scored"])
     assert calls[1] == ("put", tmp_path, "scored")
     assert runner.invoke(cli.app, ["benchmark-assemble"]).output == "https://pr\n"
+
+
+def test_relevance_fold_lists_the_files_then_fails_on_a_lost_value(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli.relevance, "fold", lambda old, new: [new / "runs.parquet"])
+    monkeypatch.setattr(cli.relevance, "lost", lambda old, new: [])
+    result = runner.invoke(cli.app, ["relevance-fold", "old", str(tmp_path)])
+    assert (result.exit_code, result.output) == (0, f"{tmp_path / 'runs.parquet'}\n")
+    monkeypatch.setattr(cli.relevance, "lost", lambda old, new: ["items.parquet changed"])
+    result = runner.invoke(cli.app, ["relevance-fold", "old", str(tmp_path)])
+    assert result.exit_code == 1
+    assert "lost: items.parquet changed" in result.output

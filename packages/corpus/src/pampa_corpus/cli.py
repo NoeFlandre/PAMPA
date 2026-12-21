@@ -25,6 +25,7 @@ from pampa_corpus.label import attach, repair
 from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as labelling
 from pampa_corpus.publish import figures, pareto, report
+from pampa_corpus.relevance_benchmark import fold as relevance
 from pampa_corpus.translate import fill, recheck
 from pampa_corpus.translate import jobs as translation
 from pampa_corpus.translation_benchmark import jobs as benchmark
@@ -194,6 +195,23 @@ def relevance_pareto(
     """Draw the relevance benchmark's Pareto frontier from its aggregates on the Hub (laptop-size job)."""
     points = pareto.read_points(hub.download(REPO, pareto.AGGREGATES, hub.revision(REPO)))
     typer.echo(figures.pareto_frontier(points, pareto.frontier(points), out))
+
+
+@app.command("relevance-fold")
+def relevance_fold(
+    old: Annotated[
+        Path, typer.Argument(help="The benchmark folder with its reports/, as on the Hub at v5.2.")
+    ],
+    new: Annotated[Path, typer.Argument(help="Where to write the folded folder.")],
+) -> None:
+    """Fold the relevance benchmark's reports/ into its tables, and check that no value is lost."""
+    for path in relevance.fold(old, new):
+        typer.echo(path)
+    problems = relevance.lost(old, new)
+    for problem in problems:
+        typer.echo(f"lost: {problem}", err=True)
+    if problems:
+        raise typer.Exit(1)
 
 
 Model = Annotated[str, typer.Option(help="A model of the translation benchmark (its folder name).")]
