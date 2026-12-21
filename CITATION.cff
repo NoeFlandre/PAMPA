@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use PAMPA, please cite it as below. If you use a single dataset, cite that dataset."
+title: "PAMPA: geolocated text and photos that describe the Earth's surface"
+abstract: "PAMPA (Photos And Multilingual Polygon Annotations) collects, filters and evaluates geolocated text that describes the Earth's surface. This repository holds the code that builds and evaluates its datasets."
+type: software
+authors:
+  - family-names: Flandre
+    given-names: Noé Y.
+  - family-names: Aniraj
+    given-names: Ananthu
+  - family-names: Interdonato
+    given-names: Roberto
+  - family-names: Riffaud de Turckheim
+    given-names: Hugo
+  - family-names: Beery
+    given-names: Sara
+  - family-names: Lobry
+    given-names: Sylvain
+  - family-names: Marcos
+    given-names: Diego
+version: "3.0.0"
+date-released: "2026-12-19"
+url: "https://noeflandre.github.io/PAMPA/"
+repository-code: "https://github.com/NoeFlandre/PAMPA"
+license: MIT
+keywords: [PAMPA, geolocated text, geotagged photos, OpenStreetMap, land use, remote sensing]

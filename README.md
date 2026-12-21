@@ -139,7 +139,8 @@ to read it as it ran.
 
 ## 📝 Citation
 
-Each package has a `CITATION.cff`. Cite the package whose code or dataset you use.
+To cite PAMPA as a whole, use [`CITATION.cff`](CITATION.cff), or "Cite this repository" on GitHub. To cite one dataset,
+use the citation on its card. Each package also has its own `CITATION.cff`.
 
 ## ⚖️ License
 
