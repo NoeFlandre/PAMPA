@@ -12,7 +12,7 @@ import typer
 from huggingface_hub import CommitOperationAdd, HfApi
 from pampa_common.log import say
 
-from pampa_assessment import harmonise, hub, root_files, settings
+from pampa_assessment import hub, root_files, settings
 from pampa_assessment.balanced import PAIRS, balanced_scores, write_balanced
 from pampa_assessment.cli.files import published_record
 from pampa_assessment.cli.hub_io import (
@@ -37,10 +37,8 @@ from pampa_assessment.publish import redraw_operations, sample_places
 from pampa_assessment.root_card import (
     ROOT_POOLS,
     SMALL_FILES,
-    apply_operations,
     folder_operations,
     publish_root_card,
-    refresh_operations,
 )
 
 app = typer.Typer()
@@ -100,26 +98,14 @@ def _folder_cards(snapshot: Snapshot) -> None:  # pragma: no cover
     )
 
 
-@app.command("harmonise", help="One-off: move the dataset to the PAMPA#273 names (tag v2.0), one commit")
-def _harmonise(
-    snapshot: Snapshot, out: Annotated[Path, typer.Option(help="Empty folder for the new tree")]
+@app.command("root-files", help="Write the root CITATION.cff and STAC Collection into a download")
+def _root_files(
+    snapshot: Snapshot, version: Annotated[str, typer.Option(help="The dataset version, as v2.2")]
 ) -> None:  # pragma: no cover
-    head = snapshot_head(snapshot, ["*"])
-    harmonise.migrate(snapshot, out)
-    folders = [*out.glob(f"*/sentences/*/*/{PREDICTIONS}"), *out.glob(f"*/photos/*/{PREDICTIONS}")]
+    folders = [*snapshot.glob(f"*/sentences/*/*/{PREDICTIONS}"), *snapshot.glob(f"*/photos/*/{PREDICTIONS}")]
     points = pl.concat([pl.scan_parquet(path).select("lat", "lon") for path in folders])
-    root_files.write(out, points, harmonise.VERSION)
-    files = [path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()]
-    apply_operations(out, refresh_operations(out, files))
-    info = HfApi(token=hub_token()).upload_folder(
-        repo_id=settings.RESULTS_DATASET,
-        repo_type="dataset",
-        folder_path=out,
-        delete_patterns=["*"],
-        commit_message=f"{harmonise.VERSION}: one naming across the PAMPA datasets (PAMPA#273)",
-        parent_commit=head,
-    )
-    say(info.oid)
+    for path in root_files.write(snapshot, points, version):
+        say(str(path))
 
 
 @app.command("retag", help="Tag every table of a method other than the language model again, one commit")
