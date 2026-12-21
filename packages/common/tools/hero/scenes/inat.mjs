@@ -1,4 +1,4 @@
-// The scene of the iNaturalist Landscape Filtering card's hero image (rough.js).
+// The scene of the iNaturalist Landscape Filtering card's hero image, in flat vector icons.
 //
 // iNaturalist photos of all taxa are capped per H3 cell, SigLIP2 scores each one for
 // landscape content, and the photos at or above a threshold land on the Hub with the rest.

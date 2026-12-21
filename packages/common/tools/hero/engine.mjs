@@ -1,15 +1,11 @@
-// The hand-drawn style of the PAMPA dataset cards' hero images (rough.js): the shapes a scene is made of,
-// and the code that draws a scene as a self-contained SVG (the font is embedded) or renders it to PNG, the
-// format the Hugging Face cards show. Each dataset's scene is in scenes/; hero.mjs is the command line.
-import { readFileSync, writeFileSync } from "node:fs";
+// The clean vector style of the PAMPA dataset cards' hero images: the shapes a scene is made of, and the
+// code that draws a scene as a self-contained SVG (the font is embedded), the file the Hugging Face cards show.
+// Each dataset's scene is in scenes/, hero.mjs is the command line.
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import rough from "roughjs/bundled/rough.esm.js";
-
-const PALETTE = 64;
-
-// The project's colours (its pampas green #4e7a2c in three shades, its ink, on white) in a hand-drawn
-// look: soft hatching and a handwritten hand.
+// The project's colours (its pampas green #4e7a2c in three shades, its ink, on white), drawn flat with thin
+// strokes and Fira Sans labels, as the report's diagrams.
 export const STYLE = {
   background: "#ffffff",
   ink: "#1f2a30",
@@ -22,20 +18,15 @@ export const STYLE = {
     truth: "#4e7a2c",
     score: "#2f4a1b",
   },
-  hatching: {
-    fillStyle: "hachure",
-    hachureGap: 6,
-    fillWeight: 1.6,
-    hachureAngle: -41,
-  },
-  roughness: 1.5,
-  strokeWidth: 2.2,
-  font: "Patrick Hand",
+  // A large shape takes a light tint of its role's colour: its lightness moved this share of the way to white.
+  tint: 0.6,
+  strokeWidth: 1.8,
+  font: "Fira Sans",
 };
 
 // One shape or label of the drawing, kept as data so the labels can be listed.
-// A shape's ``fill`` is a role of STYLE.fills (hatched), "paper", "ink" or none;
-// ``solid`` fills a small shape flat, where hatching would be noise.
+// A shape's ``fill`` is a role of STYLE.fills (a light tint of it), "paper", "ink" or none;
+// ``solid`` fills a small shape with the role's full colour.
 export const box = (x, y, w, h, fill, options = {}) => ({
   kind: "box",
   x,
@@ -70,151 +61,117 @@ export const text = (x, y, value, size, options = {}) => ({
   size,
   ...options,
 });
-export const title = (x, y, value) => text(x, y, value, 28, { bold: true });
-export const caption = (x, y, value) => text(x, y, value, 19, { muted: true });
+export const title = (x, y, value) => text(x, y, value, 24, { bold: true });
+export const caption = (x, y, value) => text(x, y, value, 17, { muted: true });
 
 /** Every label of ``items``, in drawing order. */
 export function labelsOf(items) {
   return items.filter((item) => item.kind === "text").map((item) => item.value);
 }
 
-/** Return ``items`` drawn on a ``width`` x ``height`` canvas as an SVG document; ``seed`` fixes the
- * hand-drawn strokes. */
-export function heroSvg(items, { width, height }, seed = 7) {
-  const generator = rough.generator({
-    options: {
-      seed,
-      stroke: STYLE.ink,
-      roughness: STYLE.roughness,
-      strokeWidth: STYLE.strokeWidth,
-    },
-  });
-  const body = items.map((item) => draw(generator, item)).join("\n");
+/** Return ``items`` drawn on a ``width`` x ``height`` canvas as an SVG document. */
+export function heroSvg(items, { width, height }) {
+  const body = items.map(draw).join("\n");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-<style>${fontFace()}text{font-family:"${STYLE.font}",cursive;text-anchor:middle}</style>
+<style>${fontFace()}text{font-family:"${STYLE.font}",sans-serif;text-anchor:middle}</style>
 <rect width="${width}" height="${height}" fill="${STYLE.background}"/>
 ${body}
 </svg>
 `;
 }
 
-function fillOptions(fill, solid = false) {
-  if (!fill) return {};
-  const flat = { paper: STYLE.paper, ink: STYLE.ink }[fill];
-  if (flat) return { fill: flat, fillStyle: "solid" };
-  const colour = STYLE.fills[fill];
-  return solid
-    ? { fill: colour, fillStyle: "solid" }
-    : { fill: colour, ...STYLE.hatching };
+/** ``colour`` lighter, same hue and saturation: its lightness moved ``share`` of the way to white. */
+export function tint(colour, share = STYLE.tint) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255);
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
+  const light = (max + min) / 2;
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
+  const hue = max === min ? 0 : max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+  const l = light + (1 - light) * share;
+  const chroma = (1 - Math.abs(2 * l - 1)) * sat;
+  const x = chroma * (1 - Math.abs((hue % 2) - 1));
+  const rgb = [[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]][Math.floor(hue)];
+  return `#${rgb.map((c) => Math.round((c + l - chroma / 2) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function draw(generator, item) {
-  const options = fillOptions(item.fill, item.solid);
+function fillOf(fill, solid = false) {
+  if (!fill) return "none";
+  const flat = { paper: STYLE.paper, ink: STYLE.ink }[fill];
+  if (flat) return flat;
+  return solid ? STYLE.fills[fill] : tint(STYLE.fills[fill]);
+}
+
+const n = (v) => Number(v.toFixed(1));
+const points = (list) => list.map(([x, y]) => `${n(x)},${n(y)}`).join(" ");
+const stroke = (width = STYLE.strokeWidth) =>
+  `stroke="${STYLE.ink}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"`;
+
+function draw(item) {
+  const fill = `fill="${fillOf(item.fill, item.solid)}"`;
   switch (item.kind) {
     case "box":
-      return paths(
-        generator,
-        generator.rectangle(item.x, item.y, item.w, item.h, options),
-      );
-    case "ellipse":
-      return paths(
-        generator,
-        generator.ellipse(item.x, item.y, item.w, item.h, {
-          ...options,
-          ...(item.dashed ? { strokeLineDash: [8, 8] } : {}),
-        }),
-      );
+      return `<rect x="${item.x}" y="${item.y}" width="${item.w}" height="${item.h}" ${fill} ${stroke()}/>`;
+    case "ellipse": {
+      const dash = item.dashed ? ' stroke-dasharray="8 8"' : "";
+      return `<ellipse cx="${item.x}" cy="${item.y}" rx="${item.w / 2}" ry="${item.h / 2}" ${fill} ${stroke()}${dash}/>`;
+    }
     case "polygon":
-      return paths(generator, generator.polygon(item.points, options));
+      return `<polygon points="${points(item.points)}" ${fill} ${stroke()}/>`;
     case "line":
-      return paths(
-        generator,
-        generator.linearPath(item.points, { strokeWidth: item.strokeWidth }),
-      );
+      return `<polyline points="${points(item.points)}" fill="none" ${stroke(item.strokeWidth)}/>`;
     case "dot":
-      return paths(
-        generator,
-        generator.circle(item.x, item.y, item.size, {
-          ...fillOptions("ink"),
-          roughness: 0.6,
-        }),
-      );
+      return `<circle cx="${item.x}" cy="${item.y}" r="${item.size / 2}" fill="${STYLE.ink}"/>`;
     case "arrow":
-      return arrowPaths(generator, item.points);
+      return arrowShape(item.points);
     default:
       return label(item);
   }
 }
 
-// Coordinates to a tenth of a pixel: hatching can differ in the last float digit
-// from run to run, and the file is smaller.
-const rounded = (d) =>
-  d.replace(/-?\d+\.\d+/g, (number) => Number(number).toFixed(1));
-
-function paths(generator, drawable) {
-  return generator
-    .toPaths(drawable)
-    .map(
-      (path) =>
-        `<path d="${rounded(path.d)}" stroke="${path.stroke}" stroke-width="${path.strokeWidth}" fill="${path.fill ?? "none"}"/>`,
-    )
-    .join("");
+// Catmull-Rom spline through ``p``, as cubic Beziers.
+function spline(p) {
+  let d = `M${n(p[0][0])},${n(p[0][1])}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const [p0, p1, p2, p3] = [p[i - 1] ?? p[i], p[i], p[i + 1], p[i + 2] ?? p[i + 1]];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${n(c1[0])},${n(c1[1])} ${n(c2[0])},${n(c2[1])} ${n(p2[0])},${n(p2[1])}`;
+  }
+  return d;
 }
 
-// A shaft through ``points`` (curved through three) and a two-stroke head.
-function arrowPaths(generator, points) {
-  const options = { strokeWidth: STYLE.strokeWidth - 0.5 };
+// A shaft through ``points`` (curved through three or more) and a small filled head.
+function arrowShape(points) {
   const [tipX, tipY] = points.at(-1);
   const [fromX, fromY] = points.at(-2);
   const angle = Math.atan2(tipY - fromY, tipX - fromX);
-  const barb = (turn) => [
-    tipX - 18 * Math.cos(angle + turn),
-    tipY - 18 * Math.sin(angle + turn),
+  const [length, half] = [14, 5.5];
+  const [baseX, baseY] = [tipX - length * Math.cos(angle), tipY - length * Math.sin(angle)];
+  const shaft = [...points.slice(0, -1), [baseX, baseY]];
+  const head = [
+    [tipX, tipY],
+    [baseX - half * Math.sin(angle), baseY + half * Math.cos(angle)],
+    [baseX + half * Math.sin(angle), baseY - half * Math.cos(angle)],
   ];
-  return [
-    points.length > 2
-      ? generator.curve(points, options)
-      : generator.linearPath(points, options),
-    generator.linearPath([barb(0.45), [tipX, tipY], barb(-0.45)], options),
-  ]
-    .map((drawable) => paths(generator, drawable))
-    .join("");
+  return `<path d="${spline(shaft)}" fill="none" ${stroke()}/><polygon points="${n(head[0][0])},${n(head[0][1])} ${n(head[1][0])},${n(head[1][1])} ${n(head[2][0])},${n(head[2][1])}" fill="${STYLE.ink}"/>`;
 }
 
 function label({ x, y, value, size, bold = false, muted = false }) {
-  const weight = bold ? ' font-weight="700"' : "";
+  const weight = bold ? ' font-weight="600"' : "";
   const colour = muted ? STYLE.muted : STYLE.ink;
   const safe = value.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
   return `<text x="${x}" y="${y}" font-size="${size}" fill="${colour}"${weight}>${safe}</text>`;
 }
 
-// Patrick Hand (SIL Open Font License), embedded so the SVG renders the same
-// anywhere. Its "1" does not read as "l", which matters for F1.
+// Fira Sans (SIL Open Font License), regular and semibold, embedded so the SVG renders the same anywhere.
 function fontFace() {
-  const file = createRequire(import.meta.url).resolve(
-    "@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2",
-  );
-  const data = readFileSync(file).toString("base64");
-  return `@font-face{font-family:"${STYLE.font}";src:url(data:font/woff2;base64,${data}) format("woff2")}`;
-}
-
-/** Render ``svg``, of the given size, to ``output``: a PNG at twice the size, for sharp screens, cut to
- * 64 colours, which keeps the look at a fraction of the bytes. */
-export async function render(output, svg, { width, height }) {
-  const { chromium } = await import("playwright");
-  const { default: UPNG } = await import("upng-js");
-  const browser = await chromium.launch();
-  const page = await browser.newPage({
-    viewport: { width, height },
-    deviceScaleFactor: 2,
-  });
-  await page.setContent(`<body style="margin:0">${svg}</body>`);
-  await page.evaluate(() => document.fonts.ready);
-  const image = UPNG.decode(await page.locator("svg").screenshot());
-  await browser.close();
-  const rgba = UPNG.toRGBA8(image);
-  writeFileSync(
-    output,
-    Buffer.from(UPNG.encode(rgba, image.width, image.height, PALETTE)),
-  );
+  return [400, 600]
+    .map((weight) => {
+      const file = createRequire(import.meta.url).resolve(
+        `@fontsource/fira-sans/files/fira-sans-latin-${weight}-normal.woff2`,
+      );
+      const data = readFileSync(file).toString("base64");
+      return `@font-face{font-family:"${STYLE.font}";font-weight:${weight};src:url(data:font/woff2;base64,${data}) format("woff2")}`;
+    })
+    .join("");
 }

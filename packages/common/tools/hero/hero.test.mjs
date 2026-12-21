@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { STYLE, tint } from "./engine.mjs";
 import { SCENES, drawing, labels, svg } from "./hero.mjs";
 import { cardCounts } from "./scenes/corpus.mjs";
 
@@ -18,10 +19,6 @@ for (const name of NAMES) {
     assert.equal(svg(name, COUNTS), svg(name, COUNTS));
   });
 
-  test(`${name}: another seed gives other strokes`, () => {
-    assert.notEqual(svg(name, COUNTS, 1), svg(name, COUNTS, 2));
-  });
-
   test(`${name}: the canvas has the scene's size`, () => {
     const { width, height } = SCENES[name].SIZE;
     assert.match(svg(name, COUNTS), new RegExp(`viewBox="0 0 ${width} ${height}"`));
@@ -35,13 +32,13 @@ for (const name of NAMES) {
   });
 
   test(`${name}: the font travels inside the file`, () => {
-    assert.match(svg(name, COUNTS), /@font-face\{font-family:"Patrick Hand";[^}]*base64,/);
+    assert.match(svg(name, COUNTS), /@font-face\{font-family:"Fira Sans";[^}]*base64,/);
   });
 
   test(`${name}: the drawing is in the project's green on white`, () => {
     const drawn = svg(name, COUNTS);
     assert.match(drawn, /<rect width="\d+" height="\d+" fill="#ffffff"\/>/);
-    assert.ok(drawn.includes('"#4e7a2c"'));
+    assert.ok(drawn.includes(`"${tint(STYLE.fills.text)}"`));
   });
 }
 
