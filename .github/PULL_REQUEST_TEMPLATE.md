@@ -1,6 +1,6 @@
 ## What this changes
 
-<!-- One or two sentences on what changes and why. The title becomes the squash commit and the release-note line. -->
+<!-- One or two sentences on what changes and why. The title becomes the release-note line. -->
 
 Fixes # <!-- the issue, or delete this line -->
 
