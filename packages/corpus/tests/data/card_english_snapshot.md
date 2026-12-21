@@ -269,7 +269,7 @@ The configs are `sentences` (default), `labels_lfm25`, `shapes`, `embeddings`, `
 2. **Text.** Each source fetched its text once. [Trafilatura](https://trafilatura.readthedocs.io) read the web pages. The Wikipedia and Wikivoyage articles are at a fixed revision. All this text is in [`texts/`](https://huggingface.co/datasets/me/data/tree/main/texts).
 3. **Language.** [GlotLID v3](https://huggingface.co/cis-lmu/glotlid) reads each web page. [Lingua](https://github.com/pemistahl/lingua-py) reads each description. Wikipedia and Wikivoyage give the language of the article.
 4. **Sentences.** [SaT](https://huggingface.co/segment-any-text/sat-3l-sm) splits the text into sentences. Very short sentences and edit links are removed.
-5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/me/data/tree/main/benchmarks/relevance) chose them, from 52 models and 25,500 hand-labelled sentences in 85 languages.
+5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/me/data/tree/main/benchmarks/relevance) chose them. It compares 52 model runs on 300 hand-labelled English sentences and their machine translations into 84 other languages.
 6. **English translations.** NLLB-200 3.3B ([revision `1a07f7d`](https://huggingface.co/facebook/nllb-200-3.3B/tree/1a07f7d195896b2114afcb79b7b57ab512e7b43e)) translates the other sentences into English, with [CTranslate2](https://github.com/OpenNMT/CTranslate2).
 7. **Embeddings of the English translations.** The same model embeds the 4 distinct translations of the relevant sentences. `embeddings_en` holds them, keyed by `text_en_sha256`, the SHA-256 of `text_en`.
 
