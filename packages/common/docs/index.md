@@ -6,8 +6,7 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
 [`packages/photos`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos).
 
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy),
-  `dispatch` (the [GPU dispatcher](dispatch.md); how the jobs run: [Grid'5000 jobs](abaca.md)), `sync`
-  (the shared non-Python files), `stac` and `citation` (each dataset's STAC Collection and `CITATION.cff`),
+  `dispatch` (the [GPU dispatcher](dispatch.md); how the jobs run: [Grid'5000 jobs](abaca.md)), `stac` and `citation` (each dataset's STAC Collection and `CITATION.cff`),
   `front_matter` (each card's YAML header, block style), `layout` (the shard file names and footer
   metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys texts,
   prompts and vectors), `card` (each card's link to the code and the image it ran

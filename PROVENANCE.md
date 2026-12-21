@@ -10,8 +10,8 @@ three `osm-polygon-*` repositories, and `pampa_common.dispatch` is the dispatche
 
 To read one of them as it ran, check out its last commit below (`git checkout <sha>`, or browse
 `https://github.com/NoeFlandre/PAMPA/tree/<sha>`). Each history, with its branches and tags, is also kept as a
-git bundle in the Corpus dataset, under
-[`provenance/code/<repository>.bundle`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/main/provenance/code)
+git bundle in the Corpus dataset at tag v4.0.2, under
+[`provenance/code/<repository>.bundle`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code)
 (`git clone <repository>.bundle`).
 
 | Repository | Last commit | What it produced | Used by |

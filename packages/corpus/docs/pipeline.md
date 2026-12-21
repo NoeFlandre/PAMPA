@@ -202,7 +202,7 @@ variance, with no axis names or axis reports.
 (`text_en`, `translation`, `translation_language`, `translation_flags`) without changing any other column,
 with [`facebook/nllb-200-3.3B`](https://huggingface.co/facebook/nllb-200-3.3B) and the settings of the benchmark
 that chose it ([`benchmarks/translation/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/main/benchmarks/translation), code in
-[`provenance/code/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/main/provenance/code): greedy,
+[`provenance/code/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code): greedy,
 float16, output budget 3× the source tokens in [32, 2048] capped at 1,020 decoder positions, its failure checks, GlotLID v3).
 The budget and the checks are kept in `translate/checks.py`, unchanged from the benchmark.
 Everything runs on Grid'5000; working files live in a private Hub bucket, deleted at the end.
@@ -312,7 +312,7 @@ oarsub -q abaca -p "gpu_count=0" -l host=1,walltime=1:00 -O pampa-logs/PAMPA-Cor
 
 The upstream datasets kept only some of those polygons. `pampa-corpus extract --source {description,website,wiki}
 <extract>.osm.pbf <out>.parquet` applies one source's selection (`src/pampa_corpus/extract.py`, each rule pointing to
-the function it reproduces in the bundles under `provenance/code/`) to the same `osmium export`, and writes the
+the function it reproduces in the bundles under `provenance/code/` at Corpus tag v4.0.2) to the same `osmium export`, and writes the
 kept polygons' OSM type, id, name, tags (JSON) and geometry (WKB). On Albania it gives the published
 description and wiki polygons exactly, and the website polygons plus one way that upstream's pyosmium handler
 dropped (see the module's notes).

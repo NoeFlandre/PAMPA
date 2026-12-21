@@ -405,7 +405,7 @@ def geofabrik_fetch(
 def geofabrik_index(
     pbf: Annotated[Path, typer.Option(help="The directory geofabrik-fetch wrote.")],
     manifests: Annotated[
-        Path, typer.Option(help="The Corpus's provenance/sources/description/manifests/ directory.")
+        Path, typer.Option(help="The Corpus's sources/description/manifests/ directory, at tag v4.0.2.")
     ],
     out: Annotated[Path, typer.Option(help="The CSV to write.")] = Path(geofabrik.INDEX),
 ) -> None:

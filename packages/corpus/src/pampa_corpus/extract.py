@@ -1,13 +1,13 @@
 """Which OSM polygons each upstream dataset kept: the first step of the Corpus, from a Geofabrik extract.
 
-The three upstream datasets (``sources/``) were built by three repositories, now archived and private; their
-code is kept as git bundles in the Corpus dataset under ``provenance/code/``, and each rule below names the
-file and function it reproduces there. They all start from libosmium's areas: closed ways that are not
-``area=no`` and relations of ``type=multipolygon`` or ``type=boundary``, when libosmium can assemble them (an
-open way, a ring of fewer than three distinct nodes, a self-intersecting ring are not areas), which is what
-``geofabrik.export_command`` writes. A source then keeps a polygon when its
-tag rule (``description``, ``website`` or ``wiki``, on the tags) and its shape rule (on the OSM type and the
-geometry) both hold. A geometry that does not decode is dropped by every source.
+The three upstream datasets (``sources/``) were built by three repositories, now archived and private. Their
+code is kept as git bundles in the Corpus dataset at tag v4.0.2, under ``provenance/code/``, and each rule
+below names the file and function it reproduces there. They all start from libosmium's areas: closed ways that
+are not ``area=no`` and relations of ``type=multipolygon`` or ``type=boundary``, when libosmium can assemble
+them (an open way, a ring of fewer than three distinct nodes, a self-intersecting ring are not areas), which
+is what ``geofabrik.export_command`` writes. A source then keeps a polygon when its tag rule (``description``,
+``website`` or ``wiki``, on the tags) and its shape rule (on the OSM type and the geometry) both hold. A
+geometry that does not decode is dropped by every source.
 
     pampa-corpus extract --source website albania-latest.osm.pbf website/albania-latest.parquet
 

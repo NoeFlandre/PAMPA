@@ -4,8 +4,8 @@
 until a project reports that nothing is pending, within the
 [usage policy](https://www.grid5000.fr/w/Grid5000:UsagePolicy). The Corpus translation and English-embedding
 jobs run through it. Until December 2026 it was its own repository, `g5k-dispatch` (its history is in the git
-history of this repository and in the Corpus dataset's
-[`provenance/code/g5k-dispatch.bundle`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/main/provenance/code)).
+history of this repository and, at Corpus tag v4.0.2, in
+[`provenance/code/g5k-dispatch.bundle`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code)).
 Stdlib only.
 
 * Default-queue jobs last one hour, are submitted only onto GPUs that are free now, and never cross 09:00 or
