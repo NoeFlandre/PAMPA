@@ -65,7 +65,11 @@ def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
 
 def test_write_saves_the_table_as_json(tmp_path):
     _write(tmp_path, "wikipedia/sections", pl.DataFrame({"section_id": ["s"], "text": ["A section"]}))
-    out = lengths.write(tmp_path, tmp_path / "out" / "lengths.json", revision="abc")
-    data = json.loads(out.read_text())
+    out = lengths.write(tmp_path, tmp_path / "out" / "nested" / "lengths.json", revision="abc")
+    text = out.read_text(encoding="utf-8")
+    assert text.startswith('{\n  "revision": "abc",\n  "units": [\n    {')  # indented by two, for diffs
+    assert text.endswith("}\n")
+    assert lengths.write(tmp_path, out, revision="abc") == out  # writing again replaces the file
+    data = json.loads(text)
     assert data["revision"] == "abc"
     assert data["units"][0]["source"] == "Wikipedia"

@@ -34,8 +34,10 @@ def _cell(lon: float, lat: float) -> int:
 
 def test_the_export_is_the_corpus_polygon_selection():
     command = geofabrik.export_command(Path("x.osm.pbf"))
-    assert command[:3] == ["osmium", "export", "x.osm.pbf"]
-    assert command[command.index("--geometry-types") + 1] == "polygon"
+    assert command == [
+        "osmium", "export", "x.osm.pbf", "--output-format", "pg", "--config", str(geofabrik.OSMIUM_CONFIG),
+        "--geometry-types", "polygon", "--output", "-",
+    ]  # fmt: skip
     config = json.loads(Path(command[command.index("--config") + 1]).read_text())
     assert config["area_tags"] is config["linear_tags"] is True
     assert config["attributes"] == {"type": "@type", "id": "@id"}

@@ -1,4 +1,5 @@
 import polars as pl
+import pyarrow.parquet as pq
 import pytest
 from conftest import FakeBucket
 
@@ -64,15 +65,22 @@ def test_mismatches_are_published_segments_the_test_sets_do_not_hold_as_they_are
 def test_write_scores_writes_one_sorted_file_per_model_and_test_set(tmp_path):
     rows = pl.DataFrame(
         {
-            "model": ["a", "a", "b"],
-            "benchmark": ["t"] * 3,
-            "corpus_lang": ["fra_Latn"] * 3,
-            "segment_id": ["10", "9", "1"],
+            "model": ["b", "a", "a", "a", "a"],
+            "benchmark": ["t", "u", "t", "t", "t"],
+            "corpus_lang": ["fra_Latn", "fra_Latn", "fra_Latn", "deu_Latn", "fra_Latn"],
+            "segment_id": ["1", "1", "10", "50", "9"],
         }
     )
     paths = jobs.write_scores(rows, tmp_path)
-    assert [p.relative_to(tmp_path).as_posix() for p in paths] == ["scores/a/t.parquet", "scores/b/t.parquet"]
-    assert pl.read_parquet(paths[0])["segment_id"].to_list() == ["9", "10"]
+    assert [p.relative_to(tmp_path).as_posix() for p in paths] == [
+        "scores/b/t.parquet",
+        "scores/a/u.parquet",
+        "scores/a/t.parquet",
+    ]
+    written = pl.read_parquet(paths[2])
+    assert written.rows() == [("t", "deu_Latn", "50"), ("t", "fra_Latn", "9"), ("t", "fra_Latn", "10")]
+    assert pq.ParquetFile(paths[2]).metadata.row_group(0).column(0).compression == "ZSTD"
+    assert jobs.write_scores(rows, tmp_path) == paths  # a second run writes over the first
 
 
 def test_fetch_gives_the_results_not_yet_scored(tmp_path):
