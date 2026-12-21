@@ -1,6 +1,6 @@
 # Figures
 
-Every figure of the PAMPA report, with the code that draws it: hand-drawn diagrams of the pipelines and of the
+Every figure of the PAMPA report, with the code that draws it: vector diagrams of the pipelines and of the
 assessment, and the charts and maps, drawn by the packages from pinned releases of the datasets.
 
 ## The report's figures
@@ -36,9 +36,9 @@ The captioning appendix (`caption-example/`) is LaTeX, not a figure, and is desc
 
 ## Diagrams
 
-Hand-drawn diagrams made with [rough.js](https://roughjs.com) and the
-[Kalam](https://fonts.google.com/specimen/Kalam) font (SIL Open Font License), rendered to PDF (vector, font
-embedded), SVG and PNG. All are 454 pt wide.
+Flat vector diagrams in the pampas green palette with thin strokes, set in the
+[Fira Sans](https://fonts.google.com/specimen/Fira+Sans) font (SIL Open Font License), rendered to PDF and SVG
+(vector, font embedded). All are 454 pt wide.
 
 | folder | shows | design |
 |---|---|---|
@@ -51,9 +51,8 @@ embedded), SVG and PNG. All are 454 pt wide.
 *Table: one row per folder, what it shows, and the design in its `design.js` that `figure.*` is drawn from.*
 
 Each folder holds `design.js`, with every design tried as a function of `DESIGNS` and `FINAL` naming the one
-used, and the rendered `figure.pdf`, `figure.svg` and `figure.png`. In `assessment/`, `FINAL` maps each of its
-four files to its design. `lib.js` holds the shared palette, text and icon
-helpers. The numbers on the figures are written in `design.js`: change them there when the data changes.
+used, and the rendered `figure.pdf` and `figure.svg`. In `assessment/`, `FINAL` maps each of its four files
+to its design. `lib.js` holds the shared palette, shapes, text and icon helpers. The numbers on the figures are written in `design.js`: change them there when the data changes.
 
 ## Rebuild
 
@@ -62,11 +61,11 @@ Needs Node 18+ and Google Chrome (`CHROME=/path/to/chrome` if it is not at `/usr
 ```bash
 cd figures
 npm ci
-npm run render                             # every diagram, as PDF, SVG and PNG
+npm run render                             # every diagram, as PDF and SVG
 node render.mjs photos-pipeline --all      # every design of one figure, into photos-pipeline/out/
 ```
 
-Rough strokes are seeded, so a rebuild draws the same strokes. Only the PDF dates and PNG anti-aliasing change.
+A rebuild draws the same shapes. Only the PDF dates change.
 
 ## Charts and maps
 
@@ -159,6 +158,6 @@ Every value on `teaser/` was read from the published datasets with DuckDB over `
 2082.jpg*](https://commons.wikimedia.org/wiki/File:Schleswig-Holstein,_S%C3%BCderl%C3%BCgum,_Naturschutzgebiet_S%C3%BCderl%C3%BCgumer_Binnend%C3%BCnen_NIK_2082.jpg)
 by Nightflyer (own work, Wikimedia Commons), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/),
 shown resized as stored in the photos dataset. The sentence comes from German Wikipedia, CC BY-SA 4.0. So
-`teaser/photo.jpg` and `teaser/figure.{pdf,svg,png}` are under CC BY-SA 4.0, not the repository's MIT licence.
+`teaser/photo.jpg` and `teaser/figure.{pdf,svg}` are under CC BY-SA 4.0, not the repository's MIT licence.
 `teaser/design.js` is MIT like the rest of the code. The polygon is © OpenStreetMap contributors (ODbL). The
 labels derive from the EUNIS habitat maps (CC BY 4.0) and ESA WorldCover 2021 (CC BY 4.0).
