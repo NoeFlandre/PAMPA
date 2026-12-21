@@ -250,11 +250,6 @@ def _needed_keys(scored: pl.DataFrame, picks: Sequence[tuple[str, np.ndarray]]) 
     )
 
 
-def _row_tiles(chosen: np.ndarray, keys: Sequence[Key], tiles: dict[Key, Image.Image]) -> list[Image.Image]:
-    """The tiles of the chosen indices of `keys`, in their order, without the photos that have none."""
-    return [tiles[keys[i]] for i in chosen if keys[i] in tiles]
-
-
 def sampled_rows(
     api: HubApi, fs: HubFs, scored: pl.DataFrame, rows: Sequence[Row]
 ) -> list[tuple[str, list[Image.Image]]]:
@@ -263,7 +258,7 @@ def sampled_rows(
     picks = [(label, sample(members, rng)) for label, members in rows]
     tiles = tiles_of(fs, shard_of(api, fs, _needed_keys(scored, picks)))
     keys = list(zip(scored["platform"].to_list(), scored["photo_id"].to_list(), strict=True))
-    return [(label, _row_tiles(chosen, keys, tiles)) for label, chosen in picks]
+    return [(label, [tiles[keys[i]] for i in chosen if keys[i] in tiles]) for label, chosen in picks]
 
 
 def _font(*, bold: bool, size: int) -> ImageFont.FreeTypeFont:

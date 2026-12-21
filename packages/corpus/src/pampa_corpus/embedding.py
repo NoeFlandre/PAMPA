@@ -235,15 +235,10 @@ def stamped(table: pa.Table) -> pa.Table:
     return table.replace_schema_metadata({**(table.schema.metadata or {}), **footer})
 
 
-def _column(table: pa.Table, name: str) -> pl.Series:
-    """Column ``name`` of an Arrow table, as a Polars series (the vectors stay in Arrow: float16)."""
-    return pl.DataFrame(table.select([name]))[name]
-
-
 def _without(path: Path, key: str, dropped: pl.Series, out: Path) -> Path:
     """The vectors file at ``path`` written to ``out`` without the vectors keyed ``dropped``."""
     table = pq.read_table(path)
-    kept = table.filter(_column(table, key).is_in(dropped.implode()).not_().to_arrow())
+    kept = table.filter(pl.DataFrame(table.select([key]))[key].is_in(dropped.implode()).not_().to_arrow())
     return write_table(stamped(kept), out, row_group_size=VECTOR_ROW_GROUP)
 
 

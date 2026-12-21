@@ -209,10 +209,6 @@ def _layers(corpus: card.Corpus) -> str:
     return f"Mean embedding of the {corpus.what} per H3 cell (resolution {geo.CELL_RESOLUTION})"
 
 
-def _grey(minimum: int, corpus: card.Corpus) -> str:
-    return f"grey: land with fewer than {minimum} {corpus.unit} per resolution-{geo.CELL_RESOLUTION} cell"
-
-
 def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Themes:
     """A corpus: maps of its cells (RGB, then one per axis) in ``assets``; its PCA's facts for the card."""
     out = work / "themes" / corpus.name
@@ -229,7 +225,10 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
         explained=summary["explained"],
     )
     rgb = stats.unit_scale(scores)
-    grey = _grey(corpus.min_texts, corpus)
+    grey = (
+        f"grey: land with fewer than {corpus.min_texts} {corpus.unit}"
+        f" per resolution-{geo.CELL_RESOLUTION} cell"
+    )
     caption = (
         f"{_layers(corpus)}. Red, green, blue: principal components 1, 2, 3 (2nd to 98th percentile)\n{grey}"
     )

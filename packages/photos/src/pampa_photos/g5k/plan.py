@@ -93,10 +93,6 @@ class Work:
     left: int
 
 
-def _reachable(sites: dict[str, SiteView]) -> dict[str, SiteView]:
-    return {name: view for name, view in sites.items() if view.snapshot is not None}
-
-
 def _union(sets: Iterable[Iterable[str]]) -> set[str]:
     return {item for items in sets for item in items}
 
@@ -273,7 +269,7 @@ def plan(
     `items` are all photo shards, in the order they should be captioned; `finished` those with a caption
     on the Hub; `blocked` holds "site/cluster" and "site/prepare" keys.
     """
-    live = _reachable(sites)
+    live = {name: view for name, view in sites.items() if view.snapshot is not None}
     work = _work(items, finished, live)
     if not work.left:
         return Plan(done=set(items) <= finished, cancel=_cancel(live, 0, now))

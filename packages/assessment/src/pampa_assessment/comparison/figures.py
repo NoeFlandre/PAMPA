@@ -69,7 +69,7 @@ def card_figures(pools: list[Variant]) -> dict[str, bytes]:
     figures = {
         SIGNAL_FIGURE: signal_figure(pools),
         BY_K_FIGURE: by_k_figure(pools),
-        TEXTS_FIGURE: texts_figure(pools),
+        TEXTS_FIGURE: _png(texts_chart(pools)),
     }
     if panels := held_out_panels(pools):
         figures[HELD_OUT_FIGURE] = _png(split_panels(panels))
@@ -228,11 +228,6 @@ def _k_legend(figure: Figure) -> None:
     )
 
 
-def texts_figure(pools: list[Variant]) -> bytes:
-    """The PNG of ``texts_chart``."""
-    return _png(texts_chart(pools))
-
-
 def texts_chart(pools: list[Variant]) -> Figure:
     """Draw the language model's micro F1 on the land-use split and on translated sentences."""
     panels = [(landuse_rows(pools), LANDUSE_SERIES), (translated_rows(pools), TRANSLATED_SERIES)]
@@ -276,17 +271,17 @@ def _dots(
     ``joined`` links a row's markers with a faint line, to read a change from one to the next.
     """
     for y, (_, points) in enumerate(reversed(rows)):
-        _row(axes, y, _shown(series, points), joined=joined)
+        _row(
+            axes,
+            y,
+            [(style, point) for style, point in zip(series, points, strict=True) if point is not None],
+            joined=joined,
+        )
     axes.set_yticks(range(len(rows)), [name for name, _ in reversed(rows)])
     axes.set_xlabel(label, color=TEXT, fontsize=FONT)
     axes.set_xlim(0, None)
     axes.set_ylim(-0.6, len(rows) - 0.4)
     _style(axes)
-
-
-def _shown(series: Series, points: list[Point | None]) -> list[tuple[Style, Point]]:
-    """Return each series with its point, leaving out the series a row has no point for."""
-    return [(style, point) for style, point in zip(series, points, strict=True) if point is not None]
 
 
 def _row(axes: Axes, y: int, shown: list[tuple[Style, Point]], *, joined: bool) -> None:

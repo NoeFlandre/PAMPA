@@ -86,11 +86,8 @@ def nllb(language: pl.Expr, text: pl.Expr) -> pl.Expr:
     return pl.when(code.is_in(list(NLLB))).then(code)
 
 
-def to_cyrillic(text: pl.Expr) -> pl.Expr:
-    """Serbian Latin text written in Cyrillic."""
-    return text.str.replace_many(SERBIAN, leftmost=True)
-
-
 def model_text(language: pl.Expr, text: pl.Expr) -> pl.Expr:
     """The text given to the model: Serbian Latin in Cyrillic, everything else unchanged."""
-    return pl.when(language == SERBIAN_LATIN).then(to_cyrillic(text)).otherwise(text)
+    return (
+        pl.when(language == SERBIAN_LATIN).then(text.str.replace_many(SERBIAN, leftmost=True)).otherwise(text)
+    )

@@ -174,11 +174,6 @@ def write(api: HubApi, flags: pl.DataFrame, work: Path) -> pl.DataFrame:
     return decided
 
 
-def _on_hub(flags: pl.DataFrame, shards: list[str]) -> pl.DataFrame:
-    """The flags of the shards still on the Hub: a resharded or removed shard leaves no stale rows behind."""
-    return flags.filter(pl.col("shard").is_in(shards))
-
-
 def _pending(flags: pl.DataFrame, shards: list[str]) -> list[str]:
     """The shards that the flags table does not cover yet."""
     seen = set(flags["shard"].unique().to_list())
@@ -211,7 +206,7 @@ def sweep(api: HubApi, fs: HubFs, work: Path) -> pl.DataFrame:
     """
     shards = hub.list_shards(api)
     read = read_flags(api, fs)
-    flags = _on_hub(read, shards)
+    flags = read.filter(pl.col("shard").is_in(shards))  # a resharded or removed shard leaves no stale rows
     for batch in _batches(_pending(flags, shards), changed=flags.height < read.height):
         flags = write(api, pl.concat([flags, *_checked(fs, batch)], how="vertical"), work)
     return decide(flags)

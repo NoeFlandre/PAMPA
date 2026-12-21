@@ -330,14 +330,9 @@ def _add_shard(
     group = group.to_numpy().astype(str)
     unique, where = np.unique(found.select("lat", "lon").to_numpy(), axis=0, return_inverse=True)
     for r in places.sums:
-        cells = _cells_at(unique, r)[where.ravel()]
+        cells = np.array([h3.latlng_to_cell(lat, lon, r) for lat, lon in unique])[where.ravel()]
         places.add(r, cells[first], vectors[first])
         groups.add(r, np.char.add(cells, group), reduced)
-
-
-def _cells_at(places: np.ndarray, resolution: int) -> np.ndarray:
-    """The H3 cell of each (lat, lon) row at ``resolution``."""
-    return np.array([h3.latlng_to_cell(lat, lon, resolution) for lat, lon in places])
 
 
 def full_places(

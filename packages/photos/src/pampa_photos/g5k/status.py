@@ -114,10 +114,6 @@ def _header(data: Mapping[str, Any], now: datetime) -> list[str]:
     ]
 
 
-def _source_lines(sources: Mapping[str, list[int]]) -> list[str]:
-    return [f"  {source:<15}{_bar(*counts)}  {counts[0]}/{counts[1]}" for source, counts in sources.items()]
-
-
 def _worker_lines(workers: Mapping[str, list[int]]) -> list[str]:
     running = sum(counts[0] for counts in workers.values())
     waiting = sum(counts[1] for counts in workers.values())
@@ -136,7 +132,14 @@ def _speed_lines(data: Mapping[str, Any]) -> list[str]:
 
 def render(data: Mapping[str, Any], *, now: datetime) -> str:
     """The status file as text, for a terminal."""
-    lines = _header(data, now) + _source_lines(data["sources"]) + _worker_lines(data["workers"])
+    lines = (
+        _header(data, now)
+        + [
+            f"  {source:<15}{_bar(*counts)}  {counts[0]}/{counts[1]}"
+            for source, counts in data["sources"].items()
+        ]
+        + _worker_lines(data["workers"])
+    )
     lines += _speed_lines(data)
     if data["unreachable"]:
         lines.append(f"unreachable: {', '.join(data['unreachable'])}")

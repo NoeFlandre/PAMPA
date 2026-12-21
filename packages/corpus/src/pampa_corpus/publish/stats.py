@@ -187,14 +187,9 @@ def pca(x: np.ndarray, k: int) -> Pca:
 CLIP = (2, 98)
 
 
-def percentile_limits(scores: np.ndarray) -> np.ndarray:
-    """Each column's ``CLIP`` percentiles: rows low, high."""
-    return np.percentile(scores, CLIP, axis=0)
-
-
 def unit_scale(scores: np.ndarray, limits: np.ndarray | None = None) -> np.ndarray:
     """Each column scaled to [0, 1] between ``limits`` (default: its own), clipped outside."""
-    lo, hi = percentile_limits(scores) if limits is None else limits
+    lo, hi = np.percentile(scores, CLIP, axis=0) if limits is None else limits
     return np.clip((scores - lo) / np.where(hi > lo, hi - lo, 1), 0, 1)
 
 

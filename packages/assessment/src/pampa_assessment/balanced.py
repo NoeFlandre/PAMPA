@@ -48,7 +48,7 @@ def balanced_scores(first: pl.DataFrame, second: pl.DataFrame, legend: Legend) -
     groups = [
         _level_one(group.filter(pl.col("cell").is_in(list(cells))), legend) for group in (first, second)
     ]
-    weights = mix_weights([_class_sets(gold) for gold, _ in groups])
+    weights = mix_weights([[",".join(sorted(truth)) for truth in gold] for gold, _ in groups])
     return [
         pl.DataFrame([{"level": LEVEL, "cells": len(cells), **_scored(gold, predicted, weight)}])
         for (gold, predicted), weight in zip(groups, weights, strict=True)
@@ -83,10 +83,6 @@ def _level_one(group: pl.DataFrame, legend: Legend) -> tuple[list[frozenset[str]
     gold = [legend.roll_up(truth, LEVEL) for truth in label_sets(group["gold_identifiers"])]
     predicted = [legend.roll_up(guess, LEVEL) for guess in label_sets(group["predicted"])]
     return gold, predicted
-
-
-def _class_sets(gold: list[frozenset[str]]) -> list[str]:
-    return [",".join(sorted(truth)) for truth in gold]
 
 
 def _scored(

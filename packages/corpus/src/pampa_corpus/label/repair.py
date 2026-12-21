@@ -189,12 +189,11 @@ async def resolve(
     ids = encode([prompt.render(template, row["text"]) for row in rows])
     items = [Item(row["text_sha256"], row["text"], ids_) for row, ids_ in zip(rows, ids, strict=True)]
     generations = await label(engine, items, window(rnd.engine, len(items)))
-    records = [_record(row, g, _verdict(g, rnd.markers)) for row, g in zip(rows, generations, strict=True)]
+    records = [
+        _record(row, g, parse_generation(g.raw_output, truncated=g.truncated, markers=rnd.markers))
+        for row, g in zip(rows, generations, strict=True)
+    ]
     return pl.DataFrame(records, schema=RESULT, orient="row")
-
-
-def _verdict(generation: Generation, markers: Markers) -> Verdict:
-    return parse_generation(generation.raw_output, truncated=generation.truncated, markers=markers)
 
 
 def _record(row: Mapping[str, Any], generation: Generation, verdict: Verdict) -> tuple[Any, ...]:

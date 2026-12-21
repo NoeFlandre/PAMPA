@@ -38,7 +38,7 @@ class Covered:
 
     def names(self) -> list[str]:
         """The single file names this file covers."""
-        return [single_name(self.unit, n) for n in range(self.first, self.last + 1)]
+        return [f"{self.unit}-{n:05d}.parquet" for n in range(self.first, self.last + 1)]
 
 
 def parse(name: str) -> Covered | None:
@@ -51,11 +51,6 @@ def parse(name: str) -> Covered | None:
         return None
     start = int(first)
     return Covered(unit, start, int(last) if last else start, packed=bool(plural))
-
-
-def single_name(unit: str, number: int) -> str:
-    """The name of a single file, e.g. ('shard', 7) -> shard-00007.parquet."""
-    return f"{unit}-{number:05d}.parquet"
 
 
 def is_single(path: str) -> bool:

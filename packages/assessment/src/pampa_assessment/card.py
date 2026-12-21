@@ -95,11 +95,6 @@ CODE_URL = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/assessment"
 CODE = f"[`packages/assessment`]({CODE_URL})"  # the card's link to the code (``pampa_common.card``)
 
 
-def eval_heading(task: str, unit: str) -> str:
-    """Return the eval's heading: its map, then corpus sentences or photo captions."""
-    return next(h for t, u, h in EVALS if t == task and u == unit)
-
-
 def pool_name(
     unit: str,
     landuse: str,
@@ -132,7 +127,7 @@ def card_title(
         captioner=captioner,
         sentences=sentences,
     )
-    return f"{eval_heading(task, unit)}: {name}"
+    return f"{next(h for t, u, h in EVALS if t == task and u == unit)}: {name}"
 
 
 @dataclass(frozen=True)

@@ -314,7 +314,10 @@ def operations(out: Path, folders: Sequence[Path] = (), prefix: str = "") -> lis
     contracts.enforce([out, *folders])
     uploads = _made(out, prefix)
     for folder in folders:
-        uploads += _uploads(f"{prefix}{folder.name}", sorted(folder.glob("*.parquet")))
+        uploads += [
+            CommitOperationAdd(f"{prefix}{folder.name}/{path.name}", str(path))
+            for path in sorted(folder.glob("*.parquet"))
+        ]
     return uploads
 
 
@@ -377,7 +380,3 @@ def _made(out: Path, prefix: str) -> list[CommitOperationAdd]:
     made = (*EXTRAS, KNN_MAP, POLYGON_MAP)
     names = [name for name in made if (out / name).exists()]
     return [CommitOperationAdd(f"{prefix}{name}", str(out / name)) for name in names]
-
-
-def _uploads(folder: str, paths: list[Path]) -> list[CommitOperationAdd]:
-    return [CommitOperationAdd(f"{folder}/{path.name}", str(path)) for path in paths]

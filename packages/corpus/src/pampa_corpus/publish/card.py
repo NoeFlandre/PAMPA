@@ -279,10 +279,6 @@ def _folders(ctx: Context) -> tuple[str, ...]:
     return tuple(dict.fromkeys((*pca, *extras, *worldcover, *english)))
 
 
-def _has_gemma(ctx: Context) -> bool:
-    return "gemma" in ctx.by_source.columns
-
-
 def _shares(ctx: Context) -> dict[str, Column]:
     """The share columns ``by_source`` has, in table order."""
     shares = LFM_SHARES | GEMMA_SHARES
@@ -296,7 +292,7 @@ def _configs(ctx: Context) -> list[dict[str, Any]]:
 
 def _rounds(ctx: Context) -> tuple[str, ...]:
     """The labelling rounds the release holds, the current one first."""
-    return (attach.CURRENT, attach.GEMMA) if _has_gemma(ctx) else (attach.CURRENT,)
+    return (attach.CURRENT, attach.GEMMA) if "gemma" in ctx.by_source.columns else (attach.CURRENT,)
 
 
 def _config_names(ctx: Context) -> str:

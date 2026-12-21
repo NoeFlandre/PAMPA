@@ -62,10 +62,6 @@ def _sizes(fs: HubFs, files: list[str]) -> dict[str, int]:
         return dict(zip(files, pool.map(lambda path: hub.file_size(fs, path), files), strict=True))
 
 
-def _too_big(sizes: dict[str, int], max_bytes: int) -> list[str]:
-    return sorted(path for path, size in sizes.items() if size > max_bytes)
-
-
 def _numbers(path: str) -> list[tuple[str, str, int]]:
     """The (folder, unit, number) of each shard (or part) the file at `path` covers; none for other files."""
     covered = packs.parse(PurePosixPath(path).name)
@@ -82,10 +78,6 @@ def _clashes(files: list[str]) -> list[str]:
     return sorted(path for path, keys in numbers.items() if any(covering[key] > 1 for key in keys))
 
 
-def _duplicates(counts: Counter[tuple[str, str]]) -> int:
-    return sum(1 for n in counts.values() if n > 1)
-
-
 def check_dataset(api: HubApi, fs: HubFs, *, max_bytes: int = MAX_FILE_BYTES) -> Report:
     """Size of every Parquet file, and how many photos are stored, once or more than once."""
     files = hub.list_files(api, "")
@@ -94,10 +86,10 @@ def check_dataset(api: HubApi, fs: HubFs, *, max_bytes: int = MAX_FILE_BYTES) ->
     return Report(
         files=len(files),
         largest_bytes=max(sizes.values(), default=0),
-        too_big=_too_big(sizes, max_bytes),
+        too_big=sorted(path for path, size in sizes.items() if size > max_bytes),
         clashes=_clashes(files),
         stored=len(counts),
-        duplicates=_duplicates(counts),
+        duplicates=sum(1 for n in counts.values() if n > 1),
     )
 
 

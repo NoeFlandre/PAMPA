@@ -293,9 +293,9 @@ def _texts_line() -> str:
         f"`{settings.SOURCE_DATASET_TAG}` (revision "
         f"`{settings.SOURCE_DATASET_REVISION[:7]}`, unless the folder table names "
         "another), linked to one OpenStreetMap polygon and split by a labelling model "
-        f"({_labellers()}) into those that describe land use (`yes`) and the others "
+        f"({' or '.join(settings.LABELLER_NAMES.values())}) into those that describe land use (`yes`) and the others "
         "(`no`); the same sentences machine-translated from other languages; and "
-        f"captions by {_captioners()} of the same photos, from "
+        f"captions by {' and '.join(name for name, _ in CAPTIONERS.values())} of the same photos, from "
         f"[`{settings.PHOTO_DATASET}`](https://huggingface.co/datasets/{settings.PHOTO_DATASET}) "
         f"at tag `{settings.PHOTO_DATASET_TAG}` (revision "
         f"`{settings.PHOTO_DATASET_REVISION[:7]}`). The photo results were computed at revision "
@@ -303,11 +303,3 @@ def _texts_line() -> str:
         f"`{settings.PHOTO_DATASET_TAG}` removed that revision, and its captions are the ones at "
         f"`{settings.PHOTO_DATASET_TAG}`."
     )
-
-
-def _labellers() -> str:
-    return " or ".join(settings.LABELLER_NAMES.values())
-
-
-def _captioners() -> str:
-    return " and ".join(name for name, _ in CAPTIONERS.values())

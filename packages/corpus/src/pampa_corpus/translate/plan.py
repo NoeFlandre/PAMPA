@@ -97,14 +97,14 @@ class Plan:
 
     def summary(self, texts: pl.DataFrame) -> dict[str, int]:
         """Rows per route, then the distinct texts and their characters."""
-        return {**dict(sorted(self.counts.items())), "distinct": texts.height, "characters": _chars(texts)}
+        return {
+            **dict(sorted(self.counts.items())),
+            "distinct": texts.height,
+            "characters": int(texts["text"].str.len_chars().sum()),
+        }
 
 
 _WORK_SCHEMA = {"key": pl.Binary, "translation_language": pl.String, "text": pl.String}
-
-
-def _chars(texts: pl.DataFrame) -> int:
-    return int(texts["text"].str.len_chars().sum())
 
 
 def write(unit: str, plan: Plan, scratch: Path) -> list[tuple[Path, str]]:

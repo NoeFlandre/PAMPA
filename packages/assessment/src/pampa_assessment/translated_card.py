@@ -65,7 +65,9 @@ def _task_part(title: str, members: list[Variant], languages: Mapping[str, pl.Da
         "",
         f"**In short:** {_takeaway(members)}",
     ]
-    tables = _language_scores(members, languages)
+    tables = [
+        (run, languages[run.prefix.rstrip("/")]) for run in members if run.prefix.rstrip("/") in languages
+    ]
     if tables:
         lines += [
             "",
@@ -79,15 +81,6 @@ def _task_part(title: str, members: list[Variant], languages: Mapping[str, pl.Da
             _LANGUAGE_CAPTION,
         ]
     return "\n".join(lines) + "\n"
-
-
-def _language_scores(
-    members: list[Variant], languages: Mapping[str, pl.DataFrame]
-) -> list[tuple[Variant, pl.DataFrame]]:
-    """Return each translated run that has scores per language, with them."""
-    return [
-        (run, languages[run.prefix.rstrip("/")]) for run in members if run.prefix.rstrip("/") in languages
-    ]
 
 
 def _takeaway(members: list[Variant]) -> str:
