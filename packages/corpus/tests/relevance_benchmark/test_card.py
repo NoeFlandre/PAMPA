@@ -4,12 +4,13 @@ import polars as pl
 
 from pampa_corpus.relevance_benchmark import card
 
+SWEEP = pl.List(pl.Struct({"threshold": pl.Float64, "f1_macro": pl.Float64}))
+
 
 def _folder(tmp_path):
-    results = pl.DataFrame(
+    runs = pl.DataFrame(
         {
-            "run": ["a", "b", "c"],
-            "model_id": ["org/a", card.LABELLER, "org/scorer"],
+            "run": ["org/a", card.LABELLER, "org/scorer"],
             "balanced_accuracy_macro": [0.7, 0.77441, 0.6],
             "f1_macro": [0.8, 0.81, 0.6],
             "matthews_corrcoef_macro": [0.5, 0.56, 0.2],
@@ -20,26 +21,26 @@ def _folder(tmp_path):
         }
         | {best: [None, None, 0.2897] for best in card.BEST}
         | {f"{best}_threshold": [None, None, 1e-05] for best in card.BEST}
+        | {"thresholds": pl.Series([None, None, [{"threshold": 0.5, "f1_macro": 0.6}] * 1200], dtype=SWEEP)}
     )
-    results.write_csv(tmp_path / "results.csv")
-    pl.DataFrame({"model_id": ["org/scorer"] * 1200}).write_csv(tmp_path / "thresholds.csv")
+    runs.write_parquet(tmp_path / "runs.parquet")
     return tmp_path
 
 
 def test_the_card_fills_every_placeholder(tmp_path):
     text = card.write(_folder(tmp_path)).read_text()
     assert set(re.findall(r"\{[a-z_]+\}", text)) == {"{base}"}  # the example's f-strings
-    assert "| `results.csv` | 3 |" in text
-    assert "| `thresholds.csv` | 1,200 |" in text
-    assert 'pl.read_csv(f"{base}/results.csv")' in text
+    assert "| `runs.parquet` | 3 | run |" in text
+    assert "(`thresholds`, 1,200 rows in all)" in text
+    assert 'pl.read_parquet(f"{base}/runs.parquet")' in text
 
 
 def test_the_runs_are_ranked_by_balanced_accuracy_with_the_labeller_in_bold(tmp_path):
-    table = card.results_table(pl.read_csv(_folder(tmp_path) / "results.csv")).splitlines()
+    table = card.results_table(pl.read_parquet(_folder(tmp_path) / "runs.parquet")).splitlines()
     assert table[2] == f"| **{card.LABELLER}** | 0.7744 | 0.8100 | 0.5600 | 0.7500 | 0.8800 | 2.4% |"
     assert [line.split(" | ")[0] for line in table[3:]] == ["| org/a", "| org/scorer"]
 
 
 def test_only_the_scoring_models_have_a_best_threshold(tmp_path):
-    table = card.thresholds_table(pl.read_csv(_folder(tmp_path) / "results.csv")).splitlines()
+    table = card.thresholds_table(pl.read_parquet(_folder(tmp_path) / "runs.parquet")).splitlines()
     assert table[2:] == ["| org/scorer | " + " | ".join(["0.2897 @ 1e-05"] * 5) + " | 0.7051 |"]

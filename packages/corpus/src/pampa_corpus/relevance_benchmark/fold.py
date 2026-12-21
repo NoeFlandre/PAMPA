@@ -1,19 +1,27 @@
-"""Fold the benchmark folder's old ``reports/`` into the files beside them (issue #524).
+"""Fold the benchmark folder of Corpus v5.2 into four Parquet tables, one per level (issue #524).
 
-The folder held three tables (``items``, ``runs``, ``predictions``) and 18 report files. The fold keeps the
-tables and moves every report value into a kept file:
+The v5.2 folder held three tables and 18 report files, with JSON text columns and many repeated values. The
+fold writes one table per level, every column typed:
 
-* ``leaderboard.csv`` into ``runs.parquet``: its intervals, McNemar test and telemetry become columns. Its
-  metrics are the ``metrics`` of each run, rounded to 4 decimals, so they are not copied.
-* ``aggregates.csv``, the runtime table of ``results-and-methodology.md`` and ``scoring_summary.csv`` into
-  ``results.csv``, one row per run.
-* ``threshold_sweep.csv`` becomes ``thresholds.csv``, and the two figures move to ``plots/``.
-* The manifest and audit of the two runs published apart become one JSON each in ``audits/``.
+* ``items.parquet``: the gold set, unchanged.
+* ``predictions.parquet``: one row per run and item. ``expected`` left (it is the item's ``label``), and the
+  ``extra`` JSON became columns.
+* ``runs.parquet``: one row per run. Its model and settings (the keys of the old ``metadata`` JSON that hold
+  one value per run), the aggregates of ``reports/aggregates.csv``, the runtime totals of
+  ``reports/results-and-methodology.md``, and for a scoring model its best thresholds
+  (``reports/scoring_summary.csv``) and its whole threshold sweep (``reports/threshold_sweep.csv``) as a
+  list column.
+* ``scores.parquet``: one row per run and language. The old ``metrics`` struct as columns, the intervals,
+  McNemar test and telemetry of ``reports/leaderboard.csv``, and the other keys of the old JSON columns.
 
-:func:`lost` then compares the old folder with the new one and names every value no kept file holds. The
-CSVs of a run folder must be rows of the main CSVs, and a dropped file must have its SHA-256 recorded in a
-kept one. Every number of the two Markdown reports must appear in a kept file (the README carries their
-text), which is a looser check: a short number may be found elsewhere.
+A run is named as the reports name it (``LiquidAI/LFM2.5-2.6B+DSpark-throughput-b16``), not by its file name
+(``LiquidAI__LFM2.5-2.6B+DSpark-throughput-b16``). Every value is copied as stored, never recomputed. Where
+the leaderboard rounds a value that the JSON holds in full (durations, throughput), the full value is kept.
+
+:func:`lost` then compares the old folder with the new one and names every value that no kept file holds.
+Every number of the two Markdown reports must appear in a kept file (the README carries their text), which
+is a looser check: a short number may be found elsewhere. The CSVs of the two run folders must be rows of
+the main CSVs. Their manifests and audits stay at tag v5.2, and the README states what they found.
 """
 
 import csv
@@ -22,39 +30,46 @@ import io
 import json
 import re
 import shutil
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from itertools import dropwhile, takewhile
 from operator import methodcaller
 from pathlib import Path
-from typing import cast
 
 import polars as pl
 
 REPORTS = "reports"
-TABLES = ("items.parquet", "predictions.parquet")
-PLOTS = {"pareto-frontier.png": "plots/pareto.png", "v3-world-distribution.png": "plots/items-map.png"}
-RESULTS_SOURCES = ("aggregates.csv", "scoring_summary.csv")
+PLOT = ("pareto-frontier.png", "plots/pareto.png")
 METHODS = "results-and-methodology.md"
 STATUS = "SNAPSHOT_STATUS.md"
 RUNTIME_SECTION = "## Runtime performance"
-# Each audit file: its parts, and the old file (under reports/) each part is read from.
-Audits = Mapping[str, Mapping[str, str]]
-AUDITS: Audits = {
-    "gliclass-ultra.json": {
-        "run_manifest": "gliclass-ultra-20261013-v1/run-manifest.json",
-        "token_length_audit": "gliclass-ultra-20261013-v1/token-length-audit.json",
-    },
-    "d1-3b.json": {
-        "run_manifest": "liquidai-d1-3b-20261013T1022Z/run-manifest.json",
-        "tie_audit": "liquidai-d1-3b-20261013T1022Z/tie-audit.json",
-    },
-}
-ROUNDING = 5e-5 + 1e-9  # a leaderboard metric is its run's metric rounded to 4 decimals
+# The keys of the old metadata JSON that hold one value per run, in their order in runs.parquet.
+SETTINGS = [
+    "model_revision", "decoding", "decision_rule", "prompt_sha256", "max_new_tokens", "seed", "batch_size",
+    "sequence_length", "quantization", "runtime", "generation_mode", "package_version", "speculative",
+    "draft_model_id", "draft_model_revision",
+]  # fmt: skip
+# Old columns a kept column already holds, and that kept column.
+SAME = {"metadata.language": "language", "metadata.model_id": "model_id", "speed.n_items": "n_items"}
+DROPPED = ("path", "metadata.run_id", "metadata.inference")  # file name, run name, and what decoding says
+EXTRA = pl.Struct(
+    {
+        "generated_tokens": pl.Int64,
+        "latency_seconds": pl.Float64,
+        "parse_mode": pl.String,
+        "accepted_drafts": pl.Int64,
+        "proposed_drafts": pl.Int64,
+        "verify_steps": pl.Int64,
+        "label_scores": pl.Struct({"no": pl.Float64, "yes": pl.Float64}),
+    }
+)
+METRIC_ROUNDING = 5e-5 + 1e-9  # a leaderboard metric is the run's metric rounded to 4 decimals
+TELEMETRY_ROUNDING = 5e-3 + 1e-9  # and its durations and throughputs, to 2
+COMPRESSION = 9  # zstd level: predictions.parquet is 64 MB (78 MB at v5.2) and writes in about 3 seconds
 NUMBER = re.compile(r"\d[\d.,]*\d|\d")
 
 
 def names(runs: pl.DataFrame) -> pl.DataFrame:
-    """Each run and its name in the reports: the run with ``/`` for its first ``__``, else its model."""
+    """Each old run id and its name in the reports: the id with ``/`` for its first ``__``, else its model."""
     name = (
         pl.when(pl.col("run").str.contains("__", literal=True))
         .then(pl.col("run").str.replace("__", "/", literal=True))
@@ -63,27 +78,56 @@ def names(runs: pl.DataFrame) -> pl.DataFrame:
     return runs.select("run", name=name).unique(maintain_order=True)
 
 
-def _keyed(runs: pl.DataFrame) -> pl.DataFrame:
-    return runs.join(names(runs), on="run", maintain_order="left")
+def _json_columns(texts: pl.Series, prefix: str) -> pl.DataFrame:
+    rows = [json.loads(text) if text else {} for text in texts]
+    return pl.from_dicts(rows, infer_schema_length=None).rename(lambda c: f"{prefix}.{c}")
 
 
-def runs(runs: pl.DataFrame, leaderboard: pl.DataFrame) -> pl.DataFrame:
-    """``runs`` with the leaderboard's columns other than its rounded metrics, its intervals as lists."""
-    added = [
-        c for c in leaderboard.columns if c not in {"model_id", "language", *runs["metrics"].struct.fields}
+def wide(runs: pl.DataFrame) -> pl.DataFrame:
+    """The old runs table with each run's name, and its metrics, metadata and speed as columns."""
+    metrics = runs.select(pl.col("metrics").struct.unnest()).unnest("confusion")
+    named = runs.join(names(runs), on="run", maintain_order="left").select(
+        "name", "run", "language", "model_id", "path"
+    )
+    parts = [
+        named,
+        metrics,
+        _json_columns(runs["metadata"], "metadata"),
+        _json_columns(runs["speed"], "speed"),
     ]
-    rows = leaderboard.select("model_id", "language", *added).with_columns(
-        pl.col("^.*_ci95$").str.json_decode(pl.List(pl.Float64))
-    )
-    orphans = rows.join(
-        _keyed(runs), left_on=["model_id", "language"], right_on=["name", "language"], how="anti"
-    )
+    return pl.concat(parts, how="horizontal")
+
+
+def _leaderboard(leaderboard: pl.DataFrame, metrics: Iterable[str]) -> pl.DataFrame:
+    """The leaderboard without its rounded metrics, its intervals as lists, a row keyed by run name."""
+    added = [c for c in leaderboard.columns if c not in {"model_id", "language", *metrics}]
+    rows = leaderboard.select(pl.col("model_id").alias("name"), "language", *added)
+    return rows.with_columns(pl.col("^.*_ci95$").str.json_decode(pl.List(pl.Float64)))
+
+
+def _full_first(column: str, columns: list[str]) -> pl.Expr:
+    """A leaderboard column with the JSON's unrounded value where the JSON has one."""
+    sources = [s for s in (f"metadata.{column}", f"speed.{column}") if s in columns]
+    return pl.coalesce(*sources, column).alias(column)
+
+
+def per_language(old_runs: pl.DataFrame, leaderboard: pl.DataFrame) -> pl.DataFrame:
+    """One row per run and language, with every value of the old runs table and of the leaderboard."""
+    table = wide(old_runs)
+    rows = _leaderboard(leaderboard, old_runs["metrics"].struct.fields)
+    orphans = rows.join(table, on=["name", "language"], how="anti")
     if orphans.height:
         raise ValueError(f"no run for {orphans.height} leaderboard rows")
-    joined = _keyed(runs).join(
-        rows.rename({"model_id": "name"}), on=["name", "language"], how="left", maintain_order="left"
-    )
-    return joined.select(*runs.columns, *added)
+    joined = table.join(rows, on=["name", "language"], how="left", maintain_order="left")
+    joined = joined.with_columns(_full_first(c, joined.columns) for c in rows.columns[2:])
+    return _unprefixed(joined.drop("path"))
+
+
+def _unprefixed(table: pl.DataFrame) -> pl.DataFrame:
+    """The JSON keys without their prefix, dropped where a column of that name already holds them."""
+    keys = {c: c.split(".", 1)[1] for c in table.columns if c.startswith(("metadata.", "speed."))}
+    renamed = {c: key for c, key in keys.items() if key not in table.columns}
+    return table.drop(keys.keys() - renamed.keys()).rename(renamed)
 
 
 def _table(lines: Iterable[str]) -> list[list[str]]:
@@ -102,23 +146,76 @@ def runtime_table(markdown: str) -> pl.DataFrame:
     return pl.read_csv(io.StringIO(text.getvalue()), infer_schema_length=None)
 
 
-def results(
-    aggregates: pl.DataFrame, runtime: pl.DataFrame, scoring: pl.DataFrame, names: pl.DataFrame
+def _settings(per_language: pl.DataFrame) -> pl.DataFrame:
+    """Each run's model and settings, refused if one varies within a run."""
+    settings = [c for c in SETTINGS if c in per_language.columns]
+    varying = _varying(per_language, settings)
+    if varying:
+        raise ValueError(f"settings that vary within a run: {', '.join(varying)}")
+    return per_language.group_by("name", maintain_order=True).agg(pl.col("model_id", *settings).first())
+
+
+def _varying(per_language: pl.DataFrame, settings: list[str]) -> list[str]:
+    counts = per_language.group_by("name").agg(pl.col(settings).n_unique()).drop("name")
+    return [c for c in settings if counts[c].max() != 1]
+
+
+def _sweeps(sweep: pl.DataFrame) -> pl.DataFrame:
+    """Each scoring model's threshold sweep as one list of rows."""
+    metrics = pl.struct(pl.exclude("model_id", "language_count", "n_items_total"))
+    return sweep.group_by("model_id", maintain_order=True).agg(thresholds=metrics)
+
+
+def runs(
+    per_language: pl.DataFrame,
+    aggregates: pl.DataFrame,
+    runtime: pl.DataFrame,
+    scoring: pl.DataFrame,
+    sweep: pl.DataFrame,
 ) -> pl.DataFrame:
-    """One row per run: its aggregates, then its runtime and best thresholds where it has them."""
-    named = aggregates.join(names, left_on="model_id", right_on="name", how="left", maintain_order="left")
-    unnamed = named.filter(pl.col("run").is_null())["model_id"].to_list()
+    """One row per run: model and settings, aggregates, runtime totals, then a scoring model's thresholds."""
+    out = aggregates.rename({"model_id": "name"}).join(
+        _settings(per_language), on="name", how="left", maintain_order="left"
+    )
+    unnamed = out.filter(pl.col("model_id").is_null())["name"].to_list()
     if unnamed:
         raise ValueError(f"no run named {', '.join(unnamed)}")
-    out = named.select("run", *aggregates.columns)
-    for extra in (runtime, scoring):
-        new = [c for c in extra.columns if c not in out.columns]
-        out = out.join(extra.select("model_id", *new), on="model_id", how="left", maintain_order="left")
-    return out
+    first = ["name", "model_id", *(c for c in SETTINGS if c in out.columns)]
+    out = out.select(*first, pl.exclude(first))
+    for extra in (runtime, scoring, _sweeps(sweep)):
+        out = _add(out, extra)
+    return out.rename({"name": "run"})
 
 
-def _json(path: Path) -> dict[str, object]:
-    return cast("dict[str, object]", json.loads(path.read_text()))  # every file read here is an object
+def _add(out: pl.DataFrame, extra: pl.DataFrame) -> pl.DataFrame:
+    """``out`` with the columns of ``extra`` it lacks, joined on the run name."""
+    new = [c for c in extra.columns if c not in out.columns]
+    return out.join(extra.select(*new, name="model_id"), on="name", how="left", maintain_order="left")
+
+
+def scores(per_language: pl.DataFrame) -> pl.DataFrame:
+    """One row per run and language: what is not a setting of its run nor a dropped column."""
+    run_level = ["run", "model_id", *SETTINGS, *(c.split(".", 1)[1] for c in DROPPED if "." in c)]
+    out = per_language.drop(*(c for c in run_level if c in per_language.columns)).rename({"name": "run"})
+    return out.select("run", "language", pl.exclude("run", "language"))
+
+
+def predictions(predictions: pl.DataFrame, names: pl.DataFrame) -> pl.DataFrame:
+    """The predictions keyed by run name, without ``expected``, with ``extra`` as columns."""
+    extra = predictions.select(pl.col("extra").replace("{}", None).str.json_decode(EXTRA)).unnest("extra")
+    scores = extra.select(
+        score_yes=pl.col("label_scores").struct.field("yes"),
+        score_no=pl.col("label_scores").struct.field("no"),
+    )
+    named = predictions.join(names, on="run", how="left", maintain_order="left")
+    base = named.select(
+        pl.col("name").alias("run"), "language", "item_id", "predicted", "raw_output", "truncated"
+    )
+    return pl.concat([base, extra.drop("label_scores"), scores], how="horizontal")
+
+
+def _csv(path: Path) -> pl.DataFrame:
+    return pl.read_csv(path, infer_schema_length=None)
 
 
 def _copy(source: Path, target: Path) -> Path:
@@ -127,65 +224,152 @@ def _copy(source: Path, target: Path) -> Path:
     return target
 
 
-def fold(old: Path, new: Path, audits: Audits = AUDITS) -> list[Path]:
-    """Write the folded folder ``new`` from the old one, all but its README, and return the files written."""
+def fold(old: Path, new: Path) -> list[Path]:
+    """Write the four tables and the plot of the folded folder ``new``, and return their paths."""
     reports = old / REPORTS
     new.mkdir(parents=True, exist_ok=True)
-    written = [_copy(old / name, new / name) for name in TABLES]
-    written += [_copy(reports / name, new / target) for name, target in PLOTS.items()]
-    written.append(_copy(reports / "threshold_sweep.csv", new / "thresholds.csv"))
     old_runs = pl.read_parquet(old / "runs.parquet")
-    runs(old_runs, _csv(reports / "leaderboard.csv")).write_parquet(new / "runs.parquet")
-    rows = results(
+    rows = per_language(old_runs, _csv(reports / "leaderboard.csv"))
+    methods = runtime_table((reports / METHODS).read_text())
+    by_run = runs(
+        rows,
         _csv(reports / "aggregates.csv"),
-        runtime_table((reports / METHODS).read_text()),
+        methods,
         _csv(reports / "scoring_summary.csv"),
-        names(old_runs),
+        _csv(reports / "threshold_sweep.csv"),
     )
-    rows.write_csv(new / "results.csv")
-    written += [new / "runs.parquet", new / "results.csv"]
-    (new / "audits").mkdir(exist_ok=True)
-    for name, parts in audits.items():
-        merged = {part: _json(reports / source) for part, source in parts.items()}
-        path = new / "audits" / name
-        path.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
-        written.append(path)
-    return written
-
-
-def _csv(path: Path) -> pl.DataFrame:
-    return pl.read_csv(path, infer_schema_length=None)
+    tables = {
+        "runs.parquet": by_run,
+        "scores.parquet": scores(rows),
+        "predictions.parquet": predictions(pl.read_parquet(old / "predictions.parquet"), names(old_runs)),
+    }
+    for name, table in tables.items():
+        table.write_parquet(new / name, compression_level=COMPRESSION)
+    return [
+        _copy(old / "items.parquet", new / "items.parquet"),
+        _copy(reports / PLOT[0], new / PLOT[1]),
+        *(new / n for n in tables),
+    ]
 
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _same(column: str, dtype: pl.DataType, metrics: set[str]) -> pl.Expr:
-    """Whether a leaderboard column equals its folded copy: a metric up to rounding, an interval as a list."""
-    old, kept = pl.col(column), pl.col(f"{column}_new")
+def _differs(name: str, old: pl.DataFrame, new: pl.DataFrame, columns: Iterable[str]) -> list[str]:
+    """The columns where ``old`` and ``new``, rows in the same order, hold different values."""
+    return [f"{name}: {c} differs" for c in columns if not old[c].equals(new[c], null_equal=True)]
+
+
+def _predictions_problems(old: Path, new: Path) -> list[str]:
+    items = pl.read_parquet(old / "items.parquet", columns=["item_id", "language", "label"])
+    before = pl.read_parquet(old / "predictions.parquet")
+    labels = before.join(items, on=["item_id", "language"], how="left", maintain_order="left")["label"]
+    expected = (
+        [] if before["expected"].equals(labels) else ["predictions.parquet: expected is not the item label"]
+    )
+    names_ = names(pl.read_parquet(old / "runs.parquet"))
+    rebuilt = predictions(before, names_)
+    after = pl.read_parquet(new / "predictions.parquet")
+    columns = after.columns if after.columns == rebuilt.columns else []
+    shape = [] if columns else ["predictions.parquet: columns differ"]
+    return expected + shape + _differs("predictions.parquet", rebuilt, after, columns)
+
+
+def _joined(new: Path) -> pl.DataFrame:
+    """The new scores with their run's settings, one row per run and language."""
+    by_run = pl.read_parquet(new / "runs.parquet")
+    return pl.read_parquet(new / "scores.parquet").join(by_run, on="run", how="left", suffix=".run")
+
+
+def _old_column(column: str) -> str:
+    return SAME.get(column, column.split(".", 1)[-1])
+
+
+def _runs_problems(old: Path, kept: pl.DataFrame) -> list[str]:
+    """Every value of the old runs table, but its file names, run ids and inference kinds, is kept.
+
+    A value the old table left empty may be filled in the new one, from the leaderboard or another row.
+    """
+    before = wide(pl.read_parquet(old / "runs.parquet"))
+    after = before.select("name", "language").join(
+        kept, left_on=["name", "language"], right_on=["run", "language"], how="left", maintain_order="left"
+    )
+    columns = [c for c in before.columns if c not in {"name", "run", "language", *DROPPED}]
+    return [f"runs.parquet: {p}" for p in filter(None, (_run_problem(c, before[c], after) for c in columns))]
+
+
+def _run_problem(column: str, old: pl.Series, after: pl.DataFrame) -> str | None:
+    """Whether the kept table lacks the old column, or holds other values."""
+    kept = _old_column(column)
+    if kept not in after.columns:
+        return f"{column} not kept"
+    return None if _held(old, after[kept]) else f"{column} differs"
+
+
+def _held(old: pl.Series, kept: pl.Series) -> bool:
+    """Whether ``kept`` holds every value of ``old``. A value ``old`` left empty may be filled."""
+    return bool((old.is_null() | old.eq_missing(kept)).all())
+
+
+def _same_as_kept(column: str, dtype: pl.DataType, metrics: set[str]) -> pl.Expr:
+    """Whether a leaderboard column equals its kept copy, up to the leaderboard's rounding."""
+    old, kept = pl.col(column), pl.col(f"{column}.kept")
     if column.endswith("_ci95"):
         return old.str.json_decode(pl.List(pl.Float64)).eq_missing(kept)
-    if column in metrics and dtype.is_float():
-        return (old - kept).abs() <= ROUNDING
+    if dtype.is_float():
+        close = (old - kept).abs() <= (METRIC_ROUNDING if column in metrics else TELEMETRY_ROUNDING)
+        return old.is_null() | close.fill_null(value=False)
     return old.eq_missing(kept)
 
 
-def _leaderboard_problems(leaderboard: pl.DataFrame, new_runs: pl.DataFrame) -> list[str]:
-    metrics = set(new_runs["metrics"].struct.fields)
-    folded = _keyed(new_runs).unnest("metrics").rename(lambda c: f"{c}_new")
+def _leaderboard_problems(reports: Path, kept: pl.DataFrame, metrics: set[str]) -> list[str]:
+    leaderboard = _csv(reports / "leaderboard.csv")
     pairs = leaderboard.join(
-        folded, left_on=["model_id", "language"], right_on=["name_new", "language_new"], how="left"
+        kept.rename(lambda c: f"{c}.kept"),
+        left_on=["model_id", "language"],
+        right_on=["run.kept", "language.kept"],
+        how="left",
     )
-    checks = {c: _same(c, leaderboard.schema[c], metrics).all() for c in leaderboard.columns[2:]}
+    checks = {c: _same_as_kept(c, leaderboard.schema[c], metrics).all() for c in leaderboard.columns[2:]}
     same = pairs.select(**checks).row(0, named=True)
     return [f"leaderboard.csv: {column} differs" for column, ok in same.items() if not ok]
 
 
-def _columns_problems(name: str, source: pl.DataFrame, kept: pl.DataFrame) -> list[str]:
-    pairs = source.join(kept, on="model_id", how="left", suffix="_kept")
-    differ = [c for c in source.columns[1:] if not pairs[c].equals(pairs[f"{c}_kept"])]
-    return [f"{name}: {c} differs" for c in differ]
+def _columns_problems(name: str, source: pl.DataFrame, by_run: pl.DataFrame) -> list[str]:
+    pairs = source.join(
+        by_run.rename(lambda c: f"{c}.kept"),
+        left_on="model_id",
+        right_on="run.kept",
+        how="left",
+        maintain_order="left",
+    )
+    return [
+        f"{name}: {c} differs"
+        for c in source.columns[1:]
+        if not pairs[c].equals(pairs[f"{c}.kept"], null_equal=True)
+    ]
+
+
+def _sweep_problems(reports: Path, by_run: pl.DataFrame) -> list[str]:
+    sweep = _csv(reports / "threshold_sweep.csv")
+    kept = (
+        by_run.select("run", "language_count", "n_items_total", "thresholds")
+        .explode("thresholds")
+        .drop_nulls("thresholds")
+        .unnest("thresholds")
+    )
+    kept = kept.rename({"run": "model_id"}).select(sweep.columns)
+    order = ["model_id", "threshold"]
+    return [] if kept.sort(order).equals(sweep.sort(order)) else ["threshold_sweep.csv differs"]
+
+
+def _results_problems(reports: Path, new: Path) -> list[str]:
+    by_run = pl.read_parquet(new / "runs.parquet")
+    sources = {METHODS: runtime_table((reports / METHODS).read_text())}
+    sources |= {name: _csv(reports / name) for name in ("aggregates.csv", "scoring_summary.csv")}
+    problems = [p for name, source in sources.items() for p in _columns_problems(name, source, by_run)]
+    return problems + _sweep_problems(reports, by_run)
 
 
 def _missing_rows(path: Path, main: Path) -> int:
@@ -197,73 +381,49 @@ def _missing_rows(path: Path, main: Path) -> int:
     return rows.join(kept.select(rows.columns), on=rows.columns, how="anti", nulls_equal=True).height
 
 
-def _kept_text(new: Path) -> str:
-    texts = [p.read_text() for p in sorted(new.rglob("*")) if p.suffix in {".md", ".csv", ".json"}]
-    return "\n".join([*texts, str(pl.read_parquet(new / "runs.parquet").to_dicts())])
+def _copies(reports: Path) -> list[Path]:
+    """The files of the run folders named like a main report."""
+    return [p for p in sorted(reports.glob("*/*")) if (reports / p.name).exists()]
 
 
-def _copies_problems(old: Path, new: Path) -> list[str]:
-    reports = old / REPORTS
-    pairs = [(old / name, new / name) for name in TABLES]
-    pairs += [(reports / name, new / target) for name, target in PLOTS.items()]
-    return [f"{source.name} changed" for source, target in pairs if _sha(source) != _sha(target)]
-
-
-def _results_problems(reports: Path, new: Path) -> list[str]:
-    kept = _csv(new / "results.csv")
-    sources = {METHODS: runtime_table((reports / METHODS).read_text())}
-    sources |= {name: _csv(reports / name) for name in RESULTS_SOURCES}
-    problems = [p for name, source in sources.items() for p in _columns_problems(name, source, kept)]
-    same = _csv(reports / "threshold_sweep.csv").equals(_csv(new / "thresholds.csv"))
-    return problems + ([] if same else ["threshold_sweep.csv differs"])
-
-
-def _audits_problems(reports: Path, new: Path, audits: Audits) -> list[str]:
-    merged = {(name, part): source for name, parts in audits.items() for part, source in parts.items()}
-    return [
-        f"{source} differs"
-        for (name, part), source in merged.items()
-        if _json(new / "audits" / name)[part] != _json(reports / source)
-    ]
-
-
-def _dropped(reports: Path, audits: Audits) -> list[Path]:
-    """The files of the run folders that no audit file carries."""
-    audited = {source for parts in audits.values() for source in parts.values()}
-    return [p for p in sorted(reports.glob("*/*")) if p.relative_to(reports).as_posix() not in audited]
-
-
-def _copied_csvs_problems(reports: Path, dropped: list[Path]) -> list[str]:
+def _copied_csvs_problems(reports: Path) -> list[str]:
     """A run folder's file named like a main report must be rows of it."""
-    missing = {p: _missing_rows(p, reports / p.name) for p in dropped if (reports / p.name).exists()}
-    return [f"{p.relative_to(reports)}: {n} rows not in {p.name}" for p, n in missing.items() if n]
+    missing = [(p.relative_to(reports), p.name, _missing_rows(p, reports / p.name)) for p in _copies(reports)]
+    return [f"{path}: {n} rows not in {name}" for path, name, n in missing if n]
 
 
-def _unhashed_problems(reports: Path, dropped: list[Path], text: str) -> list[str]:
-    """Any other dropped file must have its SHA-256 in a kept file."""
-    others = [p for p in dropped if not (reports / p.name).exists()]
-    return [
-        f"{p.relative_to(reports)}: its SHA-256 is in no kept file" for p in others if _sha(p) not in text
-    ]
+def _kept_text(new: Path) -> str:
+    tables = [str(pl.read_parquet(new / name).to_dicts()) for name in ("runs.parquet", "scores.parquet")]
+    return "\n".join([(new / "README.md").read_text(), *tables])
 
 
 def _markdown_problems(reports: Path, text: str) -> list[str]:
-    numbers = {
+    return [f"{name}: {number} not kept" for name, number in _numbers(reports) if number not in text]
+
+
+def _numbers(reports: Path) -> list[tuple[str, str]]:
+    """Each number of the two Markdown reports, once, with the report it is in."""
+    found = {
         (name, n): None for name in (METHODS, STATUS) for n in NUMBER.findall((reports / name).read_text())
     }
-    return [f"{name}: {number} not kept" for name, number in numbers if number not in text]
+    return list(found)
 
 
-def lost(old: Path, new: Path, audits: Audits = AUDITS) -> list[str]:
-    """Every value of the old folder that the new one does not hold; empty when the fold lost nothing."""
+def lost(old: Path, new: Path) -> list[str]:
+    """Every value of the old folder that the new one does not hold: empty when the fold lost nothing."""
     reports = old / REPORTS
-    text, dropped = _kept_text(new), _dropped(reports, audits)
+    kept = _joined(new)
+    metrics = set(pl.read_parquet(old / "runs.parquet")["metrics"].struct.fields)
+    copies = [
+        ("items.parquet", old / "items.parquet", new / "items.parquet"),
+        (PLOT[0], reports / PLOT[0], new / PLOT[1]),
+    ]
     return [
-        *_copies_problems(old, new),
-        *_leaderboard_problems(_csv(reports / "leaderboard.csv"), pl.read_parquet(new / "runs.parquet")),
+        *(f"{name} changed" for name, a, b in copies if _sha(a) != _sha(b)),
+        *_predictions_problems(old, new),
+        *_runs_problems(old, kept),
+        *_leaderboard_problems(reports, kept, metrics),
         *_results_problems(reports, new),
-        *_audits_problems(reports, new, audits),
-        *_copied_csvs_problems(reports, dropped),
-        *_unhashed_problems(reports, dropped, text),
-        *_markdown_problems(reports, text),
+        *_copied_csvs_problems(reports),
+        *_markdown_problems(reports, _kept_text(new)),
     ]
