@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, cast
 
 import polars as pl
 
-from pampa_assessment.metrics import bootstrap_levels, score_levels
+from pampa_assessment.metrics import score_levels
 
 if TYPE_CHECKING:
     from pampa_assessment.legend import Legend
@@ -83,29 +83,24 @@ def _score_subset(
 def score_rows(rows: pl.DataFrame, legend: Legend, baseline: str) -> list[dict[str, object]]:
     """Score ``predicted`` and the one-class baseline against the gold, per level.
 
-    Every F1 comes with its 95% bootstrap interval (see ``metrics.bootstrap_f1``).
+    Every F1 comes with its 95% bootstrap interval (see ``metrics.weighted_intervals``).
     """
     gold = label_sets(rows["gold_identifiers"])
     predicted = label_sets(rows["predicted"])
     guesses = [frozenset({baseline})] * rows.height
-    model, guess = (
-        score_levels(legend, gold, predicted),
-        score_levels(legend, gold, guesses),
-    )
-    model_ci = bootstrap_levels(legend, gold, predicted)
-    guess_ci = bootstrap_levels(legend, gold, guesses)
+    model, guess = score_levels(legend, gold, predicted), score_levels(legend, gold, guesses)
     return [
         {
             "sentences": rows.height,
             "level": level,
-            **_with_interval("micro_f1", scores.micro_f1, model_ci[level][0]),
-            **_with_interval("macro_f1", scores.macro_f1, model_ci[level][1]),
-            **_with_interval("baseline_micro_f1", guess[level].micro_f1, guess_ci[level][0]),
-            **_with_interval("baseline_macro_f1", guess[level].macro_f1, guess_ci[level][1]),
+            **_with_interval("micro_f1", found.scores.micro_f1, found.micro),
+            **_with_interval("macro_f1", found.scores.macro_f1, found.macro),
+            **_with_interval("baseline_micro_f1", guess[level].scores.micro_f1, guess[level].micro),
+            **_with_interval("baseline_macro_f1", guess[level].scores.macro_f1, guess[level].macro),
             "baseline": baseline,
-            "labels": scores.labels,
+            "labels": found.scores.labels,
         }
-        for level, scores in model.items()
+        for level, found in model.items()
     ]
 
 

@@ -35,12 +35,9 @@ from pampa_assessment.layout import (
     METRICS as METRICS_FILE,
 )
 from pampa_assessment.metrics import (
-    BATCH_CELLS,
     CONFIDENCE,
-    RESAMPLES,
-    SEED,
+    bootstrap_draws,
     label_counts_by_level,
-    resample_weights,
     weighted_f1,
 )
 from pampa_assessment.places import run_places
@@ -164,8 +161,8 @@ def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFr
         msg = "the text and location answers are not on the same texts"
         raise ValueError(msg)
     gold = label_sets(ours["gold_identifiers"])
-    ours_counts = label_counts_by_level(gold, label_sets(ours["predicted"]), legend)
-    theirs_counts = label_counts_by_level(gold, label_sets(theirs["predicted"]), legend)
+    ours_counts = dict(label_counts_by_level(gold, label_sets(ours["predicted"]), legend))
+    theirs_counts = dict(label_counts_by_level(gold, label_sets(theirs["predicted"]), legend))
     rows = []
     for level in legend.levels:
         point, low, high = paired_bootstrap(ours_counts[level], theirs_counts[level])
@@ -192,12 +189,9 @@ def paired_bootstrap(ours: np.ndarray, theirs: np.ndarray) -> tuple[np.ndarray, 
     texts = ours.shape[0]
     whole = np.ones((1, texts), dtype=np.float32)
     point = np.concatenate([weighted_f1(ours, whole), weighted_f1(theirs, whole)])
-    rng = np.random.default_rng(SEED)
-    batch = max(1, BATCH_CELLS // texts)
-    differences = []
-    for start in range(0, RESAMPLES, batch):
-        weights = resample_weights(rng, min(batch, RESAMPLES - start), texts)
-        differences.append(weighted_f1(ours, weights) - weighted_f1(theirs, weights))
+    differences = [
+        weighted_f1(ours, weights) - weighted_f1(theirs, weights) for weights in bootstrap_draws(texts)
+    ]
     tail = (1 - CONFIDENCE) / 2
     low, high = np.quantile(np.concatenate(differences), [tail, 1 - tail], axis=0)
     return point, low, high

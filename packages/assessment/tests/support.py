@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from pampa_assessment.card import KnnResults, PlaceResults, render
 from pampa_assessment.identifiers import Cell, Revision
 from pampa_assessment.knn import CARD_K
 from pampa_assessment.legend import Legend
+from pampa_assessment.metrics import F1Scores
 from pampa_assessment.pipeline import Generation, RunConfig, build_rows
 from pampa_assessment.scoring import score_prefixes, summarize
 
@@ -194,3 +196,19 @@ def configs_of(card: str) -> dict[str, list[str]]:
         name, *lines = block.splitlines()
         configs[name] = [line.removeprefix("  - ") for line in lines if line.startswith("  - ")]
     return configs
+
+
+def counted_scores(gold: Sequence[frozenset[str]], predicted: Sequence[frozenset[str]]) -> F1Scores:
+    """Micro and macro F1 by their definition, one text at a time: the reference for ``metrics.score``."""
+    right: Counter[str] = Counter()
+    either: Counter[str] = Counter()
+    for truth, guess in zip(gold, predicted, strict=True):
+        right.update(truth & guess)
+        either.update(truth)
+        either.update(guess)
+    each = [2 * right[label] / count for label, count in either.items()]
+    return F1Scores(
+        micro_f1=2 * right.total() / either.total() if either else 0.0,
+        macro_f1=sum(each) / len(each) if each else 0.0,
+        labels=len(each),
+    )

@@ -39,8 +39,8 @@ results raise `ContractError` and nothing is pushed.
   across cells; F1 scores are shares, symmetric in gold and prediction, 1 for perfect answers; bootstrap
   intervals are in order; the parser keeps the last `FINAL:` line's valid labels once, in order; the KNN
   vote and the test area follow their definitions.
-- **Differential test**: the bootstrap's vectorised scoring of each resample against `metrics.score` on the
-  same drawn texts.
+- **Differential tests**: the vectorised scores, of all texts and of each resample, against F1 counted text by
+  text (`counted_scores` in `tests/support.py`).
 - **End to end** (`tests/test_end_to_end.py`): a run of 300 sentences from the pool to the publish commit,
   with only the model replaced, and the same run with an item delivered twice, which the contracts refuse.
 - **Identifiers** have types of their own (`identifiers.Revision`, `identifiers.Cell`), so ty catches a
