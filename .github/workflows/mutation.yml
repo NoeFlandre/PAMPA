@@ -36,13 +36,10 @@ jobs:
           version: "0.11.32"
           enable-cache: true
           cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
-      # The runner starts with about 14 GB free; the photos run filled it after ~2,200 of its ~12,000 mutants
-      # ("No space left on device", 2026-12-11 and 2026-12-12). The preinstalled toolchains no job here uses
-      # free about 20 GB more.
+      # A runner with about 14 GB free was full after ~2,200 of the ~12,000 photos mutants ("No space left on
+      # device", 2026-12-11 and 2026-12-12). Runners of that size still get the space of the unused toolchains.
       - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/free-disk.sh" 40
       - name: osmium-tool (corpus), for the pampa-corpus extract tests that run the real osmium
         if: matrix.package == 'corpus'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends osmium-tool

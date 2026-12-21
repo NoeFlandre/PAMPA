@@ -80,14 +80,12 @@ jobs:
       IMAGE: cr.hf.co/noeflandre/${{ matrix.image }}
       HF_OIDC_RESOURCE: containers/NoeFlandre/${{ matrix.image }}
     steps:
-      - name: Free disk space for the image layers
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0  # the tag is the last commit that touched the package or common
+      - name: Free disk space for the image layers
+        run: bash .github/scripts/free-disk.sh 60  # the largest image takes 10 GB to install, then its layers
       - id: tag
         env:
           PACKAGE: ${{ matrix.package }}
@@ -113,6 +111,9 @@ jobs:
           cache-to: >-
             ${{ env.PUSH == 'true'
               && format('type=registry,ref={0}:cache-{1},mode=max', env.IMAGE, matrix.flavour) || '' }}
+      - name: Disk usage
+        if: always()
+        run: df -h /
       - name: Summary
         if: env.PUSH == 'true'
         env:
