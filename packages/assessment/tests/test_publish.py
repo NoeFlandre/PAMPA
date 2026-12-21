@@ -71,7 +71,7 @@ def test_legacy_deletions_clear_the_root_except_the_card_its_result_figures_cita
         "stac/collection.json",
         "assets/landscape/scores.png",
         "assets/quality/corpus_length.png",
-        "assets/results/signal.png",
+        "assets/results/by_k.png",
         "quality/summary.csv",
         "photo_flags/results.json",
     ]

@@ -65,11 +65,7 @@ to a pull request (`--pr`), once the polygons it was read from are those of the 
    columns (`configs.TAGS`: eval, texts, source dataset and revision, labelling round
    or captioner, language model and revision), read from the folder's `summary.json`.
    `pampa-assessment refresh-card [--pr refs/pr/N]` opens a Hub pull request (or adds to
-   the open one `--pr` names) that redraws the root card's two result charts (`assets/results/signal.png`: each eval's best pool against the
-   majority-class and location-only baselines, all four on the same held-out texts;
-   `assets/results/texts.png`: the land-use split and the translated sentences, each group
-   beside its own majority class; both drawn by `comparison/figures.py` in green, white and
-   grey on white), every folder
+   the open one `--pr` names) that redraws the result charts the root card shows, every folder
    card and `results/metrics.parquet` (every pool's language-model, nearest-neighbour
    and per-place scores in one table, the default `results` config) from the pools already
    on the Hub, reading only their small files (summaries, metrics, nearest-neighbour

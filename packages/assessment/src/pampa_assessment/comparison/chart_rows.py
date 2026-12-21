@@ -46,7 +46,7 @@ def k_curves(pool: Variant, metric: str) -> list[Curve | None]:
     """Return the pool's majority class, location only, text neighbours and language model on ``metric``, per k.
 
     The nearest neighbours score at every k they were run at. The majority class and the language model do
-    not depend on k, so their curves are flat, on the same texts as the signal chart. A pool without
+    not depend on k, so their curves are flat, on the same held-out texts. A pool without
     nearest neighbours has no k, so no curve.
     """
     if pool.knn is None:

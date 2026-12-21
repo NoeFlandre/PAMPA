@@ -17,7 +17,7 @@ from pampa_assessment.card import (
     render_worldcover_card,
 )
 from pampa_assessment.comparison import Variant, render_comparison
-from pampa_assessment.comparison.figures import BY_K_FIGURE, SIGNAL_FIGURE, TEXTS_FIGURE
+from pampa_assessment.comparison.figures import BY_K_FIGURE, TEXTS_FIGURE
 from pampa_assessment.comparison.headline import text_takeaways
 from pampa_assessment.legend import Legend
 from pampa_assessment.root_card import (
@@ -199,7 +199,7 @@ def test_one_refresh_redraws_the_figures_and_every_folder_card_but_keeps_the_roo
     name = "worldcover/photos/gemma4"
     write_photo_folder(tmp_path / name, legend)
     (tmp_path / name / "README.md").write_text("# Old\n")
-    figures = "".join(f"![x]({path})\n\n" for path in ("assets/pipeline.png", SIGNAL_FIGURE, TEXTS_FIGURE))
+    figures = "".join(f"![x]({path})\n\n" for path in ("assets/pipeline.png", BY_K_FIGURE, TEXTS_FIGURE))
     live = f"---\nconfigs:\n---\n\nHand edited.\n\n{figures}"
     (tmp_path / "README.md").write_text(live)
     files = [
@@ -218,7 +218,7 @@ def test_one_refresh_redraws_the_figures_and_every_folder_card_but_keeps_the_roo
 
     paths = [operation.path_in_repo for operation in operations]
     assert paths == [
-        SIGNAL_FIGURE,
+        BY_K_FIGURE,
         TEXTS_FIGURE,
         "assets/quality/corpus_length.png",
         "results/metrics.parquet",
@@ -226,9 +226,9 @@ def test_one_refresh_redraws_the_figures_and_every_folder_card_but_keeps_the_roo
     ]
     assert isinstance(operations[2], CommitOperationDelete)
     uploads = {op.path_in_repo: op.path_or_fileobj for op in operations if isinstance(op, CommitOperationAdd)}
-    signal = uploads[SIGNAL_FIGURE]
-    assert isinstance(signal, bytes)
-    assert signal.startswith(b"\x89PNG")
+    chart = uploads[BY_K_FIGURE]
+    assert isinstance(chart, bytes)
+    assert chart.startswith(b"\x89PNG")
     results = uploads["results/metrics.parquet"]
     assert isinstance(results, bytes)
     table = pl.read_parquet(io.BytesIO(results))
@@ -241,7 +241,7 @@ def test_one_refresh_redraws_the_figures_and_every_folder_card_but_keeps_the_roo
 def test_a_refresh_uploads_only_the_figures_the_live_root_card_shows(tmp_path: Path, legend: Legend) -> None:
     write_photo_folder(tmp_path / "worldcover/photos/gemma4", legend)
     with_intervals(tmp_path / "worldcover/photos/gemma4/knn/metrics.parquet")
-    for shown in ([SIGNAL_FIGURE], [SIGNAL_FIGURE, BY_K_FIGURE]):
+    for shown in ([BY_K_FIGURE], [BY_K_FIGURE, TEXTS_FIGURE]):
         (tmp_path / "README.md").write_text(
             "".join(f"![x]({path})\n" for path in ["assets/pipeline.png", *shown])
         )
@@ -264,7 +264,7 @@ def test_folder_cards_leave_the_root_card_and_delete_retired_files(tmp_path: Pat
     files = [
         "README.md",
         "CITATION.cff",
-        SIGNAL_FIGURE,
+        BY_K_FIGURE,
         "results/metrics.parquet",
         "stac/collection.json",
         "quality/summary.csv",
@@ -307,12 +307,12 @@ def test_translated_runs_are_compared_with_their_matched_english(
 
 
 def test_a_card_that_links_a_missing_file_or_leaves_a_figure_out_is_refused() -> None:
-    card = "![Chart](assets/results/signal.png)"
-    with pytest.raises(ValueError, match=r"no such file: assets/results/signal\.png"):
+    card = "![Chart](assets/results/by_k.png)"
+    with pytest.raises(ValueError, match=r"no such file: assets/results/by_k\.png"):
         checked(card, [])
     with pytest.raises(ValueError, match=r"not on the card: assets/old\.png"):
-        checked(card, ["assets/results/signal.png", "assets/old.png"])
-    assert checked(card, ["assets/results/signal.png"]) == card
+        checked(card, ["assets/results/by_k.png", "assets/old.png"])
+    assert checked(card, ["assets/results/by_k.png"]) == card
 
 
 def test_operations_applied_to_a_local_tree_write_and_remove_files(tmp_path: Path) -> None:
@@ -321,8 +321,8 @@ def test_operations_applied_to_a_local_tree_write_and_remove_files(tmp_path: Pat
 
     apply_operations(
         tmp_path,
-        [CommitOperationAdd("assets/results/signal.png", b"new"), CommitOperationDelete("assets/old.png")],
+        [CommitOperationAdd("assets/results/by_k.png", b"new"), CommitOperationDelete("assets/old.png")],
     )
 
-    assert (tmp_path / "assets" / "results" / "signal.png").read_bytes() == b"new"
+    assert (tmp_path / "assets" / "results" / "by_k.png").read_bytes() == b"new"
     assert not (tmp_path / "assets" / "old.png").exists()
