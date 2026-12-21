@@ -43,7 +43,7 @@ from websites, OpenStreetMap descriptions and Wikipedia / Wikivoyage articles, e
 
 ## 🧩 Packages
 
-This repository holds all of the code, as four Python packages, each with its dataset on the Hugging Face Hub:
+This repository holds all of the code as Python packages. All data is open source on the Hugging Face Hub:
 
 <table>
   <tr>
@@ -57,18 +57,18 @@ This repository holds all of the code, as four Python packages, each with its da
 
 | Package | Dataset | What it does |
 |---|---|---|
-| [`packages/corpus`](packages/corpus) | [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) | Builds the corpus: multilingual sentences tied to OpenStreetMap polygons, labelled for land-use relevance by two LLMs, translated to English and embedded. |
-| [`packages/photos`](packages/photos) | [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) | Recovers geotagged photos from public platforms and describes each one: two captions, their embeddings and a landscape score. |
-| [`packages/assessment`](packages/assessment) | [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) | Evaluates both: how well an LLM or a nearest-neighbour vote recovers the EUNIS habitat or WorldCover land cover of a place from its sentences or its photo captions. |
-| [`packages/common`](packages/common) | | The code and tooling the three others share: Hub retries, Grid'5000 helpers, card checks, quality gates and the shared job files. |
+| [`packages/corpus`](packages/corpus) | [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) | Builds the corpus. It includes multilingual sentences tied to OpenStreetMap polygons, labelled for land-use relevance by two LLMs, translated to English and embedded. |
+| [`packages/photos`](packages/photos) | [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) | Recovers geotagged photos from public platforms and describes each one. Every photo has two captions, their embeddings and a landscape score. |
+| [`packages/assessment`](packages/assessment) | [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) | Evaluates both. We check how well an LLM or a nearest-neighbour vote recovers the EUNIS habitat or WorldCover land cover of a place from its sentences or its photo captions. |
+| [`packages/common`](packages/common) | | The code and tooling the three others share, namely Hub retries, Grid'5000 helpers, card checks, quality gates and the shared job files. |
 
-The corpus and the photos are built independently; the assessment reads both, each pinned to a fixed revision.
+The corpus and the photos are built independently. The assessment reads both, each pinned to a fixed revision.
 All heavy computation runs on [Grid'5000](https://www.grid5000.fr). Each package's `docs/status.md` says what is
 done and what is next. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
 
 ## 🚀 Use the data
 
-You need none of this code to use the data: each dataset loads from the Hub with
+You need none of this code to use the data. Each dataset loads from the Hub with
 [`datasets`](https://huggingface.co/docs/datasets) or reads as Parquet with [Polars](https://pola.rs).
 
 ```python
@@ -92,12 +92,12 @@ french.select("text", "lat", "lon").head().collect()
 
 | Dataset | Configs | What a row is |
 |---|---|---|
-| [Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) | `sentences`, `labels_lfm25`, `labels_gemma4`, `shapes`, `embeddings`, `embeddings_en`, `eunis`, `worldcover` | a sentence and the polygons it describes; a model's relevance label; a polygon's shape; a vector |
-| [Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) | `photos` (or one per platform), `index`, `captions_*`, `caption_embeddings_*`, `embeddings`, `scores`, `flags` | a photo, its place and licence (and the image, when the licence is open); its captions, vectors and landscape score |
-| [Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) | `results`, `llm_predictions`, `knn_predictions` | a score; one prediction of the language model or of the nearest neighbours |
+| [Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) | `sentences`, `labels_lfm25`, `labels_gemma4`, `shapes`, `embeddings`, `embeddings_en`, `eunis`, `worldcover` | a sentence and the polygons it describes, a model's relevance label, a polygon's shape, a vector |
+| [Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) | `photos` (or one per platform), `index`, `captions_*`, `caption_embeddings_*`, `embeddings`, `scores`, `flags` | a photo, its place and licence (and the image, when the licence is open), its captions, vectors and landscape score |
+| [Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) | `results`, `llm_predictions`, `knn_predictions` | a score, one prediction of the language model or of the nearest neighbours |
 
 Each card explains every column. To pin a version, pass a Hub tag as `revision=` (for example
-`revision="v5.0"` for the Corpus); the cards list them.
+`revision="v5.0"` for the Corpus), the cards list them.
 
 ## 🗂️ Layout
 
@@ -139,7 +139,7 @@ to read it as it ran.
 
 ## 📝 Citation
 
-Each package has a `CITATION.cff`; cite the package whose code or dataset you use.
+Each package has a `CITATION.cff`. Cite the package whose code or dataset you use.
 
 ## ⚖️ License
 
