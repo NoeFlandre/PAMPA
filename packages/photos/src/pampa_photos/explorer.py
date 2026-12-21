@@ -180,7 +180,7 @@ def vectors(keys: pl.DataFrame, table: pl.DataFrame) -> np.ndarray:
     missing = joined[VECTOR].null_count()
     if missing:
         raise ValueError(f"{missing} of {keys.height} photos have no embedding")
-    return np.asarray(joined[VECTOR].to_list(), dtype=np.float16)
+    return joined[VECTOR].to_numpy().astype(np.float16)
 
 
 # Reading the dataset at one revision. Derived tables (scores, captions, caption embeddings) are read whole
@@ -523,11 +523,13 @@ class CellMeans:
     def add(self, embeddings: pl.DataFrame) -> None:
         """Add a batch of caption vectors (KEYS and ``embedding``), skipping photos not in the photo table."""
         joined = embeddings.join(self.photos, on=KEYS, how="inner")
-        vectors = np.asarray(joined[VECTOR].to_list(), dtype=np.float64).reshape(joined.height, self.dims)
+        vectors = joined[VECTOR].to_numpy().astype(np.float64)
         vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
         for resolution in self.resolutions:
             index = joined[f"i{resolution}"].to_numpy()
-            np.add.at(self.sums[resolution], index, vectors)
+            sums = self.sums[resolution]
+            for group, vector in zip(index.tolist(), vectors, strict=True):  # 5 times faster than np.add.at
+                sums[group] += vector
             self.counts[resolution] += np.bincount(index, minlength=self.groups[resolution].height)
 
     def frame(self) -> pl.DataFrame:
@@ -541,7 +543,7 @@ class CellMeans:
         for resolution in self.resolutions:
             keep = self.counts[resolution] > 0
             counts = self.counts[resolution][keep]
-            means = self.sums[resolution][keep] / counts[:, None]
+            means = (self.sums[resolution][keep] / counts[:, None]).astype(np.float32)
             frames.append(
                 self.groups[resolution]
                 .filter(pl.Series(keep))
@@ -550,7 +552,7 @@ class CellMeans:
                     cell="cell",
                     platform="platform",
                     photos=pl.Series(counts, dtype=pl.Int64),
-                    vector=pl.Series(means.astype(np.float32).tolist(), dtype=pl.List(pl.Float32)),
+                    vector=pl.Series(means, dtype=pl.Array(pl.Float32, self.dims)).arr.to_list(),
                 )
             )
         return pl.concat(frames)

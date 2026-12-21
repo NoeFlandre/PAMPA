@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, cast, override
 
 import numpy as np
 import polars as pl
+import pyarrow as pa
 import pytest
 from fakes import FakeHub
 from photos_explorer.corpus import Corpus
@@ -82,7 +83,8 @@ def dataset(hub_root, write_table, tmp_path, monkeypatch):
                 hub_root / "captions" / model / shard, keys | {"caption": [f"{model} view"] * len(mine)}
             )
             vectors = np.random.default_rng(len(model)).normal(size=(len(mine), explorer.CAPTION_DIMS))
-            write_table(hub_root / "caption_embeddings" / model / shard, keys | {"vector": vectors.tolist()})
+            column = pa.array(vectors.tolist(), pa.list_(pa.float32(), explorer.CAPTION_DIMS))
+            write_table(hub_root / "caption_embeddings" / model / shard, keys | {"vector": column})
         write_table(
             hub_root / "scores" / platform / "part-00000.parquet",
             keys | {"score_landscape": [0.5] * len(mine)},
