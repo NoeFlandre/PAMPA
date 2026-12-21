@@ -6,7 +6,6 @@ write goes through `commit`, and `CommitBuffer` groups many files into one commi
 
 from __future__ import annotations
 
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
@@ -28,6 +27,7 @@ from huggingface_hub import (
 from huggingface_hub.errors import EntryNotFoundError
 from huggingface_hub.utils import build_hf_headers, get_session, hf_raise_for_status
 from pampa_common import retry
+from pampa_common.retry import Pacer
 
 from pampa_photos import contracts
 from pampa_photos.config import hf_token
@@ -364,30 +364,6 @@ def read_table(fs: HubFs, path: str, repo: str = REPO) -> pa.Table:
     """Read a whole Parquet file of the dataset repo (or of `repo`), metadata included."""
     with open_file(fs, path, repo) as handle:
         return pq.read_table(handle)
-
-
-class Pacer:
-    """Spaces the requests of one process so that it makes at most `per_second` of them, on average."""
-
-    def __init__(
-        self,
-        per_second: float,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
-        self._gap = 1.0 / per_second
-        self._clock, self._sleep = clock, sleep
-        self._next = 0.0
-        self._lock = threading.Lock()
-
-    def wait(self) -> None:
-        """Block until the next request may start."""
-        with self._lock:
-            now = self._clock()
-            start = max(now, self._next)
-            self._next = start + self._gap
-        if start > now:
-            self._sleep(start - now)
 
 
 PACER = Pacer(READ_PER_SECOND)

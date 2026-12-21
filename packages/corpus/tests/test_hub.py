@@ -263,20 +263,6 @@ def test_labels_upload_keeps_the_rounds_already_on_the_hub(tmp_path, monkeypatch
     assert uploads[0][2]["delete_patterns"] is None
 
 
-def test_pacer_spaces_the_calls_of_one_process():
-    now, slept = [0.0], []
-
-    def sleep(seconds):
-        slept.append(seconds)
-        now[0] += seconds
-
-    pacer = hub.Pacer(2.5, clock=lambda: now[0], sleep=sleep)
-    for _ in range(3):
-        pacer.wait()
-    assert slept == [0.4, 0.4]
-    assert hub.DOWNLOADS_PER_SECOND * 2 <= 5
-
-
 class _RefusedError(Exception):
     """A Hub error: the server's answer, with its status, is ``response``."""
 
