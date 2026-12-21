@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 def write_table():
     """Write a dict of columns (or a pyarrow table) to a Parquet file and return its path."""
 
-    def _write(path: Path, data: dict[str, list[Any]] | pa.Table) -> Path:
+    def _write(path: Path, data: dict[str, Any] | pa.Table) -> Path:
         table = data if isinstance(data, pa.Table) else pa.table(data)
         path.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(table, path)

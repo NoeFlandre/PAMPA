@@ -133,7 +133,7 @@ def test_caption_means_do_not_depend_on_how_the_vectors_are_split_into_files(row
         )
     )
     embeddings = photos.select(explorer.KEYS).with_columns(
-        vector=pl.Series(vectors, dtype=pl.List(pl.Float64))
+        vector=pl.Series(vectors, dtype=pl.Array(pl.Float64, 3))
     )
     whole = explorer.CellMeans(photos, dims=3, resolutions=(2, 4))
     whole.add(embeddings)

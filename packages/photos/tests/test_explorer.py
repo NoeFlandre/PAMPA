@@ -143,7 +143,9 @@ def test_thumbnail_of_a_broken_image_is_none():
 
 
 def test_vectors_stack_in_float16_in_the_order_asked():
-    table = pl.DataFrame({"platform": ["a", "a"], "photo_id": ["2", "1"], "vector": [[0.0, 1.0], [1.0, 0.0]]})
+    table = pl.DataFrame(
+        {"platform": ["a", "a"], "photo_id": ["2", "1"], "vector": [[0.0, 1.0], [1.0, 0.0]]}
+    ).cast({"vector": pl.Array(pl.Float16, 2)})
     keys = pl.DataFrame({"platform": ["a", "a"], "photo_id": ["1", "2"]})
     out = explorer.vectors(keys, table)
     assert out.dtype == np.float16
@@ -151,7 +153,9 @@ def test_vectors_stack_in_float16_in_the_order_asked():
 
 
 def test_vectors_fail_when_a_photo_has_none():
-    table = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "vector": [[1.0]]})
+    table = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "vector": [[1.0]]}).cast(
+        {"vector": pl.Array(pl.Float16, 1)}
+    )
     keys = pl.DataFrame({"platform": ["a", "a"], "photo_id": ["1", "2"]})
     with pytest.raises(ValueError, match="1 of 2"):
         explorer.vectors(keys, table)
@@ -179,7 +183,8 @@ def repo(hub_root: Path, write_table, monkeypatch):
             hub_root / "captions" / model / shard, keys | {"caption": [f"{model} one", f"{model} two"]}
         )
         write_table(
-            hub_root / "caption_embeddings" / model / shard, keys | {"vector": [[1.0, 0.0], [0.0, 1.0]]}
+            hub_root / "caption_embeddings" / model / shard,
+            keys | {"vector": pa.array([[1.0, 0.0], [0.0, 1.0]], pa.list_(pa.float32(), 2))},
         )
     write_table(
         hub_root / "scores" / "flickr" / "part-00009.parquet", keys | {"score_landscape": [0.5, 0.25]}
@@ -484,10 +489,14 @@ def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_
     )
     means = explorer.CellMeans(cells, dims=2, resolutions=(2, 4))
     means.add(
-        pl.DataFrame({"platform": ["a", "a"], "photo_id": ["1", "2"], "vector": [[3.0, 0.0], [0.0, 2.0]]})
+        pl.DataFrame(
+            {"platform": ["a", "a"], "photo_id": ["1", "2"], "vector": [[3.0, 0.0], [0.0, 2.0]]}
+        ).cast({"vector": pl.Array(pl.Float16, 2)})
     )
     means.add(
-        pl.DataFrame({"platform": ["b", "x"], "photo_id": ["3", "9"], "vector": [[0.0, 5.0], [1.0, 1.0]]})
+        pl.DataFrame(
+            {"platform": ["b", "x"], "photo_id": ["3", "9"], "vector": [[0.0, 5.0], [1.0, 1.0]]}
+        ).cast({"vector": pl.Array(pl.Float16, 2)})
     )
     frame = means.frame()
     assert frame.schema == pl.Schema(
@@ -511,7 +520,11 @@ def test_cell_means_skip_a_file_with_none_of_the_photos():
     # Found by Hypothesis: a file of photos left out (not open, not located) has no vector to add.
     cells = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "cell": ["c1"]})
     means = explorer.CellMeans(cells, dims=2, resolutions=(4,))
-    means.add(pl.DataFrame({"platform": ["x"], "photo_id": ["9"], "vector": [[1.0, 1.0]]}))
+    means.add(
+        pl.DataFrame({"platform": ["x"], "photo_id": ["9"], "vector": [[1.0, 1.0]]}).cast(
+            {"vector": pl.Array(pl.Float16, 2)}
+        )
+    )
     assert means.frame().is_empty()
 
 
@@ -592,7 +605,7 @@ def test_local_means_read_the_downloaded_index_and_caption_embeddings_of_both_mo
                 "vector": [vector] * 2,
                 "shard": ["s"] * 2,
             }
-        ).write_parquet(folder / "shards-00000-00001.parquet")
+        ).cast({"vector": pl.Array(pl.Float32, 2)}).write_parquet(folder / "shards-00000-00001.parquet")
     frame = explorer.local_means(tmp_path, dims=2, resolutions=(4,))
     rows = {row["cell"]: row for row in frame.iter_rows(named=True)}
     paris, south = h3.latlng_to_cell(48.85, 2.35, 4), h3.latlng_to_cell(-30.0, 2.35, 4)
