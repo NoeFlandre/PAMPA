@@ -25,6 +25,7 @@ from pampa_corpus.label import attach, repair
 from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as labelling
 from pampa_corpus.publish import figures, pareto, report
+from pampa_corpus.relevance_benchmark import card as relevance_card
 from pampa_corpus.relevance_benchmark import fold as relevance
 from pampa_corpus.translate import fill, recheck
 from pampa_corpus.translate import jobs as translation
@@ -204,8 +205,8 @@ def relevance_fold(
     ],
     new: Annotated[Path, typer.Argument(help="Where to write the folded folder.")],
 ) -> None:
-    """Fold the relevance benchmark's reports/ into its tables, and check that no value is lost."""
-    for path in relevance.fold(old, new):
+    """Fold the relevance benchmark's reports/ into its tables and README, and check that no value is lost."""
+    for path in [*relevance.fold(old, new), relevance_card.write(new)]:
         typer.echo(path)
     problems = relevance.lost(old, new)
     for problem in problems:
