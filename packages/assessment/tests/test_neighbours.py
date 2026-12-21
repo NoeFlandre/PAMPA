@@ -109,7 +109,7 @@ def test_sample_shapes_keeps_the_polygons_of_the_sample(root: Path, monkeypatch:
     monkeypatch.setattr(
         hub_io,
         "kept_rows",
-        lambda _name, _revision, key, wanted: shapes.filter(pl.col(key).is_in(wanted.implode())),
+        lambda _names, _revision, key, wanted: shapes.filter(pl.col(key).is_in(wanted.implode())),
     )
 
     neighbours._sample_shapes(root)

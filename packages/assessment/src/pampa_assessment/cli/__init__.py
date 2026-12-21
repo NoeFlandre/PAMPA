@@ -46,7 +46,6 @@ from pampa_assessment.cli import (
 )
 from pampa_assessment.cli.answering import CYCLE_SECONDS, IDLE_MINUTES, STOP_BEFORE_END_MINUTES
 from pampa_assessment.cli.files import SHAPES_FILE
-from pampa_assessment.cli.hub_io import HUB_PAUSE_S
 from pampa_assessment.cli.options import (
     ROUNDS,
     TASKS,
@@ -62,7 +61,6 @@ from pampa_assessment.cli.runs import CARD_ATTEMPTS
 __all__ = [
     "CARD_ATTEMPTS",
     "CYCLE_SECONDS",
-    "HUB_PAUSE_S",
     "IDLE_MINUTES",
     "POOL_COLUMNS",
     "ROUNDS",
