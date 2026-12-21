@@ -30,8 +30,8 @@ def _folder(tmp_path):
 def test_the_card_fills_every_placeholder(tmp_path):
     text = card.write(_folder(tmp_path)).read_text()
     assert set(re.findall(r"\{[a-z_]+\}", text)) == {"{base}"}  # the example's f-strings
-    assert "| `runs.parquet` | 3 | run |" in text
-    assert "(`thresholds`, 1,200 rows in all)" in text
+    assert "| `runs.parquet` | run | 3 |" in text
+    assert "(`thresholds`, 1,200 rows)" in text
     assert 'pl.read_parquet(f"{base}/runs.parquet")' in text
 
 
