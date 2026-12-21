@@ -71,12 +71,14 @@ def test_points_refuse_a_model_without_a_size():
 
 def test_by_testset_has_one_column_per_test_set():
     rows = [
-        _row("a", "fra_Latn", "1", 40, benchmark="flores"),
         _row("a", "fra_Latn", "1", 60, benchmark="wmt22"),
+        _row("a", "fra_Latn", "1", 30, benchmark="flores"),
+        _row("a", "fra_Latn", "2", 50, benchmark="flores"),
+        _row("a", "deu_Latn", "1", 60, benchmark="flores"),
     ]
     table = results.by_testset(_scores(*rows))
     assert table.columns == ["model", "flores", "wmt22"]
-    assert table.row(0) == ("a", 40, 60)
+    assert table.row(0) == ("a", 50, 60)  # the mean of French (40) and German (60), not of the three segments
 
 
 def test_frontier_keeps_models_no_smaller_one_beats():
