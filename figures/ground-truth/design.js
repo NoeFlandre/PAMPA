@@ -37,7 +37,7 @@ const DESIGNS = {
   // B. Two panels side by side: multi-label (left) vs single-label (right).
   B_two_panels() {
     const H = 178, S = mkSvg(W, H), pw = 220;
-    for (const x0 of [2, 232]) S.add(S.rc.rectangle(x0, 2, pw, H - 4, { fill: C.panel, fillStyle: 'solid', stroke: 'none', roughness: 0.6 }));
+    for (const x0 of [2, 232]) S.add(S.draw.rectangle(x0, 2, pw, H - 4, { fill: C.panel, fillStyle: 'solid', stroke: 'none' }));
     // left: sentence
     docIcon(S, 12, 12, 26, 19, { lines: 2 });
     text(S, 44, 22, 'sentence → OSM polygon', { size: 8, weight: 600 });
@@ -49,11 +49,11 @@ const DESIGNS = {
     for (const [k, s] of SH) {
       const off = s < 10, L = Math.max(4, bw * s / 100);
       S.add(el('rect', { x: bx, y, width: L, height: 12, fill: C.white }));
-      S.add(S.rc.rectangle(bx, y, L, 12, { ...CLS[k].o, stroke: off ? C.muted : C.ink, strokeWidth: 0.7, roughness: 0.6 }));
+      S.add(S.draw.rectangle(bx, y, L, 12, { ...CLS[k].o, stroke: off ? C.muted : C.ink, strokeWidth: 0.7 }));
       text(S, bx + L + 4, y + 6.5, s + '%', { size: 7, color: off ? C.muted : C.ink, weight: 500 });
       y += 22;
     }
-    S.add(S.rc.line(t10, 44, t10, y - 4, { stroke: C.accent, strokeWidth: 1.2, roughness: 0.4 }));
+    S.add(S.draw.line(t10, 44, t10, y - 4, { stroke: C.accent, strokeWidth: 1.2 }));
     text(S, t10, 38.5, '10%', { size: 6.5, color: C.accent, weight: 600, anchor: 'middle' });
     // chips
     let cx = 12; for (const [k] of keep) cx += chip(S, k, cx, 152) + 5;
@@ -68,7 +68,7 @@ const DESIGNS = {
     dashed(S, c[0] + c[2], c[1], zx, zy, { color: C.accent });
     dashed(S, c[0] + c[2], c[1] + c[3], zx, zy + zs, { color: C.accent });
     S.add(el('rect', { x: zx, y: zy, width: zs, height: zs, fill: C.white }));
-    S.add(S.rc.rectangle(zx, zy, zs, zs, { ...CLS[PC].o, hachureGap: 4, stroke: C.accent, strokeWidth: 2, roughness: 0.6 }));
+    S.add(S.draw.rectangle(zx, zy, zs, zs, { ...CLS[PC].o, stroke: C.accent, strokeWidth: 2 }));
     text(S, zx + zs / 2, zy + zs + 10, '100%', { size: 7, weight: 500, anchor: 'middle' });
     chip(S, PC, 242, 152);
     return S;
@@ -90,7 +90,7 @@ const DESIGNS = {
     for (const [k, s] of SH) {
       const L = bw * s / 100, off = s < 10;
       S.add(el('rect', { x, y: by, width: L, height: bh, fill: C.white }));
-      S.add(S.rc.rectangle(x, by, L, bh, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7, roughness: 0.6 }));
+      S.add(S.draw.rectangle(x, by, L, bh, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
       text(S, x + L / 2, by + bh + 8, s + '%', { size: 6.5, anchor: 'middle', color: off ? C.muted : C.ink, weight: 500 });
       x += L;
     }
@@ -107,7 +107,7 @@ const DESIGNS = {
     const c = m2.cell(...PHOTO); pixelBox(S, c); pin(S, c[0] + c[2] / 2, c[1] + c[3] / 2, 0.8);
     arrow(S, 162, y0 + 29, 182, y0 + 29);
     S.add(el('rect', { x: 188, y: y0 + 21, width: 16, height: 16, fill: C.white }));
-    S.add(S.rc.rectangle(188, y0 + 21, 16, 16, { ...CLS[PC].o, stroke: C.accent, strokeWidth: 1.8, roughness: 0.5 }));
+    S.add(S.draw.rectangle(188, y0 + 21, 16, 16, { ...CLS[PC].o, stroke: C.accent, strokeWidth: 1.8 }));
     text(S, 210, y0 + 29.5, 'one pixel', { size: 7, color: C.accent, weight: 600 });
     arrow(S, 260, y0 + 29, 334, y0 + 29);
     chip(S, PC, 340, y0 + 22);
@@ -128,10 +128,10 @@ const DESIGNS = {
       const a1 = a0 + 2 * Math.PI * s / 100;
       const arc = [[pcx, pcy]]; for (let t = 0; t <= 24; t++) { const a = a0 + (a1 - a0) * t / 24; arc.push([pcx + R * Math.cos(a), pcy + R * Math.sin(a)]); }
       S.add(el('polygon', { points: arc.map(p => p.join(',')).join(' '), fill: C.white }));
-      S.add(S.rc.polygon(arc, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7, roughness: 0.6 }));
+      S.add(S.draw.polygon(arc, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
       a0 = a1;
     }
-    S.add(S.rc.circle(pcx, pcy, 2 * R + 2, { stroke: C.accent, strokeWidth: 2, roughness: 1 }));
+    S.add(S.draw.circle(pcx, pcy, 2 * R + 2, { stroke: C.accent, strokeWidth: 2 }));
     arrow(S, pts[1][0] + 4, pts[1][1] - 3, pcx - R - 6, pcy - 4, { color: C.accent, curve: [150, 10] });
     let y = 18;
     for (const [k, s] of keep) { chip(S, k, 290, y, { share: s }); y += 19; }
@@ -140,7 +140,7 @@ const DESIGNS = {
     // single pixel
     const zx = 224, zy = 100, zs = 28;
     S.add(el('rect', { x: zx, y: zy, width: zs, height: zs, fill: C.white }));
-    S.add(S.rc.rectangle(zx, zy, zs, zs, { ...CLS[PC].o, stroke: C.accent, strokeWidth: 2, roughness: 0.6 }));
+    S.add(S.draw.rectangle(zx, zy, zs, zs, { ...CLS[PC].o, stroke: C.accent, strokeWidth: 2 }));
     arrow(S, px + 6, py + 4, zx - 6, zy + zs / 2, { color: C.accent, curve: [200, 112] });
     chip(S, PC, 290, zy + 6.5);
     text(S, 290, zy + 32, 'label: pixel class', { size: 7, color: C.accent, weight: 600 });
