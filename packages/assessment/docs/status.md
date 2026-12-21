@@ -1,10 +1,10 @@
 # Status
 
-What is done and what is next. Last update: 2026-12-15. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
+What is done and what is next. Last update: 2026-12-21. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
 
 ## Done
 
-Published on the Hub as [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment), version **v2.1** (version 0 of the preprint, reviewed and locked by Noé, Hub tags v2.0 and v2.1 to be added):
+Published on the Hub as [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment), tag **v2.2** (version 0 of the preprint):
 
 - **EUNIS, corpus sentences:** the `yes` and `no` pools of both labelling rounds (LFM2.5 and Gemma), the translated pool and its matched English pool, scored on corpus v2.2 (`2d89d7c`; the two first LFM pools on earlier revisions, named per folder).
 - **WorldCover, corpus sentences:** the same eight pools.
@@ -18,7 +18,9 @@ Published on the Hub as [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/d
   named once (`model`, `model_revision`), a root `CITATION.cff` and a STAC Collection.
 - **v2.1:** a lighter card with the results in two figures and every number in the `results` config, the
   `predictions` config renamed `llm_predictions`, nearest-neighbour tables that name the embedding model.
-- **Card:** a short root card (two result charts and takeaways computed from the scores, no tables of numbers) and one short card per folder. The root card's text is edited by hand on the Hub; `refresh-card` redraws its charts, the results table and the folder cards from the published files, as a Hub pull request.
+- **v2.2:** the nearest neighbours and location only learn from the 100,000-text sample alone, and the card shows the
+  held-out regions and every method against k.
+- **Card:** a short root card (result charts and takeaways computed from the scores, no tables of numbers) and one short card per folder. The root card's text is edited by hand on the Hub; `refresh-card` redraws its charts, the results table and the folder cards from the published files, as a Hub pull request.
 
 ## Next
 

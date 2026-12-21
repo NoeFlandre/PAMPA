@@ -92,8 +92,8 @@ its share of those texts in one round (`repair/<round>-leftovers/`).
 
 `repair-residual` labels again, in each round given, the texts that no staged verdict decides (for Gemma, also
 the sentences of `data/` whose stored output still fails). `repair-assemble`
-(`pampa_corpus.repair_release`, a one-time migration from v3.x, kept in git history at
-[`e515977`](https://github.com/NoeFlandre/PAMPA/blob/e5159772/packages/corpus/src/pampa_corpus/repair_release.py), the code that
+(`repair_release.py`, a one-time migration from v3.x, kept in git history at
+[`e515977`](https://github.com/NoeFlandre/PAMPA/blob/e5159772/packages/corpus/src/georeset/repair_release.py), the code that
 built v4.0) then moved LFM2.5's failed rows and the new rows into `data/`, applied the edits,
 deleted `unlabelled/`, gave each round's `decisions.parquet` a row per sentence and an `answer` column
 (`reasoned` or `direct`), rewrote each round's `raw/` with one output per text in the same columns
@@ -154,7 +154,7 @@ back: the website pages, the Wikipedia and Wikivoyage articles and Wikidata fact
 what the language and sentence models said about them, and the links from an article to its polygons. Up to
 v4.0.2 they sat in `sources/`, one file per extract, so text held by two overlapping extracts was stored twice.
 v5.0 repacked each upstream table into `texts/` without losing a row (the code is at
-[`3c9eaf7`](https://github.com/NoeFlandre/PAMPA/blob/3c9eaf704da070d9bdc524cc1fae0e444e0bc626/packages/corpus/src/pampa_corpus/texts.py); its
+[`3c9eaf7`](https://github.com/NoeFlandre/PAMPA/blob/3c9eaf704da070d9bdc524cc1fae0e444e0bc626/packages/corpus/src/georeset/texts.py); its
 checks are in `provenance/texts/<table>.json` at the v5.0 tag).
 
 v5.1 gave `texts/` one folder per source (`website`, `wikipedia`,

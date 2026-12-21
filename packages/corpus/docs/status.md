@@ -1,10 +1,10 @@
 # Status
 
-What is done and what is next. Last update: 2026-12-14. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
+What is done and what is next. Last update: 2026-12-21. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
 
 ## Done
 
-Published on the Hub as [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus), tag **v5.0**:
+Published on the Hub as [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus), tag **v5.2**:
 
 - **v2.2:** relevance labels from two rounds, LFM2.5 (31.9M sentences labelled yes) and Gemma (34.7M yes; 4.65M rows failed and stay out of the yes pool).
 - **v2.3:** vectors in top-level folders keyed by text: `embeddings/` by `text_sha256`, `embeddings_en/` by `text_en_sha256`.
@@ -21,13 +21,16 @@ Published on the Hub as [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datas
   `data/` ([ADR 0005](adr/0005-unsplit-texts.md)); new and edited sentences translated and embedded.
 - **v5.0:** built straight from the 386 Geofabrik extracts and the fetched text (`texts/`), with
   `pampa-corpus rebuild`; `sources/` removed ([#276](https://github.com/NoeFlandre/PAMPA/issues/276)).
+- **v5.0.1 to v5.2:** the 26 polygons that cross the antimeridian get their real centroid and area
+  ([#432](https://github.com/NoeFlandre/PAMPA/issues/432)); `texts/` has one folder per source; `provenance/` keeps
+  only the v5.0 rebuild report; the shapes are MultiPolygons in row groups the Hub viewer reads; the translation
+  benchmark is rerun and rescored ([#496](https://github.com/NoeFlandre/PAMPA/issues/496)).
 - **Card:** both labelling rounds side by side, the explorer Space linked, the pipeline drawing, languages counted by ISO code.
 - **Explorer:** the [PAMPA Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer) Space and its data repository.
 
 ## Next
 
-Version 0 of the preprint uses **v5.0**. v5.1, in review as Hub pull requests, tidies `texts/` (one folder per
-source), slims `provenance/` and rewrites the shapes as MultiPolygons in row groups the Hub viewer reads. Other new work waits until after the preprint; issues
-labelled `post-v0` list it, each with its plan.
+Version 0 of the preprint uses **v5.2**. New work waits until after the preprint. Issues labelled `post-v0` list it,
+each with its plan.
 
 Not planned: retrying Gemma's 4,652,060 failed rows. Nearly all are unclosed thinking that stopped on its own, so a larger token budget would not recover them ([#8](https://github.com/NoeFlandre/PAMPA/issues/8)).
