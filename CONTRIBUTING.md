@@ -40,8 +40,9 @@ job must pass before a pull request is merged.
    weakness, with its cause and cleanup, in its `docs/tech-debt.md`.
 7. Run `make check`, then open a pull request against `main`. Fill in the template.
 
-Pull requests are squash-merged, so the title becomes the commit message and the line in the release
-notes. Write it in the imperative, as a sentence: "Retry the legend download on server errors".
+Pull requests are merged by rebase, so each commit lands on `main` as you wrote it. Split the work into commits that
+can be reviewed one by one, and say in simple words what each one does and why. The pull request's title becomes the
+line in the release notes. Write it in the imperative, as a sentence: "Retry the legend download on server errors".
 
 Heavy jobs (GPU inference, large downloads, publishing to the Hub) run on Grid'5000, never in CI
 and never on a laptop.
