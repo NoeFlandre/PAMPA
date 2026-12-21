@@ -28,6 +28,11 @@ package runs everything CI runs for it; `make check` at the root runs every pack
 CI runs the packages a change touches (a change to common or to the root runs all of them), and its `check`
 job must pass before a pull request is merged.
 
+`make audit` compares the locked libraries with the public list of known security flaws. The Audit workflow runs it
+every night, and on pull requests that change a lock. Update the library it names with
+`uv lock --upgrade-package <name>`. If that is not possible, list the flaw under `[tool.uv.audit]` in the package's
+`pyproject.toml` with the reason.
+
 ## Making a change
 
 1. Branch from `main` with a short-lived branch.
