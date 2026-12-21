@@ -1,11 +1,11 @@
-"""The Hub reads and commits the commands share: paced, backed off, one commit at a time."""
+"""The Hub reads and commits the commands share: downloads in groups, backed off, one commit at a time."""
 
 from __future__ import annotations
 
 import json
 import os
-import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -26,7 +26,7 @@ from pampa_assessment.publish import locked
 from pampa_assessment.worldcover import legend_table as worldcover_legend
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Generator, Sequence
 
     from huggingface_hub import CommitOperation
 
@@ -39,14 +39,16 @@ def source_files(
     return [name for name in files if name.startswith(prefix) and name.endswith(".parquet")]
 
 
-# Hub reads are paced: a pause before each file, and back-off on HTTP 429.
-HUB_PAUSE_S = 2.0
-
-
-def _hub_file(name: str, revision: str) -> str:  # pragma: no cover
-    """Download one file of the source dataset, paced and retried on HTTP 429."""
-    time.sleep(HUB_PAUSE_S)
-    return str(hub.download(settings.SOURCE_DATASET, name, revision=revision))
+@contextmanager
+def _downloaded(names: list[str], revision: str) -> Generator[list[Path]]:
+    """Files of the source dataset, downloaded together and deleted at the end to free the disk."""
+    folder = hub.snapshot(settings.SOURCE_DATASET, names, revision=revision)
+    paths = [folder / name for name in names]
+    try:
+        yield paths
+    finally:
+        for path in paths:
+            path.resolve().unlink()
 
 
 def read_source(
@@ -55,19 +57,14 @@ def read_source(
     revision: str = settings.SOURCE_DATASET_REVISION,
 ) -> pl.DataFrame:
     """Read the given columns of source dataset files, then delete the downloads."""
-    paths = [_hub_file(name, revision) for name in names]
-    table = pl.read_parquet(paths, columns=columns)
-    for path in paths:
-        Path(path).resolve().unlink()
-    return table
+    with _downloaded(names, revision) as paths:
+        return pl.read_parquet(paths, columns=columns)
 
 
-def kept_rows(name: str, revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
-    """Return the wanted rows of one source file; only those are read into memory."""
-    path = _hub_file(name, revision)
-    rows = pl.scan_parquet(path).filter(pl.col(key).is_in(wanted.implode())).collect()
-    Path(path).resolve().unlink()
-    return rows
+def kept_rows(names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
+    """Return the wanted rows of source files; only those are read into memory."""
+    with _downloaded(names, revision) as paths:
+        return pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).collect()
 
 
 POLYGON_SHAPES = "polygons/shapes/"
@@ -84,7 +81,7 @@ def polygon_shapes(wanted: pl.Series, revision: str, *, complete: bool = False) 
     if not names:
         revision = settings.SOURCE_DATASET_REVISION
         names = source_files(POLYGON_SHAPES, revision)
-    found = pl.concat([kept_rows(name, revision, "polygon_id", wanted) for name in names])
+    found = kept_rows(names, revision, "polygon_id", wanted)
     if complete and found.height != wanted.len():
         msg = f"found {found.height} of {wanted.len()} polygons at corpus revision {revision}"
         raise ValueError(msg)

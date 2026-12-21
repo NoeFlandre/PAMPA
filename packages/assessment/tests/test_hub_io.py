@@ -13,7 +13,7 @@ from pampa_assessment.cli import hub_io
 
 @pytest.fixture
 def downloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
-    """Two source files, served by a stand-in for the paced Hub download."""
+    """Two source files, served by a stand-in for the Hub download."""
     files = {
         "data/a.parquet": pl.DataFrame({"id": ["a1", "a2"], "text": ["one", "two"], "x": [1, 2]}),
         "data/b.parquet": pl.DataFrame({"id": ["b1"], "text": ["three"], "x": [3]}),
@@ -23,7 +23,13 @@ def downloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path
         paths[name] = tmp_path / name
         paths[name].parent.mkdir(parents=True, exist_ok=True)
         frame.write_parquet(paths[name])
-    monkeypatch.setattr(hub_io, "_hub_file", lambda name, _revision: str(paths[name]))
+
+    def snapshot(repo: str, patterns: list[str], *, revision: str) -> Path:
+        assert (repo, revision) == (settings.SOURCE_DATASET, settings.SOURCE_DATASET_REVISION)
+        assert set(patterns) <= set(files)
+        return tmp_path
+
+    monkeypatch.setattr(hub, "snapshot", snapshot)
     return paths
 
 
@@ -34,11 +40,22 @@ def test_read_source_reads_the_columns_of_every_file_then_deletes_them(downloads
     assert not any(path.exists() for path in downloads.values())
 
 
-def test_kept_rows_returns_the_wanted_rows_then_deletes_the_file(downloads: dict[str, Path]) -> None:
-    rows = hub_io.kept_rows("data/a.parquet", "rev", "id", pl.Series(["a2", "zz"]))
+def test_read_source_deletes_the_downloads_when_a_read_fails(downloads: dict[str, Path]) -> None:
+    with pytest.raises(pl.exceptions.ColumnNotFoundError):
+        hub_io.read_source(list(downloads), ["missing"])
 
-    assert rows.to_dict(as_series=False) == {"id": ["a2"], "text": ["two"], "x": [2]}
-    assert not downloads["data/a.parquet"].exists()
+    assert not any(path.exists() for path in downloads.values())
+
+
+def test_kept_rows_returns_the_wanted_rows_of_every_file_then_deletes_them(
+    downloads: dict[str, Path],
+) -> None:
+    wanted = pl.Series(["b1", "a2", "zz"])
+
+    rows = hub_io.kept_rows(list(downloads), settings.SOURCE_DATASET_REVISION, "id", wanted)
+
+    assert rows.to_dict(as_series=False) == {"id": ["a2", "b1"], "text": ["two", "three"], "x": [2, 3]}
+    assert not any(path.exists() for path in downloads.values())
 
 
 def test_summary_reader_prefers_the_uploaded_summary_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,7 +107,7 @@ def shapes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     def files(prefix: str, revision: str) -> list[str]:
         return [f"{prefix}part-0.parquet"] if revision == settings.SOURCE_DATASET_REVISION else []
 
-    def kept(_name: str, revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
+    def kept(_names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
         read.append(revision)
         return table.filter(pl.col(key).is_in(wanted.implode()))
 
