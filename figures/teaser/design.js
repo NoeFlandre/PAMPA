@@ -94,7 +94,7 @@ function sentenceCard(S, x, y, w) {
   const s = DATA.sentence;
   docIcon(S, x, y, 20, 15, { lines: 2 });
   text1(S, x + 26, y + 4, 'Wikipedia (de)', { size: 6.6, weight: 600, color: C.muted });
-  let tx = x + 26, ty = y + 12;
+  let tx = x + 26, ty = y + 14;
   tx += tag(S, tx, ty, 'LFM2.5 relevant') + 4; tag(S, tx, ty, 'Gemma relevant');
   let yy = y + 26;
   yy += para(S, x, yy, '"' + s.text + '"', w, { size: 7.6, weight: 500 });
@@ -107,7 +107,7 @@ function captions(S, x, y, w) {
   let yy = y;
   for (const [name, ex] of [['Gemma 4', GEMMA_X], ['LFM3-VL', LFM_X]]) {
     tag(S, x, yy + 1, name);
-    yy += 9;
+    yy += 11;
     yy += para(S, x, yy, ex, w, { size: 6.8, lh: 8.2 }) + 4;
   }
   return yy - y;
