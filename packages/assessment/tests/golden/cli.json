@@ -146,32 +146,6 @@
     "type": "<path>"
    }
   },
-  "harmonise": {
-   "handler": "_harmonise",
-   "help": "One-off: move the dataset to the PAMPA#273 names (tag v2.0), one commit",
-   "out": {
-    "default": "None",
-    "flags": [
-     "--out"
-    ],
-    "help": "Empty folder for the new tree",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<path>"
-   },
-   "snapshot": {
-    "default": "None",
-    "flags": [
-     "--snapshot"
-    ],
-    "help": "Local copy of the published files",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<path>"
-   }
-  },
   "held-out": {
    "handler": "_held_out",
    "help": "Score the language model on the nearest neighbours' test texts, one commit",
@@ -973,6 +947,32 @@
     "repeated": false,
     "required": true,
     "type": "<path>"
+   }
+  },
+  "root-files": {
+   "handler": "_root_files",
+   "help": "Write the root CITATION.cff and STAC Collection into a download",
+   "snapshot": {
+    "default": "None",
+    "flags": [
+     "--snapshot"
+    ],
+    "help": "Local copy of the published files",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   },
+   "version": {
+    "default": "None",
+    "flags": [
+     "--version"
+    ],
+    "help": "The dataset version, as v2.2",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
    }
   },
   "sample-shapes": {

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import polars as pl
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
@@ -203,17 +203,6 @@ def _folder_cards(pools: dict[str, Variant], files: Sequence[str]) -> list[Commi
         CommitOperationAdd(f"{name}/README.md", folder_readme(pool, in_folder(files, name)).encode("utf-8"))
         for name, pool in pools.items()
     ]
-
-
-def apply_operations(root: Path, operations: Sequence[CommitOperationAdd | CommitOperationDelete]) -> None:
-    """Apply commit operations to the local tree ``root``: write each upload, remove each deletion."""
-    for operation in operations:
-        path = root / operation.path_in_repo
-        if isinstance(operation, CommitOperationDelete):
-            path.unlink(missing_ok=True)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(cast("bytes", operation.path_or_fileobj))
 
 
 def in_folder(files: Sequence[str], name: str) -> list[str]:

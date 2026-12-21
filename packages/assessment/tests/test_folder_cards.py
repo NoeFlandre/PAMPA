@@ -21,7 +21,6 @@ from pampa_assessment.comparison.figures import BY_K_FIGURE, TEXTS_FIGURE
 from pampa_assessment.comparison.headline import text_takeaways
 from pampa_assessment.legend import Legend
 from pampa_assessment.root_card import (
-    apply_operations,
     checked,
     folder_operations,
     refresh_operations,
@@ -313,16 +312,3 @@ def test_a_card_that_links_a_missing_file_or_leaves_a_figure_out_is_refused() ->
     with pytest.raises(ValueError, match=r"not on the card: assets/old\.png"):
         checked(card, ["assets/results/by_k.png", "assets/old.png"])
     assert checked(card, ["assets/results/by_k.png"]) == card
-
-
-def test_operations_applied_to_a_local_tree_write_and_remove_files(tmp_path: Path) -> None:
-    (tmp_path / "assets").mkdir()
-    (tmp_path / "assets" / "old.png").write_bytes(b"old")
-
-    apply_operations(
-        tmp_path,
-        [CommitOperationAdd("assets/results/by_k.png", b"new"), CommitOperationDelete("assets/old.png")],
-    )
-
-    assert (tmp_path / "assets" / "results" / "by_k.png").read_bytes() == b"new"
-    assert not (tmp_path / "assets" / "old.png").exists()
