@@ -47,11 +47,11 @@ This repository holds all of the code as Python packages. All data is open sourc
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/assets/corpus-pipeline.webp" alt="How the corpus is made: OpenStreetMap polygons link to websites, description tags and Wikipedia articles; their sentences are labelled for land use, translated and embedded."><br><b>Corpus</b>: polygons ➜ sentences ➜ labels, translation, embeddings</td>
-    <td width="50%" align="center"><img src="docs/assets/photos-pipeline.webp" alt="How the photos are made: photo links from eight platforms are stored, capped per H3 cell, scored, captioned twice and embedded."><br><b>Photos</b>: photo links ➜ stored photos ➜ scores, captions, embeddings</td>
+    <td width="50%" align="center"><img src="docs/assets/corpus-pipeline.svg" alt="How the corpus is made: OpenStreetMap polygons link to websites, description tags and Wikipedia articles; their sentences are labelled for land use, translated and embedded."><br><b>Corpus</b>: polygons ➜ sentences ➜ labels, translation, embeddings</td>
+    <td width="50%" align="center"><img src="docs/assets/photos-pipeline.svg" alt="How the photos are made: photo links from eight platforms are stored, capped per H3 cell, scored, captioned twice and embedded."><br><b>Photos</b>: photo links ➜ stored photos ➜ scores, captions, embeddings</td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/assets/assessment-pipeline.webp" width="60%" alt="The evaluation: sentences and captions go to nearest neighbours and a language model, whose classes are checked against EUNIS and WorldCover maps."><br><b>Assessment</b>: how much a sentence or a caption tells about its place, checked against EUNIS and WorldCover</td>
+    <td colspan="2" align="center"><img src="docs/assets/assessment-pipeline.svg" width="60%" alt="The evaluation: sentences and captions go to nearest neighbours and a language model, whose classes are checked against EUNIS and WorldCover maps."><br><b>Assessment</b>: how much a sentence or a caption tells about its place, checked against EUNIS and WorldCover</td>
   </tr>
 </table>
 
