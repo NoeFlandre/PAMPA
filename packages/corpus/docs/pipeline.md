@@ -324,12 +324,24 @@ pampa-corpus extract --source website pbf/albania-latest.osm.pbf website/albania
 
 ## Draw the relevance benchmark's Pareto frontier
 
-`benchmarks/relevance/reports/pareto-frontier.png` plots each checkpoint's balanced accuracy, averaged over the 85
-languages of the benchmark, against its total parameters. `pampa-corpus relevance-pareto` reads
-`reports/aggregates.csv` from the Hub and writes the PNG (`src/pampa_corpus/publish/pareto.py`). A size is every
-parameter the checkpoint stores, as the Hub counts them, kept in `publish/assets/relevance_models.csv`. Runtime
-variants (`@sglang`, `+DSpark`) repeat a checkpoint and have no point.
+`benchmarks/relevance/plots/pareto.png` plots each checkpoint's balanced accuracy, averaged over the 85
+languages of the benchmark, against its total parameters. `pampa-corpus relevance-pareto` reads `results.csv`
+from the Hub and writes the PNG (`src/pampa_corpus/publish/pareto.py`). A size is every parameter the
+checkpoint stores, as the Hub counts them, kept in `publish/assets/relevance_models.csv`. Runtime variants
+(`@sglang`, `+DSpark`) repeat a checkpoint and have no point.
 
 ```bash
-pampa-corpus relevance-pareto --out pareto-frontier.png  # a few seconds, no GPU
+pampa-corpus relevance-pareto --out pareto.png  # a few seconds, no GPU
+```
+
+## Fold the relevance benchmark's reports
+
+Up to v5.2, `benchmarks/relevance/` kept 18 report files in `reports/` beside its three tables.
+`pampa-corpus relevance-fold` moves every value of those files into `runs.parquet`, `results.csv`,
+`thresholds.csv`, `plots/` and `audits/`, writes the README (`src/pampa_corpus/relevance_benchmark/`), then
+lists any value no kept file holds and fails if there is one ([#524](https://github.com/NoeFlandre/PAMPA/issues/524)).
+
+```bash
+hf download NoeFlandre/PAMPA-Corpus --repo-type dataset --revision v5.2 --include "benchmarks/relevance/*" --local-dir old
+pampa-corpus relevance-fold old/benchmarks/relevance new  # about 2 seconds, no GPU
 ```

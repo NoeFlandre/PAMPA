@@ -36,11 +36,13 @@ from style import DEJAVU, style
 REPO = "NoeFlandre/PAMPA-Corpus"
 REVISION = hub.Revision("2b84dee42278cc951a083423b65cac8389f9cd71")  # tag v5.2, the release the report cites
 TRANSLATION_SCORES = "benchmarks/translation/scores"
+# Its path at v5.2. Later releases name it benchmarks/relevance/results.csv (#524).
+RELEVANCE_RESULTS = "benchmarks/relevance/reports/aggregates.csv"
 FILES = [
     "data/*",
     f"{attach.folder(attach.CURRENT)}/decisions.parquet",
     "polygons/shapes/*",
-    pareto.AGGREGATES,
+    RELEVANCE_RESULTS,
     f"{TRANSLATION_SCORES}/*",
 ]
 
@@ -73,7 +75,7 @@ def charts(data: pl.LazyFrame, polygons: pl.LazyFrame, out: Path) -> None:
 
 def benchmarks(release: Path, out: Path) -> None:
     """The Pareto charts of the relevance and translation benchmarks, as on their cards."""
-    points = pareto.read_points(release / pareto.AGGREGATES)
+    points = pareto.read_points(release / RELEVANCE_RESULTS)
     figures.pareto_frontier(points, pareto.frontier(points), out / "pareto-frontier.pdf")
     scores = translation_results.read_scores(release / TRANSLATION_SCORES)
     models = translation_config.read_models()
