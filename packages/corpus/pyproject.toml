@@ -278,7 +278,7 @@ type = "forbidden"
 source_modules = [
     "pampa_corpus.cli", "pampa_corpus.embedding", "pampa_corpus.explorer", "pampa_corpus.pca", "pampa_corpus.next_release",
     "pampa_corpus.translate", "pampa_corpus.workqueue", "pampa_corpus.build", "pampa_corpus.normalize",
-    "pampa_corpus.geofabrik", "pampa_corpus.extract", "pampa_corpus.rebuild",
+    "pampa_corpus.geofabrik", "pampa_corpus.extract", "pampa_corpus.rebuild", "pampa_corpus.label",
 ]
 forbidden_modules = ["huggingface_hub"]
 allow_indirect_imports = true

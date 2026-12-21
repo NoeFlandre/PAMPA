@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from huggingface_hub import HfApi
 from pampa_common.digest import sha256_text
 
 from pampa_corpus import hub
@@ -118,7 +117,7 @@ def _corpus_sample(n: int, seed: int) -> pl.DataFrame:  # pragma: no cover
     """``n`` corpus rows, half labelled relevant and half not, from four data files spread over the repo."""
     files = sorted(
         f
-        for f in HfApi().list_repo_files(REPO, repo_type="dataset")
+        for f in hub.list_files(REPO, hub.revision(REPO))
         if f.startswith("data/") and f.endswith(".parquet")
     )
     columns = ["id", "text", "landuse"]
