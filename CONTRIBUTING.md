@@ -51,7 +51,8 @@ and never on a laptop.
 Versions follow [Semantic Versioning](https://semver.org): a major version for a change that breaks the
 command line or the dataset layout, a minor one for a new feature, a patch for a fix.
 
-Each package has its own version.
+Each package has its own version. A release of the whole repository (tag `vX.Y.Z`) also sets the version and the
+date in the root `CITATION.cff`.
 
 1. In a pull request, set the package's new version in its `pyproject.toml`, in `__version__` in its
    `__init__.py` and in its `CITATION.cff` (a test keeps the three equal), then run `uv lock` in the package.
