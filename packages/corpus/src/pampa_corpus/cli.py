@@ -193,8 +193,8 @@ def card_render(
 def relevance_pareto(
     out: Annotated[Path, typer.Option(help="The PNG to write.")] = Path(pareto.FIGURE),
 ) -> None:
-    """Draw the relevance benchmark's Pareto frontier from its aggregates on the Hub (laptop-size job)."""
-    points = pareto.read_points(hub.download(REPO, pareto.AGGREGATES, hub.revision(REPO)))
+    """Draw the relevance benchmark's Pareto frontier from its results on the Hub (laptop-size job)."""
+    points = pareto.read_points(hub.download(REPO, pareto.RESULTS, hub.revision(REPO)))
     typer.echo(figures.pareto_frontier(points, pareto.frontier(points), out))
 
 

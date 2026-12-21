@@ -196,13 +196,15 @@ def test_text_lengths_reads_texts_at_the_revision_and_writes_the_json(tmp_path, 
     assert calls == [("refs/pr/31", out, Path("/tmp/pampa-text-lengths"))]
 
 
-def test_relevance_pareto_draws_the_hub_aggregates(tmp_path, monkeypatch):
-    aggregates = tmp_path / "aggregates.csv"
-    aggregates.write_text(
+def test_relevance_pareto_draws_the_hub_results(tmp_path, monkeypatch):
+    results = tmp_path / "results.csv"
+    results.write_text(
         "model_id,language_count,balanced_accuracy_macro\nQwen/Qwen3.5-9B,85,0.78\nQwen/Qwen3-0.6B,85,0.5\n"
     )
     monkeypatch.setattr(cli.hub, "revision", lambda repo: "abc")
-    monkeypatch.setattr(cli.hub, "download", lambda repo, path, rev: aggregates)
+    monkeypatch.setattr(
+        cli.hub, "download", lambda repo, path, rev: results if path == cli.pareto.RESULTS else None
+    )
     out = tmp_path / "pareto.png"
     result = runner.invoke(cli.app, ["relevance-pareto", "--out", str(out)])
     assert result.output == f"{out}\n"

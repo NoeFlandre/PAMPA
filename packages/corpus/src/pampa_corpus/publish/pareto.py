@@ -12,9 +12,9 @@ from pathlib import Path
 
 import polars as pl
 
-REPORTS = "benchmarks/relevance/reports"
-AGGREGATES = f"{REPORTS}/aggregates.csv"  # macro metrics per run, read from the Hub
-FIGURE = f"{REPORTS}/pareto-frontier.png"
+FOLDER = "benchmarks/relevance"
+RESULTS = f"{FOLDER}/results.csv"  # macro metrics per run, read from the Hub
+FIGURE = f"{FOLDER}/plots/pareto.png"
 MODELS = files("pampa_corpus").joinpath("publish/assets/relevance_models.csv")
 LANGUAGES = 85  # every run covers all of them, or it is not in the benchmark
 
@@ -25,7 +25,7 @@ def read_models() -> pl.DataFrame:
 
 
 def read_points(aggregates: Path) -> pl.DataFrame:
-    """The plotted points of the benchmark's ``aggregates.csv``."""
+    """The plotted points of the benchmark's ``results.csv`` (``reports/aggregates.csv`` up to v5.2)."""
     return points(pl.read_csv(aggregates), read_models())
 
 
