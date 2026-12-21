@@ -3,7 +3,7 @@
 // OpenStreetMap polygons link to websites, `description` tags and Wikipedia /
 // Wikivoyage articles; their text is split into sentences in many languages, two LLMs
 // label each sentence for land-use relevance, NLLB translates it to English and
-// Harrier embeds it, and the corpus lands on the Hub, each sentence tied to its polygon.
+// Harrier embeds the relevant ones, and the corpus lands on the Hub, each sentence tied to its polygon.
 // The language and region counts are the published card's, read from its headline and from
 // the number of Geofabrik extracts its method names, so the drawing and the card never disagree.
 import {
@@ -193,7 +193,7 @@ export function scene({ languages, regions }) {
     ...sentencesIcon(660, 150),
     title(708, 310, "sentences"),
     caption(708, 338, `${languages} languages`),
-    // Two LLMs label each sentence; NLLB translates it and Harrier embeds it.
+    // Two LLMs label each sentence; NLLB translates it, Harrier embeds the relevant ones.
     arrow([
       [775, 210],
       [835, 210],

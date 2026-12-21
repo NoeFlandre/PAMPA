@@ -54,6 +54,7 @@ def test_hero_alt_text_walks_the_pipeline():
         "Hub",
     ]
     assert [alt.index(step) for step in steps] == sorted(alt.index(step) for step in steps)
+    assert "Harrier embeds the relevant sentences" in alt  # embedding.py embeds only those
 
 
 def test_theme_context_renders_each_computed_pca_and_counts_its_vectors(tmp_path, monkeypatch):

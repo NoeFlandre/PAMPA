@@ -42,7 +42,7 @@ embedded), SVG and PNG. All are 454 pt wide.
 
 | folder | shows | design |
 |---|---|---|
-| `corpus-pipeline/` | an OpenStreetMap polygon, its websites, Wikipedia / Wikivoyage articles and description tags, their languages, the sentences with their two relevance labels, English translation and embedding | `D_example` |
+| `corpus-pipeline/` | an OpenStreetMap polygon, its websites, Wikipedia / Wikivoyage articles and description tags, their languages, the sentences with their two relevance labels and English translation, and an embedding for the relevant ones | `D_example` |
 | `photos-pipeline/` | photos from eight platforms, capped at 1,000 per platform in each H3 cell, then a SigLIP2 embedding and landscape score, and a Gemma and an LFM caption, each embedded by Harrier | `E_final` |
 | `ground-truth/` | a sentence takes every class covering at least 10% of its polygon; a photo takes the class of the pixel under it | `B_two_panels` |
 | `assessment/` | four figures: the nearest-neighbour vote, round-robin sampling over H3 cells, the held-out regions and where each method takes its neighbours, and the fair pairs of text groups | see `FINAL` |

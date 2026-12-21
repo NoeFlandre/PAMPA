@@ -131,8 +131,8 @@ def hero_alt(languages: int) -> str:
     return (
         "How the corpus is made. OpenStreetMap polygons link to websites, description tags and Wikipedia or "
         f"Wikivoyage articles. Their text is split into sentences in {fmt(languages)} languages. LFM2.5 and "
-        "Gemma label each sentence for land use. NLLB translates it to English and Harrier embeds it. "
-        "The corpus is on the Hub, each sentence with its polygon."
+        "Gemma label each sentence for land use. NLLB translates it to English. Harrier embeds the relevant "
+        "sentences. The corpus is on the Hub, each sentence with its polygon."
     )
 
 
