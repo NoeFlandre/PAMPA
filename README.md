@@ -97,7 +97,7 @@ french.select("text", "lat", "lon").head().collect()
 | [Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) | `results`, `llm_predictions`, `knn_predictions` | a score, one prediction of the language model or of the nearest neighbours |
 
 Each card explains every column. To pin a version, pass a Hub tag as `revision=` (for example
-`revision="v5.0"` for the Corpus), the cards list them.
+`revision="v5.2"` for the Corpus), the cards list them.
 
 ## 🗂️ Layout
 
