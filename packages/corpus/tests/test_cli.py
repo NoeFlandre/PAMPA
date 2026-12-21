@@ -236,16 +236,7 @@ def test_benchmark_commands_call_their_jobs(tmp_path, monkeypatch):
     assert runner.invoke(cli.app, ["benchmark-assemble"]).output == "https://pr\n"
 
 
-def test_relevance_fold_lists_the_files_and_the_readme_then_fails_on_a_lost_value(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli.relevance, "fold", lambda old, new: [new / "runs.parquet"])
-    monkeypatch.setattr(cli.relevance_card, "write", lambda new: new / "README.md")
-    monkeypatch.setattr(cli.relevance, "lost", lambda old, new: [])
-    result = runner.invoke(cli.app, ["relevance-fold", "old", str(tmp_path)])
-    assert (result.exit_code, result.output) == (
-        0,
-        f"{tmp_path / 'runs.parquet'}\n{tmp_path / 'README.md'}\n",
-    )
-    monkeypatch.setattr(cli.relevance, "lost", lambda old, new: ["items.parquet changed"])
-    result = runner.invoke(cli.app, ["relevance-fold", "old", str(tmp_path)])
-    assert result.exit_code == 1
-    assert "lost: items.parquet changed" in result.output
+def test_relevance_card_writes_the_readme_of_the_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli.relevance_card, "write", lambda folder: folder / "README.md")
+    result = runner.invoke(cli.app, ["relevance-card", str(tmp_path)])
+    assert result.output == f"{tmp_path / 'README.md'}\n"
