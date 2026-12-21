@@ -36,9 +36,9 @@ Workers = Annotated[int, typer.Option(help="Parallel memory-heavy jobs.")]
 Regions = Annotated[list[str] | None, typer.Option("--region", help="Geofabrik stems; default: all.")]
 
 
-def _echo_card(work: Path, out: Path, repo: str = REPO) -> None:
-    """Write the dataset card of ``out`` for ``repo``, and print its path."""
-    typer.echo(report.build_card(pipeline.Layout(work, out), repo))
+def _echo_card(work: Path, out: Path) -> None:
+    """Write the dataset card of ``out``, and print its path."""
+    typer.echo(report.build_card(pipeline.Layout(work, out), REPO))
 
 
 Scratch = Annotated[Path, typer.Option(help="Node-local scratch directory.")]

@@ -187,18 +187,16 @@ def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFr
     return pl.DataFrame(rows)
 
 
-def paired_bootstrap(
-    ours: np.ndarray, theirs: np.ndarray, resamples: int = RESAMPLES, seed: int = SEED
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def paired_bootstrap(ours: np.ndarray, theirs: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return both scores (2, metrics) and the interval of their difference, each resample shared."""
     texts = ours.shape[0]
     whole = np.ones((1, texts), dtype=np.float32)
     point = np.concatenate([weighted_f1(ours, whole), weighted_f1(theirs, whole)])
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(SEED)
     batch = max(1, BATCH_CELLS // texts)
     differences = []
-    for start in range(0, resamples, batch):
-        weights = resample_weights(rng, min(batch, resamples - start), texts)
+    for start in range(0, RESAMPLES, batch):
+        weights = resample_weights(rng, min(batch, RESAMPLES - start), texts)
         differences.append(weighted_f1(ours, weights) - weighted_f1(theirs, weights))
     tail = (1 - CONFIDENCE) / 2
     low, high = np.quantile(np.concatenate(differences), [tail, 1 - tail], axis=0)

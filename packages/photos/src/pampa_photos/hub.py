@@ -136,7 +136,6 @@ def download_file(
     local_dir: Path,
     *,
     revision: str | None = None,
-    attempts: int = DOWNLOAD_ATTEMPTS,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Path:
     """Download one file of the dataset repo `repo` (on main or at `revision`) into `local_dir`, once.
@@ -151,7 +150,7 @@ def download_file(
             )
         )
 
-    return retry.retry(download, attempts=attempts, first_s=DOWNLOAD_FIRST_WAIT_S, sleep=sleep)
+    return retry.retry(download, attempts=DOWNLOAD_ATTEMPTS, first_s=DOWNLOAD_FIRST_WAIT_S, sleep=sleep)
 
 
 def connect() -> tuple[HfApi, HfFileSystem]:
@@ -256,7 +255,7 @@ class CommitBuffer:
         self._staged, self._size = [], 0
 
 
-def _entries(api: HubApi, prefix: str, repo: str = REPO, revision: Revision | None = None) -> list[Any]:
+def _entries(api: HubApi, prefix: str, repo: str) -> list[Any]:
     """The entries under the folder of `prefix` whose path starts with it (none if the folder is missing).
 
     Only that folder is listed: a listing of the whole repo costs one Hub API request per page of entries,
@@ -264,17 +263,15 @@ def _entries(api: HubApi, prefix: str, repo: str = REPO, revision: Revision | No
     """
     folder = prefix.rsplit("/", 1)[0] if "/" in prefix else None
     try:
-        entries = api.list_repo_tree(
-            repo, path_in_repo=folder, recursive=True, repo_type="dataset", revision=revision
-        )
+        entries = api.list_repo_tree(repo, path_in_repo=folder, recursive=True, repo_type="dataset")
         return [e for e in entries if e.path.startswith(prefix)]
     except EntryNotFoundError:
         return []
 
 
-def list_files(api: HubApi, prefix: str, repo: str = REPO, revision: Revision | None = None) -> list[str]:
-    """Parquet files of the dataset repo (or of `repo`) under `prefix`, on main or at `revision`."""
-    return sorted(e.path for e in _entries(api, prefix, repo, revision) if e.path.endswith(".parquet"))
+def list_files(api: HubApi, prefix: str, repo: str = REPO) -> list[str]:
+    """Parquet files of the dataset repo (or of `repo`) under `prefix`, on main."""
+    return sorted(e.path for e in _entries(api, prefix, repo) if e.path.endswith(".parquet"))
 
 
 def list_shards(api: HubApi, source: str | None = None) -> list[str]:

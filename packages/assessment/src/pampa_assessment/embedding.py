@@ -40,10 +40,13 @@ def missing_texts(sample: pl.DataFrame, vectors: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def canary_rows(sample: pl.DataFrame, vectors: pl.DataFrame, size: int = CANARY_SIZE) -> pl.DataFrame:
-    """Return up to ``size`` stored rows with their text, the first in id order."""
+def canary_rows(sample: pl.DataFrame, vectors: pl.DataFrame) -> pl.DataFrame:
+    """Return up to ``CANARY_SIZE`` stored rows with their text, the first in id order."""
     return (
-        vectors.join(sample.select("id", "text"), on="id").unique("text", keep="first").sort("id").head(size)
+        vectors.join(sample.select("id", "text"), on="id")
+        .unique("text", keep="first")
+        .sort("id")
+        .head(CANARY_SIZE)
     )
 
 

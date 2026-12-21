@@ -449,13 +449,13 @@ Licenses are those of the sentences' sources; see the corpus card.
 """
 
 
-def publish_app(app: Path, space: str = SPACE) -> str:
-    """Upload the Space's code (``APP`` of ``app``) to ``space``; returns the commit's URL."""
-    return hub.publish_space(app, space, APP)
+def publish_app(app: Path) -> str:
+    """Upload the Space's code (``APP`` of ``app``) to ``SPACE``; returns the commit's URL."""
+    return hub.publish_space(app, SPACE, APP)
 
 
-def publish_data(data: Path, repo: str = DATA_REPO, *, pr: bool = False) -> str:
-    """Upload the explorer's ``data`` (``explorer-build``) to ``DATA_FOLDER`` of ``repo``, with a README.
+def publish_data(data: Path, *, pr: bool = False) -> str:
+    """Upload the explorer's ``data`` (``explorer-build``) to ``DATA_FOLDER`` of ``DATA_REPO``, with a README.
 
     Data that breaks its contracts (``contracts.enforce``) raises before anything is sent. With ``pr``, it
     goes as a pull request for the dataset's owner to merge; the URL returned is the pull request's.
@@ -471,7 +471,7 @@ def publish_data(data: Path, repo: str = DATA_REPO, *, pr: bool = False) -> str:
     # An older build's files that this one does not have go.
     return hub.publish_snapshot(
         data,
-        repo,
+        DATA_REPO,
         message,
         replaces=["*.parquet", "*.npy", "*.faiss"],
         path_in_repo=DATA_FOLDER,
