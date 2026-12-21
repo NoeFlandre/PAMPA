@@ -37,10 +37,21 @@ def test_the_card_fills_every_placeholder(tmp_path):
 
 def test_the_runs_are_ranked_by_balanced_accuracy_with_the_labeller_in_bold(tmp_path):
     table = card.results_table(pl.read_parquet(_folder(tmp_path) / "runs.parquet")).splitlines()
+    assert table[:2] == [
+        "| Run | Balanced accuracy | F1 | MCC | Precision | Recall | Unparsed |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
     assert table[2] == f"| **{card.LABELLER}** | 0.7744 | 0.8100 | 0.5600 | 0.7500 | 0.8800 | 2.4% |"
-    assert [line.split(" | ")[0] for line in table[3:]] == ["| org/a", "| org/scorer"]
+    assert table[3:] == [
+        "| org/a | 0.7000 | 0.8000 | 0.5000 | 0.7000 | 0.9000 | 0.0% |",
+        "| org/scorer | 0.6000 | 0.6000 | 0.2000 | 0.6000 | 0.7000 | 0.0% |",
+    ]
 
 
 def test_only_the_scoring_models_have_a_best_threshold(tmp_path):
     table = card.thresholds_table(pl.read_parquet(_folder(tmp_path) / "runs.parquet")).splitlines()
+    best = " | ".join(
+        f"{name} @ threshold" for name in ("MCC", "F1", "Balanced accuracy", "Precision", "Recall")
+    )
+    assert table[:2] == [f"| Model | {best} | ROC-AUC |", "|---|---:|---:|---:|---:|---:|---:|"]
     assert table[2:] == ["| org/scorer | " + " | ".join(["0.2897 @ 1e-05"] * 5) + " | 0.7051 |"]
