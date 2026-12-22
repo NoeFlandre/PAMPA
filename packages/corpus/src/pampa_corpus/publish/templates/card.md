@@ -66,9 +66,9 @@ The $top_languages most common language labels:
 
 The size of the places with text: $areas
 
-![Polygons per area, on a log scale of area](assets/areas.png)
+![Polygons per area, both axes in log scale](assets/areas.png)
 
-*Figure: polygons with text per area. The dashed line is the median.*
+*Figure: polygons with text per area, both axes in log scale. The dashed line is the median.*
 
 <details>
 <summary>Per continent</summary>

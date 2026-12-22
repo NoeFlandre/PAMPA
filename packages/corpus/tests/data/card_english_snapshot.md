@@ -114,9 +114,9 @@ The 20 most common language labels:
 
 The size of the places with text: the median polygon covers 500 m². Half of them cover between 25 m² and 2.0 ha.
 
-![Polygons per area, on a log scale of area](assets/areas.png)
+![Polygons per area, both axes in log scale](assets/areas.png)
 
-*Figure: polygons with text per area. The dashed line is the median.*
+*Figure: polygons with text per area, both axes in log scale. The dashed line is the median.*
 
 <details>
 <summary>Per continent</summary>

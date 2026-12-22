@@ -49,6 +49,23 @@ def test_area_histogram_draws_a_png(tmp_path):
     assert path.read_bytes().startswith(b"\x89PNG")
 
 
+def test_area_histogram_shows_one_polygon_next_to_a_hundred_thousand(tmp_path, monkeypatch):
+    """Both axes are logs: on a linear count axis the few largest polygons are too low to see."""
+    saved = []
+    monkeypatch.setattr(figures, "_save", lambda fig, path: saved.append(fig) or path)
+    bins = pl.DataFrame(
+        {"lower_m2": [1.0, 10.0, 100.0], "upper_m2": [10.0, 100.0, 1000.0], "polygons": [100_000, 0, 1]}
+    )
+    figures.area_histogram(bins, 5.0, tmp_path / "areas.png")
+    ax = saved[0].axes[0]
+    assert (ax.get_xscale(), ax.get_yscale()) == ("log", "log")
+    bottom, top = ax.get_ylim()
+    assert bottom < 1  # a bin of one polygon has a visible bar
+    assert top > 100_000
+    assert [label.get_text() for label in ax.get_yticklabels()] == ["1", "10", "100", "1k", "10k", "100k"]
+    assert ax.get_ylabel() == "polygons (log scale)"
+
+
 def test_the_charts_are_on_pure_white(tmp_path):
     """The charts go on a white page (the preprint), so their background is #ffffff, not an off-white."""
     bins = stats.area_histogram(pl.LazyFrame({"area_m2": [3.0, 50.0, 2e4, 7e6]}))

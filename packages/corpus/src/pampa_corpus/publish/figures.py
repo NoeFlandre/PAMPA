@@ -92,16 +92,25 @@ AREA_TICKS = {
 }
 
 
-def _thousands(y: float, _: object) -> str:
-    return f"{y / THOUSAND:g}k" if y >= THOUSAND else f"{y:,.0f}"
+def _log_counts(ax: Axes, largest: int) -> None:
+    """A log axis of counts up to ``largest``, a tick per power of ten, with room above the highest bar."""
+    ax.set_yscale("log")
+    ax.set_ylim(0.7, 3 * largest)  # from under 1, so that a bin of one polygon has a bar
+    ticks = [10**power for power in range(len(str(largest)))]
+    ax.set_yticks(ticks, [_count(tick) for tick in ticks])
 
 
 def area_histogram(bins: pl.DataFrame, median_m2: float, path: Path, *, titled: bool = True) -> Path:
-    """Polygons per bin of area, on a log axis of area, the median marked, titled as ``language_bars``."""
+    """Polygons per bin of area, both axes in log scale, the median marked, titled as ``language_bars``.
+
+    The counts are in log scale so that the few largest polygons show next to the many small ones.
+    """
     fig, ax = _figure(8, 3.2)
     lower, upper = bins["lower_m2"].to_numpy(), bins["upper_m2"].to_numpy()
-    ax.bar(lower, bins["polygons"].to_numpy(), width=upper - lower, align="edge", color=BAR, linewidth=0)
+    counts = bins["polygons"].to_numpy()
+    ax.bar(lower, counts, width=upper - lower, align="edge", color=BAR, linewidth=0)
     ax.set_xscale("log")
+    _log_counts(ax, int(counts.max()))
     ticks = [t for t in AREA_TICKS if lower[0] <= t <= upper[-1]]
     ax.set_xticks(ticks, [AREA_TICKS[t] for t in ticks])
     ax.minorticks_off()
@@ -115,8 +124,7 @@ def area_histogram(bins: pl.DataFrame, median_m2: float, path: Path, *, titled: 
             color=TEXT,
         )
     ax.set_xlabel("area (log scale)", fontsize=8, color=TEXT_SECONDARY)
-    ax.set_ylabel("polygons", fontsize=8, color=TEXT_SECONDARY)
-    ax.yaxis.set_major_formatter(FuncFormatter(_thousands))
+    ax.set_ylabel("polygons (log scale)", fontsize=8, color=TEXT_SECONDARY)
     ax.tick_params(colors=TEXT_SECONDARY, labelsize=7)
     ax.spines[["top", "right"]].set_visible(False)
     ax.spines[["bottom", "left"]].set_color(TEXT_SECONDARY)
