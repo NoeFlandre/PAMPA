@@ -9,6 +9,7 @@ dependencies = [
     "huggingface-hub>=0.34",
     "numpy>=1.26",
     "pillow>=11.0.0",
+    "polars>=2.0.0",  # the checks of the photo tables (pampa_photos.contracts)
     "pyarrow>=26.0.0",
     "typer>=0.27.3",  # the command line (pampa_photos.cli)
     "transformers>=5.21.0,<5.23.0",
@@ -19,4 +20,18 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-pampa-common = { git = "https://github.com/NoeFlandre/PAMPA", rev = "a2f3766908a81c1cf5020c4365ed57ad510f09b3" }
+# The jobs' nodes have only packages/photos, so the shared code comes from GitHub, at a commit of main.
+pampa-common = { git = "https://github.com/NoeFlandre/PAMPA", rev = "605386c63ecef64902155f90d626bcc3085bf7e4", subdirectory = "packages/common" }
+
+[tool.uv.audit]
+# No fixed release of these exists yet. `make audit` reports them again once one does.
+ignore-until-fixed = [
+    "PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406",  # orjson
+    "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
+]
+ignore = [
+    "GHSA-p9cj-vqc4-6qf6",  # transformers: only `transformers serve`, which we never run
+    # setuptools: vLLM needs a version below 81. These flaws concern building packages on macOS and installing old
+    # wheels on Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
+    "GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w",
+]

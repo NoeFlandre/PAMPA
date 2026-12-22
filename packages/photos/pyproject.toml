@@ -128,6 +128,7 @@ extend = "../ruff.toml"
 "src/pampa_photos/g5k/{worksite,status,oar,models}.py" = ["T201"]
 "space/**" = ["TID251"]  # the Space is its own project: it reads its data repository with huggingface_hub
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
+"tests/test_g5k_envs.py" = ["S603"]  # runs this Python on a fixed script
 # The GPU steps import torch, transformers and vllm where they load a model, and the location step imports shapely
 # where it uses it: the rest of the package runs without them.
 "src/pampa_photos/{caption,caption_embed,embed,landscape_score,location}.py" = ["PLC0415"]
