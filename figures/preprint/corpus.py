@@ -5,7 +5,7 @@ Writes, into this folder (or OUTPUT_DIR):
 - ``map_with_text_regardless_labels.pdf``: sentences per H3 cell, every sentence
 - ``map_landuse_LFM.pdf``: sentences per H3 cell, those LFM2.5 labels as describing land use
 - ``languages.pdf``: sentences of the 20 largest language labels
-- ``areas.pdf``: polygons with text per area
+- ``areas.pdf``: polygons with text per area, both axes in log scale
 - ``pareto-frontier.pdf``: the relevance benchmark, accuracy against model size
 - ``translation_pareto.pdf``: the translation benchmark, each metric against model size
 
