@@ -3,6 +3,7 @@
 #   DATASET         the package's Hub dataset, and SKELETON its card's frozen structure (`card`)
 #   HERO, HERO_OUT  its scene in common/tools/hero, and the SVG `hero` writes
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
+#   JOB_ENVS        folders of the job environments that have their own lock (`audit`)
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
@@ -35,9 +36,11 @@ deps:  ## Every import declared, every declared dependency used
 
 # Not part of `check`: a flaw published today must not fail a pull request that has nothing to do with it. The
 # Audit workflow runs it every night. Each accepted flaw is listed with its reason in [tool.uv.audit].
-audit:  ## Known security flaws in the locked libraries, the Space's included (needs the network)
+audit:  ## Known security flaws in the locked libraries, the Space's and the job environments' included (needs the network)
 	uv audit --locked --preview-features audit
-	$(if $(HAS_SPACE),cd space && uv audit --locked --preview-features audit)
+	set -e; for project in $(if $(HAS_SPACE),space) $(JOB_ENVS); do \
+	  (cd $$project && uv audit --locked --preview-features audit); \
+	done
 
 dead-code:  ## Unused code, then (except in a library) code only the tests use
 	uv run vulture
