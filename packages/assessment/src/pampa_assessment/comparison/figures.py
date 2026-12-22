@@ -51,6 +51,8 @@ FONT = 11
 # The project's map green, its grey, and the white of the page.
 GREEN, GREY, WHITE = ACCENT, "#8b93a5", "#ffffff"
 TEXT, RULE = "#1f2933", "#e3e6eb"  # labels and the grid, on white
+# The size of a marker on the texts chart. A diamond is wider than a dot of the same size, so it is set smaller.
+MARKER_SIZES = {"|": 16, "o": 9, "D": 7.5}
 # A series: its name, line colour, marker and marker fill.
 Style = tuple[str, str, str, str]
 # The series of a chart, in drawing order.
@@ -201,15 +203,18 @@ def _k_legend(figure: Figure) -> None:
 
 def texts_chart(pools: list[Variant]) -> Figure:
     """Draw the language model's micro F1 on the land-use split and on translated sentences."""
-    panels = [(landuse_rows(pools), LANDUSE_SERIES), (translated_rows(pools), TRANSLATED_SERIES)]
-    figure = Figure(figsize=(12.0, 1.0 + 0.7 * max(len(rows) for rows, _ in panels)), dpi=DPI)
+    panels = [
+        (landuse_rows(pools), LANDUSE_SERIES, "dots"),
+        (translated_rows(pools), TRANSLATED_SERIES, "diamonds"),
+    ]
+    figure = Figure(figsize=(12.0, 1.0 + 0.7 * max(len(rows) for rows, _, _ in panels)), dpi=DPI)
     figure.set_facecolor(WHITE)
     grid = figure.subplots(1, 2, sharey=True, gridspec_kw={"wspace": 0.3})
-    for axes, (rows, series), title in zip(grid, panels, TEXTS_TITLES, strict=True):
+    for axes, (rows, series, shape), title in zip(grid, panels, TEXTS_TITLES, strict=True):
         _dots(
             axes,
             rows,
-            "Micro F1, level 1: language model (dots), majority class (ticks)",
+            f"Micro F1, level 1: language model ({shape}), majority class (ticks)",
             series,
         )
         _legend(axes, tuple(style for style in series if style[2] != "|"), 2)
@@ -217,7 +222,8 @@ def texts_chart(pools: list[Variant]) -> Figure:
     return figure
 
 
-# Each group of the texts chart: its majority class as a tick, then the language model as a dot.
+# Each group of the texts chart: its majority class as a tick, then the language model as a dot (land use) or a
+# diamond (translation), so the two panels, which share their colours, are not read as the same groups.
 LANDUSE_SERIES = (
     ("Majority class, other sentences", GREY, "|", GREY),
     ("Does not describe land use", GREY, "o", WHITE),
@@ -227,9 +233,9 @@ LANDUSE_SERIES = (
 TEXTS_TITLES = ("Labelled as describing land use, or not", "Non-English and machine-translated, or English")
 TRANSLATED_SERIES = (
     ("Majority class, English", GREY, "|", GREY),
-    ("English, same cells", GREY, "o", WHITE),
+    ("English, same cells", GREY, "D", WHITE),
     ("Majority class, non-English", GREEN, "|", GREEN),
-    ("Non-English, machine-translated", GREEN, "o", GREEN),
+    ("Non-English, machine-translated", GREEN, "D", GREEN),
 )
 
 
@@ -274,7 +280,7 @@ def _marker(axes: Axes, at: tuple[int, Point], style: Style) -> None:
         value,
         y,
         marker=marker,
-        markersize=16 if tick else 9,
+        markersize=MARKER_SIZES[marker],
         color=fill,
         markeredgecolor=colour,
         markeredgewidth=3 if tick else 1.8,
@@ -291,7 +297,7 @@ def _legend(axes: Axes, series: Series, columns: int) -> None:
             [],
             [],
             marker=marker,
-            markersize=9,
+            markersize=MARKER_SIZES[marker],
             color=fill,
             markeredgecolor=colour,
             markeredgewidth=3 if marker == "|" else 1.8,
