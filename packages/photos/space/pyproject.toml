@@ -37,8 +37,11 @@ package = false
 default-groups = ["dev"]
 
 [tool.uv.audit]
-# orjson 3.13.0 is the latest release and no fixed one exists yet. `make audit` reports these again once it does.
-ignore-until-fixed = ["PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"]
+# No fixed release of these exists yet. `make audit` reports them again once one does.
+ignore-until-fixed = [
+    "PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406",  # orjson
+    "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
+]
 
 [tool.ty.analysis]
 # The query encoder's imports, from the `gpu` group: ty passes with or without it installed.

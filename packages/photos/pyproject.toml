@@ -48,6 +48,15 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[tool.uv.audit]
+# No fixed release of these exists yet. `make audit` reports them again once one does.
+ignore-until-fixed = [
+    "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
+]
+ignore = [
+    "GHSA-p9cj-vqc4-6qf6",  # transformers: only `transformers serve`, which we never run
+]
+
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
 pampa-common = { path = "../common", editable = true }
