@@ -95,7 +95,7 @@ function sentenceCard(S, x, y, w) {
   docIcon(S, x, y, 20, 15, { lines: 2 });
   text1(S, x + 26, y + 4, 'Wikipedia (de)', { size: 6.6, weight: 600, color: C.muted });
   let tx = x + 26, ty = y + 14;
-  tx += tag(S, tx, ty, 'LFM2.5 relevant') + 4; tag(S, tx, ty, 'Gemma relevant');
+  tx += tag(S, tx, ty, 'LFM2.5: relevant') + 4; tag(S, tx, ty, 'Gemma: relevant');
   let yy = y + 26;
   yy += para(S, x, yy, '"' + s.text + '"', w, { size: 7.6, weight: 500 });
   yy += 1;
