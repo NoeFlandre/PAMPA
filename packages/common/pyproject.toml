@@ -35,6 +35,12 @@ Documentation = "https://noeflandre.github.io/PAMPA/common/"
 requires = ["uv_build>=0.11.32,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.audit]
+# No fixed release of these exists yet. `make audit` reports them again once one does.
+ignore-until-fixed = [
+    "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
+]
+
 [dependency-groups]
 dev = [
     "pampa-common[maps,tools]",

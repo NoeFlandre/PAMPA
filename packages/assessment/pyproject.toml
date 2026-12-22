@@ -46,11 +46,17 @@ labelling = [
 ]
 
 [tool.uv.audit]
-# orjson 3.13.0 is the latest release and no fixed one exists yet. `make audit` reports these again once it does.
-ignore-until-fixed = ["PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406"]
-# vLLM needs setuptools below 81. These flaws concern building packages on macOS and installing old wheels on
-# Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
-ignore = ["GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w"]
+# No fixed release of these exists yet. `make audit` reports them again once one does.
+ignore-until-fixed = [
+    "PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406",  # orjson
+    "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
+]
+ignore = [
+    "GHSA-p9cj-vqc4-6qf6",  # transformers: only `transformers serve`, which we never run
+    # setuptools: vLLM needs a version below 81. These flaws concern building packages on macOS and installing old
+    # wheels on Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
+    "GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w",
+]
 
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
