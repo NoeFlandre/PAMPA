@@ -216,7 +216,7 @@ def _changelog() -> str:
     """Return the changelog table, folded under one line."""
     rows = [
         [tag, date, change, f"[`{release}`](https://github.com/NoeFlandre/PAMPA/releases/tag/{release})"]
-        if release.startswith(("assessment-", "v3."))
+        if release.startswith("v3.")
         else [tag, date, change, release or "none"]
         for tag, date, change, release in CHANGELOG
     ]
