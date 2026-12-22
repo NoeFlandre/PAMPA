@@ -88,7 +88,7 @@ The language model on other kinds of text: sentences a labelling model kept as d
 
 ![Language-model micro F1 at level 1 per eval and labeller, beside each group's majority class: land-use sentences against the others, and non-English translated sentences against English ones of the same cells.]({TEXTS_FIGURE})
 
-*Figure: one row per eval and labeller; dots are the language model's level-1 micro F1 with its 95% interval, ticks of the same colour the majority class of that group, both on the cells the pair shares and at one class mix{_sample_sizes(pools)}.*
+*Figure: one row per eval and labeller; dots and diamonds are the language model's level-1 micro F1 with its 95% interval, ticks of the same colour the majority class of that group, both on the cells the pair shares and at one class mix{_sample_sizes(pools)}.*
 
 **Same cells, same class mix.** Each pair keeps only the texts in the H3 cells (resolution {H3_RESOLUTION}, about 250 km²) that hold texts of both groups. Each text is then weighted so both groups have the same mix of true classes: a text's *class set* is its set of level-1 true classes, and it weighs that set's share among the pair's kept texts together, divided by the set's share in its own group (a set found in one group only weighs 0). Micro and macro F1, their 95% intervals (texts resampled, each keeping its weight) and the majority class (the class the most weight holds) all count each text with its weight; the truth, the model and the scoring are the same for both groups. Not held equal: which polygons and what the sentences say, and for translation, the countries and languages. Each group's scores are in `analyses/balanced/metrics.parquet`.
 

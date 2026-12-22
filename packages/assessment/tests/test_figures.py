@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+import numpy as np
 import polars as pl
 
 from pampa_assessment.card import EVALS
@@ -31,6 +32,8 @@ from pampa_assessment.comparison.readme import render_comparison
 from test_comparison import make_variant
 
 if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+
     from pampa_assessment.comparison import Variant
     from pampa_assessment.legend import Legend
 
@@ -206,3 +209,29 @@ def test_the_texts_chart_is_also_given_as_a_figure_to_save_in_any_format(legend:
     figure = texts_chart(pools)
 
     assert len(figure.axes) == len(TEXTS_TITLES)
+
+
+def test_the_two_panels_of_the_texts_chart_use_different_shapes(legend: Legend) -> None:
+    yes = make_variant(legend, "yes", 10)
+    pools = [
+        yes,
+        make_variant(legend, "no", 20),
+        replace(yes, sentences="translated", folder="t/"),
+        replace(yes, sentences="matched", folder="m/"),
+    ]
+
+    landuse, translated = texts_chart(pools).axes
+
+    assert _shapes(landuse) == ({"o"}, {"o"})
+    assert "language model (dots)" in landuse.get_xlabel()
+    assert _shapes(translated) == ({"D"}, {"D"})
+    assert "language model (diamonds)" in translated.get_xlabel()
+
+
+def _shapes(axes: Axes) -> tuple[set[object], set[object]]:
+    """Return the language model's marker shapes on a panel and in its legend."""
+    legend = axes.get_legend()
+    assert legend is not None
+    drawn = {line.get_marker() for line in axes.lines if np.size(line.get_xdata()) == 1}
+    named = {line.get_marker() for line in legend.get_lines()}
+    return {*drawn} - {"|"}, {*named}
