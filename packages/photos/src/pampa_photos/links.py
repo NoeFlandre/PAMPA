@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common import pinned
 
-from pampa_photos import pinned
 from pampa_photos.config import work_root
 
 if TYPE_CHECKING:

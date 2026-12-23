@@ -1,25 +1,26 @@
-"""The country and continent of each photo, from its coordinates and one pinned set of borders.
+"""The country and continent of a point, from its coordinates and one pinned set of borders.
 
-Every platform gets them the same way: the borders are Natural Earth's 1:10m Admin 0 countries, version 5.1.2
-(`URL`, pinned by `SHA256`). A point takes the country whose polygon holds it, else the nearest one within
-`MAX_DEGREES` (about 11 km at the equator: photos on the shore or just off it, which the coastline's 1:10m
-generalization leaves outside); a point farther out, or without coordinates, has none. `country` is the
-polygon's ``ADMIN`` name and `continent` its ``CONTINENT``.
+The Corpus and the photos get them the same way: the borders are Natural Earth's 1:10m Admin 0 countries,
+version 5.1.2 (`URL`, pinned by `SHA256`). A point takes the country whose polygon holds it, else the nearest
+one within `MAX_DEGREES` (about 11 km at the equator: points on the shore or just off it, which the 1:10m
+generalization of the coastline leaves outside). A point farther out, or without coordinates, has none.
+`country` is the polygon's ``ADMIN`` name and `continent` its ``CONTINENT``. Needs the ``places`` extra.
 """
 
 from __future__ import annotations
 
 import json
+import tempfile
 from dataclasses import dataclass
 from functools import cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import polars as pl
 import shapely
 
-from pampa_photos import pinned
-from pampa_photos.config import work_root
+from pampa_common import pinned
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -49,8 +50,8 @@ def borders_from(features: Sequence[dict[str, Any]]) -> Borders:
 
 @cache
 def natural_earth() -> Borders:  # pragma: no cover
-    """The pinned Natural Earth borders, downloaded once into the work folder."""
-    path = pinned.fetch(URL, SHA256, work_root() / "natural-earth")
+    """The pinned Natural Earth borders, downloaded once into the machine's temporary folder."""
+    path = pinned.fetch(URL, SHA256, Path(tempfile.gettempdir()) / "pampa-natural-earth")
     return borders_from(json.loads(path.read_text(encoding="utf-8"))["features"])
 
 

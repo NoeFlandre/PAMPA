@@ -26,10 +26,10 @@ from typing import TYPE_CHECKING, Any
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common import retry
+from pampa_common import countries, retry
 from pampa_common.log import say
 
-from pampa_photos import countries, hub, links
+from pampa_photos import hub, links
 from pampa_photos.config import work_root
 from pampa_photos.hub import CommitBuffer, HubApi, HubFs
 from pampa_photos.schema import SCHEMA

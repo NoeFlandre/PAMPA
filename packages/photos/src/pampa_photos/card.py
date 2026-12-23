@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import polars as pl
+from pampa_common import countries
 from pampa_common.card import code_reference
 from pampa_common.citation import dataset_cff
 from pampa_common.skeleton import changes, missing_legends
 
 from pampa_photos import (
     attribution,
-    countries,
     hub,
     layout,
     location,

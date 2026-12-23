@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pampa_photos import countries
+from pampa_common import countries
 
 # Two unit squares side by side: A on [0, 1] x [0, 1], B on [2, 3] x [0, 1].
 FEATURES = [
