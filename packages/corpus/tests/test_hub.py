@@ -23,12 +23,7 @@ class _FakeApi:
 
     def upload_folder(self, *args, **kwargs):
         self.calls.append(("upload_folder", args, kwargs))
-        return SimpleNamespace(
-            commit_url="https://hf.co/c/1", pr_url="https://hf.co/pr/1" if kwargs.get("create_pr") else None
-        )
-
-    def delete_folder(self, *args, **kwargs):
-        self.calls.append(("delete_folder", args, kwargs))
+        return SimpleNamespace(pr_url="https://hf.co/pr/1" if kwargs.get("create_pr") else None)
 
     def create_commit(self, *args, **kwargs):
         ops = [(type(op).__name__, op.path_in_repo, op.path_or_fileobj) for op in kwargs.pop("operations")]
@@ -374,10 +369,10 @@ def test_pull_request_revision_is_its_head_commit(monkeypatch):
     assert hub.pull_request_revision("me/d", 3) == "me/d@refs/pr/3"
 
 
-def test_publish_space_sends_the_app_to_a_zerogpu_gradio_space(tmp_path, monkeypatch):
+def test_publish_space_opens_a_pull_request_on_a_zerogpu_gradio_space(tmp_path, monkeypatch):
     api = _FakeApi()
     monkeypatch.setattr(hub, "HfApi", lambda: api)
-    assert hub.publish_space(tmp_path, "me/s", ("app.py", "*.js")) == "https://hf.co/c/1"
+    assert hub.publish_space(tmp_path, "me/s", ("app.py", "*.js")) == "https://hf.co/pr/1"
     assert api.calls == [
         (
             "create_repo",
@@ -390,11 +385,6 @@ def test_publish_space_sends_the_app_to_a_zerogpu_gradio_space(tmp_path, monkeyp
             },
         ),
         (
-            "delete_folder",
-            ("data",),
-            {"repo_id": "me/s", "repo_type": "space", "commit_message": "Data moved"},
-        ),
-        (
             "upload_folder",
             (),
             {
@@ -405,16 +395,17 @@ def test_publish_space_sends_the_app_to_a_zerogpu_gradio_space(tmp_path, monkeyp
                 "delete_patterns": ["app.py", "*.js"],
                 "ignore_patterns": hub.BYTECODE,
                 "commit_message": "App",
+                "create_pr": True,
             },
         ),
     ]
 
 
-def test_publish_snapshot_sends_the_folder_in_one_commit_replacing_what_it_names(tmp_path, monkeypatch):
+def test_publish_snapshot_opens_a_pull_request_replacing_what_it_names(tmp_path, monkeypatch):
     api = _FakeApi()
     monkeypatch.setattr(hub, "HfApi", lambda: api)
     out = _out(tmp_path)
-    assert hub.publish_snapshot(out, "me/d", "Explorer data", replaces=["*.parquet"]) == "https://hf.co/c/1"
+    assert hub.publish_snapshot(out, "me/d", "Explorer data", replaces=["*.parquet"]) == "https://hf.co/pr/1"
     assert api.calls == [
         ("create_repo", ("me/d",), {"repo_type": "dataset", "exist_ok": True}),
         (
@@ -427,15 +418,7 @@ def test_publish_snapshot_sends_the_folder_in_one_commit_replacing_what_it_names
                 "repo_type": "dataset",
                 "commit_message": "Explorer data",
                 "delete_patterns": ["*.parquet"],
-                "create_pr": False,
+                "create_pr": True,
             },
         ),
     ]
-
-
-def test_publish_snapshot_can_open_a_pull_request_and_return_its_url(tmp_path, monkeypatch):
-    api = _FakeApi()
-    monkeypatch.setattr(hub, "HfApi", lambda: api)
-    url = hub.publish_snapshot(_out(tmp_path), "me/d", "Explorer data", replaces=["*.parquet"], pr=True)
-    assert url == "https://hf.co/pr/1"
-    assert api.calls[-1][2]["create_pr"] is True

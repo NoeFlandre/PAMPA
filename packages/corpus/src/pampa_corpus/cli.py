@@ -383,20 +383,13 @@ def explorer_publish(
         Path | None, typer.Option(help="The data written by explorer-build; without it, only the app goes.")
     ] = None,
     app_dir: Annotated[Path, typer.Option("--app", help="The Space's code.")] = Path("space"),
-    pr: Annotated[
-        bool, typer.Option(help="Send the data as a pull request on the dataset, and not the app yet.")
-    ] = False,
 ) -> None:
-    """Upload the explorer's data to its dataset, if given, and the app to its Space.
+    """Open a pull request with the explorer's data, if given, on its dataset, and one with the app.
 
-    With ``--pr``, the data goes as a pull request for the dataset's owner to review. The Space keeps its
-    code, which reads the merged data, until it is merged: then run this again without ``--data``.
+    Prints their URLs. Merge the data first: the app reads it from the dataset.
     """
     if data is not None:
-        typer.echo(explorer.publish_data(data, pr=pr))
-    if pr:
-        typer.echo("Once it is merged, send the app: pampa-corpus explorer-publish")
-        return
+        typer.echo(explorer.publish_data(data))
     typer.echo(explorer.publish_app(app_dir))
 
 

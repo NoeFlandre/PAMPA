@@ -1,10 +1,10 @@
 """The Hugging Face Hub I/O layer: every read and write of the code goes through it.
 
+Every write goes to a pull request, for the repo's owner to merge, and never to main.
 Reads pin a revision and download each file once; reads and writes are retried while the Hub's failure
 is transient (``pampa_common.retry``).
 """
 
-import contextlib
 import shutil
 from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
@@ -21,7 +21,6 @@ from huggingface_hub import (
     hf_hub_download,
     snapshot_download,
 )
-from huggingface_hub.errors import EntryNotFoundError
 from pampa_common import retry
 from pampa_common.log import say
 from pampa_common.retry import Pacer
@@ -86,8 +85,8 @@ def upload_units(folder: Path) -> list[str]:
     return [str(d.relative_to(folder)) for d in dirs if d.is_dir()]
 
 
-def _upload(api: HfApi, folder: Path, repo_id: str, revision: str | None) -> None:
-    """One commit per unit of ``folder``, then the card and its citation, on ``revision`` (default: main).
+def _upload(api: HfApi, folder: Path, repo_id: str, revision: str) -> None:
+    """One commit per unit of ``folder``, then the card and its citation, on the pull request ``revision``.
 
     A unit replaces what the Hub holds under its name, except ``labels``: each labelling round is kept, so
     publishing a release never removes a round that is already there.
@@ -118,18 +117,15 @@ BYTECODE = ["**/__pycache__/**", "*.pyc"]  # left by a Space's tests, never uplo
 
 
 def publish_space(app: Path, space: str, files: Sequence[str]) -> str:
-    """Upload the ``files`` (glob patterns) of ``app`` to the ZeroGPU Gradio Space ``space``, made if missing.
+    """Open a pull request with the ``files`` (glob patterns) of ``app`` on the Gradio Space ``space``.
 
     A file of an earlier upload that matches ``files`` and is no longer in ``app`` is deleted, and bytecode is
-    never sent. The Space's ``data`` folder, from before its data had a dataset of its own, is dropped when
-    it is still there. Returns the commit's URL.
+    never sent. The Space is made, on ZeroGPU, if it is missing. Returns the pull request's URL.
     """
     api = HfApi()
     api.create_repo(
         space, repo_type="space", space_sdk="gradio", space_hardware=SpaceHardware.ZERO_A10G, exist_ok=True
     )
-    with contextlib.suppress(EntryNotFoundError):  # nothing to drop: the Space never had data
-        api.delete_folder("data", repo_id=space, repo_type="space", commit_message="Data moved")
     info = api.upload_folder(
         folder_path=app,
         repo_id=space,
@@ -138,8 +134,9 @@ def publish_space(app: Path, space: str, files: Sequence[str]) -> str:
         delete_patterns=list(files),
         ignore_patterns=BYTECODE,
         commit_message="App",
+        create_pr=True,
     )
-    return str(info.commit_url)
+    return str(info.pr_url)
 
 
 def publish_snapshot(
@@ -150,12 +147,8 @@ def publish_snapshot(
     replaces: Sequence[str],
     path_in_repo: str = "",
     per_file: bool = False,
-    pr: bool = False,
 ) -> str:
-    """Upload ``folder`` to the dataset ``repo_id``, created if missing, in one commit; returns its URL.
-
-    With ``pr``, the commit opens a pull request, for the dataset's owner to review and merge, and its URL
-    is returned instead.
+    """Upload ``folder`` to the dataset ``repo_id``, created if missing, as a pull request; returns its URL.
 
     One commit costs a few requests, not one per file. ``path_in_repo`` puts the files in that folder of the
     repo. Files of that folder that match ``replaces`` and are not in ``folder`` are deleted. A folder that
@@ -172,9 +165,9 @@ def publish_snapshot(
         repo_type="dataset",
         commit_message=message,
         delete_patterns=list(replaces),
-        create_pr=pr,
+        create_pr=True,
     )
-    return str(info.pr_url if pr else info.commit_url)
+    return str(info.pr_url)
 
 
 def propose(folder: Path, repo_id: str, title: str, drop: Iterable[str] = ()) -> str:
@@ -188,7 +181,7 @@ def propose(folder: Path, repo_id: str, title: str, drop: Iterable[str] = ()) ->
     contracts.enforce(folder)
     api = HfApi()
     pr = api.create_pull_request(repo_id, title=title, repo_type="dataset")
-    _upload(api, folder, repo_id, pr.git_reference)
+    _upload(api, folder, repo_id, str(pr.git_reference))
     return str(pr.url)
 
 
