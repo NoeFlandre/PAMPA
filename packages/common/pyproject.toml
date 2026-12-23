@@ -26,6 +26,8 @@ dependencies = []
 tools = ["huggingface-hub>=1.5.0", "polars>=2.0.0", "radon>=6.0.1"]
 # The world maps of the dataset cards: geometry (pampa_common.world) and style (pampa_common.worldmap).
 maps = ["h3>=4.1.0", "matplotlib>=3.10.0", "numpy>=2.0.0"]
+# The country and continent of a point (pampa_common.countries).
+places = ["numpy>=2.0.0", "polars>=2.0.0", "shapely>=2.2.0"]
 
 [project.urls]
 Repository = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/common"
@@ -43,7 +45,7 @@ ignore-until-fixed = [
 
 [dependency-groups]
 dev = [
-    "pampa-common[maps,tools]",
+    "pampa-common[maps,places,tools]",
     "deptry>=0.25.1",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",

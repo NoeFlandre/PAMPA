@@ -10,9 +10,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from huggingface_hub import constants
-from pampa_common import worldmap
+from pampa_common import countries, worldmap
 
-from pampa_photos import countries, explorer, hub, links
+from pampa_photos import explorer, hub, links
 
 if TYPE_CHECKING:
     from pathlib import Path

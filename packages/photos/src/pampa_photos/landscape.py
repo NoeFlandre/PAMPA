@@ -15,10 +15,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common import countries
 from pampa_common.files import replacing
 from pampa_common.log import say
 
-from pampa_photos import countries, hub
+from pampa_photos import hub
 from pampa_photos.config import work_root
 from pampa_photos.manifest import PHOTO_COLUMNS
 from pampa_photos.schema import LANDSCAPE

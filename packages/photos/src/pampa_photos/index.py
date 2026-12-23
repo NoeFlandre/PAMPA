@@ -2,7 +2,8 @@
 
 Run:  PHOTOS_INPUTS=... PHOTOS_WORK=... HF_TOKEN=... python -m pampa_photos index
 Writes PHOTOS_WORK/index/part-NNNNN.parquet and uploads the parts to index/ in the dataset. Each photo's
-`url` is its public link (`links`) and its `country` and `continent` come from its coordinates (`countries`).
+`url` is its public link (`links`) and its `country` and `continent` come from its coordinates
+(`pampa_common.countries`).
 
 status values
   ok                             stored in the shard named in `shard`
@@ -17,8 +18,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common import countries
 
-from pampa_photos import countries, hub, links
+from pampa_photos import hub, links
 from pampa_photos.config import inputs_root, work_root
 from pampa_photos.manifest import MANIFEST_COLUMNS, PHOTO_COLUMNS, RAW_COLUMNS, normalize_raw
 from pampa_photos.schema import part_name

@@ -4,7 +4,7 @@ Run:  PHOTOS_INPUTS=... PHOTOS_WORK=... python -m pampa_photos manifest
 Reads, under PHOTOS_INPUTS:
     raw/geo_space_cleaned.parquet            source table: one row per photo, Image_URL
     ananthu/cluster_samples_k_40000_data.js  cluster viewer data: sample photos with platform ids
-Writes PHOTOS_WORK/manifest.parquet, with each photo's country and continent from `countries`.
+Writes PHOTOS_WORK/manifest.parquet, with each photo's country and continent from `pampa_common.countries`.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ from __future__ import annotations
 import json
 
 import polars as pl
+from pampa_common import countries
 from pampa_common.log import say
 
-from pampa_photos import countries
 from pampa_photos.config import inputs_root, work_root
 
 RAW_RENAME = {

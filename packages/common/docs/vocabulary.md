@@ -9,7 +9,7 @@ next major release, and the renames are listed in the card's changelog.
 | Latitude, longitude (WGS 84, degrees) | `lat`, `lon` | float64 | `latitude`, `longitude` |
 | Row identifier | `id` (Corpus sentence), `platform` + `photo_id` (photo) | string | |
 | Where a row comes from | `source` (Corpus: `website`, `osm_description`, …), `platform` (photos: `flickr`, `mapillary`, …) | string | |
-| Region | `region` (Geofabrik extract), `country` (ISO 3166-1 alpha-2), `continent` | string | |
+| Region | `region` (Geofabrik extract), `country`, `continent` (Natural Earth names, from `lat` and `lon` with `pampa_common.countries`) | string | |
 | Language | `language` (ISO 639-3 + script, e.g. `fra_Latn`) | string | `lang`, `corpus_lang` |
 | Licence of a row | `license` (SPDX id) | string | `licence` |
 | An embedding | `vector` | list of float | `embedding` |
