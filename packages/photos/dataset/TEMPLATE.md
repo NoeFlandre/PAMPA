@@ -85,6 +85,20 @@ Here is a world map of where the captioned photos are, all platforms pooled:
 *Figure: photos with at least one caption (Gemma, LFM or both, counted once) per [H3](https://h3geo.org) cell
 (resolution 5, about 250 km²), all platforms pooled, on a log colour scale. Light grey: land with no captioned photo.*
 
+The captioned photos are in 218,080 of these cells. 29% of them (2,576,496) are in cells where
+[PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) places no sentence.
+
+<details>
+<summary>Per continent</summary>
+
+The captioned photos of each continent:
+
+{continent_table}
+
+*Table: captioned photos per value of the `continent` column, from Natural Earth v5.1.2 (see [Photos](#photos)).*
+
+</details>
+
 ## Quick start
 
 ```python

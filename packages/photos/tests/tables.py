@@ -80,6 +80,7 @@ def card_index(**columns) -> pl.DataFrame:
         "license": ["CC0"],
         "embedded": [True],
         "shard": ["flickr/shard-00000.parquet"],
+        "continent": ["Europe"],
     }
     return pl.DataFrame(base | columns)
 

@@ -21,6 +21,7 @@ INDEX = pl.DataFrame(
         "license": ["CC BY 2.0", None, "CC BY 2.0", "CC BY 4.0", "CC BY 2.0"],
         "embedded": [True, False, False, False, False],
         "shard": ["flickr/shard-00000.parquet", None, None, None, "kartaview/shard-00001.parquet"],
+        "continent": ["Europe", None, None, "Asia", "Africa"],
         "lat": [48.8, 0.0, 0.0, 0.0, -33.9],
         "lon": [2.3, 0.0, 0.0, 0.0, 18.4],
         "captured_at": ["2012-03-04", None, None, None, "2019-11-30T10:00:00"],
@@ -52,6 +53,26 @@ def test_status_and_license_tables_count_the_rows():
     licenses = card.license_table(INDEX)
     assert "| CC BY 2.0 | 2 |" in licenses
     assert "CC BY 4.0" not in licenses
+
+
+def test_continent_table_counts_the_stored_photos_most_first_then_those_at_sea_then_all():
+    index = pl.DataFrame(
+        {
+            "status": ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "http_404"],
+            "continent": ["Asia", "Europe", "Europe", "Africa", None, None, None, "Oceania"],
+        }
+    )
+    assert card.continent_table(index).splitlines()[2:] == [
+        "| Europe | 2 |",
+        "| Africa | 1 |",
+        "| Asia | 1 |",
+        "| empty (at sea) | 3 |",
+        "| **all** | 7 |",
+    ]
+
+
+def test_continent_table_has_no_sea_row_when_every_photo_has_a_continent():
+    assert "at sea" not in card.continent_table(INDEX)
 
 
 def test_hub_licenses_list_the_stored_photos_licenses_most_common_first_then_other():
