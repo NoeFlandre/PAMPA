@@ -124,10 +124,11 @@ The size of the places with text: the median polygon covers 500 m². Half of the
 The sentences and polygons of each continent:
 
 | Continent | Sentences | Linked polygons |
-|---|---:|---:|
-| europe | 10 | 3 |
+|---:|---:|---:|
+| Europe | 10 | 3 |
+| empty (at sea) | 1 | 1 |
 
-*Table: sentences and their polygons per continent.*
+*Table: sentences and their polygons per value of the `continent` column, from Natural Earth v5.1.2 as in PAMPA Photos.*
 
 </details>
 
@@ -179,7 +180,7 @@ Each row of `sentences` has these fields:
 | `source` | string | `website`, `osm_description`, `wikipedia` or `wikivoyage` |
 | `polygon_ids` | list[string] | The polygons that the text is linked to, for example `way/123` |
 | `region` | string | The Geofabrik extract of the first polygon, for example `afghanistan` |
-| `continent` | string | The continent of that region |
+| `country`, `continent` | string | The country and continent of `lat` and `lon`, from the [Natural Earth](https://www.naturalearthdata.com) v5.1.2 borders. A place outside every border takes the nearest one within 0.1°, and is empty farther out at sea |
 | `lat`, `lon` | float | The centre of the first polygon (WGS 84) |
 | `name` | string | The OSM `name` of the first polygon |
 | `osm_tag` | string | The main OSM tag of the first polygon, for example `landuse=forest` |
@@ -323,6 +324,7 @@ The changes per version, newest first:
 
 | Hub tag | Date | Change | Code release |
 |---|---|---|---|
+| v5.3 | 2026-12-23 | The country and continent of a place come from its coordinates and the Natural Earth v5.1.2 borders, as in PAMPA Photos ([#549](https://github.com/NoeFlandre/PAMPA/issues/549)). `sentences` and `shapes` have a new `country` column. `continent` takes the names of Natural Earth, for example `North America`. There, a country has one continent: Russia and the French overseas regions are in Europe, Turkey is in Asia, and Central America is in North America. Nothing else changes. | [PR 550](https://github.com/NoeFlandre/PAMPA/pull/550) |
 | v5.2 | 2026-12-19 | `benchmarks/relevance/` keeps the 52 runs that completed it ([#491](https://github.com/NoeFlandre/PAMPA/issues/491)). `benchmarks/translation/` is rerun and rescored, every model on the same 730,445 segments ([#496](https://github.com/NoeFlandre/PAMPA/issues/496)). Card charts on white. The data is the same as in v5.1. | [`v3.0.0`](https://github.com/NoeFlandre/PAMPA/releases/tag/v3.0.0) |
 | v5.1 | 2026-12-15 | `texts/` has one folder per source and one row per key. The sentence tables, the first LFM2.5 labels and build-only columns left it (all still at v5.0). `provenance/` keeps only the v5.0 rebuild report. The old source cards and the code bundles stay at v4.0.2 ([#399](https://github.com/NoeFlandre/PAMPA/issues/399)). | corpus-v5.1 |
 | v5.0.1 | 2026-12-15 | The 26 polygons that cross the antimeridian get their real centroid and area ([#432](https://github.com/NoeFlandre/PAMPA/issues/432)). Kiribati moves from the Indian Ocean back to the Pacific. The 86,657 sentences of these polygons take their new place. Nothing else changes. | [`3835785`](https://github.com/NoeFlandre/PAMPA/commit/383578576411b87bb10bb38f622603b35c0cf031) |

@@ -101,10 +101,11 @@ def top_languages(data: pl.LazyFrame, n: int) -> pl.DataFrame:
 
 
 def by_continent(data: pl.LazyFrame) -> pl.DataFrame:
-    """Sentences and polygons per continent, most sentences first."""
+    """Sentences and polygons per continent, most sentences first, then those at sea (no continent)."""
     sentences = _collect(data.group_by("continent").agg(sentences=pl.len().cast(pl.Int64)))
-    joined = sentences.join(_polygons(data, "continent"), on="continent")
-    return joined.sort("sentences", "continent", descending=[True, False])
+    joined = sentences.join(_polygons(data, "continent"), on="continent", nulls_equal=True)
+    at_sea = pl.col("continent").is_null()
+    return joined.sort(at_sea, "sentences", "continent", descending=[False, True, False])
 
 
 def points(data: pl.LazyFrame) -> pl.DataFrame:

@@ -660,7 +660,7 @@ def _render(ctx: Context) -> str:
         continents=table(
             ctx.continents,
             {
-                "continent": ("Continent", str),
+                "continent": ("Continent", lambda name: name or "empty (at sea)"),
                 "sentences": ("Sentences", fmt),
                 "polygons": ("Linked polygons", fmt),
             },

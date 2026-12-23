@@ -86,7 +86,7 @@ def _context():
     return card.Context(
         repo_id="me/data",
         by_source=by_source,
-        continents=pl.DataFrame({"continent": ["europe"], "sentences": [10], "polygons": [3]}),
+        continents=pl.DataFrame({"continent": ["Europe", None], "sentences": [10, 1], "polygons": [3, 1]}),
         partitions=[("wikipedia", "fra_Latn")],
         polygons=7,
         areas=pl.DataFrame({"p10": [10.0], "p25": [25.0], "p50": [500.0], "p75": [20_000.0], "p90": [3e6]}),
