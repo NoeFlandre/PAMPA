@@ -78,11 +78,9 @@ class FakeHub:
         *,
         commit_message: str,
         repo_type: str | None = None,
-        revision: str | None = None,
     ) -> None:
         """Apply the operations as one commit: every add and delete, or none if one fails."""
         assert (repo_id, repo_type) == (self.repo, "dataset")
-        self.revisions.append(revision)
         for op in operations:
             if isinstance(op, CommitOperationDelete) and not (self.root / op.path_in_repo).is_file():
                 raise FileNotFoundError(op.path_in_repo)

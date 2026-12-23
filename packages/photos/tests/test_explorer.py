@@ -289,17 +289,15 @@ def test_the_work_folder_defaults_to_the_run_folder(monkeypatch):
 
 class FakeSpaceApi:
     def __init__(self):
-        self.uploads, self.created, self.hardware = [], [], []
+        self.uploads, self.created = [], []
 
     def create_repo(self, repo_id, **kwargs):
         self.created.append((repo_id, kwargs))
 
-    def request_space_hardware(self, repo_id, hardware):
-        self.hardware.append((repo_id, hardware))
-
     def upload_folder(self, **kwargs):
         self.uploads.append(kwargs)
-        return SimpleNamespace(pr_url="https://hf.co/pr/7" if kwargs.get("create_pr") else None)
+        assert kwargs["create_pr"] is True  # never main
+        return SimpleNamespace(pr_url=f"https://hf.co/{kwargs['repo_id']}/pr")
 
 
 def _sample(tmp_path):
@@ -310,12 +308,13 @@ def _sample(tmp_path):
     return sample
 
 
-def test_publish_sends_the_code_then_the_sample_to_the_space(tmp_path):
+def test_publish_opens_a_pull_request_for_the_sample_then_one_for_the_code(tmp_path):
     api = FakeSpaceApi()
-    explorer.publish(cast("HfApi", api), tmp_path / "code", _sample(tmp_path), "me/space", REV)
-    code, data = api.uploads
-    assert api.created[0] == ("me/space", {"repo_type": "space", "space_sdk": "gradio", "exist_ok": True})
-    assert api.hardware == [("me/space", "zero-a10g")]
+    urls = explorer.publish(cast("HfApi", api), tmp_path / "code", _sample(tmp_path), "me/space", REV)
+    data, code = api.uploads
+    assert urls == [f"https://hf.co/{explorer.SAMPLE_REPO}/pr", "https://hf.co/me/space/pr"]
+    options = {"repo_type": "space", "space_sdk": "gradio", "space_hardware": "zero-a10g", "exist_ok": True}
+    assert api.created == [("me/space", options)]
     assert (code["repo_id"], code["repo_type"], code["folder_path"]) == (
         "me/space",
         "space",
@@ -359,41 +358,25 @@ def test_publish_refuses_a_sample_that_breaks_its_contract_before_sending_anythi
     assert api.created == api.uploads == []
 
 
-def test_publish_as_a_pull_request_sends_only_the_sample_and_returns_its_url(tmp_path):
-    api = FakeSpaceApi()
-    url = explorer.publish(cast("HfApi", api), tmp_path / "code", _sample(tmp_path), "me/space", REV, pr=True)
-    [data] = api.uploads  # the Space keeps its code, which reads the merged sample
-    assert url == "https://hf.co/pr/7"
-    assert data["create_pr"] is True
-    assert data["path_in_repo"] == explorer.SAMPLE_FOLDER
-    assert data["delete_patterns"] == ["*.parquet", "*.npy"]
-    assert api.created == api.hardware == []
-
-
-def test_publish_straight_to_main_returns_no_pull_request(tmp_path):
-    api = FakeSpaceApi()
-    assert explorer.publish(cast("HfApi", api), tmp_path / "code", _sample(tmp_path), "me/space", REV) is None
-    assert api.uploads[1]["create_pr"] is False
-
-
-def test_the_publish_step_names_the_pull_request_and_what_comes_after_it(tmp_path, capsys):
+def test_the_publish_step_names_the_pull_requests_in_the_order_to_merge_them(tmp_path, capsys):
     out = tmp_path
     _sample(out).rename(out / "space")
-    options = explorer.Options(revision=REV, out=out, pr=True)
+    options = explorer.Options(revision=REV, out=out)
     api = FakeSpaceApi()
     explorer.STEPS["publish"](
         cast("HfApi", api), cast("HubFs", api), options, (0, 1)
     )  # publish reads no file
     assert (
-        "Sample sent as https://hf.co/pr/7; send the code (--code-only) once it is merged"
+        f"in this order: https://hf.co/{explorer.SAMPLE_REPO}/pr, https://hf.co/{explorer.SPACE}/pr"
         in capsys.readouterr().out
     )
 
 
 def test_publish_without_a_sample_sends_only_the_code(tmp_path):
     api = FakeSpaceApi()
-    explorer.publish(cast("HfApi", api), tmp_path / "code", None, "me/space", REV)
+    urls = explorer.publish(cast("HfApi", api), tmp_path / "code", None, "me/space", REV)
     assert len(api.uploads) == 1
+    assert urls == ["https://hf.co/me/space/pr"]
 
 
 def test_a_part_already_written_is_not_read_again(repo, tmp_path, monkeypatch):

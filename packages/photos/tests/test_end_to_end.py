@@ -61,9 +61,6 @@ class DryRunHub(FakeHub):
     def create_repo(self, repo_id, **kwargs):
         pass
 
-    def request_space_hardware(self, repo_id, hardware):
-        pass
-
     def upload_folder(self, **kwargs):
         self.sent.append(kwargs)
         return SimpleNamespace(pr_url=None)
@@ -130,7 +127,7 @@ def _build(hub: DryRunHub, out) -> explorer.Options:
 def test_the_explorer_build_publishes_a_sample_where_every_shown_cell_lists_a_photo(dataset, tmp_path):
     _build(dataset, tmp_path / "explorer")
 
-    code, sample = dataset.sent
+    sample, code = dataset.sent
     assert (code["repo_type"], sample["repo_type"]) == ("space", "dataset")
     assert set(dataset.revisions) == {REV}
     folder = sample["folder_path"]

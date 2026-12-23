@@ -1,6 +1,8 @@
 # How it's built
 
 ```
+open-pr               an empty pull request on the dataset, for jobs to share      -> its name, refs/pr/N
+
 # Photos
 manifest              every photo with a public https link                        -> manifest.parquet (local)
 landscape             the iNaturalist landscape subset, as manifest rows (source inaturalist)
@@ -43,8 +45,17 @@ Every step is a command of one command line: `pampa-photos <command>` (or `pytho
 is 0 when the step finished, 1 when it failed (or `verify` found a problem), 2 on a usage error (an unknown command
 or option, a bad value), and for `dispatch` 3 when its time budget is spent and 4 when an older dispatcher runs.
 Inputs and work files come from the environment:
-`PHOTOS_INPUTS` (folder with `raw/`, `ananthu/`, `data/photos/`), `PHOTOS_WORK` (work folder), `HF_TOKEN` (write
+`PHOTOS_PR` (see below), `PHOTOS_INPUTS` (folder with `raw/`, `ananthu/`, `data/photos/`), `PHOTOS_WORK` (work folder), `HF_TOKEN` (write
 token, never committed).
+
+No step writes to the main branch of the dataset. The first commit of a step opens a pull request, its later
+commits join it, and the log names it (`refs/pr/N`). To put several steps or jobs in one pull request, set
+`PHOTOS_PR=refs/pr/N`: each step then reads that pull request instead of main, so it finds what the steps
+before it wrote, and adds to it. `pampa-photos open-pr "<title>"` opens an empty one for jobs that start together.
+A pull request opened that way is a draft until you publish it on the Hub.
+
+A step that reads main does not see an open pull request. Set `PHOTOS_PR` to continue a job that was stopped, or
+merge first. `private` writes to two datasets: merge its pull request on the private one first.
 
 Every Parquet file on the Hub stays under 50 MB so the Hub can preview it, and no folder holds more than 10,000
 files. The Hub allows 128 commits per hour, so writes are batched: `CommitBuffer` sends about 1 GB per commit, and

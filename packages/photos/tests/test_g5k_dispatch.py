@@ -433,7 +433,7 @@ def test_main_pushes_the_code_and_runs_until_done(grid, tmp_path, monkeypatch):
 def _main_setup(grid, tmp_path, monkeypatch):
     hub = FakeHub(tmp_path / "hub")
     (tmp_path / "hub").mkdir(exist_ok=True)
-    monkeypatch.setattr(dispatch, "HfApi", lambda token: hub)
+    monkeypatch.setattr(dispatch.hub, "connect", lambda: (hub, hub))
     monkeypatch.setattr(dispatch, "SshGrid", lambda: grid)
     monkeypatch.setattr(dispatch, "POOLS", (GRES, MUSA))
     code = tmp_path / "code"

@@ -62,7 +62,7 @@ def pytest_configure() -> None:
 
     A test whose fake misses a call then fails instead of writing to the real repos with the runner's token.
     """
-    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
+    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "PHOTOS_PR"):
         os.environ.pop(name, None)
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["CODE_COMMIT"] = "0123abc"  # the commit a job exports (dispatch.sh), named in the footers

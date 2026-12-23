@@ -262,7 +262,7 @@ def download_land(work: Path) -> list[Path]:  # pragma: no cover
 
 def compute(work: Path, now: datetime) -> pl.DataFrame:  # pragma: no cover
     """The location flags of every stored photo, from one download of the index and the captions."""
-    local = hub.download_folders(["index", f"captions/{CAPTIONER}"], work / "location-hub", hub.MAIN)
+    local = hub.download_folders(["index", f"captions/{CAPTIONER}"], work / "location-hub", hub.head())
     photos = stored_photos(local / "index")
     captioned = read_caption_flags(local / "captions" / CAPTIONER)
     return location_flags(photos, captioned, load_land(download_land(work / "land")), now)

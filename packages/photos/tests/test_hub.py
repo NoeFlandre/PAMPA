@@ -7,6 +7,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from fakes import FakeHub
+from huggingface_hub import HfApi, HfFileSystem
 from huggingface_hub.errors import EntryNotFoundError
 
 from pampa_photos import hub
@@ -228,7 +229,7 @@ class _FlakyHub(FakeHub):
         self.attempts = 0
 
     @override
-    def create_commit(self, repo_id, operations, *, commit_message, repo_type=None, revision=None):
+    def create_commit(self, repo_id, operations, *, commit_message, repo_type=None):
         self.attempts += 1
         if self.attempts <= self.refusals:
             raise self.error
@@ -375,7 +376,7 @@ def test_connect_gives_the_api_and_the_file_system_with_the_token(monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "hf_example")
     api, fs = hub.connect()
     assert api.token == "hf_example"  # noqa: S105 - a fake token
-    assert fs.token == "hf_example"  # noqa: S105 - a fake token
+    assert fs._fs.token == "hf_example"  # noqa: S105 - a fake token
 
 
 def test_keyed_statuses_pairs_each_photo_with_its_status():
@@ -526,19 +527,120 @@ def test_a_public_commit_refuses_an_image_that_may_not_be_shared(tmp_path, hub_r
     assert public.uploads == []
 
 
-def test_commit_goes_to_the_revision_it_is_given(tmp_path, hub_root):
-    fake = FakeHub(hub_root)
-    local = tmp_path / "new.bin"
-    local.write_bytes(b"new")
-    hub.commit(fake, [(local, "a.bin")], [], "to the pull request", revision="refs/pr/7")
-    assert fake.revisions == ["refs/pr/7"]
+class _Recorded:
+    """What huggingface_hub was asked for, in place of the Hub: commits, listings and reads."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.commits, self.listed, self.read = [], [], []
+        monkeypatch.setenv("HF_TOKEN", "hf_example")
+        monkeypatch.setattr(HfApi, "create_commit", self._create_commit)
+        monkeypatch.setattr(HfApi, "list_repo_files", self._list)
+        monkeypatch.setattr(HfApi, "list_repo_tree", self._list)
+        monkeypatch.setattr(HfFileSystem, "open", lambda _, path, mode: self.read.append((path, mode)))
+        monkeypatch.setattr(HfFileSystem, "info", lambda _, path: self.read.append(path) or {"size": 3})
+
+    def _create_commit(self, repo, _operations, **options):
+        self.commits.append((repo, options.get("revision"), options["create_pr"]))
+        opened = f"refs/pr/{len(self.commits)}" if options["create_pr"] else None
+        return SimpleNamespace(pr_revision=opened, pr_url=opened and f"https://hf.co/{opened}")
+
+    def _list(self, repo, *_path, revision=None, **_options):
+        self.listed.append((repo, revision))
+        return []
 
 
-def test_commit_buffer_sends_to_its_revision(tmp_path, hub_root):
-    fake = FakeHub(hub_root)
-    buffer = hub.CommitBuffer(fake, "to the pull request", revision="refs/pr/7")
+def _new_file(tmp_path):
     local = tmp_path / "new.bin"
     local.write_bytes(b"new")
-    buffer.add(local, "a.bin")
-    buffer.flush()
-    assert fake.revisions == ["refs/pr/7"]
+    return local
+
+
+def test_the_first_commit_opens_a_pull_request_and_the_next_ones_join_it(tmp_path, monkeypatch, capsys):
+    asked = _Recorded(monkeypatch)
+    api, _ = hub.connect()
+    for name in ("a.bin", "b.bin", "c.bin"):
+        hub.commit(api, [(_new_file(tmp_path), name)], [], "one step")
+    assert asked.commits == [(REPO, None, True), (REPO, "refs/pr/1", False), (REPO, "refs/pr/1", False)]
+    assert capsys.readouterr().out.count("opened https://hf.co/refs/pr/1 (refs/pr/1)") == 1
+
+
+def test_a_step_joins_the_pull_request_of_the_environment(tmp_path, monkeypatch):
+    asked = _Recorded(monkeypatch)
+    monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
+    api, _ = hub.connect()
+    hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "one step")
+    assert asked.commits == [(REPO, "refs/pr/7", False)]
+
+
+def test_each_repo_has_a_pull_request_of_its_own(tmp_path, monkeypatch):
+    asked = _Recorded(monkeypatch)
+    api, _ = hub.connect()
+    for repo in (hub.PRIVATE_REPO, REPO, hub.PRIVATE_REPO):
+        hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "move", repo=repo)
+    assert asked.commits == [
+        (hub.PRIVATE_REPO, None, True),
+        (REPO, None, True),
+        (hub.PRIVATE_REPO, "refs/pr/1", False),
+    ]
+
+
+def test_an_upload_that_asks_for_its_own_pull_request_gets_it(monkeypatch):
+    asked = _Recorded(monkeypatch)
+    monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
+    api, _ = hub.connect()
+    api.create_commit(REPO, [], commit_message="sample", create_pr=True)
+    api.create_commit(REPO, [], commit_message="shard", revision=None, create_pr=None)
+    assert asked.commits == [(REPO, None, True), (REPO, "refs/pr/7", False)]
+
+
+def test_a_step_reads_main_until_it_has_a_pull_request_then_the_pull_request(tmp_path, monkeypatch):
+    asked = _Recorded(monkeypatch)
+    api, fs = hub.connect()
+
+    def read() -> None:
+        api.list_repo_files(REPO, repo_type="dataset")
+        hub.list_files(api, "data/")
+        api.list_repo_files(REPO, revision="v1.0")
+        hub.open_file(fs, "data/a.parquet")
+        hub.open_file(fs, "data/a.parquet", revision=hub.Revision("v1.0"))
+        fs.open("buckets/me/raw.parquet")
+        assert hub.file_size(fs, "data/a.parquet") == 3
+
+    read()
+    assert asked.listed == [(REPO, None), (REPO, None), (REPO, "v1.0")]
+    assert asked.read == [
+        (f"datasets/{REPO}/data/a.parquet", "rb"),
+        (f"datasets/{REPO}@v1.0/data/a.parquet", "rb"),
+        ("buckets/me/raw.parquet", "rb"),
+        f"datasets/{REPO}/data/a.parquet",
+    ]
+    hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "one step")
+    asked.listed.clear()
+    asked.read.clear()
+    read()
+    assert asked.listed == [(REPO, "refs/pr/1"), (REPO, "refs/pr/1"), (REPO, "v1.0")]
+    assert asked.read == [
+        (f"datasets/{REPO}@refs/pr/1/data/a.parquet", "rb"),
+        (f"datasets/{REPO}@v1.0/data/a.parquet", "rb"),
+        ("buckets/me/raw.parquet", "rb"),
+        f"datasets/{REPO}@refs/pr/1/data/a.parquet",
+    ]
+
+
+def test_head_is_the_pull_request_of_the_environment_else_main(monkeypatch):
+    assert hub.head() == "main"
+    monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
+    assert hub.head() == "refs/pr/7"
+
+
+def test_open_pull_request_opens_an_empty_one_on_the_dataset(monkeypatch):
+    asked = []
+
+    def create(api, repo, *, title, repo_type):
+        asked.append((api.token, repo, title, repo_type))
+        return SimpleNamespace(git_reference="refs/pr/12")
+
+    monkeypatch.setenv("HF_TOKEN", "hf_example")
+    monkeypatch.setattr(HfApi, "create_pull_request", create)
+    assert hub.open_pull_request("Captions") == "refs/pr/12"
+    assert asked == [("hf_example", REPO, "Captions", "dataset")]

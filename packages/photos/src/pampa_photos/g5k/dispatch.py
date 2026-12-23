@@ -4,7 +4,7 @@ It runs in an Abaca CPU job (scripts/g5k/dispatch.sh), never on a frontend, and 
 their frontends over ssh. Every POLL_S seconds it reads each site's jobs and work folder, takes the finished
 captions out of the outboxes, and applies one step of `plan`. It is the only process that writes to the Hub:
 it commits the collected captions at most every PUBLISH_S seconds, COMMIT_FILES files per commit, far within
-the Hub's 128 commits per hour.
+the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR.
 
 A cluster whose workers end MAX_FAILURES times in a row without a finished shard is left alone for BLOCK; a
 site whose preparation fails is not prepared again for PREPARE_BLOCK.
@@ -28,11 +28,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from huggingface_hub import HfApi
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
-from pampa_photos.config import hf_token
 from pampa_photos.g5k import models, oar, status
 from pampa_photos.g5k.plan import Plan, SiteView, plan
 from pampa_photos.g5k.policy import ABACA_LIMITS, ABACA_POOLS, PARIS, POOLS, Limits, Pool
@@ -429,7 +427,7 @@ def main(
 ) -> None:
     """Dispatch the caption or embedding workers until done; exits 0, 3 or 4 (see the module docstring)."""
     pools, limits = (ABACA_POOLS, ABACA_LIMITS) if abaca_only else (POOLS, LIMITS)
-    api = HfApi(token=hf_token())
+    api, _ = hub.connect()
     profile = models.PROFILES[model]
     finished = {
         path.removeprefix(f"{profile.folder}/")

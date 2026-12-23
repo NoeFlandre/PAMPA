@@ -33,3 +33,12 @@ def test_job_work_is_a_folder_per_step_and_grid_job(monkeypatch, tmp_path):
     assert config.job_work("rename") == tmp_path / "rename" / "7076"
     monkeypatch.delenv("OAR_JOB_ID", raising=False)
     assert config.job_work("rename") == tmp_path / "rename" / "local"
+
+
+def test_the_pull_request_is_read_from_the_environment_and_empty_means_none(monkeypatch):
+    monkeypatch.delenv("PHOTOS_PR", raising=False)
+    assert config.pull_request() is None
+    monkeypatch.setenv("PHOTOS_PR", "")
+    assert config.pull_request() is None
+    monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
+    assert config.pull_request() == "refs/pr/7"

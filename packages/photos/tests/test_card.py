@@ -149,7 +149,7 @@ def test_write_card_reads_every_index_part(tmp_path):
     assert "5 2 5 40.0%" in target.read_text(encoding="utf-8")
 
 
-def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, template=TEMPLATE, pr=None):
+def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, template=TEMPLATE):
     """Run `card.main` on a fake Hub whose card folders hold one index part; returns the fake Hub.
 
     The card is rendered from `template`, and its skeleton frozen from the `frozen` one.
@@ -175,11 +175,10 @@ def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, templa
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
     monkeypatch.setattr(card, "CARD_DIR", dataset)
-    monkeypatch.setattr(hub_module, "HfApi", lambda token: hub)
-    monkeypatch.setattr(hub_module, "HfFileSystem", lambda token: hub)
+    monkeypatch.setattr(hub_module, "connect", lambda: (hub, hub))
     monkeypatch.setattr(hub_module, "download_folders", download_folders)
-    card.main(no_upload=no_upload, pr=pr)
-    assert downloads == [(card.CARD_FOLDERS, pr or "main")]
+    card.main(no_upload=no_upload)
+    assert downloads == [(card.CARD_FOLDERS, hub_module.head())]
     assert "5 2 5 40.0%" in (dataset / "README.md").read_text(encoding="utf-8")
     return hub
 
@@ -201,9 +200,10 @@ def test_main_downloads_the_card_folders_once_and_uploads_the_card(tmp_path, mon
     assert collection["extent"]["spatial"]["bbox"] == [[2.3, -33.9, 18.4, 48.8]]
 
 
-def test_main_reads_and_commits_the_card_on_a_pull_request(tmp_path, monkeypatch, hub_root):
-    hub = _main(tmp_path, monkeypatch, hub_root, no_upload=False, pr="refs/pr/3")
-    assert hub.revisions == ["refs/pr/3"]
+def test_main_makes_the_card_from_the_files_of_the_pull_request(tmp_path, monkeypatch, hub_root):
+    monkeypatch.setenv("PHOTOS_PR", "refs/pr/3")
+    _main(tmp_path, monkeypatch, hub_root, no_upload=False)
+    assert hub_module.head() == "refs/pr/3"  # what `_main` checks the card's files are read from
 
 
 def test_every_figure_the_card_shows_from_the_repo_is_uploaded_with_it():
