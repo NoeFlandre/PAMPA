@@ -221,14 +221,13 @@ source_modules = [
 forbidden_modules = ["pampa_common", "polars", "numpy", "huggingface_hub"]
 
 [[tool.importlinter.contracts]]
-name = "Only hub.py talks to the Hub; the explorer publishes its Space, the dispatcher its captions"
+name = "Only hub.py talks to the Hub; the explorer publishes its Space"
 type = "forbidden"
 source_modules = ["pampa_photos"]
 forbidden_modules = ["huggingface_hub"]
 ignore_imports = [
     "pampa_photos.hub -> huggingface_hub",
     "pampa_photos.explorer -> huggingface_hub",
-    "pampa_photos.g5k.dispatch -> huggingface_hub",
 ]
 allow_indirect_imports = true
 

@@ -30,6 +30,7 @@ The CPU steps, from a checkout:
 ```bash
 uv sync
 export PHOTOS_INPUTS=/path/to/inputs PHOTOS_WORK=/path/to/work HF_TOKEN=...
+export PHOTOS_PR="$(uv run pampa-photos open-pr "New photos")"  # one pull request for all the steps
 uv run pampa-photos manifest
 uv run pampa-photos fetch --source mapillary --workers 16
 uv run pampa-photos embed --source mapillary

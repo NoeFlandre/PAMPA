@@ -92,7 +92,7 @@ def read(folder: Path) -> pl.DataFrame:
     return pl.concat([pl.DataFrame(schema=_SCHEMA), *frames])
 
 
-def download(work: Path, revision: hub.Revision = hub.MAIN) -> Path:  # pragma: no cover
+def download(work: Path, revision: hub.Revision) -> Path:  # pragma: no cover
     """A local copy of both caption embedding folders at `revision`, as `caption_embeddings/`."""
     folders = [f"{FOLDER}/{model}" for model in layout.CAPTION_MODELS]
     return hub.download_folders(folders, work / "caption-similarity-hub", revision) / FOLDER
@@ -100,4 +100,4 @@ def download(work: Path, revision: hub.Revision = hub.MAIN) -> Path:  # pragma: 
 
 def compute(work: Path) -> pl.DataFrame:  # pragma: no cover
     """`similarity` of every photo, from one download of both caption embedding folders."""
-    return read(download(work))
+    return read(download(work, hub.head()))

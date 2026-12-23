@@ -150,13 +150,11 @@ def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_
 def test_main_builds_the_index_with_the_hub_clients(tmp_path, monkeypatch):
     monkeypatch.setenv("PHOTOS_INPUTS", str(tmp_path))
     monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
-    monkeypatch.setenv("HF_TOKEN", "hf_test")
     calls = []
     monkeypatch.setattr(index, "run", lambda api, fs, audit, work: calls.append((api, fs, audit, work)))
-    monkeypatch.setattr("pampa_photos.hub.HfApi", lambda token: ("api", token))
-    monkeypatch.setattr("pampa_photos.hub.HfFileSystem", lambda token: ("fs", token))
+    monkeypatch.setattr("pampa_photos.hub.connect", lambda: ("api", "fs"))
     index.main()
-    assert calls == [(("api", "hf_test"), ("fs", "hf_test"), tmp_path, tmp_path / "work")]
+    assert calls == [("api", "fs", tmp_path, tmp_path / "work")]
 
 
 def test_read_embedded_lists_the_photos_with_an_embedding(hub_root, write_table, tmp_path):

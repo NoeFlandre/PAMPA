@@ -105,7 +105,11 @@ def _stage(table: pa.Table, path: str, work: Path, staged: list[tuple[Path, Path
 
 
 def _commit(api: HubApi, closed_api: HubApi, staged: list[tuple[Path, Path, str]]) -> None:
-    """Commit the private files, then the public ones; free the local copies and empty `staged`."""
+    """Commit the private files, then the public ones, each to the pull request of its repo.
+
+    Merge the private pull request first, so every image has its private copy before it leaves main.
+    Free the local copies and empty `staged`.
+    """
     if not staged:
         return
     hub.commit(closed_api, [(local, path) for local, _, path in staged], [], MESSAGE, repo=PRIVATE_REPO)

@@ -19,6 +19,14 @@ def hf_token() -> str | None:
     return os.environ.get("HF_TOKEN")
 
 
+def pull_request() -> str | None:
+    """The open pull request of the dataset to read and add to (``refs/pr/N``), read from PHOTOS_PR.
+
+    None, the default: a step reads main, and its first commit opens a pull request of its own.
+    """
+    return os.environ.get("PHOTOS_PR") or None
+
+
 def job_work(step: str) -> Path:
     """The folder where a step of a Grid'5000 job keeps its temporary files: one per job.
 

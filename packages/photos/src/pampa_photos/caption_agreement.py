@@ -186,7 +186,7 @@ def similarity_map(scores: pl.DataFrame, points: pl.DataFrame, path: Path) -> Pa
 def main() -> None:  # pragma: no cover
     """Measure every photo, then write the card's summary and figures into dataset/."""
     work = work_root()
-    revision = hub.Revision(hub.connect()[0].dataset_info(hub.REPO, revision=hub.MAIN).sha or hub.MAIN)
+    revision = hub.Revision(hub.connect()[0].dataset_info(hub.REPO, revision=hub.head()).sha or hub.MAIN)
     scores = measure(caption_similarity.download(work, revision))
     local = hub.download_folders(["index"], work / "caption-agreement-hub", revision)
     points = pl.scan_parquet(local / "index" / "*.parquet").select(*KEYS, "lat", "lon").collect()

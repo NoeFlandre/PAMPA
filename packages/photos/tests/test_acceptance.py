@@ -18,8 +18,7 @@ def dataset(tmp_path, monkeypatch, hub_root):
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     manifest(tmp_path, ["flickr", "flickr", "flickr"], ["1", "2", "bad"])
     hub = FakeHub(hub_root)
-    monkeypatch.setattr("pampa_photos.hub.HfApi", lambda token: hub)
-    monkeypatch.setattr("pampa_photos.hub.HfFileSystem", lambda token: hub)
+    monkeypatch.setattr("pampa_photos.hub.connect", lambda: (hub, hub))
     monkeypatch.setattr(fetch, "download_one", _download)
     return hub
 

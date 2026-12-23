@@ -36,15 +36,15 @@ def readme(text: str) -> str:
     return text[:start] + MAP_TEXT + (text[end:] if end >= 0 else "")
 
 
-def main(*, pr: str) -> None:  # pragma: no cover
-    """Command line: the upstream maps and the card's text on them, into the pull request `pr` (refs/pr/N)."""
+def main() -> None:  # pragma: no cover
+    """Command line: the upstream maps and the card's text on them."""
     api, _ = hub.connect()
     work = work_root() / "inat-source-maps"
     adds = [
         (hub.download_file(UPSTREAM, upstream, work, revision=UPSTREAM_TAG), path) for upstream, path in MAPS
     ]
     card = work / "README.md"
-    card.write_text(readme(hub.fetch_bytes(README, revision=hub.Revision(pr)).decode()), encoding="utf-8")
+    card.write_text(readme(hub.fetch_bytes(README, revision=hub.head()).decode()), encoding="utf-8")
     adds.append((card, README))
-    hub.commit(api, adds, [], f"{FOLDER}: the upstream maps at resolution 5 (PAMPA#311)", revision=pr)
+    hub.commit(api, adds, [], f"{FOLDER}: the upstream maps at resolution 5 (PAMPA#311)")
     say({"files": len(adds)})

@@ -56,7 +56,7 @@ def counts_map(cells: pl.DataFrame, path: Path, *, label: str = LABEL) -> Path:
 def main() -> None:  # pragma: no cover
     """Count the captioned photos per cell at the current revision and draw the card's map into dataset/."""
     work = work_root()
-    revision = hub.Revision(hub.connect()[0].dataset_info(hub.REPO, revision=hub.MAIN).sha or hub.MAIN)
+    revision = hub.Revision(hub.connect()[0].dataset_info(hub.REPO, revision=hub.head()).sha or hub.MAIN)
     local = hub.download_folders([FOLDER, "index"], work / "caption-counts-hub", revision)
     keys = captioned(local / FOLDER)
     points = pl.scan_parquet(local / "index" / "*.parquet").select(*KEYS, "lat", "lon").collect()

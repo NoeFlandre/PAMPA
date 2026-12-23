@@ -585,17 +585,17 @@ def _check_structure(text: str) -> None:
         raise CardStructureError("\n".join(found))
 
 
-def main(*, no_upload: bool = False, pr: str | None = None) -> None:
+def main(*, no_upload: bool = False) -> None:
     """Write the dataset card and its STAC Collection, and upload them, unless `no_upload`.
 
-    With `pr` (``refs/pr/N``) the card is made from that pull request's files and committed to it.
+    With PHOTOS_PR set, the card is made from that pull request's files and committed to it.
 
     Raises:
         CardStructureError: before any upload, with the headings and table rows added (+) or dropped (-),
             and the first line of each table or figure without an intro before it and a caption after it.
     """
     api, _ = hub.connect()
-    root = hub.download_folders(CARD_FOLDERS, work_root() / "card", hub.Revision(pr or hub.MAIN))
+    root = hub.download_folders(CARD_FOLDERS, work_root() / "card", hub.head())
     card = write_card(root, CARD_DIR)
     text = card.read_text(encoding="utf-8")
     _check_structure(text)
@@ -610,4 +610,4 @@ def main(*, no_upload: bool = False, pr: str | None = None) -> None:
             *((CARD_DIR / asset, asset) for asset in ASSETS),
             (collection, stac.PATH),
         ]
-        hub.commit(api, adds, [], "Update the dataset card", revision=pr)
+        hub.commit(api, adds, [], "Update the dataset card")

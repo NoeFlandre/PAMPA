@@ -79,6 +79,7 @@ NO_OPTIONS = [
     ("manifest", "manifest", "main"),
     ("landscape", "landscape", "main"),
     ("landscape-embeddings", "landscape_embeddings", "main"),
+    ("inat-source-maps", "inat_source_maps", "main"),
     ("index", "index", "main"),
     ("verify", "verify", "main"),
 ]
@@ -105,15 +106,8 @@ WITH_OPTIONS = [
         ["caption-pca", "--source", "flickr"],
         "caption_pca",
         "main",
-        {"source": "flickr", "model": "gemma4", "pr": None},
+        {"source": "flickr", "model": "gemma4"},
     ),
-    (
-        ["caption-pca", "--source", "flickr", "--pr", "refs/pr/9"],
-        "caption_pca",
-        "main",
-        {"source": "flickr", "model": "gemma4", "pr": "refs/pr/9"},
-    ),
-    (["inat-source-maps", "--pr", "refs/pr/9"], "inat_source_maps", "main", {"pr": "refs/pr/9"}),
     (
         [
             "caption-embed",
@@ -228,12 +222,10 @@ WITH_OPTIONS = [
         "publish_main",
         {"source": "flickr"},
     ),
-    (["maps"], "maps", "main", {"source": None, "pr": None}),
-    (["maps", "--source", "inaturalist"], "maps", "main", {"source": "inaturalist", "pr": None}),
-    (["maps", "--pr", "refs/pr/9"], "maps", "main", {"source": None, "pr": "refs/pr/9"}),
-    (["card", "--no-upload"], "card", "main", {"no_upload": True, "pr": None}),
-    (["card"], "card", "main", {"no_upload": False, "pr": None}),
-    (["card", "--pr", "refs/pr/3"], "card", "main", {"no_upload": False, "pr": "refs/pr/3"}),
+    (["maps"], "maps", "main", {"source": None}),
+    (["maps", "--source", "inaturalist"], "maps", "main", {"source": "inaturalist"}),
+    (["card", "--no-upload"], "card", "main", {"no_upload": True}),
+    (["card"], "card", "main", {"no_upload": False}),
 ]
 
 
@@ -253,14 +245,11 @@ def test_explorer_passes_its_step_and_options(monkeypatch):
     assert call["step"] == "plan"
     options = call["options"]
     assert (options.revision, options.part, options.code_only, options.parts) == ("abc", Part(1, 2), True, 8)
-    assert options.pr is False
 
 
-def test_explorer_can_publish_its_sample_as_a_pull_request(monkeypatch):
-    calls = spy(monkeypatch, "explorer")
-    result = invoke("explorer", "publish", "--revision", "abc", "--pr")
-    assert result.exit_code == 0, result.output
-    assert calls[0]["options"].pr is True
+def test_open_pr_prints_only_the_name_of_the_pull_request(monkeypatch):
+    monkeypatch.setattr(hub, "open_pull_request", lambda title: f"refs/pr/{len(title)}")
+    assert invoke("open-pr", "Captions").output == "refs/pr/8\n"  # dispatch.sh keeps it in a file
 
 
 def test_dispatch_passes_its_options(monkeypatch):

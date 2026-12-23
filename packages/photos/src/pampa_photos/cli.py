@@ -1,5 +1,8 @@
 """The command line of the pipeline: `pampa-photos <command> [options]`.
 
+A step that writes to the Hub opens a pull request on the dataset, or adds to the one PHOTOS_PR names
+(``refs/pr/N``), which it then reads instead of main.
+
 `pampa-photos --help` lists the commands in the order of the pipeline (docs/pipeline.md), and
 `pampa-photos <command> --help` shows the options of one. `python -m pampa_photos` is the same
 command line.
@@ -64,7 +67,6 @@ def _part(text: str | Part) -> Part:
 
 SourceOption = Annotated[str, _choice(ALL_SOURCES, "the platform")]
 OneSource = Annotated[str | None, _choice(ALL_SOURCES, "the platform")]
-PrOption = Annotated[str | None, typer.Option(help="commit to this pull request (refs/pr/N) instead of main")]
 PartOption = Annotated[
     Part, typer.Option(parser=_part, metavar="K/N", help="only the shards whose number is K mod N")
 ]
@@ -73,6 +75,14 @@ CaptionModel = Annotated[str, _choice(layout.CAPTION_MODELS, "the captions")]
 WorkDir = Annotated[Path, typer.Option(help="the work folder of the site")]
 Job = Annotated[str, typer.Option(help="the OAR job id of this worker")]
 NO_PART = Part(0, 1)
+
+
+@app.command("open-pr")
+def open_pr(title: Annotated[str, typer.Argument(help="what the pull request brings")]) -> None:
+    """Open an empty pull request on the dataset and print its name, for jobs to share as PHOTOS_PR."""
+    from pampa_photos import hub
+
+    typer.echo(hub.open_pull_request(title))
 
 
 # --- Sources and photos, in the order of the pipeline ---------------------------------------------------
@@ -133,13 +143,11 @@ def rewrite_cap(
 
 
 @app.command("inat-source-maps")
-def inat_source_maps(
-    pr: Annotated[str, typer.Option(help="the pull request to commit to (refs/pr/N)")],
-) -> None:
+def inat_source_maps() -> None:
     """One-off: the maps of sources/inaturalist/ from the upstream card, at resolution 5 (PAMPA#311)."""
     from pampa_photos import inat_source_maps as step
 
-    step.main(pr=pr)
+    step.main()
 
 
 @app.command()
@@ -342,11 +350,11 @@ def caption_counts() -> None:
 
 
 @app.command("caption-pca")
-def caption_pca(source: SourceOption, model: CaptionModel = layout.GEMMA, pr: PrOption = None) -> None:
+def caption_pca(source: SourceOption, model: CaptionModel = layout.GEMMA) -> None:
     """PCA maps of the caption embeddings, per platform."""
     from pampa_photos import caption_pca as step
 
-    step.main(source=source, model=model, pr=pr)
+    step.main(source=source, model=model)
 
 
 # --- Index, card, checks and the explorer ---------------------------------------------------------------
@@ -361,22 +369,21 @@ def index() -> None:
 
 
 @app.command()
-def maps(source: OneSource = None, pr: PrOption = None) -> None:
+def maps(source: OneSource = None) -> None:
     """The maps of each subset (or of one with --source)."""
     from pampa_photos import maps as step
 
-    step.main(source=source, pr=pr)
+    step.main(source=source)
 
 
 @app.command()
 def card(
     no_upload: Annotated[bool, typer.Option(help="write dataset/README.md only")] = False,
-    pr: Annotated[str | None, typer.Option(help="make it from and commit it to this pull request")] = None,
 ) -> None:
     """The dataset card, with statistics from the index."""
     from pampa_photos import card as step
 
-    step.main(no_upload=no_upload, pr=pr)
+    step.main(no_upload=no_upload)
 
 
 @app.command()
@@ -404,9 +411,6 @@ def explorer(
         str, typer.Option(help="publish: the dataset repo of the sample")
     ] = EXPLORER_SAMPLE_REPO,
     code_only: Annotated[bool, typer.Option(help="publish: send the code, not the sample")] = False,
-    pr: Annotated[
-        bool, typer.Option(help="publish: send the sample as a pull request on the dataset, not the code")
-    ] = False,
 ) -> None:
     """The sample of the explorer Space: one STEP, or all of them."""
     from pampa_photos import explorer as step
@@ -421,6 +425,5 @@ def explorer(
         space=space,
         sample_repo=sample_repo,
         code_only=code_only,
-        pr=pr,
     )
     step.main(step=step_name, options=options)

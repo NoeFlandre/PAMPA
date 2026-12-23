@@ -9,7 +9,6 @@ same rule.
 Writes the map on the Hub at ``layout.CAPTION_PCA``: assets/maps/caption_pca/<model>/<source>.png.
 
 Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-pca --source mapillary
-      (option: --pr refs/pr/N)
       [--model lfm3_vl]
 """
 
@@ -52,7 +51,7 @@ def caption_map(
 
 
 def run(
-    api: HubApi, fs: HubFs, source: str, work: Path, model: str = layout.GEMMA, *, pr: str | None = None
+    api: HubApi, fs: HubFs, source: str, work: Path, model: str = layout.GEMMA
 ) -> Path:  # pragma: no cover
     """Map, variance and axis ends of one platform, written to the Hub. Returns the local map file."""
     photos = maps.platform_photos(api, fs, source)
@@ -69,13 +68,12 @@ def run(
         [(png, layout.CAPTION_PCA.format(model=model, source=source))],
         [],
         f"Caption PCA of {source}, {MODEL_NAMES[model]} captions",
-        revision=pr,
     )
     return png
 
 
-def main(*, source: str, model: str = layout.GEMMA, pr: str | None = None) -> None:  # pragma: no cover
-    """Draw the caption PCA map of one source, committed to main or to the pull request `pr`."""
+def main(*, source: str, model: str = layout.GEMMA) -> None:  # pragma: no cover
+    """Draw the caption PCA map of one source, and commit it."""
     api, fs = hub.connect()
-    png = run(api, fs, source, work_root(), model, pr=pr)
+    png = run(api, fs, source, work_root(), model)
     say(f"{source}: {png}")

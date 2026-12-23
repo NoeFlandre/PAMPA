@@ -157,11 +157,14 @@ def test_move_commits_once_the_private_files_reach_the_limit(tmp_path, monkeypat
             "data/flickr/shard-00001.parquet": _shard([("2", ARR, b"b")]),
         },
     )
+    order: list[str] = []
+    public.create_commit = _recorded(public.create_commit, order, "public")
+    closed.create_commit = _recorded(closed.create_commit, order, "private")
     paths = ["data/flickr/shard-00000.parquet", "data/flickr/shard-00001.parquet"]
     private.move(public, public, closed, paths, tmp_path / "work")
     assert [path for path, _ in closed.uploads] == paths
     assert len({message for _, message in public.uploads}) == 1
-    assert len(public.revisions) == len(closed.revisions) == 2
+    assert order == ["private", "public", "private", "public"]
 
 
 def test_check_finds_the_closed_photos_missing_from_private_and_their_images_left_in_public(tmp_path):

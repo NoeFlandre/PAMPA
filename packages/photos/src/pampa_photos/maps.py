@@ -9,7 +9,7 @@ Two maps per subset, uploaded to layout.PHOTO_COUNTS and layout.PHOTO_PCA (asset
 The landscape subset comes from pampa_photos.landscape and pampa_photos.landscape_embeddings; a
 platform's photos come from its data shards (lat, lon) and its embeddings.
 
-Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos maps  (options: --source S, --pr refs/pr/N)
+Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos maps  (option: --source S)
 """
 
 from __future__ import annotations
@@ -211,8 +211,8 @@ def subset_uploads(
     return uploads
 
 
-def main(*, source: str | None = None, pr: str | None = None) -> None:  # pragma: no cover
-    """Draw the maps of one source, or of each subset, and commit them to main or to the pull request `pr`."""
+def main(*, source: str | None = None) -> None:  # pragma: no cover
+    """Draw the maps of one source, or of each subset, and commit them."""
     api, fs = hub.connect()
     path = hub.download_file(SUBSET_REPO, SUBSET_FILE, work_root() / "landscape")
     subset = pl.read_parquet(path, columns=SUBSET_COLUMNS)
@@ -222,4 +222,4 @@ def main(*, source: str | None = None, pr: str | None = None) -> None:  # pragma
         uploads = platform_uploads(api, fs, source)
     else:
         uploads = subset_uploads(api, fs, subset)
-    hub.commit(api, uploads, [], f"Add the maps of {source or 'each subset'}", revision=pr)
+    hub.commit(api, uploads, [], f"Add the maps of {source or 'each subset'}")
