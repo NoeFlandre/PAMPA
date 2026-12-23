@@ -9,7 +9,6 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from huggingface_hub.errors import EntryNotFoundError
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
@@ -215,14 +214,11 @@ class SpaceApi:
     def create_repo(self, repo_id, **options):
         self.calls.append(("create", repo_id, options.get("repo_type")))
 
-    def delete_folder(self, path, repo_id, **options):
-        self.calls.append(("delete", repo_id, path))
-
     def upload_folder(self, **options):
         self.calls.append(("upload", options["repo_id"], options.get("delete_patterns")))
         self.folders.append(options.get("path_in_repo"))
-        pr_url = "https://hf.co/pr/9" if options.get("create_pr") else None
-        return type("Info", (), {"commit_url": "https://hf.co/c/1", "pr_url": pr_url})()
+        assert options["create_pr"] is True  # never main
+        return type("Info", (), {"pr_url": f"https://hf.co/{options['repo_id']}/pr"})()
 
 
 def test_publish_without_data_sends_only_the_app(tmp_path, monkeypatch):
@@ -233,12 +229,11 @@ def test_publish_without_data_sends_only_the_app(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert SpaceApi.calls == [
         ("create", explorer.SPACE, "space"),
-        ("delete", explorer.SPACE, "data"),
         ("upload", explorer.SPACE, list(explorer.APP)),
     ]
 
 
-def test_publish_uploads_the_data_then_the_app_and_drops_the_old_data(tmp_path, monkeypatch):
+def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(tmp_path, monkeypatch):
     SpaceApi.calls, SpaceApi.folders = [], []
     calls, folders = SpaceApi.calls, SpaceApi.folders
     monkeypatch.setattr(hub, "HfApi", SpaceApi)
@@ -257,28 +252,12 @@ def test_publish_uploads_the_data_then_the_app_and_drops_the_old_data(tmp_path, 
         ("create", explorer.DATA_REPO, "dataset"),
         ("upload", explorer.DATA_REPO, ["*.parquet", "*.npy", "*.faiss"]),  # files of an older build go
         ("create", explorer.SPACE, "space"),
-        ("delete", explorer.SPACE, "data"),
         ("upload", explorer.SPACE, list(explorer.APP)),
     ]
     assert "sample of 7 relevant" in (data / "README.md").read_text()
-
-
-def test_publish_as_a_pull_request_sends_only_the_data_for_review(tmp_path, monkeypatch):
-    # The Space keeps its code, which reads the merged data: its code goes once the pull request is merged.
-    SpaceApi.calls, SpaceApi.folders = [], []
-    monkeypatch.setattr(hub, "HfApi", SpaceApi)
-    data = tmp_path / "data"
-    data.mkdir()
-    (data / "manifest.json").write_text(json.dumps({"revision": "cd890ea6", "resolution": 4, "sentences": 7}))
-    result = CliRunner().invoke(cli.app, ["explorer-publish", "--data", str(data), "--pr"])
-    assert result.exit_code == 0, result.output
-    assert SpaceApi.calls == [
-        ("create", explorer.DATA_REPO, "dataset"),
-        ("upload", explorer.DATA_REPO, ["*.parquet", "*.npy", "*.faiss"]),
-    ]
-    assert result.output.splitlines() == [
-        "https://hf.co/pr/9",
-        "Once it is merged, send the app: pampa-corpus explorer-publish",
+    assert result.output.splitlines() == [  # in the order to merge them
+        f"https://hf.co/{explorer.DATA_REPO}/pr",
+        f"https://hf.co/{explorer.SPACE}/pr",
     ]
 
 
@@ -292,29 +271,6 @@ def test_principal_axes_keep_the_sample_s_text_vectors_on_its_main_axes(release)
     rows = (text - centre) @ axes
     # The sample has fewer texts than dimensions: its axes keep every distance between them.
     assert np.allclose(rows @ rows.T, centred @ centred.T, atol=1e-4)
-
-
-def test_publish_app_still_uploads_when_the_space_never_had_data(tmp_path, monkeypatch):
-
-    calls = []
-
-    class Api:
-        def create_repo(self, repo_id, **options):
-            calls.append("create")
-
-        def delete_folder(self, path, repo_id, **options):
-            raise EntryNotFoundError("no data folder")
-
-        def upload_folder(self, **options):
-            calls.append("upload")
-            uploads.append(options)
-            return type("Info", (), {"commit_url": "https://hf.co/c/2"})()
-
-    uploads = []
-    monkeypatch.setattr(hub, "HfApi", Api)
-    assert explorer.publish_app(tmp_path) == "https://hf.co/c/2"
-    assert calls == ["create", "upload"]
-    assert uploads[0]["ignore_patterns"] == ["**/__pycache__/**", "*.pyc"]  # no bytecode on the Space
 
 
 def _shard(folder: Path, name: str, rows: list[tuple[str, np.ndarray]]) -> None:
@@ -539,7 +495,7 @@ def test_publish_data_checks_each_file_as_its_own_table(tmp_path, monkeypatch):
 
         def upload_folder(self, **options):
             sent.append(options["path_in_repo"])
-            return type("Info", (), {"commit_url": "https://hf.co/c/1"})()
+            return type("Info", (), {"pr_url": "https://hf.co/pr/1"})()
 
     monkeypatch.setattr(hub, "HfApi", Api)
     (tmp_path / "manifest.json").write_text(

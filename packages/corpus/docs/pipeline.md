@@ -254,9 +254,9 @@ per place and source, its FAISS index (vectors compressed to 128 bytes), the per
 layer (64 principal axes, computed on the spot for any filter) and a manifest with the release's revision and the
 query model. It needs a node with 250 GB of memory or more.
 
-`scripts/g5k/explorer_job.sh <tag or commit> [--pr]` builds and publishes on Grid'5000. `pampa-corpus
-explorer-publish --data <out>` sends the data to the `explorer/` folder of the dataset, then the app in `space/`
-to the Space. With `--pr`, the data goes as a pull request for review, and the app waits until it is merged.
+`scripts/g5k/explorer_job.sh <tag or commit>` builds and publishes on Grid'5000. `pampa-corpus
+explorer-publish --data <out>` opens two pull requests: the data in the `explorer/` folder of the dataset,
+and the app in `space/` on the Space. Merge the data first, because the app reads it.
 Without `--data`, only the app goes. `make check` in `space/` runs ruff, ty, pytest at 100% coverage and keeps
 `requirements.txt` in step with `pyproject.toml`.
 

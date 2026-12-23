@@ -238,5 +238,4 @@ def assemble(scratch: Path, out: Path) -> str:  # pragma: no cover (Hub and buck
         replaces=["**"],
         path_in_repo=FOLDER,
         per_file=True,
-        pr=True,
     )
