@@ -47,10 +47,9 @@ def test_pick_polygons_best_region_then_best_source():
     out = pick_polygons(_candidates(), priority).collect().sort("polygon_id")
     assert out["name"].to_list() == ["from-web", "two"]
     assert out["region"].to_list() == ["centro", "italy"]
-    assert out["continent"].to_list() == ["europe", "europe"]
     assert out["osm_type"].to_list() == ["way", "way"]
     assert out["osm_id"].to_list() == [1, 2]
-    assert out.columns == POLYGON_COLUMNS
+    assert out.columns == [c for c in POLYGON_COLUMNS if c not in {"country", "continent"}]
 
 
 def test_doc_meta_uses_first_sorted_polygon():
@@ -64,7 +63,8 @@ def test_doc_meta_uses_first_sorted_polygon():
         {
             "polygon_id": ["node/1", "way/9"],
             "region": ["andorra", "italy"],
-            "continent": ["europe", "europe"],
+            "country": ["Andorra", "Italy"],
+            "continent": ["Europe", "Europe"],
             "lat": [1.0, 2.0],
             "lon": [3.0, 4.0],
             "name": ["n", "w"],
@@ -78,7 +78,8 @@ def test_doc_meta_uses_first_sorted_polygon():
             "doc_key": "d",
             "polygon_ids": ["node/1", "way/9"],
             "region": "andorra",
-            "continent": "europe",
+            "country": "Andorra",
+            "continent": "Europe",
             "lat": 1.0,
             "lon": 3.0,
             "name": "n",

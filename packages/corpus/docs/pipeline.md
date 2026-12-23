@@ -26,7 +26,8 @@ card-render ───────────────────▶ README.
 [Geofabrik extracts](https://huggingface.co/datasets/NoeFlandre/osm-geofabrik-raw-pbf-extracts) and `texts/`
 (see [The fetched text](#the-fetched-text-texts)). Extracts overlap (`italy` and `centro`, borders): each polygon
 keeps the smallest extract that holds it. A text's `polygon_ids` are sorted; the first gives the row's region,
-place, name, tag and area. Shards are sorted by region, so a region filter reads few row groups. The labels are
+place, name, tag and area. The country and continent come from the place (`lat`, `lon`) and the Natural Earth
+borders, as in PAMPA Photos. Shards are sorted by region, so a region filter reads few row groups. The labels are
 not in `data/`: they live in the labelling round's folder (see Labelling rounds).
 
 Up to v4.0.2 the corpus was built from `sources/`, copies of three upstream datasets, with `pampa-corpus run`

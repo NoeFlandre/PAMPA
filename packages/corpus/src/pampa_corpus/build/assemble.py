@@ -4,12 +4,13 @@ import hashlib
 
 import polars as pl
 
-from pampa_corpus.normalize.regions import CONTINENT_OF, SUFFIX
+from pampa_corpus.normalize.regions import PLACED, SUFFIX
 
 SOURCE_RANK = {"wiki": 0, "website": 1, "description": 2}
 META_COLUMNS = [
     "polygon_ids",
     "region",
+    "country",
     "continent",
     "lat",
     "lon",
@@ -24,6 +25,7 @@ POLYGON_COLUMNS = [
     "name",
     "osm_tag",
     "region",
+    "country",
     "continent",
     "lat",
     "lon",
@@ -38,7 +40,10 @@ def region_priority(counts: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def pick_polygons(candidates: pl.LazyFrame, priority: pl.LazyFrame) -> pl.LazyFrame:
-    """One row per polygon: best region first, then the source with the best attributes."""
+    """One row per polygon: best region first, then the source with the best attributes.
+
+    ``normalize.regions.located`` then adds its country and continent.
+    """
     rank = pl.col("source").replace_strict(SOURCE_RANK)
     region = pl.col("stem").str.strip_suffix(SUFFIX)
     osm = pl.col("polygon_id").str.split_exact("/", 1)  # pragma: no mutate (ids hold one "/")
@@ -50,11 +55,10 @@ def pick_polygons(candidates: pl.LazyFrame, priority: pl.LazyFrame) -> pl.LazyFr
         )  # pragma: no mutate (keep='first' is required; polars' 'any' only matches by luck)
         .with_columns(region=region)
         .with_columns(
-            continent=pl.col("region").replace_strict(CONTINENT_OF),
             osm_type=osm.struct.field("field_0"),
             osm_id=osm.struct.field("field_1").cast(pl.Int64),
         )
-        .select(POLYGON_COLUMNS)
+        .select(c for c in POLYGON_COLUMNS if c not in PLACED)
     )
 
 

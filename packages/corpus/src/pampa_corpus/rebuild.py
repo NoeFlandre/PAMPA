@@ -38,6 +38,7 @@ from pampa_corpus.build.pipeline import POLYGONS_PER_SHARD, ROWS_PER_SHARD
 from pampa_corpus.build.release import REPO
 from pampa_corpus.build.write import SHAPE_ROW_GROUP, write_stream
 from pampa_corpus.normalize.osm import polygon_id, primary_tag
+from pampa_corpus.normalize.regions import located
 
 FULL_TURN = 360  # degrees of longitude
 RADIUS = 6_371_007.181  # metres: the authalic sphere, whose areas equal the WGS84 ellipsoid's
@@ -257,7 +258,7 @@ def places(candidates: pl.LazyFrame, links: pl.LazyFrame) -> tuple[pl.DataFrame,
     The smallest extract holding a polygon gives its region, as in every release (``assemble``).
     """
     priority = region_priority(candidates.group_by("stem").agg(n=pl.len())).collect().lazy()
-    kept = pick_polygons(candidates, priority).sort("region", "polygon_id").collect()
+    kept = located(pick_polygons(candidates, priority).sort("region", "polygon_id").collect())
     return kept, doc_meta(links, kept.lazy()).collect()
 
 
@@ -417,7 +418,7 @@ def _partition(
 ) -> tuple[list[str], pl.DataFrame, pl.DataFrame]:  # pragma: no cover
     """Write one ``data/<source>/<language>/`` with its new places; return its problems, changes, carried."""
     name = folder.relative_to(release)
-    before = pl.read_parquet(folder / "*.parquet")
+    before = located(pl.read_parquet(folder / "*.parquet"))
     placed, carried = reattach(doc_keys(before, *keys), docs)
     stray = carried.filter(pl.col("source") != "website")
     problems = [f"{name}: unknown sources {unknown_sources(before)}"] * bool(unknown_sources(before))
@@ -462,7 +463,7 @@ def run(pr: int, work: Path, workers: int) -> dict[str, Any]:  # pragma: no cove
     ]
     done = [(problems, changes) for problems, changes, _ in parts]
     carried = pl.concat(c for _, _, c in parts)
-    shapes = pl.read_parquet(release / "polygons" / "shapes" / "*.parquet")
+    shapes = located(pl.read_parquet(release / "polygons" / "shapes" / "*.parquet"))
     extra = carried_polygons(carried, kept, shapes)
     kept = pl.concat([kept, extra], how="vertical_relaxed").sort("region", "polygon_id")
     write_stream(

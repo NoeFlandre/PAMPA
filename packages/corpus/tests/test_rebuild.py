@@ -281,6 +281,7 @@ def test_places_keep_one_row_per_polygon_from_the_smallest_extract():
         ("way/7", "centro"),
     ]
     assert kept.columns == assemble.POLYGON_COLUMNS
+    assert set(kept["country"]) == {"Testland"}  # from the coordinates
     assert docs.sort("doc_key").select("doc_key", "polygon_ids", "region").rows() == [
         ("Q1:doc", ["relation/9"], "italy"),
         ("https://park.org", ["way/7"], "centro"),
