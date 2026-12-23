@@ -69,8 +69,8 @@ NO_LENGTHS = pl.DataFrame(
 )
 # A sentence ends with . ! or ? before a capital letter, a quote, or the end of the text ("e.g. snow" is one).
 SENTENCE_END = r"""[.!?]+(?:\s+["'A-Z]|\s*$)"""
-INDEX_COLUMNS = ["platform", "status", "bytes", "license", "embedded", "shard"]
-INDEX_TEXT = ["platform", "status", "license", "shard"]  # read as categories: few values, 80M rows
+INDEX_COLUMNS = ["platform", "status", "bytes", "license", "embedded", "shard", "continent"]
+INDEX_TEXT = ["platform", "status", "license", "shard", "continent"]  # categories: few values, 80M rows
 SCORE_COLUMNS = ["platform", SCORE]
 
 
@@ -167,6 +167,18 @@ def status_table(index: pl.DataFrame) -> str:
     counts = index.group_by("status").len().sort("len", descending=True)
     rows = [[r["status"], f"{r['len']:,}"] for r in counts.iter_rows(named=True)]
     return markdown.table(["status", "photos"], rows)
+
+
+def continent_table(index: pl.DataFrame) -> str:
+    """The stored photos of each continent, most first, then those at sea (no continent), then all."""
+    stored = index.filter(pl.col("status") == "ok")
+    counts = (
+        stored.group_by(pl.col("continent").cast(pl.String))
+        .len()
+        .sort([pl.col("continent").is_null(), "len", "continent"], descending=[False, True, False])
+    )
+    rows = [[r["continent"] or "empty (at sea)", f"{r['len']:,}"] for r in counts.iter_rows(named=True)]
+    return markdown.table(["continent", "photos"], [*rows, ["**all**", f"{stored.height:,}"]])
 
 
 def citation(card_text: str) -> str:
@@ -446,6 +458,7 @@ def render(
         embedded=f"{embedded:,}",
         platform_table=platform_table(index),
         status_table=status_table(index),
+        continent_table=continent_table(index),
         licenses=hub_licenses(index),
         license_table=license_table(index),
         **license_kinds(index),
