@@ -1,45 +1,17 @@
-from collections import Counter
-from pathlib import Path
+import polars as pl
 
-import pytest
-
-from pampa_corpus.normalize.regions import CONTINENT_OF, SUFFIX
-
-UPSTREAM = Path(__file__).parents[1] / "data" / "regions.txt"
+from pampa_corpus.normalize.regions import located
 
 
-@pytest.mark.parametrize(
-    ("region", "continent"),
-    [
-        ("afghanistan", "asia"),
-        ("andorra", "europe"),
-        ("us-puerto-rico", "central-america"),
-        ("us-texas", "north-america"),
-        ("russia-siberian-fed-district", "asia"),
-        ("russia-volga-fed-district", "europe"),
-        ("brazil-sul", "south-america"),
-        ("indonesia-papua", "oceania"),
-        ("canary-islands", "africa"),
-        ("antarctica", "antarctica"),
-    ],
-)
-def test_continent(region, continent):
-    assert CONTINENT_OF[region] == continent
+def test_the_country_and_continent_come_from_the_coordinates_and_follow_the_region():
+    frame = pl.DataFrame({"id": ["a", "b"], "region": ["turkey"] * 2, "lat": [5.0, 50.0], "lon": [5.0, 50.0]})
+    out = located(frame)
+    assert out.columns == ["id", "region", "country", "continent", "lat", "lon"]
+    assert out.select("country", "continent").rows() == [("Testland", "Europe"), (None, None)]
+    assert out.select(frame.columns).equals(frame)
 
 
-def test_exactly_the_upstream_regions_are_mapped():
-    stems = UPSTREAM.read_text().split()
-    assert sorted(CONTINENT_OF) == sorted(s.removesuffix(SUFFIX) for s in stems)
-
-
-def test_regions_per_continent():
-    assert Counter(CONTINENT_OF.values()) == {
-        "europe": 114,
-        "asia": 90,
-        "north-america": 67,
-        "africa": 57,
-        "oceania": 24,
-        "south-america": 18,
-        "central-america": 15,
-        "antarctica": 1,
-    }
+def test_the_values_of_an_older_release_are_replaced_and_no_column_is_repeated():
+    old = {"region": ["turkey"], "continent": ["asia"], "lat": [5.0], "lon": [5.0], "country": ["Old"]}
+    out = located(pl.DataFrame(old))
+    assert out.rows() == [("turkey", "Testland", "Europe", 5.0, 5.0)]

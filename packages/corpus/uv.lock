@@ -6148,6 +6148,12 @@ maps = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-label' or extra == 'extra-12-pampa-corpus-vllm'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-embed' or extra == 'extra-12-pampa-corpus-split' or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-translate') or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-vllm') or (extra != 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-tokenize') or (extra != 'extra-12-pampa-corpus-tokenize' and extra == 'extra-12-pampa-corpus-translate') or (extra != 'extra-12-pampa-corpus-label' and extra != 'extra-12-pampa-corpus-translate' and extra != 'extra-12-pampa-corpus-vllm')" },
 ]
+places = [
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-label' or extra == 'extra-12-pampa-corpus-vllm'" },
+    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-embed' or extra == 'extra-12-pampa-corpus-split' or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-translate') or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-vllm') or (extra != 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-tokenize') or (extra != 'extra-12-pampa-corpus-tokenize' and extra == 'extra-12-pampa-corpus-translate') or (extra != 'extra-12-pampa-corpus-label' and extra != 'extra-12-pampa-corpus-translate' and extra != 'extra-12-pampa-corpus-vllm')" },
+    { name = "polars" },
+    { name = "shapely" },
+]
 tools = [
     { name = "huggingface-hub", version = "1.33.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-label' or (extra == 'extra-12-pampa-corpus-embed' and extra == 'extra-12-pampa-corpus-vllm') or (extra == 'extra-12-pampa-corpus-split' and extra == 'extra-12-pampa-corpus-vllm') or (extra == 'extra-12-pampa-corpus-tokenize' and extra == 'extra-12-pampa-corpus-vllm') or (extra == 'extra-12-pampa-corpus-translate' and extra == 'extra-12-pampa-corpus-vllm')" },
     { name = "huggingface-hub", version = "2.4.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-embed' or extra != 'extra-12-pampa-corpus-label' or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-split') or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-translate') or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-vllm')" },
@@ -6161,10 +6167,13 @@ requires-dist = [
     { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.5.0" },
     { name = "matplotlib", marker = "extra == 'maps'", specifier = ">=3.10.0" },
     { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.0.0" },
+    { name = "numpy", marker = "extra == 'places'", specifier = ">=2.0.0" },
+    { name = "polars", marker = "extra == 'places'", specifier = ">=2.0.0" },
     { name = "polars", marker = "extra == 'tools'", specifier = ">=2.0.0" },
     { name = "radon", marker = "extra == 'tools'", specifier = ">=6.0.1" },
+    { name = "shapely", marker = "extra == 'places'", specifier = ">=2.2.0" },
 ]
-provides-extras = ["tools", "maps"]
+provides-extras = ["tools", "maps", "places"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -6174,7 +6183,7 @@ dev = [
     { name = "mkdocs-material", specifier = ">=9.8.1" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mutmut", specifier = ">=3.10.0" },
-    { name = "pampa-common", extras = ["maps", "tools"] },
+    { name = "pampa-common", extras = ["maps", "places", "tools"] },
     { name = "pylint", specifier = ">=4.1.4" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
@@ -6199,7 +6208,7 @@ dependencies = [
     { name = "matplotlib" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-label' or extra == 'extra-12-pampa-corpus-vllm'" },
     { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-12-pampa-corpus-embed' or extra == 'extra-12-pampa-corpus-split' or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-translate') or (extra == 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-vllm') or (extra != 'extra-12-pampa-corpus-label' and extra == 'extra-12-pampa-corpus-tokenize') or (extra != 'extra-12-pampa-corpus-tokenize' and extra == 'extra-12-pampa-corpus-translate') or (extra != 'extra-12-pampa-corpus-label' and extra != 'extra-12-pampa-corpus-translate' and extra != 'extra-12-pampa-corpus-vllm')" },
-    { name = "pampa-common", extra = ["maps"] },
+    { name = "pampa-common", extra = ["maps", "places"] },
     { name = "polars" },
     { name = "pyarrow" },
     { name = "sacrebleu" },
@@ -6279,7 +6288,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.3" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux' and extra == 'translate'" },
     { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux' and extra == 'translate'", specifier = ">=9,<10" },
-    { name = "pampa-common", extras = ["maps"], editable = "../common" },
+    { name = "pampa-common", extras = ["maps", "places"], editable = "../common" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "pyarrow", specifier = ">=26.0.0" },
     { name = "sacrebleu", specifier = ">=2.6" },

@@ -19,7 +19,7 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "pampa-common[maps]",
+    "pampa-common[maps,places]",
     "h3>=4.5.0",
     "huggingface-hub>=1.5.0",
     "langcodes>=3.5.1",
@@ -209,6 +209,8 @@ ignore_names = [
     "pytest_configure", "HF_TOKEN_PATH",
     # tests/conftest.py: the autouse fixture that keeps the maps' land small
     "_little_land",
+    # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
+    "_offline_borders",
     # tests/test_hub.py: a fake Hub error's answer, which pampa_common.retry reads
     "response",
 ]

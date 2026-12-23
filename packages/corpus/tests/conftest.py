@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 import shapely
 from huggingface_hub import constants
-from pampa_common import worldmap
+from pampa_common import countries, worldmap
 
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.pipeline import Layout
@@ -44,6 +44,23 @@ def _little_land(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
 
 
+# One square country, Testland, on [0, 10] x [0, 10]: tests place their rows without downloading borders.
+TESTLAND = countries.borders_from(
+    [
+        {
+            "properties": {"ADMIN": "Testland", "CONTINENT": "Europe"},
+            "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]},
+        }
+    ]
+)
+
+
+@pytest.fixture(autouse=True)
+def _offline_borders(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``countries.natural_earth`` gives TESTLAND instead of downloading the pinned borders."""
+    monkeypatch.setattr(countries, "natural_earth", lambda: TESTLAND)
+
+
 SQUARE = '{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1],[0,0]]]}'
 
 
@@ -72,7 +89,8 @@ def _rows(source: str, language: str, texts: list[tuple[str, str]], polygon: str
             "source": [source] * n,
             "polygon_ids": [[polygon]] * n,
             "region": [region] * n,
-            "continent": ["europe"] * n,
+            "country": ["Testland"] * n,
+            "continent": ["Europe"] * n,
             "lat": [1.0] * n,
             "lon": [2.0] * n,
             "name": [place] * n,
@@ -138,7 +156,8 @@ def layout(tmp_path):
             "name": [place for _, place in places],
             "osm_tag": ["landuse=forest"] * 3,
             "region": [place.removesuffix("-latest") for _, place in places],
-            "continent": ["europe"] * 3,
+            "country": ["Testland"] * 3,
+            "continent": ["Europe"] * 3,
             "lat": [1.0] * 3,
             "lon": [2.0] * 3,
             "area_m2": [3.0] * 3,
