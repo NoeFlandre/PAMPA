@@ -267,30 +267,53 @@ def test_redrawing_the_maps_reports_their_count_as_progress(
 # --- results: plain, unchanged ----------------------------------------------------------------------
 
 
-def test_publishing_the_corpus_labels_prints_the_commit_url(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("pr", "target", "url"),
+    [
+        (None, {"revision": None, "create_pr": True}, "https://hf.co/pr/9"),
+        (31, {"revision": "refs/pr/31", "create_pr": False}, "https://hf.co/commit/1"),
+    ],
+)
+def test_publishing_the_corpus_labels_goes_to_a_pull_request_and_prints_its_url(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    pr: int | None,
+    target: dict[str, Any],
+    url: str,
 ) -> None:
+    create_commit = MagicMock(
+        return_value=SimpleNamespace(
+            commit_url="https://hf.co/commit/1", pr_url="https://hf.co/pr/9" if pr is None else None
+        )
+    )
     api = SimpleNamespace(
         dataset_info=_returns(SimpleNamespace(sha="head")),
         list_repo_tree=_returns([]),
-        create_commit=_returns(SimpleNamespace(commit_url="https://hf.co/commit/1")),
+        create_commit=create_commit,
     )
     monkeypatch.setattr("huggingface_hub.HfApi", lambda **_kwargs: api)
     _stub(monkeypatch, prepare, None, "hub_token")
 
-    prepare._publish_corpus_labels(tmp_path, "abc", "worldcover", 31)
+    prepare._publish_corpus_labels(tmp_path, "abc", "worldcover", pr)
 
-    assert capsys.readouterr().out == "https://hf.co/commit/1\n"
+    assert capsys.readouterr().out == f"{url}\n"
+    sent = create_commit.call_args.kwargs
+    assert {key: sent[key] for key in target} == target
 
 
 def test_refreshing_the_card_prints_its_result(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _stub(monkeypatch, published, "https://hf.co/commit/2", "publish_root_card")
+    monkeypatch.setattr(published, "hub", MagicMock())
+    _stub(monkeypatch, published, MagicMock(), "HfApi")
+    _stub(monkeypatch, published, None, "hub_token", "refresh_operations")
+    _stub(monkeypatch, published, "https://hf.co/pr/2", "commit_to_hub")
 
     published._refresh_card()
 
-    assert capsys.readouterr().out == "https://hf.co/commit/2\n"
+    assert capsys.readouterr().out == "https://hf.co/pr/2\n"
 
 
 def test_a_knn_run_prints_its_summary_and_metrics(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

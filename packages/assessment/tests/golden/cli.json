@@ -2,13 +2,13 @@
  "commands": {
   "balanced": {
    "handler": "_balanced",
-   "help": "Score each pair of sentence pools on the cells both hold, at one class mix, one commit",
+   "help": "Score each pair of sentence pools on the cells both hold, at one class mix, one pull request",
    "pr": {
     "default": "None",
     "flags": [
      "--pr"
     ],
-    "help": "Commit to this Hub pull request (refs/pr/N)",
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
     "metavar": null,
     "repeated": false,
     "required": false,
@@ -40,6 +40,17 @@
    },
    "handler": "_translated_card",
    "help": "Splice the translated runs' section into the root card",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "roots": {
     "default": "None",
     "flags": [
@@ -134,6 +145,17 @@
   "folder-cards": {
    "handler": "_folder_cards",
    "help": "Rewrite every pool folder's short card and delete retired files, as one Hub pull request",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "snapshot": {
     "default": "None",
     "flags": [
@@ -148,13 +170,13 @@
   },
   "held-out": {
    "handler": "_held_out",
-   "help": "Score the language model on the nearest neighbours' test texts, one commit",
+   "help": "Score the language model on the nearest neighbours' test texts, one pull request",
    "pr": {
     "default": "None",
     "flags": [
      "--pr"
     ],
-    "help": "Commit to this Hub pull request (refs/pr/N)",
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
     "metavar": null,
     "repeated": false,
     "required": false,
@@ -236,6 +258,17 @@
     "metavar": "eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4",
     "repeated": false,
     "required": true,
+    "type": "<str>"
+   },
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
     "type": "<str>"
    },
    "root": {
@@ -379,6 +412,17 @@
   "location-card": {
    "handler": "_location_card",
    "help": "Compare the location-only baseline with the text and add it to the root card",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "snapshot": {
     "default": "None",
     "flags": [
@@ -393,13 +437,13 @@
   },
   "location-gap": {
    "handler": "_location_gap",
-   "help": "Compare text and location-only neighbours at the card's k, one commit",
+   "help": "Compare text and location-only neighbours at the card's k, one pull request",
    "pr": {
     "default": "None",
     "flags": [
      "--pr"
     ],
-    "help": "Commit to this Hub pull request (refs/pr/N)",
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
     "metavar": null,
     "repeated": false,
     "required": false,
@@ -795,7 +839,18 @@
   },
   "publish": {
    "handler": "_publish",
-   "help": "Upload one pool to the Hub",
+   "help": "Upload one pool to the Hub, in one pull request",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "root": {
     "default": "None",
     "flags": [
@@ -810,7 +865,18 @@
   },
   "publish-comparison": {
    "handler": "_publish_comparison",
-   "help": "Upload both pools and the comparison, one commit",
+   "help": "Upload both pools and the comparison, one pull request",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "roots": {
     "default": "None",
     "flags": [
@@ -821,22 +887,11 @@
     "repeated": true,
     "required": true,
     "type": "<list[Path]>"
-   },
-   "tag": {
-    "default": "",
-    "flags": [
-     "--tag"
-    ],
-    "help": "Tag the published commit, for example v1.0",
-    "metavar": null,
-    "repeated": false,
-    "required": false,
-    "type": "<str>"
    }
   },
   "publish-corpus-labels": {
    "handler": "_publish_corpus_labels",
-   "help": "Push the corpus' EUNIS or WorldCover labels in one commit",
+   "help": "Push the corpus' EUNIS or WorldCover labels in one pull request",
    "labels": {
     "default": "None",
     "flags": [
@@ -864,7 +919,7 @@
     "flags": [
      "--pr"
     ],
-    "help": "The corpus pull request to commit to (default: main)",
+    "help": "Add to this corpus pull request (its number) instead of opening one",
     "metavar": null,
     "repeated": false,
     "required": false,
@@ -925,13 +980,13 @@
   },
   "retag": {
    "handler": "_retag",
-   "help": "Tag every table of a method other than the language model again, one commit",
+   "help": "Tag every table of a method other than the language model again, one pull request",
    "pr": {
     "default": "None",
     "flags": [
      "--pr"
     ],
-    "help": "Commit to this Hub pull request (refs/pr/N)",
+    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
     "metavar": null,
     "repeated": false,
     "required": false,

@@ -15,10 +15,9 @@ import re
 from typing import TYPE_CHECKING
 
 import polars as pl
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
-from pampa_common import retry
+from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 
-from pampa_assessment import hub, settings
+from pampa_assessment import settings
 from pampa_assessment.balanced import BALANCED, read_balanced
 from pampa_assessment.card import (
     KnnResults,
@@ -44,7 +43,6 @@ from pampa_assessment.publish import (
     HERO,
     RESULTS,
     legacy_deletions,
-    locked,
 )
 from pampa_assessment.results import results_operation
 from pampa_assessment.scoring import Summary
@@ -209,30 +207,3 @@ def in_folder(files: Sequence[str], name: str) -> list[str]:
     """Return the paths of ``files`` inside folder ``name``, relative to it."""
     prefix = f"{name}/"
     return [path.removeprefix(prefix) for path in files if path.startswith(prefix)]
-
-
-def publish_root_card(pr: str | None = None) -> str:  # pragma: no cover
-    """Refresh the figures, the results table and the folder cards, refused if the target moved since.
-
-    The commit opens a Hub pull request for the dataset's owner to merge, or goes to the open
-    pull request ``pr`` (``refs/pr/N``) when given; it never goes to main. Return its URL or id.
-    """
-    api = HfApi()
-    target = pr or "main"
-    head = retry.retry(
-        lambda: api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=target).sha
-    )
-    root = hub.snapshot(settings.RESULTS_DATASET, list(SMALL_FILES), revision=head)
-    files = retry.retry(
-        lambda: api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head)
-    )
-    info = api.create_commit(
-        settings.RESULTS_DATASET,
-        repo_type="dataset",
-        operations=locked(refresh_operations(root, files)),
-        commit_message="Refresh the figures, the results table and the folder cards from the published pools",
-        parent_commit=head,
-        revision=pr,
-        create_pr=pr is None,
-    )
-    return info.pr_url or info.oid

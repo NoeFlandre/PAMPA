@@ -20,8 +20,8 @@ The corpus publishes the polygons' labels of both maps, one row per polygon, for
 each polygon projected to the map's EPSG:3035 and read whole; on 20,000 polygons of Corpus v4.0.2 it gives
 the published labels exactly). `label-corpus-worldcover` writes the WorldCover ones with the same code and VRT
 as the WorldCover pools (`worldcover.label_corpus`), in the same layout (`labelling.label_table`).
-`publish-corpus-labels --labels eunis|worldcover` pushes either folder in one commit, to the corpus' main or
-to a pull request (`--pr`), once the polygons it was read from are those of the target.
+`publish-corpus-labels --labels eunis|worldcover` sends either folder in one commit, to a new pull request of
+the corpus or to an open one (`--pr N`), once the polygons it was read from are those of the target.
 
 ## Pipeline
 
@@ -48,7 +48,10 @@ to a pull request (`--pr`), once the polygons it was read from are those of the 
    in `<column>_low` and `<column>_high` (1,000 resamples of the texts with
    replacement, fixed seed); the cards print it in brackets after the score.
    The record in `summary.json` names the model and its revision.
-5. **Publish** (`pampa-assessment publish`): one Hub folder per pool, named after the
+5. **Publish** (`pampa-assessment publish`). Every command that writes to the Hub opens a
+   pull request for the dataset's owner to merge, and prints its URL. With `--pr refs/pr/N` it
+   reads that open pull request and adds to it instead. Nothing is committed to main, and a
+   version is tagged by hand once its pull request is merged. One Hub folder per pool, named after the
    pool and the model that labelled it (`eunis/sentences/yes/lfm25/`, `eunis/sentences/no/lfm25/`,
    `eunis/sentences/yes/gemma4/`; photo and WorldCover runs name their own folder). Each
    folder holds its card and `summary.json`, then one subfolder per method, each with its
@@ -57,11 +60,10 @@ to a pull request (`--pr`), once the polygons it was read from are those of the 
    `location_places/` (by location only); then `analyses/balanced/` (the paired scores of
    the root card's texts chart) and `assets/` (the maps). `layout.py` names every file, and
    each folder card lists its files in a "Files" table.
-   `pampa-assessment publish-comparison --root <lfm-yes> --root <lfm-no> [--root <other-yes>] [--tag vX.Y]`
+   `pampa-assessment publish-comparison --root <lfm-yes> --root <lfm-no> [--root <other-yes>] [--pr refs/pr/N]`
    adds the root README, the side-by-side comparison and its dataset configs
    (`llm_predictions` and `knn_predictions`, each listing that file of every folder; every
-   other table stays a file), in the same commit, removes files of earlier layouts, and tags the commit
-   when `--tag` is given. Every folder table goes up with its inputs as its first
+   other table stays a file), in the same commit, and removes files of earlier layouts. Every folder table goes up with its inputs as its first
    columns (`configs.TAGS`: eval, texts, source dataset and revision, labelling round
    or captioner, language model and revision), read from the folder's `summary.json`.
    `pampa-assessment refresh-card [--pr refs/pr/N]` opens a Hub pull request (or adds to
@@ -197,7 +199,7 @@ of its texts' points, normalised again.
 
 1. **Search** (`knn_geo.sh --pool <folder>`, one CPU job per run root, minutes):
    stages the root's order, legend and pool in node storage (`POOL` as for
-   `knn.sh`), runs `knn-geo`, and commits `<folder>/location/` (and, for
+   `knn.sh`), runs `knn-geo`, and sends to a pull request `<folder>/location/` (and, for
    sentence pools, `<folder>/location_places/`): predictions, metrics and a
    summary with the median distance to the closest training text. Nothing comes
    back to the home but the logs.
@@ -255,10 +257,11 @@ pampa-assessment prepare-translated --source <copy> --round <round> --task eunis
 # controller scores but does not publish
 GR_ROOT=<root> bash <root>/code/scripts/g5k/controller.sh
 GR_ROOT=<root> bash <root>/code/scripts/g5k/knn.sh
-# Once both are in: score and publish each root (one commit each), then the card
+# Once both are in: score and publish each root, then the card, all in one pull request:
+# the first publish prints its URL, whose number is the N of the next commands
 GR_ROOT=<root> bash <root>/code/scripts/g5k/run.sh finalize
-GR_ROOT=<root> bash <root>/code/scripts/g5k/run.sh publish
-pampa-assessment card-translated --root <root> [--root <root> ...] --snapshot <dir> \
+GR_ROOT=<root> bash <root>/code/scripts/g5k/run.sh publish [--pr refs/pr/N]
+pampa-assessment card-translated --pr refs/pr/N --root <root> [--root <root> ...] --snapshot <dir> \
   --english eunis/sentences/yes/lfm25 --english eunis/sentences/yes/gemma4 \
   --english worldcover/sentences/yes/lfm25 --english worldcover/sentences/yes/gemma4
 ```

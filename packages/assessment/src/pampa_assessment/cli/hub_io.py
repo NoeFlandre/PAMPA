@@ -103,9 +103,14 @@ def uploads_of(paths: list[Path], snapshot: Path) -> list[CommitOperationAdd]:
     return [CommitOperationAdd(path.relative_to(snapshot).as_posix(), str(path)) for path in paths]
 
 
-def snapshot_head(snapshot: Path, patterns: list[str]) -> str | None:  # pragma: no cover
-    """Download the published files that match, at the head; return the head."""
-    head = HfApi(token=hub_token()).repo_info(settings.RESULTS_DATASET, repo_type="dataset").sha
+def snapshot_head(
+    snapshot: Path, patterns: list[str], pr: str | None = None
+) -> str | None:  # pragma: no cover
+    """Download the published files that match, at the head of main or of the pull request ``pr``.
+
+    Return that head.
+    """
+    head = HfApi(token=hub_token()).repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
     hub.snapshot(settings.RESULTS_DATASET, patterns, revision=head, local_dir=snapshot)
     return head
 
@@ -129,13 +134,12 @@ def commit_to_hub(
     message: str,
     parent: str | None = None,
     *,
-    pr: bool = False,
-    revision: str | None = None,
-) -> str:  # pragma: no cover
-    """Make one Hub commit and return its id, refused if ``parent`` is not the head.
+    pr: str | None = None,
+) -> str:
+    """Make one commit on a Hub pull request and return its URL, refused if ``parent`` is not the head.
 
-    With ``pr`` the commit opens a pull request for the dataset's owner to merge; its URL is returned.
-    With ``revision`` (an open pull request, ``refs/pr/N``) the commit is added to it instead.
+    The commit opens a pull request for the dataset's owner to merge, or is added to the open one
+    ``pr`` (``refs/pr/N``). Nothing is ever committed to main.
 
     Folder tables go up ``tagged`` with their inputs, from the folder's ``summary.json``:
     the one this commit uploads, else the one on the Hub.
@@ -146,10 +150,10 @@ def commit_to_hub(
         operations=tagged_operations(locked(commit_operations), summary_reader(commit_operations, parent)),
         commit_message=message,
         parent_commit=parent,
-        revision=revision,
-        create_pr=pr and revision is None,
+        revision=pr,
+        create_pr=pr is None,
     )
-    return info.pr_url or info.oid
+    return info.pr_url or info.commit_url
 
 
 def summary_reader(
