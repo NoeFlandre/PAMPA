@@ -10,7 +10,6 @@ import polars as pl
 import typer
 from huggingface_hub import (
     CommitOperationAdd,
-    HfApi,
 )
 from pampa_common.files import replacing
 from pampa_common.log import say
@@ -19,13 +18,12 @@ from pampa_assessment import hub, settings
 from pampa_assessment.cli.files import SHAPES_FILE, write_atomic
 from pampa_assessment.cli.hub_io import (
     commit_to_hub,
-    hub_token,
     load_legends,
     polygon_shapes,
     snapshot_head,
     uploads_of,
 )
-from pampa_assessment.cli.options import Folder, Root, Snapshot, Workers, choice
+from pampa_assessment.cli.options import Folder, PullRequest, Root, Snapshot, Workers, choice
 from pampa_assessment.knn import (
     CARD_K,
     TEST_SHARE,
@@ -170,6 +168,7 @@ def _knn_geo(
     pool: Annotated[
         str, choice(ROOT_POOLS, "--pool", help_text="The pool folder the root's run was published as")
     ],
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # The pool is named, not read from the root: early roots record folder names of an earlier layout.
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
@@ -181,41 +180,42 @@ def _knn_geo(
     uploads = [
         CommitOperationAdd(f"{pool}/{path.relative_to(root).as_posix()}", str(path)) for path in written
     ]
-    commit_to_hub(uploads, f"Location-only nearest neighbours of {pool}")
+    say(commit_to_hub(uploads, f"Location-only nearest neighbours of {pool}", pr=pr))
 
 
 @app.command(
     "location-card", help="Compare the location-only baseline with the text and add it to the root card"
 )
-def _location_card(snapshot: Snapshot) -> None:  # pragma: no cover
-    head = snapshot_head(snapshot, location_inputs(ROOT_POOLS))
+def _location_card(snapshot: Snapshot, pr: PullRequest = None) -> None:  # pragma: no cover
+    head = snapshot_head(snapshot, location_inputs(ROOT_POOLS), pr)
     pools, written = compare_pools(snapshot, ROOT_POOLS, load_legends(snapshot))
     readme = (snapshot / "README.md").read_text(encoding="utf-8")
     card = splice(readme, location_section(pools))
-    commit_to_hub(
-        [*uploads_of(written, snapshot), *comparison_operations(card)],
-        "Add the location-only baseline and its gaps to the root card",
-        parent=head,
+    say(
+        commit_to_hub(
+            [*uploads_of(written, snapshot), *comparison_operations(card)],
+            "Add the location-only baseline and its gaps to the root card",
+            parent=head,
+            pr=pr,
+        )
     )
 
 
-@app.command("location-gap", help="Compare text and location-only neighbours at the card's k, one commit")
+@app.command(
+    "location-gap", help="Compare text and location-only neighbours at the card's k, one pull request"
+)
 def _location_gap(
     snapshot: Snapshot,
-    pr: Annotated[str | None, typer.Option(help="Commit to this Hub pull request (refs/pr/N)")] = None,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of both tests' answers, then one commit of every gap table.
-    api = HfApi(token=hub_token())
-    target = pr or "main"
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=target).sha
-    hub.snapshot(settings.RESULTS_DATASET, location_inputs(ROOT_POOLS), revision=head, local_dir=snapshot)
+    head = snapshot_head(snapshot, location_inputs(ROOT_POOLS), pr)
     _, written = compare_pools(snapshot, ROOT_POOLS, load_legends(snapshot))
-    info = api.create_commit(
-        settings.RESULTS_DATASET,
-        repo_type="dataset",
-        operations=uploads_of(written, snapshot),
-        commit_message=f"Compare text and location-only neighbours at k = {CARD_K}, fixed in advance",
-        parent_commit=head,
-        revision=target,
+    say(
+        commit_to_hub(
+            uploads_of(written, snapshot),
+            f"Compare text and location-only neighbours at k = {CARD_K}, fixed in advance",
+            parent=head,
+            pr=pr,
+        )
     )
-    say(info.oid)

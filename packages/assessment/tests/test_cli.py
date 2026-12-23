@@ -152,14 +152,21 @@ def test_finish_scores_the_run_publishes_it_unless_held_and_marks_the_root(
     (root / KNN_DIR).mkdir()
     pl.DataFrame({"id": ["a"]}).write_parquet(root / KNN_DIR / "regions.parquet")
     commits: list[tuple[list[str], str]] = []
-    monkeypatch.setattr(
-        runs, "commit_to_hub", lambda ops, message: commits.append(([op.path_in_repo for op in ops], message))
-    )
+
+    def commit(ops: list[Any], message: str, *, pr: str | None) -> str:
+        assert pr is None  # the run opens its own pull request
+        commits.append(([op.path_in_repo for op in ops], message))
+        return "https://hf.co/pr/1"
+
+    monkeypatch.setattr(runs, "commit_to_hub", commit)
 
     runs.finish(root, publish=publish)
 
     # The metrics are the command's result: printed as they are, with no timestamp.
-    assert capsys.readouterr().out == f"{pl.read_parquet(root / 'final' / LLM_METRICS)}\n"
+    metrics = f"{pl.read_parquet(root / 'final' / LLM_METRICS)}\n"
+    printed = capsys.readouterr().out
+    assert printed.startswith(metrics)
+    assert ("https://hf.co/pr/1" in printed) is publish
     assert [path.name for path in root.iterdir() if path.name.isupper()] == [marker]
     if publish:
         ((paths, message),) = commits

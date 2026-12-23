@@ -361,16 +361,16 @@ def label_operations(
     ]
 
 
-@app.command("publish-corpus-labels", help="Push the corpus' EUNIS or WorldCover labels in one commit")
+@app.command("publish-corpus-labels", help="Push the corpus' EUNIS or WorldCover labels in one pull request")
 def _publish_corpus_labels(
     out: Folder,
     revision: Annotated[str, typer.Option(help="The corpus commit the labels were read from")],
     labels: Annotated[str, typer.Option(help="eunis or worldcover")],
     pr: Annotated[
-        int | None, typer.Option(help="The corpus pull request to commit to (default: main)")
+        int | None, typer.Option(help="Add to this corpus pull request (its number) instead of opening one")
     ] = None,
 ) -> None:  # pragma: no cover
-    # The commit goes on the head, once its polygons are checked to be those the labels were read from.
+    # The commit starts from the head, once its polygons are checked to be those the labels were read from.
     from huggingface_hub import HfApi
 
     folder = LABEL_FOLDERS[labels]
@@ -394,8 +394,9 @@ def _publish_corpus_labels(
         commit_message=f"{folder}: labels of every polygon of {SHAPES_FOLDER} at {revision[:7]}",
         revision=ref,
         parent_commit=head,
+        create_pr=ref is None,
     )
-    typer.echo(info.commit_url)
+    typer.echo(info.pr_url or info.commit_url)
 
 
 @app.command("prepare-photos-worldcover", help="Build the WorldCover photo pool and order")

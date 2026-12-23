@@ -19,7 +19,7 @@ from pampa_assessment import hub, settings
 from pampa_assessment.card import KnnResults, PlaceResults
 from pampa_assessment.cli.files import read_shapes, run_pool
 from pampa_assessment.cli.hub_io import commit_to_hub, hub_token
-from pampa_assessment.cli.options import Root, Snapshot
+from pampa_assessment.cli.options import PullRequest, Root, Snapshot
 from pampa_assessment.comparison import Variant
 from pampa_assessment.configs import listing, with_configs
 from pampa_assessment.layout import (
@@ -32,7 +32,7 @@ from pampa_assessment.layout import (
     SUMMARY,
 )
 from pampa_assessment.legend import load_legend
-from pampa_assessment.publish import CardInputs, finalize, locked, operations
+from pampa_assessment.publish import CardInputs, finalize, operations
 from pampa_assessment.record import RunRecord
 from pampa_assessment.root_card import (
     hub_variant,
@@ -130,17 +130,18 @@ def _translated_card(
         list[str], typer.Option(help="A published folder of an English run of the whole map; repeat for each")
     ],
     snapshot: Snapshot,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
-    """Splice the translated runs' section and configs into the live root card.
+    """Splice the translated runs' section and configs into the root card, in a pull request.
 
     The English runs of the whole map are read from their published folders, in
     one download. The commit names the card it read as its parent, so it is
     refused, and retried on a fresh read, when the card moved meanwhile.
     """
     runs = [variant_of(root) for root in roots]
-    english_runs = _published_runs(english, snapshot)
+    english_runs = _published_runs(english, snapshot, pr)
     section = translation_section([*runs, *english_runs], _languages_of(roots))
-    if not any(_splice_card(section) for _ in range(CARD_ATTEMPTS)):
+    if not any(_splice_card(section, pr) for _ in range(CARD_ATTEMPTS)):
         message = "the card kept moving; nothing was committed"
         raise RuntimeError(message)
 
@@ -158,7 +159,7 @@ def _languages_of(roots: list[Path]) -> dict[str, pl.DataFrame]:
 CARD_ATTEMPTS = 5
 
 
-def _published_runs(folders: list[str], snapshot: Path) -> list[Variant]:  # pragma: no cover
+def _published_runs(folders: list[str], snapshot: Path, pr: str | None) -> list[Variant]:  # pragma: no cover
     """Read published runs' card inputs from one download of their score files."""
     names = (
         SUMMARY,
@@ -168,29 +169,30 @@ def _published_runs(folders: list[str], snapshot: Path) -> list[Variant]:  # pra
     hub.snapshot(
         settings.RESULTS_DATASET,
         [f"{folder}/{name}" for folder in folders for name in names],
+        revision=pr,
         local_dir=snapshot,
     )
     return [hub_variant(snapshot / folder, folder) for folder in folders]
 
 
-def _splice_card(section: str) -> bool:  # pragma: no cover
-    """Commit the spliced card on the current head; False when the card moved."""
+def _splice_card(section: str, pr: str | None) -> bool:  # pragma: no cover
+    """Commit the card spliced on the current head to a pull request; False when the card moved."""
     api = HfApi(token=hub_token())
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset").sha
+    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
     paths = set(api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head))
     readme = hub.download(settings.RESULTS_DATASET, "README.md", revision=head)
     card = with_configs(splice(readme.read_text(encoding="utf-8"), section), listing(paths))
     try:
-        api.create_commit(
-            settings.RESULTS_DATASET,
-            repo_type="dataset",
-            operations=locked([CommitOperationAdd("README.md", card.encode("utf-8"))]),
-            commit_message="Root card: the translated sentences section",
-            parent_commit=head,
+        url = commit_to_hub(
+            [CommitOperationAdd("README.md", card.encode("utf-8"))],
+            "Root card: the translated sentences section",
+            parent=head,
+            pr=pr,
         )
     except HfHubHTTPError as error:
         say(f"card moved, retrying: {error}")
         return False
+    say(url)
     return True
 
 
@@ -201,13 +203,11 @@ def _read[T](folder: Path, make: Callable[[pl.DataFrame, dict[str, Any]], T]) ->
     return make(pl.read_parquet(folder / METRICS), summary)
 
 
-@app.command("publish", help="Upload one pool to the Hub")
-def _publish(root: Root) -> None:
+@app.command("publish", help="Upload one pool to the Hub, in one pull request")
+def _publish(root: Root, pr: PullRequest = None) -> None:
     record = RunRecord.read(root)
-    commit_to_hub(
-        operations(root / "final", experiment_folders(root), prefix=record.prefix),
-        record.commit_message,
-    )
+    uploads = operations(root / "final", experiment_folders(root), prefix=record.prefix)
+    say(commit_to_hub(uploads, record.commit_message, pr=pr))
 
 
 def experiment_folders(root: Path) -> list[Path]:

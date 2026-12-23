@@ -36,3 +36,10 @@ Round = Annotated[str, choice(ROUNDS, "--round")]
 
 
 Snapshot = Annotated[Path, typer.Option(help="Local copy of the published files")]
+
+
+# Every command that writes to the Hub opens a pull request, or adds to the one this option names.
+PullRequest = Annotated[
+    str | None,
+    typer.Option("--pr", help="Add to this open Hub pull request (refs/pr/N) instead of opening one"),
+]

@@ -2,6 +2,8 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import polars as pl
 import pytest
@@ -126,3 +128,40 @@ def test_polygon_shapes_fall_back_to_the_pinned_revision_when_one_has_none(shape
 def test_polygon_shapes_refuse_a_sample_with_missing_polygons(shapes: list[str]) -> None:
     with pytest.raises(ValueError, match="1 of 2 polygons"):
         hub_io.polygon_shapes(pl.Series(["way/1", "way/9"]), settings.SOURCE_DATASET_REVISION, complete=True)
+
+
+@pytest.mark.parametrize(
+    ("pr", "target", "url"),
+    [
+        (None, {"revision": None, "create_pr": True}, "https://hf.co/pr/9"),
+        ("refs/pr/4", {"revision": "refs/pr/4", "create_pr": False}, "https://hf.co/commit/1"),
+    ],
+)
+def test_a_commit_opens_a_pull_request_or_joins_the_one_named_and_never_goes_to_main(
+    monkeypatch: pytest.MonkeyPatch, pr: str | None, target: dict[str, Any], url: str
+) -> None:
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    def create_commit(repo: str, **options: Any) -> SimpleNamespace:
+        sent.append((repo, options))
+        opened = "https://hf.co/pr/9" if options["create_pr"] else None
+        return SimpleNamespace(pr_url=opened, commit_url="https://hf.co/commit/1")
+
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
+    monkeypatch.setattr(hub_io, "HfApi", lambda token: SimpleNamespace(create_commit=create_commit))
+    upload = CommitOperationAdd("a.txt", b"text")
+
+    assert hub_io.commit_to_hub([upload], "Add a text", parent="abc", pr=pr) == url
+
+    assert sent == [
+        (
+            settings.RESULTS_DATASET,
+            {
+                "repo_type": "dataset",
+                "operations": [upload],
+                "commit_message": "Add a text",
+                "parent_commit": "abc",
+                **target,
+            },
+        )
+    ]

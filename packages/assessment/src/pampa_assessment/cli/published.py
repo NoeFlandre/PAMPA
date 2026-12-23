@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from itertools import product
 from pathlib import Path
 from typing import Annotated
@@ -23,8 +22,8 @@ from pampa_assessment.cli.hub_io import (
     snapshot_head,
     uploads_of,
 )
-from pampa_assessment.cli.options import Snapshot
-from pampa_assessment.configs import method_tables, tagged_operations
+from pampa_assessment.cli.options import PullRequest, Snapshot
+from pampa_assessment.configs import method_tables
 from pampa_assessment.held_out import held_out_scores, read_answers, write_held_out
 from pampa_assessment.layout import (
     KNN_DIR,
@@ -38,7 +37,7 @@ from pampa_assessment.root_card import (
     ROOT_POOLS,
     SMALL_FILES,
     folder_operations,
-    publish_root_card,
+    refresh_operations,
 )
 
 app = typer.Typer()
@@ -47,14 +46,13 @@ app = typer.Typer()
 @app.command("redraw-maps", help="Redraw every published map, in one pull request")
 def _redraw_maps(
     snapshot: Snapshot,
-    pr: Annotated[
-        str | None, typer.Option(help="Add to this open Hub pull request (refs/pr/N) instead of opening one")
-    ] = None,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of the files the maps need, then one pull request of every map, for the owner to merge.
     hub.snapshot(
         settings.RESULTS_DATASET,
         [f"*/{LLM_PREDICTIONS}", f"*/{SUMMARY}", f"*/{KNN_DIR}/regions.parquet"],
+        revision=pr,
         local_dir=snapshot,
     )
     import shapely
@@ -65,9 +63,7 @@ def _redraw_maps(
     }
     uploads = redraw_operations(snapshot, polygons)
     say(f"maps {len(uploads)}")
-    say(
-        commit_to_hub(uploads, "Redraw every map in the shared style of the PAMPA maps", pr=True, revision=pr)
-    )
+    say(commit_to_hub(uploads, "Redraw every map in the shared style of the PAMPA maps", pr=pr))
 
 
 @app.command(
@@ -75,26 +71,30 @@ def _redraw_maps(
     help="Redraw the root card's charts, the results table and the folder cards, as a Hub pull request",
 )
 def _refresh_card(
-    pr: Annotated[
-        str | None, typer.Option(help="Add to this open Hub pull request (refs/pr/N) instead of opening one")
-    ] = None,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
-    typer.echo(publish_root_card(pr))
+    # Refused if the dataset moved since its small files were read.
+    api = HfApi(token=hub_token())
+    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
+    root = hub.snapshot(settings.RESULTS_DATASET, list(SMALL_FILES), revision=head)
+    files = api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head)
+    message = "Refresh the figures, the results table and the folder cards from the published pools"
+    typer.echo(commit_to_hub(refresh_operations(root, files), message, parent=head, pr=pr))
 
 
 @app.command(
     "folder-cards",
     help="Rewrite every pool folder's short card and delete retired files, as one Hub pull request",
 )
-def _folder_cards(snapshot: Snapshot) -> None:  # pragma: no cover
+def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:  # pragma: no cover
     # One download of the small files at the head, one pull request that leaves the root card as it is.
-    head = snapshot_head(snapshot, list(SMALL_FILES))
+    head = snapshot_head(snapshot, list(SMALL_FILES), pr)
     files = HfApi(token=hub_token()).list_repo_files(
         settings.RESULTS_DATASET, repo_type="dataset", revision=head
     )
     operations = folder_operations(snapshot, files)
     typer.echo(
-        commit_to_hub(operations, "Rewrite the folder cards and delete retired files", parent=head, pr=True)
+        commit_to_hub(operations, "Rewrite the folder cards and delete retired files", parent=head, pr=pr)
     )
 
 
@@ -108,46 +108,43 @@ def _root_files(
         say(str(path))
 
 
-@app.command("retag", help="Tag every table of a method other than the language model again, one commit")
+@app.command(
+    "retag", help="Tag every table of a method other than the language model again, one pull request"
+)
 def _retag(
     snapshot: Snapshot,
-    pr: Annotated[str | None, typer.Option(help="Commit to this Hub pull request (refs/pr/N)")] = None,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of those tables and the summaries, then one commit of the tables tagged again.
     api = HfApi(token=hub_token())
-    target = pr or "main"
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=target).sha
+    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
     tables = method_tables(api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head))
     hub.snapshot(settings.RESULTS_DATASET, [*tables, f"*/{SUMMARY}"], revision=head, local_dir=snapshot)
     uploads = [CommitOperationAdd(path, str(snapshot / path)) for path in tables]
-    info = api.create_commit(
-        settings.RESULTS_DATASET,
-        repo_type="dataset",
-        operations=tagged_operations(
-            uploads, lambda where: json.loads((snapshot / where / SUMMARY).read_text(encoding="utf-8"))
-        ),
-        commit_message="Name the model that answers each table: the embedding model for nearest neighbours",
-        parent_commit=head,
-        revision=target,
+    say(
+        commit_to_hub(
+            uploads,
+            "Name the model that answers each table: the embedding model for nearest neighbours",
+            parent=head,
+            pr=pr,
+        )
     )
-    say(info.oid)
 
 
 # The published files of a pool that its held-out scores are read from.
 HELD_OUT_INPUTS = (SUMMARY, LLM_PREDICTIONS, f"{KNN_DIR}/{PREDICTIONS}")
 
 
-@app.command("held-out", help="Score the language model on the nearest neighbours' test texts, one commit")
+@app.command(
+    "held-out", help="Score the language model on the nearest neighbours' test texts, one pull request"
+)
 def _held_out(
     snapshot: Snapshot,
-    pr: Annotated[str | None, typer.Option(help="Commit to this Hub pull request (refs/pr/N)")] = None,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of both methods' answers, then one commit of a table per pool.
-    api = HfApi(token=hub_token())
-    target = pr or "main"
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=target).sha
     patterns = [f"*/{path}" for path in HELD_OUT_INPUTS]
-    hub.snapshot(settings.RESULTS_DATASET, patterns, revision=head, local_dir=snapshot)
+    head = snapshot_head(snapshot, patterns, pr)
     legends = load_legends(snapshot)
     written: list[Path] = []
     for name in ROOT_POOLS:
@@ -156,18 +153,14 @@ def _held_out(
         if knn is not None:
             legend = legends[published_record(folder).task]
             written.append(write_held_out(folder, held_out_scores(model, knn, legend)))
-    info = api.create_commit(
-        settings.RESULTS_DATASET,
-        repo_type="dataset",
-        operations=tagged_operations(
+    say(
+        commit_to_hub(
             uploads_of(written, snapshot),
-            lambda where: json.loads((snapshot / where / SUMMARY).read_text(encoding="utf-8")),
-        ),
-        commit_message="Score the language model on the nearest neighbours' test texts alone",
-        parent_commit=head,
-        revision=target,
+            "Score the language model on the nearest neighbours' test texts alone",
+            parent=head,
+            pr=pr,
+        )
     )
-    say(info.oid)
 
 
 # The labellers whose sentence pools come in pairs.
@@ -175,36 +168,30 @@ LABELLERS = ("lfm25", "gemma4")
 
 
 @app.command(
-    "balanced", help="Score each pair of sentence pools on the cells both hold, at one class mix, one commit"
+    "balanced",
+    help="Score each pair of sentence pools on the cells both hold, at one class mix, one pull request",
 )
 def _balanced(
     snapshot: Snapshot,
-    pr: Annotated[str | None, typer.Option(help="Commit to this Hub pull request (refs/pr/N)")] = None,
+    pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of the sentence answers, then one commit of a table per pool.
-    api = HfApi(token=hub_token())
-    target = pr or "main"
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=target).sha
     patterns = [f"*/sentences/*/*/{path}" for path in (SUMMARY, LLM_PREDICTIONS)]
-    hub.snapshot(settings.RESULTS_DATASET, patterns, revision=head, local_dir=snapshot)
+    head = snapshot_head(snapshot, patterns, pr)
     legends = load_legends(snapshot)
     written = [
         path
         for task, labeller, pair in product(legends, LABELLERS, PAIRS)
         for path in _write_balanced_pair(snapshot / task / "sentences", pair, labeller, legends[task])
     ]
-    info = api.create_commit(
-        settings.RESULTS_DATASET,
-        repo_type="dataset",
-        operations=tagged_operations(
+    say(
+        commit_to_hub(
             uploads_of(written, snapshot),
-            lambda where: json.loads((snapshot / where / SUMMARY).read_text(encoding="utf-8")),
-        ),
-        commit_message="Score each pair of sentence pools on the cells both hold, at one class mix",
-        parent_commit=head,
-        revision=target,
+            "Score each pair of sentence pools on the cells both hold, at one class mix",
+            parent=head,
+            pr=pr,
+        )
     )
-    say(info.oid)
 
 
 def _write_balanced_pair(
