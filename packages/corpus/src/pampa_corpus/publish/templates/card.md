@@ -31,6 +31,8 @@ Here is a worldmap of the geographic locations covered by the text, regardless o
 
 *Figure: sentences per [H3](https://h3geo.org) cell of about $cell_area km², on a log colour scale.*
 
+The sentences are in 113,773 of these cells. 29% of the captioned photos of [PAMPA Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) are in cells where no sentence is placed.
+
 <details>
 <summary>Maps per source and of the relevant sentences</summary>
 
