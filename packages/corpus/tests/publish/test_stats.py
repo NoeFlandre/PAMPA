@@ -66,6 +66,11 @@ def test_by_continent():
     assert out.rows() == [("europe", 3, 3), ("africa", 1, 1)]
 
 
+def test_by_continent_puts_the_sentences_at_sea_last_however_many():
+    data = _data().with_columns(continent=pl.Series([None, None, None, "africa"], dtype=pl.String))
+    assert stats.by_continent(data).rows() == [("africa", 1, 1), (None, 3, 3)]
+
+
 def test_points():
     out = stats.points(_data()).sort("lat")
     assert out.rows() == [(1.0, 3.0, 2), (2.0, 4.0, 2)]
