@@ -55,8 +55,8 @@ const DESIGNS = {
     }
     S.add(S.draw.line(t10, 44, t10, y - 4, { stroke: C.accent, strokeWidth: 1.2 }));
     text(S, t10, 38.5, '10%', { size: 6.5, color: C.accent, weight: 600, anchor: 'middle' });
-    // chips
-    let cx = 12; for (const [k] of keep) cx += chip(S, k, cx, 152) + 5;
+    // legend: every class with a bar, the dropped one too
+    let cx = 12; for (const [k] of SH) cx += chip(S, k, cx, 152) + 5;
     // right: photo
     cameraIcon(S, 243, 13, 25, 18);
     text(S, 274, 22, 'photo → pixel', { size: 8, weight: 600 });
