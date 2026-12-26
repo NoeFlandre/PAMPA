@@ -12,7 +12,7 @@ $(PACKAGES):
 audit:  ## Known security flaws in every package's locked libraries (needs the network)
 	set -e; for package in $(PACKAGES); do $(MAKE) -C packages/$$package audit; done
 
-# Not part of `check`: a site that is down must not fail a pull request.
+# Not part of `check`: a site that is down must not fail a pull request. The Readers workflow runs both every week.
 links:  ## Open every link of the website, the READMEs and the dataset cards (needs the network)
 	cd packages/common && uv run python -m pampa_common.links ../..
 
