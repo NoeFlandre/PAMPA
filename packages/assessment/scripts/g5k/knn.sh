@@ -25,4 +25,4 @@ rm -rf "$HF_HOME"
 run knn-embed --model-dir "$W/harrier"
 run knn
 run knn-places
-cp -r "$R/knn" "$R/knn_places" "$R/embedded.json" "$ROOT/"
+cp -R "$R/knn" "$R/knn_places" "$R/embedded.json" "$ROOT/"
