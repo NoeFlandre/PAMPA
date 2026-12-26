@@ -19,9 +19,18 @@ from photos_explorer.search import HarrierEncoder
 
 SAMPLE_REPO = "NoeFlandre/PAMPA-Photos"
 SAMPLE_FOLDER = "explorer"  # the sample is this folder of the photo dataset
+# The commit of the dataset to read, so a restart never picks up newer data. Update it to show a new sample.
+SAMPLE_REVISION = "29a5b1c43f018a9641f255f4307b8958bfee634b"
 DATA = Path(
     os.environ.get("EXPLORER_DATA")
-    or Path(snapshot_download(SAMPLE_REPO, repo_type="dataset", allow_patterns=f"{SAMPLE_FOLDER}/*"))
+    or Path(
+        snapshot_download(
+            SAMPLE_REPO,
+            repo_type="dataset",
+            revision=SAMPLE_REVISION,
+            allow_patterns=f"{SAMPLE_FOLDER}/*",
+        )
+    )
     / SAMPLE_FOLDER
 )
 corpus = Corpus(DATA)
