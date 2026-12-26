@@ -8,7 +8,7 @@ make card      # the dataset card on the Hub against the Hub files
 
 | Check | Tool | What it enforces |
 |---|---|---|
-| Format and lint | ruff, every rule (`select = ["ALL"]`) | one style; Google docstrings; complexity at most 5 per function; `huggingface_hub` only in `pampa_common.hub`, where every write goes to a pull request (also checked by `.github/scripts/one-door.sh`) |
+| Format and lint | ruff, every rule (`select = ["ALL"]`) | one style; Google docstrings; complexity at most 5 per function; `huggingface_hub` only in `pampa_common.hub`, where every write goes to a pull request (checked by `.github/scripts/one-door.sh`) |
 | Types | ty, every rule an error | every signature typed, `Any` only for raw JSON and Hub rows |
 | Architecture | import-linter (`make imports`) | layers (command line, Hub client, shared basics), no import cycle, torch, transformers and vLLM only in the GPU steps |
 | Dependencies | deptry (`make deps`) | every import declared, every declared dependency used |

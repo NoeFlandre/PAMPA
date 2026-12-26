@@ -152,9 +152,8 @@ extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, w
 allow-star-arg-any = true  # **kwargs passed through to matplotlib
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG", "TID251", "TID252"]
+"tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG", "TID252"]
 "space/tests/**" = ["D", "ANN", "S101", "PLR2004", "INP001", "SLF001", "ARG"]
-"space/**" = ["TID251"]  # the Space is its own project: it reads its data repository with huggingface_hub
 # Gradio hands an event's inputs to its handler positionally.
 "space/corpus_explorer/ui.py" = ["PLR0917", "FBT001"]
 # Typer reads the options from the signature; the scratch folders are node-local /tmp on Grid'5000.
