@@ -11,23 +11,21 @@ from __future__ import annotations
 
 import io
 import json
-import re
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import polars as pl
 from pampa_common import countries
-from pampa_common.card import code_reference
+from pampa_common.card import code_reference, newest_version, table
 from pampa_common.citation import dataset_cff
-from pampa_common.skeleton import changes, missing_legends
+from pampa_common.skeleton import require
 
 from pampa_photos import (
     attribution,
     hub,
     layout,
     location,
-    markdown,
     packs,
     stac,
 )
@@ -51,7 +49,6 @@ CARD_FOLDERS = ("index", FLAGS_DIR, "scores", "captions")  # what the card is bu
 # (`python -m pampa_common.skeleton write dataset/README.md dataset/card.skeleton`).
 SKELETON = "card.skeleton"
 CITATION = "CITATION.cff"
-_CHANGELOG_ROW = re.compile(r"^\| (v\d+(?:\.\d+)*) \| \d{4}-\d{2}-\d{2} \|", re.MULTILINE)
 TOP_LICENSES = 8
 NO_SHAPE = pl.DataFrame(schema={"platform": pl.String, "edge_score": pl.Float64, "is_360": pl.Boolean})
 NO_SCORES = pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String, SCORE: pl.Float64})
@@ -94,7 +91,7 @@ def platform_table(index: pl.DataFrame) -> str:
         [r["platform"], "n/a" if r["median_kb"] is None else f"{r['median_kb']:.0f} KB"]
         for r in per.iter_rows(named=True)
     ]
-    return markdown.table(["platform", "median size"], rows)
+    return table(["platform", "median size"], rows)
 
 
 def _median_words(lengths: pl.DataFrame, name: str) -> pl.DataFrame:
@@ -149,7 +146,7 @@ def summary_table(
         "words per caption, Gemma (median)",
         "words per caption, LFM (median)",
     ]
-    return markdown.table(headers, [*rows, _summary_row("**all**", total)])
+    return table(headers, [*rows, _summary_row("**all**", total)])
 
 
 def coverage(*, stored: int, embedded: int, gemma: int, lfm: int) -> str:
@@ -166,7 +163,7 @@ def status_table(index: pl.DataFrame) -> str:
     """Every status and the number of photos with it."""
     counts = index.group_by("status").len().sort(["len", "status"], descending=[True, False])
     rows = [[r["status"], f"{r['len']:,}"] for r in counts.iter_rows(named=True)]
-    return markdown.table(["status", "photos"], rows)
+    return table(["status", "photos"], rows)
 
 
 def continent_table(index: pl.DataFrame) -> str:
@@ -178,7 +175,7 @@ def continent_table(index: pl.DataFrame) -> str:
         .sort([pl.col("continent").is_null(), "len", "continent"], descending=[False, True, False])
     )
     rows = [[r["continent"] or "empty (at sea)", f"{r['len']:,}"] for r in counts.iter_rows(named=True)]
-    return markdown.table(["continent", "photos"], [*rows, ["**all**", f"{stored.height:,}"]])
+    return table(["continent", "photos"], [*rows, ["**all**", f"{stored.height:,}"]])
 
 
 def citation(card_text: str) -> str:
@@ -190,7 +187,7 @@ def citation(card_text: str) -> str:
         repo_id=hub.REPO,
         title=stac.TITLE,
         abstract=stac.DESCRIPTION,
-        version=_CHANGELOG_ROW.findall(card_text)[0],
+        version=newest_version(card_text),
         licenses=[],
         keywords=stac.KEYWORDS,
     )
@@ -225,7 +222,7 @@ def license_table(index: pl.DataFrame) -> str:
         .head(TOP_LICENSES)
     )
     rows = [[r["license"], f"{r['len']:,}"] for r in counts.iter_rows(named=True)]
-    return markdown.table(["license", "stored photos"], rows)
+    return table(["license", "stored photos"], rows)
 
 
 def _license_name(raw: str | None) -> str:
@@ -300,7 +297,7 @@ def shape_table(shape: pl.DataFrame) -> str:
         [r["platform"], f"{r['candidates']:,}", f"{r['flagged'] / r['checked']:.2%}"]
         for r in per.iter_rows(named=True)
     ]
-    return markdown.table(["platform", "2:1 candidates", "share"], rows)
+    return table(["platform", "2:1 candidates", "share"], rows)
 
 
 LOCATION_FLAGS = [name for name, dtype in location.COLUMNS.items() if dtype == pl.Boolean]
@@ -314,7 +311,7 @@ def location_table(flags: pl.DataFrame) -> str:
         checked = values.len() - values.null_count()
         flagged = int(values.sum())
         rows.append([f"`{name}`", f"{flagged:,}", f"{flagged / checked:.2%}" if checked else "n/a"])
-    return markdown.table(["flag", "photos", "share"], rows)
+    return table(["flag", "photos", "share"], rows)
 
 
 def landscape_score_table(scores: pl.DataFrame, thresholds: dict[str, tuple[float, ...]]) -> str:
@@ -325,7 +322,7 @@ def landscape_score_table(scores: pl.DataFrame, thresholds: dict[str, tuple[floa
         mine = scores.filter(pl.col("platform") == source)[SCORE]
         kept = [f"{int((mine >= t).sum()):,}" for t in values]
         rows.append([source, " / ".join(f"{t:.3g}" for t in values), *kept])
-    return markdown.table(headers, rows)
+    return table(headers, rows)
 
 
 def caption_stats(index: pl.DataFrame, captioned: set[str]) -> dict[str, str]:
@@ -345,7 +342,7 @@ def caption_stats(index: pl.DataFrame, captioned: set[str]) -> dict[str, str]:
     return {
         "captioned_photos": f"{int(stored['captioned'].sum()):,}",
         "captioned_shards": f"{len(captioned):,}",
-        "caption_table": markdown.table(["platform", "stored photos", "captioned", "share"], rows),
+        "caption_table": table(["platform", "stored photos", "captioned", "share"], rows),
     }
 
 
@@ -399,7 +396,7 @@ def caption_text_stats(lengths: pl.DataFrame) -> dict[str, str]:
         "caption_words_total": f"{int(words.sum()):,}",
         "caption_chars_total": f"{int(lengths['chars'].sum()):,}",
         "caption_words_range": "n/a" if words.is_empty() else f"{words.min():,} to {words.max():,}",
-        "caption_length_table": markdown.table(headers, rows),
+        "caption_length_table": table(headers, rows),
     }
 
 
@@ -422,7 +419,7 @@ def agreement_placeholders(data: dict[str, Any] | None) -> dict[str, str]:
         "agreement_mean": f"{data['mean']:.3f}",
         "agreement_random_mean": f"{data['random_mean']:.3f}",
         "agreement_revision": str(data.get("revision", ""))[:7],
-        "agreement_table": markdown.table(
+        "agreement_table": table(
             ["platform", "mean", "median", "5th percentile", "random pairs, mean"], platforms
         ),
     }
@@ -587,17 +584,6 @@ def write_card(root: Path, card_dir: Path) -> Path:
     )
 
 
-class CardStructureError(ValueError):
-    """A card that leaves the frozen `SKELETON`, or with a table or figure without a legend."""
-
-
-def _check_structure(text: str) -> None:
-    """Raise `CardStructureError` if the card leaves its skeleton, or has a table or figure without legend."""
-    snapshot = (CARD_DIR / SKELETON).read_text(encoding="utf-8")
-    if found := changes(text, snapshot) + [f"no legend: {line}" for line in missing_legends(text)]:
-        raise CardStructureError("\n".join(found))
-
-
 def main(*, no_upload: bool = False) -> None:
     """Write the dataset card and its STAC Collection, and upload them, unless `no_upload`.
 
@@ -611,7 +597,7 @@ def main(*, no_upload: bool = False) -> None:
     root = hub.download_folders(CARD_FOLDERS, work_root() / "card", hub.head())
     card = write_card(root, CARD_DIR)
     text = card.read_text(encoding="utf-8")
-    _check_structure(text)
+    require(text, (CARD_DIR / SKELETON).read_text(encoding="utf-8"))
     index = pl.scan_parquet(root / "index" / "*.parquet")
     collection = stac.write(index, CARD_DIR, hub.REPO, datetime.now(UTC))
     cff = CARD_DIR / CITATION
