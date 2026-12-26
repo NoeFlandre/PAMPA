@@ -31,7 +31,7 @@ def _stub(monkeypatch: pytest.MonkeyPatch, module: object, value: object, *names
 
 
 class _Frame:
-    """A stand-in table of ``height`` rows: every method and column returns it, writes do nothing."""
+    """A stand-in table of ``height`` rows: every method and column returns it, writes make empty files."""
 
     def __init__(self, height: int = 5) -> None:
         self.height = height
@@ -41,6 +41,9 @@ class _Frame:
 
     def __getitem__(self, _key: str) -> Any:
         return self
+
+    def write_parquet(self, path: Path) -> None:
+        path.touch()
 
 
 def _polars(frame: _Frame) -> SimpleNamespace:
