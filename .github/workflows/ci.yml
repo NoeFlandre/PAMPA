@@ -96,12 +96,14 @@ jobs:
           uv venv /tmp/wheel
           uv pip install --python /tmp/wheel --no-deps dist/*.whl
           /tmp/wheel/bin/python -c "import $MODULE"
-      # Only the types and the tests depend on the Python version. Main runs the rest again all the same.
+      # Only the types and the tests depend on the Python version. Main runs the rest again all the same, but not the
+      # Space (HAS_SPACE=): it has a Python of its own, and its checks put the package's environment back on the
+      # Python of .python-version, under the tests that run beside them.
       - name: The other supported Pythons
         if: ${{ !cancelled() }}
         env:
           PYTHONS: ${{ matrix.package == 'common' && '3.11 3.12 3.14' || '3.14' }}
-          TARGETS: ${{ github.event_name == 'push' && 'check' || 'type crap' }}  # crap runs the tests
+          TARGETS: ${{ github.event_name == 'push' && 'check HAS_SPACE=' || 'type crap' }}  # crap runs the tests
         run: |
           failed=0
           for python in $PYTHONS; do
