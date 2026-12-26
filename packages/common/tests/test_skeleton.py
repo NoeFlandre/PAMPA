@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from pampa_common import skeleton as module
-from pampa_common.skeleton import changes, missing_legends, skeleton
+from pampa_common.skeleton import CardStructureError, changes, missing_legends, require, skeleton
 
 CARD = """---
 license: cc-by-4.0
@@ -188,3 +188,17 @@ def test_check_says_that_a_card_keeps_its_structure(tmp_path: Path, capsys):
 
     assert module.main(["check", str(card), str(snapshot)]) == 0
     assert capsys.readouterr().out == f"{card} keeps the structure of {snapshot}\n"
+
+
+LEGENDED = "## Rows\n\nPer source:\n\n| Source |\n|---|\n\n*Table: rows.*\n"
+
+
+def test_a_card_that_keeps_its_structure_and_legends_is_accepted():
+    require(LEGENDED, skeleton(LEGENDED))
+
+
+def test_a_card_is_refused_with_every_change_and_missing_legend():
+    card = LEGENDED.replace("## Rows", "## Lines").replace("*Table: rows.*", "")
+    with pytest.raises(CardStructureError) as refused:
+        require(card, skeleton(LEGENDED))
+    assert str(refused.value).endswith("-## Rows\n+## Lines\n | Source |\nno legend: | Source |")

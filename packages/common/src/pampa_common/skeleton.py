@@ -90,6 +90,21 @@ def missing_legends(card: str) -> list[str]:
     ]
 
 
+class CardStructureError(ValueError):
+    """A card that leaves its frozen skeleton, or with a table or figure without a legend."""
+
+
+def require(card: str, snapshot: str) -> None:
+    """Refuse ``card`` when its structure is not ``snapshot``'s, or a table or figure has no legend.
+
+    Raises:
+        CardStructureError: with the headings and table rows added (+) or dropped (-), and the first line
+            of each table or figure without an intro before it and a caption after it.
+    """
+    if found := changes(card, snapshot) + [f"no legend: {line}" for line in missing_legends(card)]:
+        raise CardStructureError("\n".join(found))
+
+
 def _report(found: list[str], fine: str) -> int:
     """Print ``found``, or ``fine`` when it is empty; return the exit status."""
     for line in found or [fine]:
