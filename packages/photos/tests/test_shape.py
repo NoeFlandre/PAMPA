@@ -42,7 +42,7 @@ def _rows(rows) -> pl.DataFrame:
     """A flags table from rows (platform, photo_id, shard number, edge score or None)."""
     measured = pl.DataFrame(
         [
-            (platform, photo_id, f"data/{platform}/shard-{number:05d}.parquet", 2000, 1000, score)
+            (platform, photo_id, f"{platform}/shard-{number:05d}.parquet", 2000, 1000, score)
             for platform, photo_id, number, score in rows
         ],
         schema=["platform", "photo_id", "shard", "width", "height", "edge_score"],
@@ -101,11 +101,11 @@ def test_check_keeps_a_row_for_every_readable_image_and_scores_only_the_2_to_1_o
             ),
         )
     )
-    flags = shape.check(table, "data/flickr/shard-00007.parquet")
+    flags = shape.check(table, "flickr/shard-00007.parquet")
     assert flags.schema == shape.FLAGS_SCHEMA
     assert flags["photo_id"].to_list() == ["1", "2"]
     assert flags["edge_score"].is_null().to_list() == [False, True]
-    assert flags["shard"].unique().to_list() == ["data/flickr/shard-00007.parquet"]
+    assert flags["shard"].unique().to_list() == ["flickr/shard-00007.parquet"]
 
 
 def test_the_threshold_is_the_quantile_of_the_mapillary_2_to_1_photos():
@@ -185,7 +185,7 @@ def test_sweep_measures_only_the_shards_not_covered(tmp_path, hub_root, monkeypa
     check = shape.check
     monkeypatch.setattr(shape, "check", lambda table, shard: measured.append(shard) or check(table, shard))
     flags = shape.sweep(api, api, tmp_path / "work").sort("platform")
-    assert measured == ["data/flickr/shard-00000.parquet"]  # mapillary is not measured again
+    assert measured == ["flickr/shard-00000.parquet"]  # mapillary is not measured again
     assert flags["photo_id"].to_list() == ["2", "1"]
     assert flags["is_360"].to_list() == [True, True]
     assert shape.read_flags(api, api).sort("platform").equals(flags)
@@ -202,9 +202,20 @@ def test_sweep_drops_the_flags_of_shards_no_longer_on_the_hub(tmp_path, hub_root
     shape.sweep(api, api, tmp_path / "work")
     (hub_root / "data/mapillary/shard-00001.parquet").unlink()  # resharded or removed since the last sweep
     flags = shape.sweep(api, api, tmp_path / "work")
-    assert flags["shard"].to_list() == ["data/mapillary/shard-00000.parquet"]
-    assert shape.read_flags(api, api)["shard"].to_list() == ["data/mapillary/shard-00000.parquet"]
+    assert flags["shard"].to_list() == ["mapillary/shard-00000.parquet"]
+    assert shape.read_flags(api, api)["shard"].to_list() == ["mapillary/shard-00000.parquet"]
     assert api.deletes == [f"{FLAGS_DIR}/mapillary/shards-00000-00001.parquet"]
+
+
+def test_flags_written_with_the_data_folder_in_their_shard_are_read_without_it(tmp_path, hub_root):
+    source = put(tmp_path / "src" / "a.parquet", data_shard([("mapillary", "1", _square())]))
+    api = FakeHub(hub_root, {"data/mapillary/shard-00000.parquet": source})
+    flags = shape.sweep(api, api, tmp_path / "work")
+    old = flags.with_columns(shard="data/" + pl.col("shard"))
+    old.write_parquet(hub_root / f"{FLAGS_DIR}/mapillary/shards-00000-00000.parquet")
+    uploads = len(api.uploads)
+    assert shape.sweep(api, api, tmp_path / "work").equals(flags)
+    assert len(api.uploads) == uploads  # the shard is still covered: nothing is measured again
 
 
 def test_sweep_with_nothing_stale_or_pending_commits_nothing(tmp_path, hub_root):
