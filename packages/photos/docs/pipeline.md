@@ -65,3 +65,34 @@ minutes. A rate-limited commit (429) waits and tries again.
 
 `fetch` resumes: photos already on the Hub with status `ok`, or refused for good (`http_403`, `http_404`,
 `http_410`), are skipped. The captions resume from the Hub: a shard with a caption file is never captioned again.
+
+## Memory
+
+Every step that needs no GPU runs on a computer with 16 GB of memory. The highest use of memory, on the tables of
+all 8.9 million photos:
+
+| Step | Memory |
+|---|---|
+| `landscape-embeddings` | 8.3 GB |
+| `index` | 8.1 GB |
+| `explorer assemble` | 7.6 GB |
+| `explorer thumbs`, 8 processes at once | 7.3 GB |
+| `explorer plan` | 7.1 GB |
+| `cap` | 6.8 GB |
+| `explorer means` | 6.5 GB |
+| `explorer counts` | 5.9 GB |
+| `location` | 5.7 GB |
+| | `manifest` | 4.4 GB |
+| `caption-similarity` | 4.3 GB |
+| `landscape-mosaic` | 4.3 GB |
+| `landscape` | 3.4 GB |
+| `card` | 3.2 GB |
+| `caption-counts` | 3.2 GB |
+| `maps` | 2.8 GB |
+| `explorer captions` | 2.6 GB |
+| `verify` | 2.1 GB |
+
+The steps of the explorer hold a part of their result at a time. `explorer means` reads the caption embeddings
+(35 GB) four times, once for each 300,000 sums, so keep them on a local disk. `explorer all` makes the thumbnails and
+reads the captions together: add the two numbers. `--workers` and `--parts` set how many image shards are in memory
+at once, about 100 MB each: 8 and 8, the defaults, fit 16 GB.
