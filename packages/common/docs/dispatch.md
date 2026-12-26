@@ -15,6 +15,9 @@ submits it. It makes the same promises to every project:
 * **A silent site is left alone.** Its jobs are neither lost nor judged, and the other sites go on.
 * **A cluster that fails twice in a row** (OAR refuses the job, or the job dies without doing anything) is left
   alone for two hours, then tried again.
+* **A home is never filled.** Each cycle reads the storage quota of every site. A site with less than 1 GB left under
+  its soft limit gets no new job and no new work, and the other sites take over what it had not started. Its running
+  jobs finish. It is used again as soon as there is room.
 * **A launcher that cannot work stops.** After five failures in a row no other is queued.
 * **The policy holds.** No job in the default queue crosses 09:00 or 19:00 Paris time. By day, those clusters are
   used through the besteffort queue or not at all.

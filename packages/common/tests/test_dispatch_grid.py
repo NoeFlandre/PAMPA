@@ -130,3 +130,11 @@ def test_the_default_runner_gives_the_output_of_a_command():
     assert module.run(["cat"], "text") == "text"
     with pytest.raises(subprocess.CalledProcessError):
         module.run(["false"], "")
+
+
+def test_the_room_left_in_a_home_is_read_and_an_unreadable_answer_raises():
+    runner = Runner("nfs:/home/me  9000000  25000000  100000000  12  0  0\n")
+    assert Grid(runner).room_gb("nancy") == 16.0
+    assert runner.calls[0][0][-1] == "quota -w 2>&1 || true"
+    with pytest.raises(GridError, match="nancy: unreadable storage quota"):
+        Grid(Runner("bash: quota: command not found")).room_gb("nancy")

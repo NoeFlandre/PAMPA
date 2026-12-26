@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -310,3 +311,43 @@ def test_a_silent_site_gets_nothing_and_its_items_go_elsewhere(make, grid):
     make().cycle(NIGHT)
     assert {site for site, _ in grid.submitted} == {"nancy"}
     assert grid.site("nancy").snapshot()["queue"] == ITEMS[:2]
+
+
+def test_a_nearly_full_site_gets_nothing_new_and_its_queue_goes_to_the_others(make, grid):
+    launcher = make(ITEMS[:4], pools=(GRES, MUSA), limits=Limits(items_per_worker=1, queue_depth=2))
+    launcher.cycle(NIGHT)
+    grid.start("nancy", 100)
+    grid.start("sophia", 101)
+    launcher.cycle(NIGHT)
+    assert grid.site("nancy").snapshot()["queue"] == ITEMS[:2]
+    grid.room = {"nancy": 0.5}
+    grid.submitted.clear()
+    for minute in (1, 2):
+        launcher.cycle(NIGHT + minutes(minute))
+    assert grid.site("nancy").snapshot()["queue"] == []
+    assert grid.cancelled == [("nancy", [102])]  # it only waited, the running one finishes
+    assert set(grid.clusters()) <= {"sophia/musa"}
+    grid.end("sophia")
+    grid.room = {}
+    grid.submitted.clear()
+    launcher.cycle(NIGHT + minutes(3))
+    assert "nancy/gres" in grid.clusters()
+
+
+@pytest.mark.parametrize(("room", "prepared"), [(20.5, False), (21.0, True)])
+def test_a_site_is_prepared_only_when_the_environment_fits(make, grid, room, prepared):
+    launcher = make(pools=(GRES,), prepare="bash prepare.sh")
+    launcher.planner.project = replace(launcher.planner.project, prepare_gb=20.0)
+    grid.room = {"nancy": room}
+    launcher.cycle(NIGHT)
+    assert bool(grid.submitted) is prepared
+
+
+def test_a_worker_being_cancelled_does_not_count_and_is_not_cancelled_twice(make, grid):
+    launcher = make(ITEMS[:2], pools=(GRES,))
+    launcher.cycle(NIGHT)
+    for job in launcher.state.jobs:
+        job.cancelled = True  # oardel was asked, and OAR still lists the job
+    grid.room = {"nancy": 0.5}
+    launcher.cycle(NIGHT)
+    assert grid.cancelled == []

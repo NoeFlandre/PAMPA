@@ -51,8 +51,9 @@ def summary(
     now: datetime,
     *,
     silent: Sequence[str],
+    full: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """What the report shows: units done and in all, jobs, sites that did not answer, speed, end."""
+    """What the report shows: units done and in all, jobs, speed, end, and what needs attention."""
     done, total = (sum(pair[n] for pair in groups.values()) for n in (0, 1))
     rate = _rate(state.history, now.timestamp(), done)
     return {
@@ -64,6 +65,7 @@ def summary(
         "jobs": _clusters(state),
         "left_alone": state.health.left_alone(now.timestamp()),
         "silent": list(silent),
+        "full": list(full),
         "rate_per_hour": rate,
         "end": _minute(now + timedelta(hours=(total - done) / rate)) if rate else None,
     }
@@ -95,8 +97,13 @@ def _speed(data: Mapping[str, Any]) -> str:
     return f"speed: {data['rate_per_hour']:.0f} per hour, done around {data['end'] or '-'} (Paris)"
 
 
-def _notes(data: Mapping[str, Any]) -> list[str]:
-    notes = {"left alone after failures": data["left_alone"], "no answer from": data["silent"]}
+def notes(data: Mapping[str, Any]) -> list[str]:
+    """What needs attention, one line each."""
+    notes = {
+        "left alone after failures": data["left_alone"],
+        "no answer from": data["silent"],
+        "nothing new there, storage nearly full": data["full"],
+    }
     return [f"{what}: {', '.join(names)}" for what, names in notes.items() if names]
 
 
@@ -111,7 +118,7 @@ def render(data: Mapping[str, Any]) -> str:
             *_jobs(data["jobs"]),
             "",
             _speed(data),
-            *_notes(data),
+            *notes(data),
         ]
     )
 

@@ -114,6 +114,18 @@ def test_a_launcher_that_cannot_start_gives_up(grid, toy):
     assert "5 launchers in a row failed" in launchers[4].output()
 
 
+def test_a_nearly_full_site_gets_no_job_until_there_is_room(grid, toy):
+    grid.cluster.fill_home("nancy", 24.5)
+    first_look = f"""
+    [ -e "$HOME/toy/looked" ] && rm -f "{grid.cluster.root}/quota-nancy"
+    ls "$HOME/toy/left" > "$HOME/toy/looked"
+    """
+    (toy / "pending.sh").write_text(first_look + PENDING)
+    grid.job(LINE)
+    assert not list((toy / "left").iterdir())
+    assert "nothing new there, storage nearly full: nancy" in grid.cluster.jobs()[0].output()
+
+
 def test_the_dispatcher_starts_at_noon_whatever_the_time_of_the_test(grid):
     """In the hour before 09:00 or 19:00 it submits no job to the default queue, and a test would wait."""
     code = "from pampa_common.dispatch.policy import paris_now; print(paris_now().hour)"

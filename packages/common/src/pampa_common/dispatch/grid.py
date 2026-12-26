@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pampa_common.dispatch import oar, oarnodes, worksite
+from pampa_common.dispatch import oar, oarnodes, storage, worksite
 
 if TYPE_CHECKING:
     from collections import Counter
@@ -74,6 +74,13 @@ class Grid:
     def usage(self, site: str) -> str:
         """The last line of the site's usage-policy check."""
         return self.on(site, f"usagepolicycheck --sites {site} 2>&1 | tail -1").strip()
+
+    def room_gb(self, site: str) -> float:
+        """What the user may still write in a site's home before the quota warns (`storage`)."""
+        room = storage.room_gb(self.on(site, "quota -w 2>&1 || true"))  # it fails when a quota is exceeded
+        if room is None:
+            raise GridError(f"{site}: unreadable storage quota")
+        return room
 
     def submit(self, site: str, request: Request) -> int | None:
         """Submit a job. Its id, or None when OAR refused it."""

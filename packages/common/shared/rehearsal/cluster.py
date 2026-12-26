@@ -37,7 +37,7 @@ COMMANDS = {
     "node": (
         "apptainer", "curl", "hostname", "make", "python3", "rsync", "sleep", "ssh", "zstd",
     ),
-    "frontend": ("oardel", "oarnodes", "oarstat", "oarsub", "usagepolicycheck"),
+    "frontend": ("oardel", "oarnodes", "oarstat", "oarsub", "quota", "usagepolicycheck"),
     "gpu": ("nvidia-smi",),
     "image": ("ct2-transformers-converter", "osmium"),
     "uv": ("uv",),
@@ -349,6 +349,10 @@ class Cluster:
     def serve(self, name: str) -> Path:
         """Where to write the file that the web gives for any address ending in `name`."""
         return self.root / "web" / name
+
+    def fill_home(self, site: str, used_gb: float) -> None:
+        """What `quota` says the user keeps in a site's home, of the 25 GB allowed."""
+        (self.root / f"quota-{site}").write_text(str(round(used_gb * 1e6)))
 
     def lose_next_gpu_job(self) -> None:
         """The next job that asks a model for something dies there, as when its node does."""

@@ -117,6 +117,17 @@ def oarnodes(_args: list[str]) -> None:
     print(path.read_text() if path.exists() else "")
 
 
+def quota(_args: list[str]) -> None:
+    """What a test put in the home (`Cluster.fill_home`), nothing by default. It fails over the limit."""
+    path, limit = CLUSTER.root / f"quota-{SITE}", 25_000_000
+    used = int(path.read_text()) if path.exists() else 4
+    over, grace = ("*", "6days") if used > limit else ("", "")
+    print("Disk quotas for user rehearsal (uid 1000): ")
+    print("     Filesystem  blocks   quota   limit   grace   files   quota   limit   grace")
+    print(f"nfs:/export/home/rehearsal {used}{over} {limit} 100000000 {grace}  120  0  0")
+    raise SystemExit(1 if over else 0)
+
+
 def usagepolicycheck(_args: list[str]) -> None:
     """Nothing breaks the usage policy."""
     print("OK")
