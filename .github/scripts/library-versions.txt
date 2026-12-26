@@ -2,6 +2,7 @@
 # library, folder, version and reason. * stands for every folder, or every version.
 
 huggingface-hub  packages/corpus  1.33.0    SGLang 0.5.20 needs transformers 5.12.1, which refuses version 2
+tokenizers       packages/corpus  0.22.2    SGLang 0.5.20 needs transformers 5.12.1, which refuses version 0.23.3
 cuda-tile        packages/corpus  1.6.0rc5  the version of the SGLang environment, the others follow vLLM
 
 # The engines of the GPU jobs. Only a run on a GPU can show that another version gives the same results.
