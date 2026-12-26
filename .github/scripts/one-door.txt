@@ -19,6 +19,3 @@ packages/photos/scripts/g5k/prepare.sh
 
 # `hf auth token` gives the token that pushes the images.
 .github/scripts/hub-login.sh
-
-# These move to pampa_common.hub next (issue 577).
-packages/photos/src

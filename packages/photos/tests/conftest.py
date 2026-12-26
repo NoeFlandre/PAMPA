@@ -11,8 +11,9 @@ import pyarrow.parquet as pq
 import pytest
 from huggingface_hub import constants
 from pampa_common import countries, worldmap
+from pampa_common.retry import Pacer
 
-from pampa_photos import explorer, hub, links
+from pampa_photos import explorer, links
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,20 +42,8 @@ def hub_root(tmp_path: Path) -> Path:
 
 @pytest.fixture(autouse=True)
 def _no_pacing(monkeypatch):
-    """Tests make no requests to the Hub: no pacer may slow them down (the explorer has its own)."""
-
-    monkeypatch.setattr(hub, "PACER", hub.Pacer(1e9))
-    monkeypatch.setattr(explorer, "_PACER", hub.Pacer(1e9))
-
-
-@pytest.fixture(autouse=True)
-def _offline(monkeypatch):
-    """A test that reaches for the real Hub fails at once, instead of passing only when the network is up."""
-
-    def refuse() -> None:
-        raise AssertionError("tests make no network requests: fake the Hub (see fakes.py)")
-
-    monkeypatch.setattr(hub, "get_session", refuse)
+    """Tests make no requests to the Hub: the explorer's own pacer may not slow them down."""
+    monkeypatch.setattr(explorer, "_PACER", Pacer(1e9))
 
 
 def pytest_configure() -> None:
@@ -64,6 +53,7 @@ def pytest_configure() -> None:
     """
     for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "PHOTOS_PR"):
         os.environ.pop(name, None)
+    os.environ["HF_TOKEN_PATH"] = os.devnull  # for pampa_common.hub
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["CODE_COMMIT"] = "0123abc"  # the commit a job exports (dispatch.sh), named in the footers
     constants.HF_HUB_OFFLINE = True

@@ -1,35 +1,27 @@
-"""End to end: every step of the explorer build, on a tiny dataset, through to a dry-run publish.
+"""End to end: every step of the explorer build, on a tiny dataset, through to the publish.
 
 The dataset is a fake Hub repo with two platforms in three places: Paris and Sydney hold enough open photos
 for the map to show them, Nairobi does not, and one Paris photo is not openly licensed. The steps run in the
-order `explorer all` runs them, each reading what the one before wrote. The publish goes to a fake Hub that
-only records what it is sent. Then the Space loads the sample it would download, and every cell its map shows,
-at every Detail size and for every platform there, lists a photo when it is clicked.
+order `explorer all` runs them, each reading what the one before wrote. Then the Space loads the sample it
+would download, and every cell its map shows, at every Detail size and for every platform there, lists a photo
+when it is clicked.
 """
 
 import io
-import shutil
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast, override
 
 import numpy as np
 import polars as pl
 import pyarrow as pa
 import pytest
-from fakes import FakeHub
+from fake_hub import serve
 from pampa_common import pinned
+from pampa_common.hub import Hub
 from photos_explorer.corpus import Corpus
 from PIL import Image
 
 from pampa_photos import explorer
-from pampa_photos.hub import Revision
+from pampa_photos.hub import REPO, Revision
 
-if TYPE_CHECKING:
-    from huggingface_hub import HfApi
-
-    from pampa_photos.hub import HubFs
-
-REV = Revision("e2e0000")
 PLACES = {"paris": (48.85, 2.35), "sydney": (-33.86, 151.2), "nairobi": (-1.29, 36.82)}
 # (platform, photo id, place, license): Paris and Sydney have 5 open photos each, Nairobi 1.
 PHOTOS = [
@@ -47,28 +39,9 @@ def _jpeg() -> bytes:
     return out.getvalue()
 
 
-class DryRunHub(FakeHub):
-    """The fake dataset repo for reads, and a Hub that records what a publish sends instead of sending it."""
-
-    def __init__(self, root):
-        super().__init__(root)
-        self.sent: list[dict[str, Any]] = []
-
-    @override
-    def list_repo_files(self, repo_id, *, repo_type=None, revision=None):
-        self.revisions.append(revision)
-        return super().list_repo_files(repo_id, repo_type=repo_type)
-
-    def create_repo(self, repo_id, **kwargs):
-        pass
-
-    def upload_folder(self, **kwargs):
-        self.sent.append(kwargs)
-        return SimpleNamespace(pr_url=None)
-
-
 @pytest.fixture
 def dataset(hub_root, write_table, tmp_path, monkeypatch):
+    """The fake Hub with the dataset, and the commit of it to read. A newer one has a broken index."""
     for platform in ("flickr", "mapillary"):
         mine = [(p, i) for p, i, *_ in PHOTOS if p == platform]
         keys = {"platform": [p for p, _ in mine], "photo_id": [i for _, i in mine]}
@@ -107,32 +80,31 @@ def dataset(hub_root, write_table, tmp_path, monkeypatch):
     monkeypatch.setattr(explorer, "LANDMARKS_ATTRIBUTION", attribution.as_uri())
     monkeypatch.setattr(explorer, "LANDMARKS_ATTRIBUTION_SHA256", pinned.checksum(attribution))
     monkeypatch.setattr(explorer, "SPACE_CODE", code)
-    monkeypatch.setattr(explorer.hub, "fetch_bytes", lambda path, **_: (hub_root / path).read_bytes())
-
-    def download_folders(folders, local_dir, revision):
-        for folder in folders:
-            shutil.copytree(hub_root / folder, local_dir / folder)
-        return local_dir
-
-    monkeypatch.setattr(explorer.hub, "download_folders", download_folders)
     monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
-    return DryRunHub(hub_root)
+    files = {p.relative_to(hub_root).as_posix(): p.read_bytes() for p in hub_root.rglob("*.parquet")}
+    with serve(monkeypatch) as fake:
+        revision = Revision(fake.publish(REPO, files))
+        fake.publish(REPO, {"index/part-00000.parquet": b"newer"})
+        yield fake, revision
 
 
-def _build(hub: DryRunHub, out) -> explorer.Options:
-    options = explorer.Options(revision=REV, out=out, workers=1)
+def _build(revision: Revision, out) -> explorer.Options:
+    options = explorer.Options(revision=revision, out=out, workers=1)
     for step in (*explorer.FIRST, "thumbs", "captions", *explorer.LAST):  # the order of `all`
-        explorer.STEPS[step](cast("HfApi", hub), cast("HubFs", hub), options, (0, 1))
+        explorer.STEPS[step](Hub(), Hub(), options, (0, 1))
     return options
 
 
 def test_the_explorer_build_publishes_a_sample_where_every_shown_cell_lists_a_photo(dataset, tmp_path):
-    _build(dataset, tmp_path / "explorer")
+    fake, revision = dataset
+    _build(revision, tmp_path / "explorer")
 
-    sample, code = dataset.sent
-    assert (code["repo_type"], sample["repo_type"]) == ("space", "dataset")
-    assert set(dataset.revisions) == {REV}
-    folder = sample["folder_path"]
+    assert fake.files(explorer.SPACE, "refs/pr/1", kind="spaces") == {"app.py": b""}
+    folder = tmp_path / "downloaded"
+    folder.mkdir()
+    for path, content in fake.files(REPO, "refs/pr/1").items():
+        if path.startswith("explorer/"):
+            (folder / path.removeprefix("explorer/")).write_bytes(content)
     published = {path.name for path in folder.iterdir()}
     assert published >= {"photos.parquet", "thumbs.parquet", "counts.parquet", "means.parquet", "meta.json"}
 
@@ -148,7 +120,8 @@ def test_the_explorer_build_publishes_a_sample_where_every_shown_cell_lists_a_ph
 
 
 def test_a_rerun_of_the_parts_reads_no_photo_again(dataset, tmp_path, monkeypatch):
-    options = _build(dataset, tmp_path / "explorer")
+    _, revision = dataset
+    options = _build(revision, tmp_path / "explorer")
     monkeypatch.setattr(explorer.hub, "fetch_bytes", lambda *_, **__: pytest.fail("read again"))
     for step in ("thumbs", "captions"):
-        explorer.STEPS[step](cast("HfApi", dataset), cast("HubFs", dataset), options, (0, 1))
+        explorer.STEPS[step](Hub(), Hub(), options, (0, 1))

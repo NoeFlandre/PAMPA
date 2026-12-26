@@ -29,6 +29,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import countries, retry
 from pampa_common.log import say
+from pampa_common.retry import Pacer
 
 from pampa_photos import hub, links
 from pampa_photos.config import work_root
@@ -127,7 +128,7 @@ def _call[T](function: Callable[..., T], *args: object, sleep: Callable[[float],
 
 
 def fetch_photo(
-    token: str, photo_id: str, pacer: hub.Pacer, *, sleep: Callable[[float], None] | None = None
+    token: str, photo_id: str, pacer: Pacer, *, sleep: Callable[[float], None] | None = None
 ) -> dict[str, Any] | None:
     """The result of one photo: status ok with its bytes, or a refusal for good. None: failed for now.
 
@@ -188,7 +189,7 @@ def run(
     stored_ids = {photo_id for platform, photo_id in stored if platform == SOURCE}
     chosen = choose(candidates(table), stored_ids, limit)
     sources = chosen.select("photo_id", *SOURCE_COLUMNS).to_dicts()
-    pacer = hub.Pacer(REQUESTS_PER_SECOND)
+    pacer = Pacer(REQUESTS_PER_SECOND)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         results = list(pool.map(lambda s: fetch_photo(token, s["photo_id"], pacer), sources))
 

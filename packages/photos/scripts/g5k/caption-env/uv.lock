@@ -2087,9 +2087,8 @@ name = "pampa-caption-env"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "huggingface-hub" },
     { name = "numpy" },
-    { name = "pampa-common" },
+    { name = "pampa-common", extra = ["hub"] },
     { name = "pillow" },
     { name = "polars" },
     { name = "pyarrow" },
@@ -2100,9 +2099,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "huggingface-hub", specifier = ">=0.34" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "pampa-common", git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=605386c63ecef64902155f90d626bcc3085bf7e4" },
+    { name = "pampa-common", extras = ["hub"], git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e" },
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "pyarrow", specifier = ">=26.0.0" },
@@ -2114,7 +2112,12 @@ requires-dist = [
 [[package]]
 name = "pampa-common"
 version = "0.13.0"
-source = { git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=605386c63ecef64902155f90d626bcc3085bf7e4#605386c63ecef64902155f90d626bcc3085bf7e4" }
+source = { git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e#c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e" }
+
+[package.optional-dependencies]
+hub = [
+    { name = "huggingface-hub" },
+]
 
 [[package]]
 name = "partial-json-parser"

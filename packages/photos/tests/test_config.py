@@ -20,13 +20,6 @@ def test_work_root_defaults_and_reads_environment(monkeypatch, tmp_path):
     assert config.work_root() == tmp_path
 
 
-def test_hf_token_is_read_from_environment_only(monkeypatch):
-    monkeypatch.delenv("HF_TOKEN", raising=False)
-    assert config.hf_token() is None
-    monkeypatch.setenv("HF_TOKEN", "hf_example")
-    assert config.hf_token() == "hf_example"
-
-
 def test_job_work_is_a_folder_per_step_and_grid_job(monkeypatch, tmp_path):
     monkeypatch.setenv("PHOTOS_WORK", str(tmp_path))
     monkeypatch.setenv("OAR_JOB_ID", "7076")

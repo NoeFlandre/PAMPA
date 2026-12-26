@@ -1,18 +1,26 @@
+import time
 from types import SimpleNamespace
 from typing import override
 
-import httpx2
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from fake_hub import serve
 from fakes import FakeHub
-from huggingface_hub import HfApi, HfFileSystem
-from huggingface_hub.errors import EntryNotFoundError
+from pampa_common.hub import EntryNotFoundError
 
 from pampa_photos import hub
 from pampa_photos.contracts import ContractError
 from pampa_photos.hub import REPO
+
+
+class _StatusError(Exception):
+    """An answer of the Hub that is an error, with its HTTP status."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(status)
+        self.response = SimpleNamespace(status_code=status)
 
 
 def _seed(hub_root, names):
@@ -211,63 +219,6 @@ def test_commit_message_is_passed_through(tmp_path, hub_root):
     assert fake.uploads == [("data/a/x.parquet", "exact message")]
 
 
-class _RateLimitError(Exception):
-    """Stands in for the Hub's 429 error: it carries the HTTP response with its status code."""
-
-    def __init__(self, status: int) -> None:
-        super().__init__(f"{status}")
-        self.response = type("Response", (), {"status_code": status})()
-
-
-class _FlakyHub(FakeHub):
-    """Refuses the first `refusals` commits with the given error."""
-
-    def __init__(self, root, refusals: int, error: Exception) -> None:
-        super().__init__(root)
-        self.refusals = refusals
-        self.error = error
-        self.attempts = 0
-
-    @override
-    def create_commit(self, repo_id, operations, *, commit_message, repo_type=None):
-        self.attempts += 1
-        if self.attempts <= self.refusals:
-            raise self.error
-        return super().create_commit(repo_id, operations, commit_message=commit_message, repo_type=repo_type)
-
-
-def test_commit_waits_out_a_rate_limit_and_then_succeeds(tmp_path, hub_root):
-    local = tmp_path / "x.bin"
-    local.write_bytes(b"x")
-    waits = []
-    fake = _FlakyHub(hub_root, refusals=2, error=_RateLimitError(429))
-    hub.commit(fake, [(local, "data/a/x.parquet")], [], "retried", sleep=waits.append)
-    assert fake.attempts == 3
-    assert waits == [hub.COMMIT_FIRST_WAIT_S, 2 * hub.COMMIT_FIRST_WAIT_S]
-    assert fake.uploads == [("data/a/x.parquet", "retried")]
-
-
-def test_commit_gives_up_after_all_attempts(tmp_path, hub_root):
-    local = tmp_path / "x.bin"
-    local.write_bytes(b"x")
-    fake = _FlakyHub(hub_root, refusals=10**6, error=_RateLimitError(429))
-    with pytest.raises(_RateLimitError):
-        hub.commit(fake, [(local, "data/a/x.parquet")], [], "never", sleep=lambda s: None)
-    assert fake.attempts == hub.COMMIT_ATTEMPTS
-    assert fake.uploads == []
-
-
-def test_commit_raises_other_errors_at_once(tmp_path, hub_root):
-    local = tmp_path / "x.bin"
-    local.write_bytes(b"x")
-    waits = []
-    fake = _FlakyHub(hub_root, refusals=1, error=_RateLimitError(500))
-    with pytest.raises(_RateLimitError):
-        hub.commit(fake, [(local, "data/a/x.parquet")], [], "broken", sleep=waits.append)
-    assert fake.attempts == 1
-    assert waits == []
-
-
 def test_read_each_returns_every_file_in_order_with_only_the_columns_asked(tmp_path, hub_root):
     files = {}
     for number in range(20):
@@ -284,9 +235,6 @@ def test_read_each_returns_every_file_in_order_with_only_the_columns_asked(tmp_p
 
 
 def test_read_each_waits_and_retries_a_rate_limited_read(monkeypatch, tmp_path, hub_root):
-    class RateLimitedError(Exception):
-        response = type("Response", (), {"status_code": 429})()
-
     local = tmp_path / "f.parquet"
     pq.write_table(pa.table({"a": [1]}), local)
     api = FakeHub(hub_root, {"data/x/shard-00000.parquet": local})
@@ -296,11 +244,11 @@ def test_read_each_waits_and_retries_a_rate_limited_read(monkeypatch, tmp_path, 
     def flaky(fs, path, columns, revision=None):
         calls.append(path)
         if len(calls) == 1:
-            raise RateLimitedError
+            raise _StatusError(429)
         return real(fs, path, columns, revision)
 
     monkeypatch.setattr(hub, "read_columns", flaky)
-    monkeypatch.setattr(hub.time, "sleep", waits.append)
+    monkeypatch.setattr(time, "sleep", waits.append)
     assert hub.read_each(api, ["data/x/shard-00000.parquet"], ["a"])[0]["a"][0].as_py() == 1
     assert len(calls) == 2
     assert waits == [hub.READ_FIRST_WAIT_S]
@@ -317,7 +265,7 @@ def test_read_each_waits_and_retries_a_read_the_network_or_the_hub_dropped(monke
         return pa.table({"a": [1]})
 
     monkeypatch.setattr(hub, "read_columns", dropped_once)
-    monkeypatch.setattr(hub.time, "sleep", waits.append)
+    monkeypatch.setattr(time, "sleep", waits.append)
     assert hub.read_each(FakeHub(hub_root), ["data/x/shard-00000.parquet"], ["a"])[0]["a"][0].as_py() == 1
     assert len(calls) == 2
     assert waits == [hub.READ_FIRST_WAIT_S]
@@ -372,107 +320,36 @@ def test_stage_writes_a_parquet_file_under_the_folder_of_the_work_dir(tmp_path):
     assert pq.ParquetFile(local).metadata.row_group(0).column(0).compression == "ZSTD"
 
 
-def test_connect_gives_the_api_and_the_file_system_with_the_token(monkeypatch):
-    monkeypatch.setenv("HF_TOKEN", "hf_example")
-    api, fs = hub.connect()
-    assert api.token == "hf_example"  # noqa: S105 - a fake token
-    assert fs._fs.token == "hf_example"  # noqa: S105 - a fake token
-
-
 def test_keyed_statuses_pairs_each_photo_with_its_status():
     table = pa.table({"platform": ["flickr", "mapillary"], "photo_id": ["1", "2"], "status": ["ok", "404"]})
     assert list(hub.keyed_statuses(table)) == [(("flickr", "1"), "ok"), (("mapillary", "2"), "404")]
 
 
-def test_fetch_bytes_gets_one_file_at_a_revision_with_the_token(monkeypatch):
-
-    requests = []
-
-    class Session:
-        def request(self, method, url, *, headers, **_):
-            requests.append((method, url, headers["authorization"]))
-            return httpx2.Response(200, content=b"parquet", request=httpx2.Request(method, url))
-
-    monkeypatch.setattr(hub, "get_session", Session)
-    assert hub.fetch_bytes("index/part-00000.parquet", "hf_test", revision=hub.Revision("v1.0")) == b"parquet"
-    [(method, url, authorization)] = requests
-    assert method == "GET"
-    assert url.endswith(f"/datasets/{REPO}/resolve/v1.0/index/part-00000.parquet")
-    assert authorization == "Bearer hf_test"
+def test_fetch_bytes_gets_a_whole_file_at_a_revision(monkeypatch):
+    with serve(monkeypatch) as fake:
+        old = fake.publish(REPO, {"a.parquet": b"old"})
+        fake.publish(REPO, {"a.parquet": b"new"})
+        assert hub.fetch_bytes("a.parquet") == b"new"
+        assert hub.fetch_bytes("a.parquet", revision=hub.Revision(old)) == b"old"
 
 
-class _StatusError(Exception):
-    def __init__(self, status: int) -> None:
-        super().__init__(status)
-        self.response = type("Response", (), {"status_code": status})()
-
-
-def _snapshots(monkeypatch, *errors):
-    """Fake snapshot_download: raises `errors` in turn, then returns its local_dir; records each call."""
-    calls, pending = [], list(errors)
-
-    def snapshot(repo_id, **kwargs):
-        calls.append((repo_id, kwargs))
-        if pending:
-            raise pending.pop(0)
-        return str(kwargs["local_dir"])
-
-    monkeypatch.setattr(hub, "snapshot_download", snapshot)
-    return calls
-
-
-def test_download_folders_fetches_the_folders_once_at_a_revision(monkeypatch, tmp_path):
-    calls = _snapshots(monkeypatch)
-    local = hub.download_folders(["index", "caption_embeddings"], tmp_path / "hub", hub.Revision("abc123"))
-    [(repo, kwargs)] = calls
+def test_download_folders_fetches_the_folders_at_a_revision(monkeypatch, tmp_path):
+    with serve(monkeypatch) as fake:
+        old = fake.publish(REPO, {"index/a": b"1", "scores/deep/b": b"2", "data/c": b"3"})
+        fake.publish(REPO, {"index/a": b"new"})
+        local = hub.download_folders(["index", "scores"], tmp_path / "hub", hub.Revision(old))
     assert local == tmp_path / "hub"
-    assert repo == REPO
-    assert kwargs["repo_type"] == "dataset"
-    assert kwargs["revision"] == "abc123"
-    assert kwargs["allow_patterns"] == ["index/*", "caption_embeddings/*"]
-    assert kwargs["local_dir"] == tmp_path / "hub"
+    assert (local / "index/a").read_bytes() == b"1"
+    assert (local / "scores/deep/b").read_bytes() == b"2"
+    assert not (local / "data").exists()
 
 
-def test_download_files_backs_off_and_resumes_after_a_timeout_or_a_rate_limit(monkeypatch, tmp_path):
-    calls = _snapshots(monkeypatch, TimeoutError("read"), _StatusError(429), _StatusError(502))
-    waits = []
-    assert hub.download_files(["index/*"], tmp_path, hub.Revision("abc"), sleep=waits.append) == tmp_path
-    assert len(calls) == 4
-    assert waits == [2, 4, 8]
-
-
-def test_download_files_raises_a_permanent_error_at_once(monkeypatch, tmp_path):
-    calls = _snapshots(monkeypatch, _StatusError(404))
-    waits = []
-    with pytest.raises(_StatusError):
-        hub.download_files(["index/*"], tmp_path, hub.Revision("abc"), sleep=waits.append)
-    assert len(calls) == 1
-    assert waits == []
-
-
-def test_download_files_gives_up_after_its_attempts(monkeypatch, tmp_path):
-    calls = _snapshots(monkeypatch, *[TimeoutError("read")] * 3)
-    with pytest.raises(TimeoutError):
-        hub.download_files(["index/*"], tmp_path, hub.Revision("abc"), attempts=3, sleep=lambda _: None)
-    assert len(calls) == 3
-
-
-def test_download_file_fetches_one_file_of_another_repo_and_backs_off_on_a_rate_limit(monkeypatch, tmp_path):
-    calls, pending = [], [_StatusError(429)]
-
-    def download(repo_id, filename, **kwargs):
-        calls.append((repo_id, filename, kwargs))
-        if pending:
-            raise pending.pop(0)
-        return str(kwargs["local_dir"] / filename)
-
-    monkeypatch.setattr(hub, "hf_hub_download", download)
-    waits = []
-    local = hub.download_file("someone/table", "subset.parquet", tmp_path, sleep=waits.append)
+def test_download_file_fetches_one_file_of_another_repo(monkeypatch, tmp_path):
+    with serve(monkeypatch) as fake:
+        fake.publish("someone/table", {"subset.parquet": b"rows"})
+        local = hub.download_file("someone/table", "subset.parquet", tmp_path)
     assert local == tmp_path / "subset.parquet"
-    assert [(repo, name) for repo, name, _ in calls] == [("someone/table", "subset.parquet")] * 2
-    assert calls[0][2]["repo_type"] == "dataset"
-    assert waits == [2]
+    assert local.read_bytes() == b"rows"
 
 
 def test_commit_refuses_a_table_that_breaks_its_contract(tmp_path, hub_root):
@@ -525,120 +402,50 @@ def test_a_public_commit_refuses_an_image_that_may_not_be_shared(tmp_path, hub_r
     assert public.uploads == []
 
 
-class _Recorded:
-    """What huggingface_hub was asked for, in place of the Hub: commits, listings and reads."""
-
-    def __init__(self, monkeypatch) -> None:
-        self.commits, self.listed, self.read = [], [], []
-        monkeypatch.setenv("HF_TOKEN", "hf_example")
-        monkeypatch.setattr(HfApi, "create_commit", self._create_commit)
-        monkeypatch.setattr(HfApi, "list_repo_files", self._list)
-        monkeypatch.setattr(HfApi, "list_repo_tree", self._list)
-        monkeypatch.setattr(HfFileSystem, "open", lambda _, path, mode: self.read.append((path, mode)))
-        monkeypatch.setattr(HfFileSystem, "info", lambda _, path: self.read.append(path) or {"size": 3})
-
-    def _create_commit(self, repo, _operations, **options):
-        self.commits.append((repo, options.get("revision"), options["create_pr"]))
-        opened = f"refs/pr/{len(self.commits)}" if options["create_pr"] else None
-        return SimpleNamespace(pr_revision=opened, pr_url=opened and f"https://hf.co/{opened}")
-
-    def _list(self, repo, *_path, revision=None, **_options):
-        self.listed.append((repo, revision))
-        return []
-
-
-def _new_file(tmp_path):
+def _new_file(tmp_path, content=b"new"):
     local = tmp_path / "new.bin"
-    local.write_bytes(b"new")
+    local.write_bytes(content)
     return local
 
 
-def test_the_first_commit_opens_a_pull_request_and_the_next_ones_join_it(tmp_path, monkeypatch, capsys):
-    asked = _Recorded(monkeypatch)
-    api, _ = hub.connect()
-    for name in ("a.bin", "b.bin", "c.bin"):
-        hub.commit(api, [(_new_file(tmp_path), name)], [], "one step")
-    assert asked.commits == [(REPO, None, True), (REPO, "refs/pr/1", False), (REPO, "refs/pr/1", False)]
-    assert capsys.readouterr().out.count("opened https://hf.co/refs/pr/1 (refs/pr/1)") == 1
+def test_the_commits_of_a_step_share_one_pull_request_and_its_reads_follow(tmp_path, monkeypatch):
+    with serve(monkeypatch) as fake:
+        main = fake.publish(REPO, {"data/a.parquet": b"old"})
+        api, fs = hub.connect()
+        assert hub.file_size(fs, "data/a.parquet") == 3
+        hub.commit(api, [(_new_file(tmp_path, b"newer"), "data/a.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path), "data/b.parquet")], [], "one step")
+        assert len(fake.pulls(REPO)) == 1
+        assert fake.files(REPO) == {"data/a.parquet": b"old"}  # never main
+        assert hub.list_files(api, "data/") == ["data/a.parquet", "data/b.parquet"]
+        assert hub.file_size(fs, "data/a.parquet") == 5
+        with hub.open_file(fs, "data/a.parquet") as handle:
+            assert handle.read() == b"newer"
+        with hub.open_file(fs, "data/a.parquet", revision=hub.Revision(main)) as handle:
+            assert handle.read() == b"old"
 
 
 def test_a_step_joins_the_pull_request_of_the_environment(tmp_path, monkeypatch):
-    asked = _Recorded(monkeypatch)
-    monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
-    api, _ = hub.connect()
-    hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "one step")
-    assert asked.commits == [(REPO, "refs/pr/7", False)]
+    with serve(monkeypatch) as fake:
+        fake.publish(REPO, {"a.bin": b"old"})
+        monkeypatch.setenv("PHOTOS_PR", hub.open_pull_request("Captions"))
+        api, _ = hub.connect()
+        hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "one step")
+        assert [title for _, title, _ in fake.pulls(REPO)] == ["Captions"]
+        assert fake.files(REPO, "refs/pr/1") == {"a.bin": b"new"}
 
 
 def test_each_repo_has_a_pull_request_of_its_own(tmp_path, monkeypatch):
-    asked = _Recorded(monkeypatch)
-    api, _ = hub.connect()
-    for repo in (hub.PRIVATE_REPO, REPO, hub.PRIVATE_REPO):
-        hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "move", repo=repo)
-    assert asked.commits == [
-        (hub.PRIVATE_REPO, None, True),
-        (REPO, None, True),
-        (hub.PRIVATE_REPO, "refs/pr/1", False),
-    ]
-
-
-def test_an_upload_that_asks_for_its_own_pull_request_gets_it(monkeypatch):
-    asked = _Recorded(monkeypatch)
-    monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
-    api, _ = hub.connect()
-    api.create_commit(REPO, [], commit_message="sample", create_pr=True)
-    api.create_commit(REPO, [], commit_message="shard", revision=None, create_pr=None)
-    assert asked.commits == [(REPO, None, True), (REPO, "refs/pr/7", False)]
-
-
-def test_a_step_reads_main_until_it_has_a_pull_request_then_the_pull_request(tmp_path, monkeypatch):
-    asked = _Recorded(monkeypatch)
-    api, fs = hub.connect()
-
-    def read() -> None:
-        api.list_repo_files(REPO, repo_type="dataset")
-        hub.list_files(api, "data/")
-        api.list_repo_files(REPO, revision="v1.0")
-        hub.open_file(fs, "data/a.parquet")
-        hub.open_file(fs, "data/a.parquet", revision=hub.Revision("v1.0"))
-        fs.open("buckets/me/raw.parquet")
-        assert hub.file_size(fs, "data/a.parquet") == 3
-
-    read()
-    assert asked.listed == [(REPO, None), (REPO, None), (REPO, "v1.0")]
-    assert asked.read == [
-        (f"datasets/{REPO}/data/a.parquet", "rb"),
-        (f"datasets/{REPO}@v1.0/data/a.parquet", "rb"),
-        ("buckets/me/raw.parquet", "rb"),
-        f"datasets/{REPO}/data/a.parquet",
-    ]
-    hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "one step")
-    asked.listed.clear()
-    asked.read.clear()
-    read()
-    assert asked.listed == [(REPO, "refs/pr/1"), (REPO, "refs/pr/1"), (REPO, "v1.0")]
-    assert asked.read == [
-        (f"datasets/{REPO}@refs/pr/1/data/a.parquet", "rb"),
-        (f"datasets/{REPO}@v1.0/data/a.parquet", "rb"),
-        ("buckets/me/raw.parquet", "rb"),
-        f"datasets/{REPO}@refs/pr/1/data/a.parquet",
-    ]
+    with serve(monkeypatch) as fake:
+        for repo in (hub.PRIVATE_REPO, REPO):
+            fake.publish(repo, {"README.md": b"card"})
+        api, _ = hub.connect()
+        for repo in (hub.PRIVATE_REPO, REPO, hub.PRIVATE_REPO):
+            hub.commit(api, [(_new_file(tmp_path), "a.bin")], [], "move", repo=repo)
+        assert [len(fake.pulls(repo)) for repo in (hub.PRIVATE_REPO, REPO)] == [1, 1]
 
 
 def test_head_is_the_pull_request_of_the_environment_else_main(monkeypatch):
     assert hub.head() == "main"
     monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
     assert hub.head() == "refs/pr/7"
-
-
-def test_open_pull_request_opens_an_empty_one_on_the_dataset(monkeypatch):
-    asked = []
-
-    def create(api, repo, *, title, repo_type):
-        asked.append((api.token, repo, title, repo_type))
-        return SimpleNamespace(git_reference="refs/pr/12")
-
-    monkeypatch.setenv("HF_TOKEN", "hf_example")
-    monkeypatch.setattr(HfApi, "create_pull_request", create)
-    assert hub.open_pull_request("Captions") == "refs/pr/12"
-    assert asked == [("hf_example", REPO, "Captions", "dataset")]
