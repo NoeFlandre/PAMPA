@@ -58,8 +58,9 @@ def area(m2: float) -> str:
     return f"{m2 / KM2:,.1f} km²"
 
 
-def _areas(q: dict[str, float]) -> str:
-    """The polygon area quantiles in two short sentences."""
+def area_text(areas: pl.DataFrame) -> str:
+    """The polygon area quantiles (``stats.polygon_areas``) in two short sentences."""
+    q = areas.row(0, named=True)
     return (
         f"the median polygon covers {area(q['p50'])}. "
         f"Half of them cover between {area(q['p25'])} and {area(q['p75'])}."
@@ -281,10 +282,33 @@ def _folders(ctx: Context) -> tuple[str, ...]:
     return tuple(dict.fromkeys((*pca, *extras, *worldcover, *english)))
 
 
-def _shares(ctx: Context) -> dict[str, Column]:
+def _shares(by_source: pl.DataFrame) -> dict[str, Column]:
     """The share columns ``by_source`` has, in table order."""
     shares = LFM_SHARES | GEMMA_SHARES
-    return {name: shares[name] for name in _SHARE_ORDER if name in ctx.by_source.columns}
+    return {name: shares[name] for name in _SHARE_ORDER if name in by_source.columns}
+
+
+def source_table(by_source: pl.DataFrame) -> str:
+    """The card's table of ``stats.by_source``."""
+    columns: dict[str, Column] = {
+        "source": ("Source", str),
+        "sentences": ("Sentences", fmt),
+        "words": ("Words", fmt),
+        "polygons": ("Polygons", fmt),
+        "languages": ("Languages", fmt),
+        "regions": ("Regions", fmt),
+    }
+    return table(_bold_total(by_source, "source"), columns | _shares(by_source))
+
+
+def continent_table(continents: pl.DataFrame) -> str:
+    """The card's table of ``stats.by_continent``."""
+    columns: dict[str, Column] = {
+        "continent": ("Continent", lambda name: name or "empty (at sea)"),
+        "sentences": ("Sentences", fmt),
+        "polygons": ("Linked polygons", fmt),
+    }
+    return table(continents, columns)
 
 
 def _configs(ctx: Context) -> list[dict[str, Any]]:
@@ -416,6 +440,21 @@ def _kind(translation: Translation, kind: str) -> int:
     return int(translation.kinds.filter(pl.col("translation") == kind)["sentences"].sum())
 
 
+def kinds_table(kinds: pl.DataFrame) -> str:
+    """The card's table of ``stats.translation_kinds``."""
+    return table(kinds, {"translation": ("`translation`", _code), "sentences": ("Sentences", fmt)})
+
+
+def flags_table(flags: pl.DataFrame) -> str:
+    """The card's table of ``stats.translation_flags``."""
+    columns: dict[str, Column] = {
+        "flag": ("Check", str),
+        "sentences": ("Sentences", fmt),
+        "share": ("Share of translated", pct),
+    }
+    return table(flags, columns)
+
+
 def _translation_values(ctx: Context, translation: Translation) -> dict[str, str]:
     return {
         "repo_id": ctx.repo_id,
@@ -430,13 +469,8 @@ def _translation_values(ctx: Context, translation: Translation) -> dict[str, str
         "model_url": f"https://huggingface.co/{translation.model}",
         "model_tree": f"https://huggingface.co/{translation.model}/tree/{translation.revision}",
         "model_short": translation.revision[:7],
-        "kinds": table(
-            translation.kinds, {"translation": ("`translation`", _code), "sentences": ("Sentences", fmt)}
-        ),
-        "flags": table(
-            translation.flags,
-            {"flag": ("Check", str), "sentences": ("Sentences", fmt), "share": ("Share of translated", pct)},
-        ),
+        "kinds": kinds_table(translation.kinds),
+        "flags": flags_table(translation.flags),
     }
 
 
@@ -647,27 +681,9 @@ def _render(ctx: Context) -> str:
         cell_area=geo.cell_area_km2(),
         top_languages=TOP_LANGUAGES,
         example_language="fra_Latn" if "fra_Latn" in languages else languages[0],
-        by_source=table(
-            _bold_total(ctx.by_source, "source"),
-            {
-                "source": ("Source", str),
-                "sentences": ("Sentences", fmt),
-                "words": ("Words", fmt),
-                "polygons": ("Polygons", fmt),
-                "languages": ("Languages", fmt),
-                "regions": ("Regions", fmt),
-            }
-            | _shares(ctx),
-        ),
-        continents=table(
-            ctx.continents,
-            {
-                "continent": ("Continent", lambda name: name or "empty (at sea)"),
-                "sentences": ("Sentences", fmt),
-                "polygons": ("Linked polygons", fmt),
-            },
-        ),
-        areas=_areas(ctx.areas.row(0, named=True)),
+        by_source=source_table(ctx.by_source),
+        continents=continent_table(ctx.continents),
+        areas=area_text(ctx.areas),
         code_url=ctx.code_url,
         explorer_space=EXPLORER_SPACE,
         **label_counts(ctx.labels),

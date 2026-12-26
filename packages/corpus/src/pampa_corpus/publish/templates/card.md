@@ -194,7 +194,7 @@ The two models agree on $agree_share of the $both_decided sentences that both la
 <summary>More details</summary>
 
 * **Language labels.** A label is an ISO 639-3 code and a script. The corpus has $languages. Some have more than one script, so there are $labels labels. A web sentence has the label of its page.
-* **Polygons since v5.0.** [`pampa-corpus rebuild`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus) takes the polygons and their links to text from the extracts. 79 web pages (2,399 sentences) keep their v4.0.2 polygons. [`provenance/v5/rebuild.json`](https://huggingface.co/datasets/$repo_id/blob/main/provenance/v5/rebuild.json) lists them, and [#307](https://github.com/NoeFlandre/PAMPA/issues/307) tracks the fix.
+* **Polygons since v5.0.** [`pampa-corpus rebuild`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus) takes the polygons and their links to text from the extracts. 79 web pages (2,399 sentences) keep their v4.0.2 polygons. [`provenance/v5/rebuild.json`](https://huggingface.co/datasets/$repo_id/blob/main/provenance/v5/rebuild.json) counts them, and [#307](https://github.com/NoeFlandre/PAMPA/issues/307) tracks the fix.
 * **Polygons with text.** $polygons_with_text of the $polygons polygons in `shapes` have text. The other polygons stay in `shapes`.
 * **Repair (v4.0).** Gemma labelled its failed sentences again, with thinking. LFM2.5 did not, because the retries scored below the bar of the benchmark. [ADR 0004](https://github.com/NoeFlandre/PAMPA/blob/cda86c56165917f47fc71f14ff384cd332d87fe5/docs/adr/0004-repair-failed-labels.md) gives the rules. `labels/rounds.json` gives the settings of each round.
 * **Code.** $code_url

@@ -53,6 +53,11 @@ def test_a_broken_invariant_is_reported_with_its_folder(tmp_path, changes, probl
     assert contracts.problems(tmp_path) == [f"data/website/eng_Latn: {problem}"]
 
 
+def test_a_polygon_may_repeat_in_a_table_that_links_polygons_to_documents(tmp_path):
+    _shard(tmp_path / "links", polygon_id=["way/1", "way/1"], document_id=["a", "b"])
+    assert contracts.problems(tmp_path) == []
+
+
 def test_a_value_repeated_across_the_shards_of_a_folder_is_reported(tmp_path):
     _shard(tmp_path / "unlabelled", "train-00000-of-00002.parquet")
     _shard(tmp_path / "unlabelled", "train-00001-of-00002.parquet", id=["b", "c"])

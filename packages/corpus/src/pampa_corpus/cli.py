@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from pampa_common import crosscheck as common_crosscheck
 
 from pampa_corpus import (
+    crosscheck,
     embedding,
     explorer,
     extract,
@@ -469,3 +471,19 @@ def rebuild_cmd(
     """Build v5.0's data/ and polygons/shapes/ from the Geofabrik extracts and texts/, in the pull request."""
     report = rebuild.run(pr, work, workers)
     typer.echo(json.dumps(report, indent=2, default=str))
+
+
+@app.command("crosscheck")
+def crosscheck_release(
+    folder: Annotated[Path, typer.Option(help="Where to download the release, or where it already is.")],
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset.")] = "main",
+    embeddings: Annotated[bool, typer.Option("--embeddings", help="Check the vectors too (44 GB).")] = False,
+) -> None:
+    """Check that a release's tables agree with each other and with its card (16 GB of memory)."""
+    commit = hub.revision_of(REPO, revision)
+    common_crosscheck.crosscheck(
+        folder,
+        crosscheck.CHECKS,
+        lambda patterns: hub.snapshot(REPO, commit, folder, patterns),
+        embeddings=embeddings,
+    )

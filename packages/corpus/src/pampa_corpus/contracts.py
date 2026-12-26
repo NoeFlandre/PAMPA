@@ -35,7 +35,8 @@ RULES: tuple[tuple[str, str, Callable[[pl.Expr], pl.Expr]], ...] = (
         (name, f"outside [-{bound}, {bound}]", lambda c, bound=bound: (c.abs() > bound).sum())
         for name, bound in ON_THE_GLOBE.items()
     ),
-    *((name, "repeated", lambda c: c.len() - c.n_unique()) for name in UNIQUE),
+    # Hashes, not the text of the ids: those of a table of 100 million rows do not fit in 16 GB.
+    *((name, "repeated", lambda c: c.len() - c.hash().n_unique()) for name in UNIQUE),
     ("license", f"not in {', '.join(_KNOWN)}", lambda c: (~c.is_in(_KNOWN)).sum()),
 )
 _SHARD = re.compile(r"train-(\d{5})-of-(\d{5})\.parquet")
@@ -47,7 +48,14 @@ class ContractError(ValueError):
 
 def _rules(columns: list[str]) -> dict[str, pl.Expr]:
     """The rules that apply to a table of ``columns``: ``"<column>: {} <what breaks it>"`` to its count."""
-    return {f"{name}: {{}} {what}": count(pl.col(name)) for name, what, count in RULES if name in columns}
+    ruled = _ruled(columns)
+    return {f"{name}: {{}} {what}": count(pl.col(name)) for name, what, count in RULES if name in ruled}
+
+
+def _ruled(columns: list[str]) -> list[str]:
+    """``columns`` without ``polygon_id`` in a table that links polygons to documents: it repeats there."""
+    links = "document_id" in columns
+    return [name for name in columns if name != "polygon_id" or not links]
 
 
 def _shards(files: list[Path]) -> list[str]:
