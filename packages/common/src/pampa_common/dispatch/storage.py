@@ -1,7 +1,8 @@
 """The storage quota of a home: how much may still be written, from what `quota -w` prints on a frontend.
 
 A user may go over the soft limit for some days, then every write fails, those of the running jobs included.
-So a launcher starts nothing on a site with less than RESERVE_GB left under that limit.
+So a launcher keeps RESERVE_GB free under that limit, for logs and what else the user runs,
+on top of the results that the work already given out will write.
 """
 
 from __future__ import annotations

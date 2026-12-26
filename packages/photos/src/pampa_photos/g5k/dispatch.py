@@ -39,6 +39,7 @@ PUBLISH_S = 600
 COMMIT_FILES = 1000
 WALLTIME = timedelta(hours=4)
 WORKER_MARGIN_MIN = 20  # a worker starts no shard in the last minutes of its walltime
+ITEM_GB = 0.003  # a shard's result: at most 1.2 MB in the published captions and embeddings
 PREPARE_GB = 20.0  # the virtualenv and the model files of one captioner
 CODE = "pampa"  # the checkout of this package in each home
 ROOT = "pampa-work"
@@ -149,6 +150,7 @@ def project(profile: Profile, version: str, code_commit: str) -> Project:
         prepare=f"bash {profile.prepare} {version} {profile.name}",
         version=version,
         prepare_gb=PREPARE_GB,
+        item_gb=ITEM_GB,
     )
 
 

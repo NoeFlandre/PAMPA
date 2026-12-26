@@ -253,11 +253,8 @@ def test_a_pool_knows_its_place():
     assert GRES.place == "nancy/gres"
 
 
-@pytest.mark.parametrize(
-    ("room", "size", "fits"), [(1.0, 0.0, True), (0.9, 0.0, False), (21.0, 20.0, True), (20.9, 20.0, False)]
-)
-def test_a_home_keeps_a_reserve(room, size, fits):
-    assert View("seen", [], room).fits(size) is fits
+def test_a_home_keeps_a_reserve():
+    assert View("seen", [], 3.0).spare_gb == 2.0
 
 
 def test_a_run_that_gave_up_on_some_work_ends_with_its_own_status_and_lists_it(make, tmp_path, capsys):
@@ -269,7 +266,6 @@ def test_a_run_that_gave_up_on_some_work_ends_with_its_own_status_and_lists_it(m
     assert "given up, tried again by the next start: a, b" in capsys.readouterr().out
 
 
-def test_a_nearly_full_site_is_reported(make, grid, tmp_path):
-    grid.room = {"nancy": 0.5}
-    make(status_file=tmp_path / "status.json").cycle(NIGHT)
+def test_a_nearly_full_site_is_reported(make, tmp_path):
+    make(Plan(done=False, full=["nancy"]), status_file=tmp_path / "status.json").cycle(NIGHT)
     assert json.loads((tmp_path / "status.json").read_text())["full"] == ["nancy"]

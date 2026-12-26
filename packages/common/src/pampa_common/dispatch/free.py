@@ -194,6 +194,7 @@ class Filler:
         return Plan(
             done=self._over,
             given_up=[unit for item in self.items for unit in item.given_up] + stuck,
+            full=_full(views),
             cancel=[job for job in state.jobs if _stale(job, clock)],
             submit=self._fill(items, views, state, now),
         )
@@ -247,6 +248,10 @@ def _stale(job: Tracked, now: float) -> bool:
     return not (job.started or job.cancelled) and now - job.submitted > STALE_WAIT_S
 
 
+def _full(views: Mapping[str, View[Any]]) -> list[str]:
+    return [site for site, view in views.items() if view.spare_gb < 0]
+
+
 def _fits(pool: Pool, item: Item) -> bool:
     """Whether the work fits in the GPU's memory and suits its dtype: Turing GPUs have no bf16."""
     return pool.memory_gb >= item.memory_gb and (pool.bf16 or item.fp16_ok)
@@ -271,7 +276,7 @@ class _Room:
         jobs = _every_job(views, state)
         self.per_site = Counter(site for site, _ in jobs)
         self.besteffort = sum(queue == "besteffort" for _, queue in jobs)
-        self.free = {site: view.seen for site, view in views.items() if view.fits()}
+        self.free = {site: view.seen for site, view in views.items() if view.spare_gb >= 0}
         self.waiting = state.waiting()
 
     def fill(self, pools: Sequence[Pool], wanted: int) -> list[Pool]:
