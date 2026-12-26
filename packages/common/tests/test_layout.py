@@ -23,6 +23,11 @@ def test_shard_file_numbers_round_trip(index, count):
     assert layout.shard_index(layout.shard_file(index, count)) == (index, count)
 
 
+def test_shard_file_says_which_indexes_exist():
+    with pytest.raises(ValueError, match=r"^shard index 3 is outside 0\.\.2$"):
+        layout.shard_file(3, 3)
+
+
 def test_shard_index_rejects_other_names():
     with pytest.raises(ValueError, match=r"shard-00007\.parquet"):
         layout.shard_index("shard-00007.parquet")
@@ -48,7 +53,7 @@ def test_provenance_keeps_extra_keys_after_the_shared_ones():
 )
 def test_provenance_needs_commits_not_branches_or_tags(field, value):
     fields = {"model": "m/m", "model_revision": COMMIT, "code_commit": "30271d9", field: value}
-    with pytest.raises(ValueError, match=field):
+    with pytest.raises(ValueError, match=f"^{field} must be a commit hash"):
         layout.provenance(**fields)
 
 
@@ -85,6 +90,12 @@ def test_glossary_line_names_each_alias_and_its_model():
         "`lfm3_vl` is [`LiquidAI/LFM3-VL-2B`](https://huggingface.co/LiquidAI/LFM3-VL-2B) and "
         "`gemma4` is [`google/gemma-4-E4B-it`](https://huggingface.co/google/gemma-4-E4B-it)"
     )
+
+
+def test_glossary_line_of_one_alias_and_of_three():
+    gemma, lfm, vision = (layout.glossary([alias]) for alias in ("gemma4", "lfm25", "lfm3_vl"))
+    assert gemma == "`gemma4` is [`google/gemma-4-E4B-it`](https://huggingface.co/google/gemma-4-E4B-it)"
+    assert layout.glossary(["gemma4", "lfm25", "lfm3_vl"]) == f"{gemma}, {lfm} and {vision}"
 
 
 def test_code_commit_is_the_one_the_job_exports():

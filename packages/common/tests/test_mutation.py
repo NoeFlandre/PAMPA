@@ -58,3 +58,15 @@ def test_main_reads_the_stats_file(
 
     assert module.main([str(path), "0.85"]) == code
     assert "mutation score" in capsys.readouterr().out
+
+
+def test_a_suspicious_mutant_is_missed() -> None:
+    assert stats(killed=1, suspicious=1).score == 0.5
+
+
+def test_verdict_asks_to_raise_the_floor_from_exactly_one_point_above() -> None:
+    _, line = verdict(stats(killed=51, survived=49), floor=0.5)
+    assert line.endswith("raise MUTATION_FLOOR to 0.51 in the Makefile")
+
+    _, line = verdict(stats(killed=50), floor=0.5)
+    assert line.endswith("raise MUTATION_FLOOR to 1.00 in the Makefile")

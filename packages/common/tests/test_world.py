@@ -22,6 +22,15 @@ def test_equal_earth_matches_the_published_extents() -> None:
     assert np.isclose(world.equal_earth(np.array([90.0]), np.zeros(1))[0][0], x[1] / 2)
 
 
+def test_equal_earth_keeps_areas() -> None:
+    """A small tile covers the same area on the map as on the sphere, at every latitude."""
+    lat, step = np.arange(-85.0, 86.0, 5.0), 1e-4
+    width = world.equal_earth(np.ones(lat.size), lat)[0]  # of one degree of longitude
+    north, south = (world.equal_earth(np.zeros(lat.size), lat + d)[1] for d in (step, -step))
+    on_sphere = np.radians(1.0) * np.radians(2 * step) * np.cos(np.radians(lat))
+    np.testing.assert_allclose(width * (north - south), on_sphere, rtol=1e-6)
+
+
 def test_cell_rings_draw_one_ring_per_cell_and_two_across_the_antimeridian() -> None:
     rings, owners = world.cell_rings(np.array([PARIS, FIJI], np.uint64))
     assert owners.tolist() == [0, 1, 1]
@@ -49,6 +58,10 @@ def test_outline_is_the_closed_edge_of_the_world() -> None:
     np.testing.assert_allclose(ring[:146, 0], -ring[146:, 0][::-1])
 
 
+def test_outline_has_181_points_a_side_by_default() -> None:
+    assert world.outline().shape == (362, 2)
+
+
 def test_outline_stops_at_the_maps_latitudes() -> None:
     """Cells beyond the map's range (Antarctica) are clipped, not drawn over the colour bar."""
     _, (south, north) = world.equal_earth(np.zeros(2), np.array(world.LATITUDES))
@@ -72,6 +85,9 @@ def test_a_ring_across_the_antimeridian_is_projected_on_both_sides() -> None:
     assert len(sides) == 2
     assert all(np.ptp(side[:, 0]) < 0.1 for side in sides)
     assert sides[0][:, 0].max() < 0 < sides[1][:, 0].min()
+    full_turn = 2 * world.equal_earth(np.full(4, 180.0), lat)[0]
+    np.testing.assert_allclose(sides[1][:, 0] - sides[0][:, 0], full_turn)
+    np.testing.assert_allclose(sides[1][:, 1], sides[0][:, 1])
 
 
 def test_a_ring_elsewhere_is_projected_once() -> None:

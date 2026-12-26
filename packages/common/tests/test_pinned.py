@@ -29,3 +29,10 @@ def test_a_file_with_another_hash_is_refused_and_removed(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="SHA-256"):
         pinned.fetch("https://example.org/file.csv", "0" * 64, tmp_path)
     assert not (tmp_path / "file.csv").exists()
+
+
+def test_the_folder_is_made_when_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(pinned, "_get", _serve(b"data", []))
+    folder = tmp_path / "new" / "cache"
+    path = pinned.fetch("https://example.org/file.csv", hashlib.sha256(b"data").hexdigest(), folder)
+    assert path == folder / "file.csv"

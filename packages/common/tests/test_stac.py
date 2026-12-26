@@ -21,24 +21,26 @@ def make(licenses: dict[str, str] = LICENSES) -> dict[str, object]:
 
 
 def test_collection_is_a_stac_1_1_collection_of_the_dataset():
-    document = make()
-    assert document["type"] == "Collection"
-    assert document["stac_version"] == "1.1.0"
-    assert document["id"] == "owner-PAMPA-Corpus"
-    assert document["extent"] == {
-        "spatial": {"bbox": [[-180.0, -80.0, 179.5, 83.0]]},
-        "temporal": {"interval": [[None, "2026-07-25T21:38:32Z"]]},
-    }
-
-
-def test_collection_links_itself_its_card_and_each_licence():
-    links = {(link["rel"], link["href"]) for link in json.loads(json.dumps(make()))["links"]}
     page = "https://huggingface.co/datasets/owner/PAMPA-Corpus"
-    assert links == {
-        ("root", f"{page}/resolve/main/stac/collection.json"),
-        ("self", f"{page}/resolve/main/stac/collection.json"),
-        ("describedby", page),
-        ("license", LICENSES["ODbL-1.0"]),
+    own = f"{page}/resolve/main/stac/collection.json"
+    assert make() == {
+        "type": "Collection",
+        "id": "owner-PAMPA-Corpus",
+        "stac_version": "1.1.0",
+        "description": "Sentences.",
+        "links": [
+            {"rel": "root", "href": own, "type": "application/json", "title": "PAMPA Corpus"},
+            {"rel": "self", "href": own, "type": "application/json"},
+            {"rel": "describedby", "href": page, "type": "text/html", "title": "Dataset card"},
+            {"rel": "license", "href": LICENSES["ODbL-1.0"], "type": "text/html", "title": "ODbL-1.0"},
+        ],
+        "title": "PAMPA Corpus",
+        "extent": {
+            "spatial": {"bbox": [[-180.0, -80.0, 179.5, 83.0]]},
+            "temporal": {"interval": [[None, "2026-07-25T21:38:32Z"]]},
+        },
+        "license": "ODbL-1.0",
+        "keywords": ["openstreetmap"],
     }
 
 
@@ -52,3 +54,10 @@ def test_write_puts_it_at_stac_collection_json(tmp_path):
     path = stac.write(tmp_path, make())
     assert path == tmp_path / "stac" / "collection.json"
     assert json.loads(path.read_text(encoding="utf-8")) == make()
+
+
+def test_write_makes_missing_folders_and_replaces_the_last_file(tmp_path):
+    folder = tmp_path / "new" / "dataset"
+    stac.write(folder, {"title": "old"})
+    path = stac.write(folder, {"title": "new"})
+    assert path.read_text(encoding="utf-8") == '{\n  "title": "new"\n}\n'

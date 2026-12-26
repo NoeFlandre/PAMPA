@@ -270,3 +270,33 @@ load_dataset("me/data", "gone")
 
 def test_a_card_without_configs_or_snippets_has_no_problem() -> None:
     assert problems("# A dataset\n", FILES, COLUMNS.__getitem__, repo=REPO) == []
+
+
+def test_main_reads_the_repository_it_is_given(monkeypatch) -> None:
+    asked: list[tuple[str, str]] = []
+
+    def answer(name: str, value: object):
+        return lambda repo: asked.append((name, repo)) or value
+
+    monkeypatch.setattr(module, "read_card", answer("card", CARD))
+    monkeypatch.setattr(module, "list_files", answer("files", FILES))
+    monkeypatch.setattr(module, "parquet_columns", answer("columns", COLUMNS.__getitem__))
+
+    assert module.main([REPO]) == 0
+    assert asked == [("card", REPO), ("files", REPO), ("columns", REPO)]
+
+
+def test_main_reports_file_and_structure_problems_together(monkeypatch, capsys, tmp_path) -> None:
+    card = CARD.replace("| `decision` |", "| `landuse` |")
+    monkeypatch.setattr(module, "read_card", lambda repo: card.replace("# A dataset", "# A corpus"))
+    monkeypatch.setattr(module, "list_files", lambda repo: FILES)
+    monkeypatch.setattr(module, "parquet_columns", lambda repo: COLUMNS.__getitem__)
+    snapshot = tmp_path / "card.skeleton"
+    snapshot.write_text(skeleton(CARD), encoding="utf-8")
+
+    assert module.main([REPO, "--skeleton", str(snapshot)]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "me/data: the card documents `landuse`, which no Parquet file holds",
+        "me/data: the card's structure changed: -# A dataset",
+        "me/data: the card's structure changed: +# A corpus",
+    ]

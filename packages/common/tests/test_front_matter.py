@@ -44,3 +44,13 @@ def test_numbers_and_empty_lists():
 
 def test_nested_mapping():
     assert front_matter.dump({"dataset_info": {"splits": 1}}) == "dataset_info:\n  splits: 1"
+
+
+def test_a_list_keeps_every_mapping():
+    assert front_matter.dump({"configs": [{"a": 1, "b": 2}, {"a": 3}]}) == (
+        "configs:\n- a: 1\n  b: 2\n- a: 3"
+    )
+
+
+def test_quoted_text_keeps_its_accents_and_its_last_space():
+    assert front_matter.dump({"a": "été: chaud", "b": "word "}) == 'a: "été: chaud"\nb: "word "'

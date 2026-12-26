@@ -166,3 +166,25 @@ def test_legends_lists_what_lacks_one(tmp_path: Path, capsys):
 def test_a_card_without_headings_or_tables_has_an_empty_skeleton_and_needs_no_legend(card):
     assert skeleton(card) == ""
     assert missing_legends(card) == []
+
+
+def test_changes_name_the_snapshot_and_the_card():
+    assert changes("# New\n", "# Old\n") == ["--- snapshot", "+++ card", "@@ -1 +1 @@", "-# Old", "+# New"]
+
+
+def test_a_table_header_is_trimmed_to_one_form():
+    assert skeleton("|a|  b |\n|---|---|\n") == "| a | b |\n"
+
+
+def test_the_edges_of_a_table_header_are_pipes_only():
+    """A cell that starts or ends with an X keeps it."""
+    assert skeleton("| X | EPSG X |\n|---|---|\n") == "| X | EPSG X |\n"
+
+
+def test_check_says_that_a_card_keeps_its_structure(tmp_path: Path, capsys):
+    card, snapshot = tmp_path / "README.md", tmp_path / "card.skeleton"
+    card.write_text(CARD, encoding="utf-8")
+    snapshot.write_text(skeleton(CARD), encoding="utf-8")
+
+    assert module.main(["check", str(card), str(snapshot)]) == 0
+    assert capsys.readouterr().out == f"{card} keeps the structure of {snapshot}\n"
