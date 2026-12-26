@@ -3,6 +3,7 @@ import json
 import numpy as np
 import polars as pl
 import pytest
+from matplotlib.colors import to_hex, to_rgb
 from tables import caption_embeddings
 
 from pampa_photos import caption_agreement, card, layout
@@ -144,3 +145,122 @@ def test_cell_means_keep_only_cells_with_enough_photos():
     cells = caption_agreement.cell_means(scores, points, min_photos=2)
     assert cells.height == 1
     assert cells["mean"].to_list() == pytest.approx([0.3])
+
+
+def _figure(monkeypatch, tmp_path, scores: pl.DataFrame):
+    """The figure that `histogram` draws for `scores`."""
+    saved = []
+    monkeypatch.setattr(caption_agreement.worldmap, "save", lambda fig, path: saved.append(fig) or path)
+    caption_agreement.histogram(scores, tmp_path / "histogram.png")
+    return saved[0]
+
+
+# One far value, which the axis leaves out, then values from 0.48. The other column starts higher.
+WIDE = [0.12, *np.linspace(0.48, 1.0, 3999)]
+NARROW = [0.7, *np.linspace(0.62, 0.9, 3999)]
+
+
+@pytest.mark.parametrize(("same", "random"), [(WIDE, NARROW), (NARROW, WIDE)])
+def test_histogram_bins_start_at_the_lowest_value_and_the_axis_leaves_the_far_tail_out(
+    tmp_path, monkeypatch, same, random
+):
+    [ax] = _figure(monkeypatch, tmp_path, _scores(["p"] * 4000, same, random)).axes
+    assert ax.get_xlim() == pytest.approx((0.45, 1.0))
+    for bars in ax.containers:
+        assert len(bars) == 120
+        assert bars[0].get_x() == pytest.approx(0.1)
+        assert bars[-1].get_x() + bars[-1].get_width() == pytest.approx(1.0)
+        assert sum(bar.get_height() for bar in bars) == 4000
+
+
+def test_histogram_names_its_axes_its_two_series_and_their_means(tmp_path, monkeypatch):
+    scores = _scores(["p"] * 4, [0.7, 0.8, 0.8, 0.9], [0.5, 0.6, 0.6, 0.7])
+    figure = _figure(monkeypatch, tmp_path, scores)
+    [ax] = figure.axes
+    assert figure.dpi == caption_agreement.CHART_DPI
+    assert ax.get_xlabel() == "Cosine of the Gemma and LFM caption embeddings"
+    assert ax.get_ylabel() == "Photos"
+    legend = ax.get_legend()
+    assert [text.get_text() for text in legend.get_texts()] == ["random pair, same platform", "same photo"]
+    assert not legend.get_frame_on()
+    dashed, solid = ax.lines
+    assert (dashed.get_linestyle(), solid.get_linestyle()) == ("--", "-")
+    assert dashed.get_xdata()[0] == pytest.approx(0.6)
+    assert solid.get_xdata()[0] == pytest.approx(0.8)
+    assert [(text.get_text(), text.xy[0], text.xy[1]) for text in ax.texts] == [
+        ("mean 0.600", pytest.approx(0.6), 1.0),
+        ("mean 0.800", pytest.approx(0.8), 1.0),
+    ]
+    assert all(text.xyann[0] < 0 for text in ax.texts)  # left of its line, not over it
+
+
+def test_histogram_wears_the_colours_of_the_card(tmp_path, monkeypatch):
+    figure = _figure(monkeypatch, tmp_path, _scores(["p"] * 4, [0.7, 0.8, 0.8, 0.9], [0.5, 0.6, 0.6, 0.7]))
+    [ax] = figure.axes
+    grey = caption_agreement.worldmap.TEXT_SECONDARY
+    random, same = (bars[0].get_facecolor()[:3] for bars in ax.containers)
+    assert random == to_rgb(caption_agreement.RANDOM_COLOUR)
+    assert same == to_rgb(caption_agreement.SAME_COLOUR)
+    assert all(line.get_color() == caption_agreement.MEAN_COLOUR for line in ax.lines)
+    assert all(text.get_color() == caption_agreement.MEAN_COLOUR for text in ax.texts)
+    named = [ax.xaxis.label, ax.yaxis.label, *ax.get_xticklabels(), *ax.get_yticklabels()]
+    assert {to_hex(text.get_color()) for text in [*named, *ax.get_legend().get_texts()]} == {grey}
+    assert not ax.spines["top"].get_visible()
+    assert not ax.spines["right"].get_visible()
+    assert ax.spines["left"].get_edgecolor()[:3] == to_rgb(caption_agreement.GRID)
+    assert {line.get_color() for line in ax.get_ygridlines()} == {caption_agreement.GRID}
+    assert all(line.get_visible() for line in ax.get_ygridlines())
+    assert not any(line.get_visible() for line in ax.get_xgridlines())  # lines across only
+
+
+def test_histogram_counts_in_thousands(tmp_path, monkeypatch):
+    [ax] = _figure(monkeypatch, tmp_path, _scores(["p"] * 2, [0.7, 0.9], [0.5, 0.6])).axes
+    label = ax.yaxis.get_major_formatter()
+    assert [label(value, None) for value in (0, 1000, 500_000, 2_000_000)] == ["0", "1k", "500k", "2,000k"]
+
+
+def test_the_map_colours_run_between_the_2nd_and_98th_percentiles_of_the_cells(tmp_path, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(caption_agreement.worldmap, "range_map", lambda *args: drawn.append(args) or args[-1])
+    values = [0.2, 0.5, 0.6, 0.9]
+    scores = _scores(["p"] * 20, [v for v in values for _ in range(5)])
+    points = scores.select("platform", "photo_id").with_columns(
+        lat=pl.Series([10.0 * (i // 5) for i in range(20)]), lon=pl.lit(5.0)
+    )
+    path = tmp_path / "map.png"
+
+    assert caption_agreement.similarity_map(scores, points, path) == path
+    assert caption_agreement.similarity_map(scores.head(5), points, path) == path
+    assert caption_agreement.similarity_map(scores.head(0), points, path) == path
+
+    spread, flat, empty = drawn
+    assert sorted(spread[1].tolist()) == pytest.approx(values)
+    assert spread[2] == pytest.approx(tuple(np.percentile(values, [2, 98])), abs=1e-6)
+    assert flat[2] == pytest.approx((0.2, 0.2 + 1e-6), abs=1e-7)  # never an empty range
+    assert empty[2] == (0.0, 1.0)
+    assert "with at least 5 photos" in spread[3]
+
+
+def test_measure_draws_the_same_pairs_at_every_run(tmp_path):
+    rng = np.random.default_rng(1)
+    rows = [(str(i), vector) for i, vector in enumerate(rng.normal(size=(50, 2)).tolist())]
+    for model in (layout.GEMMA, layout.LFM):
+        _write(tmp_path, model, "flickr", "shards-00000-00001.parquet", caption_embeddings(rows))
+    folder = tmp_path / "caption_embeddings"
+    assert caption_agreement.measure(folder).equals(caption_agreement.measure(folder))
+
+
+def test_platforms_with_the_same_mean_go_by_name():
+    table = caption_agreement.by_platform(_scores(["b", "a", "c"], [0.5, 0.5, 0.5]))
+    assert table["platform"].to_list() == ["a", "b", "c"]
+
+
+def test_the_summary_is_readable_json_in_a_new_folder(tmp_path):
+    path = tmp_path / "new" / "dataset" / "summary.json"
+    caption_agreement.write_summary({"place": "Orléans", "photos": 1}, path)
+    assert path.read_text(encoding="utf-8") == '{\n  "place": "Orléans",\n  "photos": 1\n}\n'
+
+
+def test_the_summary_of_no_photos_is_zero():
+    empty = caption_agreement.summary(_scores([], []))
+    assert empty == {"photos": 0, "mean": 0.0, "random_mean": 0.0, "platforms": []}

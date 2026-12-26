@@ -3,7 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 import h3
 import numpy as np
@@ -97,12 +97,12 @@ def test_wikimedia_sources_come_from_the_landmarks_attribution_file(tmp_path):
     csv = tmp_path / "train_attribution.csv"
     csv.write_text(
         "id,url,author,license,title\n"
-        'abc,http://commons.wikimedia.org/wiki/File:A.jpg,"Doe, Jane",CC BY 2.0(x),File:A.jpg\n'
-        "def,http://commons.wikimedia.org/wiki/File:B.jpg,,CC BY 2.0(x),File:B.jpg\n"
+        '0012,http://commons.wikimedia.org/wiki/File:A.jpg,"Doe, Jane",CC BY 2.0(x),File:A.jpg\n'
+        "0013,http://commons.wikimedia.org/wiki/File:B.jpg,,CC BY 2.0(x),File:B.jpg\n"
     )
     assert explorer.wikimedia_sources(csv).rows() == [
-        ("wikimedia", "abc", "Doe, Jane", "https://commons.wikimedia.org/wiki/File:A.jpg"),
-        ("wikimedia", "def", None, "https://commons.wikimedia.org/wiki/File:B.jpg"),
+        ("wikimedia", "0012", "Doe, Jane", "https://commons.wikimedia.org/wiki/File:A.jpg"),
+        ("wikimedia", "0013", None, "https://commons.wikimedia.org/wiki/File:B.jpg"),
     ]
 
 
@@ -338,10 +338,12 @@ def test_publish_leaves_python_bytecode_out_of_the_space(tmp_path):
 
 def test_publish_gives_the_sample_a_card_naming_its_revision_and_files(tmp_path):
     sample = _sample(tmp_path)
+    (sample / "meta.json").write_text(json.dumps({"revision": "0123456789", "photos": 1234}))
     explorer.publish(cast("HfApi", FakeSpaceApi()), tmp_path / "code", sample, "me/space", REV)
     card = (sample / "README.md").read_text()
     assert card.startswith("# Photos Explorer data\n")  # a folder README of the dataset, not a card
-    assert f"at revision `{REV[:7]}`" in card
+    assert "at revision `0123456`" in card
+    assert "[PAMPA Photos Explorer](https://huggingface.co/spaces/me/space)" in card
     assert "1,234 openly licensed photos, one per platform in each" in card
     for name in ("photos.parquet", "thumbs.parquet", "vectors-lfm3_vl.npy", "means.parquet", "meta.json"):
         assert f"`{name}`" in card
@@ -371,6 +373,10 @@ def test_the_publish_step_names_the_pull_requests_in_the_order_to_merge_them(tmp
         f"in this order: https://hf.co/{explorer.SAMPLE_REPO}/pr, https://hf.co/{explorer.SPACE}/pr" in said
     )
     assert "set SAMPLE_REVISION in space/app.py" in said  # the Space reads one exact commit
+    sample, code = api.uploads
+    assert sample["commit_message"] == f"explorer/: Space sample of the dataset at {REV}"
+    assert code["folder_path"] == Path("space")
+    assert code["commit_message"] == "Code from PAMPA packages/photos/space"
 
 
 def test_the_publish_step_for_the_code_alone_asks_for_no_new_commit(tmp_path, capsys):
@@ -435,7 +441,7 @@ def test_a_read_is_one_request_at_the_revision(repo, monkeypatch):
 
 def _parquet() -> bytes:
     out = io.BytesIO()
-    pq.write_table(pa.table({"platform": ["flickr"]}), out)
+    pq.write_table(pa.table({"platform": ["flickr"], "url": ["x"]}), out)
     return out.getvalue()
 
 
@@ -564,6 +570,8 @@ def test_every_platform_of_every_cell_shown_has_a_photo_in_the_plan_at_every_det
     sample = explorer.plan(rows)
     assert explorer.uncovered(sample, explorer.cell_counts(rows)) == 0
     assert sample.height < n
+    order = sample.select("cell", "platform", "photo_id").rows()
+    assert order == sorted(order)
 
 
 def test_uncovered_counts_the_platforms_of_cells_shown_without_a_photo(monkeypatch):
@@ -617,8 +625,150 @@ def test_all_runs_every_step_in_one_job():
     # `all` once left out `counts` and `means`, so `assemble` found no counts.parquet (OAR 7140277).
     ran = []
     options = explorer.Options(revision=REV, out=Path("out"), workers=1, parts=2)
-    explorer.run_all(options, lambda _options, name, part=None: ran.append((name, part)), ThreadPoolExecutor)
+    sizes, given = [], []
+
+    def step(options: explorer.Options, name: str, part: tuple[int, int] | None = None) -> None:
+        given.append(options)
+        ran.append((name, part))
+
+    def pool(workers: int) -> ThreadPoolExecutor:
+        sizes.append(workers)
+        return ThreadPoolExecutor(1)
+
+    explorer.run_all(options, step, pool)
+    assert sizes == [3]  # a process per part of the thumbnails, and one for the captions
+    assert given == [options] * len(ran)
     assert ran[:3] == [("counts", None), ("means", None), ("plan", None)]
     assert sorted(ran[3:6], key=str) == [("captions", None), ("thumbs", (0, 2)), ("thumbs", (1, 2))]
     assert ran[6:] == [("assemble", None), ("publish", None)]
     assert {name for name, _ in ran} == set(explorer.STEPS)
+
+
+class FakeHubAtRevisions(FakeHub):
+    """The fake hub, which also notes the revision of each listing."""
+
+    @override
+    def list_repo_files(
+        self, repo_id: str, *, repo_type: str | None = None, revision: str | None = None
+    ) -> list[str]:
+        self.revisions.append(revision)
+        return super().list_repo_files(repo_id, repo_type=repo_type)
+
+
+def test_every_step_reads_the_revision_asked_for_with_the_workers_asked_for(
+    repo, hub_root, tmp_path, monkeypatch
+):
+    """A step that forgets the revision reads main, which may have changed since the step before it."""
+    fake = FakeHubAtRevisions(hub_root)
+    fetch, each = explorer.hub.fetch_bytes, explorer.hub.each
+    workers = []
+
+    def fetch_at(path: str, revision: str | None = None) -> bytes:
+        fake.revisions.append(revision)
+        return fetch(path)
+
+    def each_with(paths, one, asked=None):
+        workers.append(asked)
+        return each(paths, one, 1)
+
+    monkeypatch.setattr(explorer.hub, "fetch_bytes", fetch_at)
+    monkeypatch.setattr(explorer.hub, "each", each_with)
+    sources = pl.DataFrame(schema=explorer.SOURCES_SCHEMA)
+    monkeypatch.setattr(explorer, "wikimedia_sources", lambda _csv: sources)
+    out = tmp_path / "new" / "work"
+    options = explorer.Options(revision=REV, out=out, workers=3)
+    for step in ("counts", "plan", "thumbs", "captions"):
+        fake.revisions.clear()
+        workers.clear()
+        explorer.STEPS[step](cast("HfApi", fake), cast("HubFs", fake), options, (0, 1))
+        assert set(fake.revisions) == {REV}, step
+        assert set(workers) == {3}, step
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.parquet")) == [
+        "captions/part-00000.parquet",
+        "counts.parquet",
+        "plan.parquet",
+        "thumbs/part-00000.parquet",
+    ]
+
+
+def test_the_means_step_reads_a_copy_of_the_revision_and_deletes_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
+    asked = []
+
+    def download(folders, local, revision):
+        asked.append((folders, local, revision))
+        local.mkdir(parents=True)
+        return local
+
+    monkeypatch.setattr(explorer.hub, "download_folders", download)
+    monkeypatch.setattr(explorer, "local_means", lambda local: pl.DataFrame({"read": [str(local)]}))
+    options = explorer.Options(revision=REV, out=tmp_path / "out")
+    explorer.STEPS["means"](cast("HfApi", object()), cast("HubFs", object()), options, (0, 1))
+    local = tmp_path / "work" / "means-hub"
+    assert asked == [(["index", "caption_embeddings"], local, REV)]
+    assert pl.read_parquet(tmp_path / "out" / "means.parquet")["read"].to_list() == [str(local)]
+    assert not local.exists()
+
+
+def test_build_plan_credits_the_sources_and_reads_index_parts_of_other_number_types(
+    repo, hub_root, write_table
+):
+    part = index_rows(platform=["wikimedia"], photo_id=["w"], lat=[-20.0], lon=[30.0])
+    write_table(
+        hub_root / "index" / "part-00001.parquet",
+        part.cast({"lat": pl.Float32, "lon": pl.Float32}).to_arrow(),
+    )
+    sources = pl.DataFrame(
+        {"platform": ["wikimedia"], "photo_id": ["w"], "author": ["Jane Doe"], "page": ["https://c.org/w"]}
+    )
+    plan = explorer.build_plan(repo, repo.list_repo_files(REPO, repo_type="dataset"), REV, sources)
+    row = plan.row(by_predicate=pl.col("photo_id") == "w", named=True)
+    assert (row["credit"], row["page"]) == ("Jane Doe, via Wikimedia Commons", "https://c.org/w")
+
+
+def test_a_photo_listed_twice_with_other_values_counts_once():
+    index = index_rows(
+        photo_id=["1", "1"], shard=["flickr/shard-00000.parquet", "flickr/shard-00001.parquet"]
+    )
+    assert explorer.photo_cells(index).height == 1
+
+
+def test_a_photo_with_a_missing_caption_is_left_out_of_the_sample(tmp_path):
+    keys = {"platform": ["flickr"] * 2, "photo_id": ["0", "1"]}
+    plan = explorer.plan(index_rows(photo_id=["0", "1"], lat=[1.0, 40.0]))
+    vector = pl.Series([[1.0, 0.0]] * 2, dtype=pl.Array(pl.Float32, 2))
+    captions = pl.DataFrame(keys).with_columns(
+        **{f"caption_{model}": pl.Series(["one", None]) for model in explorer.MODELS},
+        **{f"vector_{model}": vector for model in explorer.MODELS},
+    )
+    thumbs = pl.DataFrame({**keys, "thumb": [b"a", b"b"]})
+    counts = explorer.assemble(plan, thumbs, captions, COUNTS, revision=REV, out=tmp_path)
+    assert counts["photos"] == 1
+    assert pl.read_parquet(tmp_path / "photos.parquet")["photo_id"].to_list() == ["0"]
+
+
+def test_cell_counts_without_any_open_photo_keep_their_columns():
+    counts = explorer.cell_counts(index_rows(status=["http_404"]), resolutions=(4,))
+    assert counts.is_empty()
+    assert counts.schema["cell"] == pl.String
+    assert counts.schema["resolution"] == pl.UInt8
+
+
+def test_cell_means_bring_short_vectors_to_unit_length_too():
+    cells = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "cell": ["c1"]})
+    means = explorer.CellMeans(cells, dims=2, resolutions=(4,))
+    means.add(
+        pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "vector": [[0.25, 0.0]]}).cast(
+            {"vector": pl.Array(pl.Float16, 2)}
+        )
+    )
+    assert means.frame()["vector"].to_list() == [[1.0, 0.0]]
+
+
+def test_local_means_read_only_the_columns_they_need_of_each_index_part(tmp_path):
+    (tmp_path / "index").mkdir()
+    index_rows(photo_id=["1"]).write_parquet(tmp_path / "index" / "part-00000.parquet")
+    index_rows(photo_id=["2"]).with_columns(pl.col("lat").cast(pl.Float32), url=pl.lit("x")).write_parquet(
+        tmp_path / "index" / "part-00001.parquet"
+    )
+    assert explorer.local_means(tmp_path, dims=2, resolutions=(4,)).is_empty()  # no caption vector

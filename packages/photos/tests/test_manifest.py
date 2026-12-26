@@ -46,6 +46,22 @@ def test_parse_cluster_samples_keeps_only_https_samples():
     assert samples["platform"].to_list() == ["mapillary", "kartaview"]
     assert samples["photo_id"].to_list() == ["111", "333"]
     assert "cluster_id" not in samples.columns
+    assert samples.row(0, named=True) == {
+        "platform": "mapillary",
+        "photo_id": "111",
+        "url": "https://cdn.example/a.jpg?oe=6AFA944C",
+        "lat": 1.5,
+        "lon": 2.5,
+        "captured_at": "2020-01-01T00:00:00Z",
+        "license": "CC BY-SA 4.0",
+    }
+
+
+def test_parse_cluster_samples_without_a_usable_sample_keeps_the_column_types():
+    samples = manifest.parse_cluster_samples('var CLUSTER_DATA =[{"samples": [{"id": 1}]}]')
+    assert samples.is_empty()
+    assert samples.columns == manifest.PHOTO_COLUMNS
+    assert samples.schema["lat"] == pl.Float64
 
 
 def test_build_manifest_keeps_https_raw_rows_and_prefers_them_over_samples():
@@ -58,6 +74,12 @@ def test_build_manifest_keeps_https_raw_rows_and_prefers_them_over_samples():
     assert flickr_1["url"] == "https://live.example/1.jpg"
     assert out.filter(pl.col("platform") == "mapillary").height == 0
     assert out.columns == manifest.PHOTO_COLUMNS
+    assert out.select("platform", "photo_id").rows() == [("flickr", "1"), ("kartaview", "333")]
+
+
+def test_build_manifest_takes_a_source_table_with_other_number_types():
+    raw = manifest.normalize_raw(RAW).with_columns(pl.col("lat", "lon").cast(pl.Float32))
+    assert manifest.build_manifest(raw, manifest.parse_cluster_samples(JS)).height == 3
 
 
 @pytest.fixture
@@ -68,11 +90,14 @@ def audit_tree(tmp_path, write_table):
     return tmp_path
 
 
-def test_main_writes_the_manifest(audit_tree, tmp_path, monkeypatch):
+def test_main_writes_the_manifest(audit_tree, tmp_path, monkeypatch, capsys):
+    work = tmp_path / "new" / "work"
     monkeypatch.setenv("PHOTOS_INPUTS", str(audit_tree))
-    monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
+    monkeypatch.setenv("PHOTOS_WORK", str(work))
     manifest.main()
-    written = pl.read_parquet(tmp_path / "work" / "manifest.parquet")
+    manifest.main()  # again, into the same folder
+    assert "total candidates: 3" in capsys.readouterr().out
+    written = pl.read_parquet(work / "manifest.parquet")
     assert written.columns == manifest.MANIFEST_COLUMNS
     assert sorted(written["platform"].unique().to_list()) == ["flickr", "kartaview", "mapillary"]
     assert written.filter(pl.col("platform") == "flickr").height == 1

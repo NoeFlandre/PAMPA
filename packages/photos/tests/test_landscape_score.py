@@ -199,7 +199,9 @@ def test_write_thresholds_gives_every_source_its_quantiles_and_records_the_versi
     assert "prompt" not in data
     assert data["name"] == "kept"
     assert data["version"] == VERSION
+    assert data["combination"] == landscape_score.COMBINATION
     assert data["prompts"] == list(PROMPTS)
+    assert path.read_text(encoding="utf-8") == json.dumps(data, indent=2) + "\n"
     assert set(data["thresholds"]) == {"flickr", "wikimedia"}
     assert data["thresholds"]["flickr"] == pytest.approx(expected)
 
@@ -227,6 +229,7 @@ def test_run_prints_how_often_each_negative_is_the_strongest(tmp_path, hub_root,
 def test_logits_are_the_scale_times_cosine_plus_bias_before_the_sigmoid():
     raw = landscape_score.logits(E1[None, :], _prompts(scale=2.0, bias=-1.0))
     assert raw[0, 0] == pytest.approx(1.0)
+    assert landscape_score.logits(E1[None, :].astype(np.float32), _prompts()).dtype == np.float64
     assert raw[0, 1:] == pytest.approx([-1.0] * len(NEGATIVES))
 
 
@@ -235,6 +238,8 @@ def test_fit_calibration_takes_the_mean_and_spread_of_each_prompt():
     calibration = landscape_score.fit_calibration(raw)
     assert calibration.mean == pytest.approx([2.0, 4.0])
     assert calibration.std == pytest.approx(np.std(raw, axis=0))
+    narrow = landscape_score.fit_calibration(np.array([[0.0, 1.0], [0.2, 1.0]]))
+    assert narrow.std == pytest.approx([0.1, 1e-6])  # never zero: the logits are divided by it
 
 
 def test_calibrated_negatives_are_centred_on_half_for_the_sample_they_came_from():
@@ -269,10 +274,20 @@ def test_calibration_file_round_trips_and_refuses_other_prompts(tmp_path):
     loaded = landscape_score.load_calibration(path)
     assert loaded.mean == pytest.approx(calibration.mean)
     assert loaded.std == pytest.approx(calibration.std)
-    data = json.loads(path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    assert data == {
+        "version": VERSION,
+        "prompts": list(PROMPTS),
+        "mean": calibration.mean.tolist(),
+        "std": calibration.std.tolist(),
+        "photos": 3,
+        "shards": ["flickr/shard-00000.parquet"],
+    }
+    assert text == json.dumps(data, indent=2) + "\n"
     data["prompts"] = ["other"]
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match="prompts"):
+    with pytest.raises(ValueError, match=r"^the calibration was fitted on other prompts"):
         landscape_score.load_calibration(path)
 
 
@@ -341,8 +356,76 @@ def test_main_calibrates_then_scores_with_the_calibration(
     landscape_score.main(calibrate=True)
     calibration = landscape_score.load_calibration(tmp_path / "calibration.json")
     assert json.loads(capsys.readouterr().out.split(" ", 1)[1])["photos"] == 2
+    recorded = json.loads((tmp_path / "calibration.json").read_text(encoding="utf-8"))
+    assert recorded["shards"] == ["embeddings/flickr/shard-00000.parquet"]
+    assert recorded["photos"] == 2
     monkeypatch.setattr(landscape_score, "load_calibration", lambda: calibration)
 
     landscape_score.main(source="flickr")
 
     assert "flickr: 1 shards scored" in capsys.readouterr().out
+    written = pq.read_table(hub_root / landscape_score.scores_file("flickr"))
+    expected = combined(probabilities(np.stack([E1, E2]), _prompts(), calibration))
+    assert written.column("score_landscape").to_pylist() == pytest.approx(expected.tolist())
+
+
+def test_main_scores_the_source_asked_for_or_every_one(hub_root, write_table, tmp_path, monkeypatch):
+    _connect(hub_root, write_table, tmp_path, monkeypatch)
+    monkeypatch.setattr(landscape_score, "SCORED_SOURCES", ("flickr", "wikimedia"))
+    monkeypatch.setattr(landscape_score, "load_calibration", lambda: "calibration")
+    ran = []
+    monkeypatch.setattr(
+        landscape_score, "run", lambda *args, calibration: ran.append((args[2], calibration)) or 0
+    )
+    landscape_score.main()
+    landscape_score.main(source="wikimedia")
+    assert ran == [(name, "calibration") for name in ("flickr", "wikimedia", "wikimedia")]
+
+
+def test_run_counts_the_strongest_negatives_of_every_shard_and_names_its_commit(
+    tmp_path, hub_root, write_table, capsys
+):
+    files = {
+        f"embeddings/flickr/shard-{n:05d}.parquet": write_table(
+            tmp_path / f"{n}.parquet", _embedding_table([("flickr", str(n), E1)])
+        )
+        for n in range(2)
+    }
+    hub = FakeHub(hub_root, files)
+    landscape_score.run(hub, hub, "flickr", _prompts(), tmp_path / "work")
+    out = capsys.readouterr().out
+    assert "flickr shard-00001.parquet: scored (2 in this job)" in out
+    summary = json.loads(out.strip().splitlines()[-1].split(" ", 1)[1])
+    assert summary["strongest_negative"][0] == 2
+    assert hub.uploads == [(landscape_score.scores_file("flickr"), f"scores flickr {VERSION}")]
+
+
+def test_calibrate_counts_the_strongest_negatives_after_the_calibration(
+    hub_root, write_table, tmp_path, monkeypatch
+):
+    """The first negative is high for every photo: before the calibration it is the strongest of each one."""
+    photos = np.zeros((3, embed.DIM))
+    photos[:, 1] = 1.0
+    photos[:, 2] = [0.0, 0.1, 0.5]
+    path = write_table(tmp_path / "e.parquet", {"photo_id": ["1", "2", "3"], "vector": photos.tolist()})
+    api = FakeHub(hub_root, {"embeddings/flickr/shard-00000.parquet": path})
+    prompts = _prompts()
+    assert negative_maxima(probabilities(photos, prompts)).tolist() == [0, 0, 0]
+    calibration, _, _, counts = landscape_score.calibrate(api, api, prompts)
+    strongest = negative_maxima(probabilities(photos, prompts, calibration))
+    assert counts.tolist() == np.bincount(strongest, minlength=len(NEGATIVES)).tolist()
+    assert counts[1] > 0
+
+
+def test_calibrate_reads_the_same_sample_at_every_run(hub_root, write_table, tmp_path, monkeypatch):
+    monkeypatch.setattr(landscape_score, "CALIBRATION_PER_SOURCE", 4)
+    path = write_table(tmp_path / "e.parquet", {"photo_id": ["1"], "vector": [E1.tolist()]})
+    api = FakeHub(hub_root, {f"embeddings/flickr/shard-{n:05d}.parquet": path for n in range(12)})
+    first, second = (landscape_score.calibrate(api, api, _prompts())[1] for _ in range(2))
+    assert len(first) == 4
+    assert first == second
+
+
+def test_a_source_without_scores_has_no_values(hub_root):
+    api = FakeHub(hub_root)
+    assert landscape_score.score_values(api, api, "flickr").shape == (0,)
