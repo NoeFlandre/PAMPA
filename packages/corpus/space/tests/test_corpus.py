@@ -15,9 +15,9 @@ def corpus(data) -> Corpus:
 def test_a_cell_lists_its_sentences_filtered_by_source_and_language(corpus):
     paris = cell(PARIS)
     assert corpus.in_cell(paris)["id"].to_list() == ["a1", "a2", "a3"]
-    assert corpus.in_cell(paris, sources=["website"])["id"].to_list() == ["a1"]
-    assert corpus.in_cell(paris, languages=["eng_Latn"])["id"].to_list() == ["a2"]
-    assert corpus.in_cell(paris, sources=[], languages=[])["id"].to_list() == ["a1", "a2", "a3"]  # no filter
+    assert corpus.in_cell(paris, ["website"])["id"].to_list() == ["a1"]
+    assert corpus.in_cell(paris, [], ["eng_Latn"])["id"].to_list() == ["a2"]
+    assert corpus.in_cell(paris, [], [])["id"].to_list() == ["a1", "a2", "a3"]  # no filter
     assert corpus.in_cell("unknown").height == 0
 
 
@@ -39,8 +39,8 @@ def test_search_returns_each_sentence_once_with_its_best_score(corpus):
 
 def test_search_filters_by_source_and_language(corpus):
     query = (vector(0, 0) + vector(1, 0) + vector(3, 0)) / np.sqrt(3)
-    assert corpus.search(query, k=10, sources=["website"])["id"].to_list() == ["a1", "b1"]
-    assert corpus.search(query, k=10, languages=["eng_Latn"])["id"].to_list() == ["a2"]
+    assert corpus.search(query, 10, ["website"])["id"].to_list() == ["a1", "b1"]
+    assert corpus.search(query, 10, [], ["eng_Latn"])["id"].to_list() == ["a2"]
     assert corpus.search(query, k=1)["id"].len() == 1
 
 
@@ -89,7 +89,7 @@ def test_compare_says_which_query_each_place_leans_to(corpus):
     lean = corpus.compare(lyon, paris, k=2)  # the second match of each scores 0, the floor elsewhere
     assert lean["cell"].to_list() == [cell(LYON), cell(PARIS)]
     assert lean["lean"].to_list() == pytest.approx([1.0, -1.0])
-    nothing = corpus.compare(lyon, paris, k=1, languages=["deu_Latn"])
+    nothing = corpus.compare(lyon, paris, 1, [], ["deu_Latn"])
     assert nothing.height == 0
 
 
@@ -107,7 +107,7 @@ def test_layers_follow_the_source_and_language_filters(corpus):
 
 
 def _pca(corpus, sources=(), languages=(), resolution=None) -> dict:
-    return {row[0]: row[2] for row in corpus.layers(sources, languages, resolution)}
+    return {row[0]: row[2] for row in corpus.layers(sources, languages, resolution=resolution)}
 
 
 def test_the_pca_follows_any_filter_at_every_resolution(corpus):
@@ -140,7 +140,7 @@ def test_a_filter_with_fewer_than_two_places_of_enough_texts_has_no_pca(corpus, 
 
 
 def test_layers_at_a_coarser_resolution_count_its_own_cells(corpus):
-    layers = corpus.layers([], [], COARSE)
+    layers = corpus.layers([], [], resolution=COARSE)
     assert sum(row[1] for row in layers) == 160
     assert {row[0] for row in layers} == {cell_at(PARIS, COARSE), cell_at(LYON, COARSE)}
     assert all(row[2] is not None for row in layers)  # every resolution has its own all-sentences PCA
@@ -149,7 +149,7 @@ def test_layers_at_a_coarser_resolution_count_its_own_cells(corpus):
 def test_a_cell_with_too_few_sentences_is_hidden(data, monkeypatch):
     monkeypatch.setattr(corpus_module, "MIN_CELL_SENTENCES", 50)  # Lyon has 40, Paris 120
     corpus = Corpus(data)
-    assert {row[0] for row in corpus.layers([], [], COARSE)} == {cell_at(PARIS, COARSE)}
+    assert {row[0] for row in corpus.layers([], [], resolution=COARSE)} == {cell_at(PARIS, COARSE)}
     assert {row[0] for row in corpus.layers([], [])} == {cell(PARIS)}
 
 
@@ -165,14 +165,14 @@ def test_the_unfiltered_map_is_ready_at_every_resolution_once_loaded(corpus, mon
     def unexpected(*_):
         raise AssertionError("the unfiltered layers were computed again")
 
-    monkeypatch.setattr(corpus_module, "_filter", unexpected)
+    monkeypatch.setattr(corpus_module, "keep", unexpected)
     for resolution in corpus.resolutions:
         assert corpus.layers(resolution=resolution)
 
 
 def test_a_filter_s_layers_are_computed_once_whatever_the_order_of_its_choices(corpus, monkeypatch):
     first = corpus.layers(["wikipedia", "website"], ["fra_Latn", "eng_Latn"])
-    monkeypatch.setattr(corpus_module, "_filter", lambda *_: pytest.fail("computed again"))
+    monkeypatch.setattr(corpus_module, "keep", lambda *_: pytest.fail("computed again"))
     assert corpus.layers(["website", "wikipedia"], ["eng_Latn", "fra_Latn"]) == first
 
 

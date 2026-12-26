@@ -41,7 +41,7 @@ def test_layers_count_the_photos_of_each_cell(corpus):
 
 
 def _pca(corpus, platforms=(), resolution=None) -> dict:
-    return {r[0]: r[2] for r in corpus.layers(platforms, resolution)}
+    return {r[0]: r[2] for r in corpus.layers(platforms, resolution=resolution)}
 
 
 def test_a_platform_filter_has_a_pca_of_its_own_photos(corpus):
@@ -58,11 +58,11 @@ def test_the_pca_of_a_filter_follows_the_detail(corpus):
 
 
 def test_a_filter_keeping_one_place_has_no_pca(corpus):
-    rows = {r[0]: r for r in corpus.layers(platforms=["flickr"])}
+    rows = {r[0]: r for r in corpus.layers(["flickr"])}
     assert set(rows) == {CELL_A}
     assert rows[CELL_A][1] == 10
     assert rows[CELL_A][2] is None
-    assert corpus.layers(platforms=["wildobs"]) == []  # a platform with no photo: no place, no PCA
+    assert corpus.layers(["wildobs"]) == []  # a platform with no photo: no place, no PCA
 
 
 def test_the_pca_of_a_filter_comes_from_the_full_data_means_of_its_platforms(sample):
@@ -90,7 +90,7 @@ def test_a_place_pools_its_platforms_weighted_by_their_photos(sample):
     corpus = Corpus(sample)
     # CELL_A's mean is (1, 3) / 4: its cosine with CELL_B's (1, 0) is 1 / sqrt(10).
     assert corpus.similar(CELL_A)["similarity"].to_list() == pytest.approx([1 / np.sqrt(10)])
-    assert corpus.similar(CELL_A, platforms=["flickr"])["similarity"].to_list() == pytest.approx([1.0])
+    assert corpus.similar(CELL_A, ["flickr"])["similarity"].to_list() == pytest.approx([1.0])
 
 
 def test_the_map_layers_name_the_platform_of_each_cell(corpus):
@@ -108,7 +108,7 @@ def test_search_returns_each_photo_once_with_its_better_caption(corpus):
 
 def test_search_respects_the_filters(corpus):
     query = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float32)
-    assert corpus.search(query, k=10, platforms=["mapillary"])["platform"].to_list() == ["mapillary"]
+    assert corpus.search(query, 10, ["mapillary"])["platform"].to_list() == ["mapillary"]
 
 
 def test_similar_places_are_the_other_cells_that_read_alike(corpus):
@@ -134,8 +134,8 @@ def test_cell_info_totals_the_photos_the_filters_keep(corpus):
     # As the map counts them: every open photo of the dataset, per platform; and those of the sample.
     by_platform = dict.fromkeys(PLATFORMS, 0) | {"flickr": 10, "mapillary": 10}
     assert corpus.cell_info(CELL_A) == {"relevant": 20, "sampled": 2, **by_platform}
-    assert corpus.cell_info(CELL_A, platforms=["flickr"])["relevant"] == 10
-    assert corpus.cell_info(CELL_A, platforms=["wildobs"]) is None
+    assert corpus.cell_info(CELL_A, ["flickr"])["relevant"] == 10
+    assert corpus.cell_info(CELL_A, ["wildobs"]) is None
     assert corpus.cell_info("8000000ffffffff") is None
 
 
@@ -148,9 +148,9 @@ def test_has_cell_and_in_cell_follow_the_size(corpus):
 
 
 def test_surprise_picks_a_cell_the_filters_keep(corpus):
-    cell = corpus.surprise(np.random.default_rng(0), platforms=["flickr", "mapillary"])
+    cell = corpus.surprise(np.random.default_rng(0), ["flickr", "mapillary"])
     assert cell in {CELL_A, CELL_B, CELL_C}
-    assert corpus.surprise(np.random.default_rng(0), platforms=["wildobs"]) is None
+    assert corpus.surprise(np.random.default_rng(0), ["wildobs"]) is None
 
 
 def test_per_cell_counts_the_matches_of_each_cell(corpus):
