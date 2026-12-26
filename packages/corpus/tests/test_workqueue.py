@@ -6,9 +6,9 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from conftest import FakeBucket
 
 from pampa_corpus import workqueue
+from tests.conftest import FakeBucket
 
 
 def _work(rows):
@@ -183,3 +183,27 @@ def test_worker_with_a_folder_takes_only_the_shards_under_it(bucket, tmp_path):
     run = workqueue.Worker(bucket, _upper, tmp_path, 0, budget_s=1e6, clock=Clock(1.0), folder="m2/")
     assert run.run() == 1
     assert sorted(bucket.data) == ["results/m2/t.fra.parquet", "work/m1/t.fra.parquet"]
+
+
+def test_worker_deletes_what_a_job_killed_after_its_upload_left(bucket, tmp_path):
+    old = int(1000 - workqueue.CLAIM_S)
+    left = {
+        "work/a/00000.parquet": b"",  # its result is there: the job died before deleting it
+        "results/a/00000.parquet": b"",
+        f"claims/a/00000.{old}": b"",
+        "work/a/00001.parquet": b"",  # its result is there too, but its job is still at work
+        "results/a/00001.parquet": b"",
+        "claims/a/00001.999": b"",
+        f"claims/a/00002.{old}": b"",  # its job died, and another one did the shard
+        "results/a/00002.parquet": b"",
+    }
+    bucket.data.update(left)
+    run = workqueue.Worker(bucket, _upper, tmp_path, 0, budget_s=1e6, clock=Clock(0.0))
+    assert run.run() == 0
+    gone = {"work/a/00000.parquet", f"claims/a/00000.{old}", f"claims/a/00002.{old}"}
+    assert set(bucket.data) == left.keys() - gone
+
+
+def test_worker_with_nothing_left_behind_deletes_nothing(bucket, tmp_path):
+    assert workqueue.Worker(bucket, _upper, tmp_path, 0, budget_s=1e6, clock=Clock(0.0)).run() == 0
+    assert bucket.data == {}

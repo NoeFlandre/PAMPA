@@ -4,13 +4,13 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from conftest import LABELS
 from huggingface_hub import DatasetCard
 from pampa_common.skeleton import changes, missing_legends
 
 from pampa_corpus import pca
 from pampa_corpus.contracts import LICENSES
 from pampa_corpus.publish import card, themes
+from tests.conftest import LABELS
 
 
 def test_fmt_and_pct():

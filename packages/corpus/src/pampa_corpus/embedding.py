@@ -23,7 +23,7 @@ import json
 import math
 import os
 import shutil
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -252,10 +252,30 @@ def _new_files(new: pa.Table, names: list[str], schema: pa.Schema, out: Path) ->
     return files
 
 
+def _committed(names: Collection[str], rev: hub.Revision) -> bool:
+    """Whether a pull request already holds the files of the new vectors."""
+    return bool(names) and hub.list_files(REPO, rev).issuperset(names)
+
+
+def _rewritten(
+    rewrites: Mapping[str, str], key: str, dropped: pl.DataFrame, rev: hub.Revision, scratch: Path
+) -> dict[str, Path]:
+    """The old files that lose vectors, without them: new name -> file."""
+    adds: dict[str, Path] = {}
+    for name, was in rewrites.items():
+        path = hub.download(REPO, was, rev, scratch / "old")
+        adds[name] = _without(path, key, dropped.filter(pl.col("file") == was)["key"], scratch / "out" / name)
+    return adds
+
+
 def fill_folder(
     pr: int, folder: str, scratch: Path, *, summary: Mapping[str, Any], dropped: pl.DataFrame, new: pa.Table
 ) -> None:
-    """One commit of ``folder``'s files: ``dropped`` (``file``, ``key``) out, the ``new`` vectors in."""
+    """One commit of ``folder``'s files: ``dropped`` (``file``, ``key``) out, the ``new`` vectors in.
+
+    A folder that already holds the files of the new vectors was committed by a job that died later: it is
+    left as it is.
+    """
     key, old = KEY_COLUMN[folder], summary["files"]
     if new.num_rows != summary["new"]:
         raise RuntimeError(f"{folder}: {new.num_rows:,} new vectors for {summary['new']:,} texts")
@@ -264,12 +284,11 @@ def fill_folder(
     rows_per_file = math.ceil((summary["needed"] - summary["new"] + summary["orphans"]) / len(old))
     plan_ = layout(folder, old, set(dropped["file"]), math.ceil(new.num_rows / rows_per_file))
     rev = hub.pull_request_revision(REPO, pr)
+    if _committed(plan_.added, rev):
+        return
     sample = hub.download(REPO, old[0], rev, scratch / "old")
     schema = pq.read_schema(sample)
-    adds: dict[str, Path] = {}
-    for name, was in plan_.rewrites.items():
-        path = hub.download(REPO, was, rev, scratch / "old")
-        adds[name] = _without(path, key, dropped.filter(pl.col("file") == was)["key"], scratch / "out" / name)
+    adds = _rewritten(plan_.rewrites, key, dropped, rev, scratch)
     renamed = new.rename_columns([key, "vector"])
     adds |= _new_files(renamed, plan_.added, schema, scratch / "out")
     message = MESSAGE.format(folder=folder)

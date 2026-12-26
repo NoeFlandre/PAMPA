@@ -1,9 +1,9 @@
 from dataclasses import replace
 
 import polars as pl
-from conftest import LABELS
 
 from pampa_corpus.publish import card, citation
+from tests.conftest import LABELS
 
 
 def _context():

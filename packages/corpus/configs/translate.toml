@@ -5,7 +5,7 @@
 name = "pampa-translate"
 pending = "bash $HOME/pampa-src/scripts/g5k/pending.sh"
 job = "bash $HOME/pampa-src/scripts/g5k/translate_job.sh"
-ready = "test -f $HOME/pampa-src/scripts/g5k/translate_job.sh -a -f $HOME/.cache/huggingface/token"
+ready = "test -f $HOME/pampa-src/scripts/g5k/translate_job.sh -a \\( -r $HOME/.hf_token -o -r $HOME/.cache/huggingface/token \\)"
 
 # Caps count every job of the user, whichever dispatcher submitted it: the translation benchmark's values.
 [limits]

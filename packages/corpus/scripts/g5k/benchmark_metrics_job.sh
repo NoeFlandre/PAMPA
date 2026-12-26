@@ -6,7 +6,8 @@
 # each batch uploaded once scored, so a job that runs out of time keeps what it finished.
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-export PATH="$HOME/.local/bin:$PATH" UV_CACHE_DIR="$WORK/uv" UV_PYTHON_INSTALL_DIR="$WORK/python"
+curl -LsSf https://astral.sh/uv/0.11.32/install.sh | env UV_INSTALL_DIR="$WORK/bin" UV_NO_MODIFY_PATH=1 sh -s -- -q
+export PATH="$WORK/bin:$PATH" UV_CACHE_DIR="$WORK/uv" UV_PYTHON_INSTALL_DIR="$WORK/python"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 pampa-corpus benchmark-fetch results "$WORK/in" ${MODEL:+--model "$MODEL"} > "$WORK/files"
 [ -s "$WORK/files" ] || { echo "nothing to score"; exit 0; }
