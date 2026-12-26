@@ -423,9 +423,7 @@ def _snapshots(monkeypatch, *errors):
 
 def test_download_folders_fetches_the_folders_once_at_a_revision(monkeypatch, tmp_path):
     calls = _snapshots(monkeypatch)
-    local = hub.download_folders(
-        ["index", "caption_embeddings"], tmp_path / "hub", hub.Revision("abc123"), sleep=print
-    )
+    local = hub.download_folders(["index", "caption_embeddings"], tmp_path / "hub", hub.Revision("abc123"))
     [(repo, kwargs)] = calls
     assert local == tmp_path / "hub"
     assert repo == REPO
@@ -435,27 +433,27 @@ def test_download_folders_fetches_the_folders_once_at_a_revision(monkeypatch, tm
     assert kwargs["local_dir"] == tmp_path / "hub"
 
 
-def test_download_folders_backs_off_and_resumes_after_a_timeout_or_a_rate_limit(monkeypatch, tmp_path):
+def test_download_files_backs_off_and_resumes_after_a_timeout_or_a_rate_limit(monkeypatch, tmp_path):
     calls = _snapshots(monkeypatch, TimeoutError("read"), _StatusError(429), _StatusError(502))
     waits = []
-    assert hub.download_folders(["index"], tmp_path, hub.Revision("abc"), sleep=waits.append) == tmp_path
+    assert hub.download_files(["index/*"], tmp_path, hub.Revision("abc"), sleep=waits.append) == tmp_path
     assert len(calls) == 4
     assert waits == [2, 4, 8]
 
 
-def test_download_folders_raises_a_permanent_error_at_once(monkeypatch, tmp_path):
+def test_download_files_raises_a_permanent_error_at_once(monkeypatch, tmp_path):
     calls = _snapshots(monkeypatch, _StatusError(404))
     waits = []
     with pytest.raises(_StatusError):
-        hub.download_folders(["index"], tmp_path, hub.Revision("abc"), sleep=waits.append)
+        hub.download_files(["index/*"], tmp_path, hub.Revision("abc"), sleep=waits.append)
     assert len(calls) == 1
     assert waits == []
 
 
-def test_download_folders_gives_up_after_its_attempts(monkeypatch, tmp_path):
+def test_download_files_gives_up_after_its_attempts(monkeypatch, tmp_path):
     calls = _snapshots(monkeypatch, *[TimeoutError("read")] * 3)
     with pytest.raises(TimeoutError):
-        hub.download_folders(["index"], tmp_path, hub.Revision("abc"), attempts=3, sleep=lambda _: None)
+        hub.download_files(["index/*"], tmp_path, hub.Revision("abc"), attempts=3, sleep=lambda _: None)
     assert len(calls) == 3
 
 

@@ -395,6 +395,20 @@ def verify() -> None:
 
 
 @app.command()
+def crosscheck(
+    folder: Annotated[Path, typer.Option(help="where to download the release, or where it already is")],
+    revision: Annotated[str, typer.Option(help="tag, commit or refs/pr/N of the dataset")] = "main",
+    embeddings: Annotated[
+        bool, typer.Option("--embeddings", help="check the vectors too (tens of GB)")
+    ] = False,
+) -> None:
+    """Whether the tables, the borders and the card agree with each other (exit 1 on a problem)."""
+    from pampa_photos import crosscheck as step
+
+    step.main(folder, revision, embeddings=embeddings)
+
+
+@app.command()
 def explorer(
     step_name: Annotated[
         str, typer.Argument(parser=one_of(EXPLORER_STEPS), metavar="|".join(EXPLORER_STEPS))
