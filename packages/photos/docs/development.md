@@ -14,6 +14,7 @@ make card      # the dataset card on the Hub against the Hub files
 | Dependencies | deptry (`make deps`) | every import declared, every declared dependency used |
 | Dead code | vulture, twice | unused code, then code that only the tests use |
 | Duplicates | pylint duplicate-code | no copied blocks of 4 lines or more |
+| Pinned common | ty (`make pinned-common`) | the caption workers still fit the commit of `packages/common` that their Grid'5000 environments pin (`scripts/g5k/caption-env`, `lfm-env`) |
 | Spelling | typos (`make spelling`) | no typo in code, docs or comments; licence and cluster names listed in `pyproject.toml` |
 | Workflows | zizmor (`make workflows` at the root) | least-privilege permissions, no persisted checkout credentials, pinned actions |
 | Shell scripts | ShellCheck (`make workflows` at the root) | every `.sh` of the repository, following the files it sources |

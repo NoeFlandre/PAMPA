@@ -28,6 +28,10 @@ package runs everything CI runs for it; `make check` at the root runs every pack
 CI runs the packages a change touches (a change to common or to the root runs all of them), and its `check`
 job must pass before a pull request is merged.
 
+There is one exception. The two caption environments of Photos (`packages/photos/scripts/g5k/*-env`) use a fixed
+commit of `packages/common`. When a caption worker needs something new from common, `make pinned-common` fails until
+that commit moves. Merge the change to common first, then move the commit in the pull request that uses it.
+
 `make audit` compares the locked libraries with the public list of known security flaws. The Audit workflow runs it
 every night, and on pull requests that change a lock. Update the library it names with
 `uv lock --upgrade-package <name>`. If that is not possible, list the flaw under `[tool.uv.audit]` in the package's
