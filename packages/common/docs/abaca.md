@@ -27,13 +27,13 @@ rest in the job:
 
 | Repo | Image | Flavours |
 | --- | --- | --- |
-| PAMPA-Corpus | [`cr.hf.co/noeflandre/pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, tokenize, explorer), `label-<sha>` (SGLang on the CUDA toolkit) |
+| PAMPA-Corpus | [`cr.hf.co/noeflandre/pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, tokenize, explorer), `label-<sha>` (SGLang on the CUDA toolkit), `vllm-<sha>` (vLLM on the same toolkit) |
 | PAMPA-Assessment | [`cr.hf.co/noeflandre/pampa-assessment`](https://huggingface.co/containers/NoeFlandre/pampa-assessment) | `<sha>` (vLLM, labelling) |
 | PAMPA-Photos | [`cr.hf.co/noeflandre/pampa-photos`](https://huggingface.co/containers/NoeFlandre/pampa-photos) | `<sha>` (SigLIP2 on CPU torch, maps, card, explorer) |
 
 Each image is tagged `<sha>`, the last commit that touched its package or `packages/common`. A release
-(Release workflow) also tags the images of its commit with its own tag, such as `corpus-v3.1.0` and
-`label-corpus-v3.1.0`, so a release names the exact images that ran it. Anyone can pull them without a token.
+(Release workflow) also tags the images of its commit with its own tag, such as `corpus-v3.1.0`,
+`label-corpus-v3.1.0` and `vllm-corpus-v3.1.0`, so a release names the exact images that ran it. Anyone can pull them without a token.
 
 The images hold no model weights: those stay on the Hub at pinned revisions. The jobs pull with the Hub token, so
 they count against the account's rate limits rather than the site's address.
