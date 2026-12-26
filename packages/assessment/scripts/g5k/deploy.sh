@@ -18,6 +18,7 @@ update="mkdir -p $REMOTE_DIRS && cd gr-eval \
   && git -C repo fetch -q origin $BRANCH && git -C repo checkout -q --detach FETCH_HEAD \
   && git -C repo log -1 --format=%h"
 ssh -J "$LOGIN@access.grid5000.fr" "$LOGIN@$HOME_SITE.grid5000.fr" "
+  set -o pipefail
   for site in $SITES; do
     ssh -o ConnectTimeout=20 \$site.grid5000.fr '$update' | sed \"s/^/deployed to \$site at /\" \
       || echo \"NOT deployed to \$site\"

@@ -4,7 +4,7 @@
 #     -O pampa-logs/PAMPA-Assessment/%jobid%.out -E pampa-logs/PAMPA-Assessment/%jobid%.err "bash gr-eval/code/scripts/g5k/prepare.sh [llm]"
 # Builds the pool, the sentence order and the legend of one labelling round
 # (ROUND, default: the default round) under GR_ROOT, from the image. With `llm`, it
-# also downloads the model and copies it, the order and the legend to every site, for
+# also downloads the model and copies it, the order, the legend and the record to every site, for
 # the LLM workers. Done steps are skipped.
 # The model lives once in ~/gr-eval; other roots link to it.
 set -euo pipefail
@@ -45,12 +45,12 @@ if [ "$(cat "$BASE/model/READY" 2>/dev/null)" != "$MODEL_PRINT" ]; then
   echo "$MODEL_PRINT" > "$BASE/model/READY"
 fi
 # Copy the shared model to every other site, and this root's
-# order and legend next to the site's root. An unreachable site is reported, not fatal.
+# order, legend and record (what a worker reads) next to the site's root. An unreachable site is reported, not fatal.
 copy_to() {
   local site="$1.grid5000.fr" name
   name="$(basename "$ROOT")"
   rsync -a --delete -e "ssh -o ConnectTimeout=20" "$BASE/model/" "$site:gr-eval/model/" \
-    && rsync -a -e "ssh -o ConnectTimeout=20" "$ROOT/order.parquet" "$ROOT/legend.parquet" "$site:$name/" \
+    && rsync -a -e "ssh -o ConnectTimeout=20" "$ROOT"/{order.parquet,legend.parquet,variant.json} "$site:$name/" \
     && ssh -o ConnectTimeout=20 "$site" "mkdir -p $name/queue $name/outbox $name/results ~/pampa-logs/PAMPA-Assessment && cd $name && for d in code model; do [ -e \$d ] || ln -s ../gr-eval/\$d \$d; done" \
     && echo "copied to $1" || echo "NOT copied to $1"
 }

@@ -34,22 +34,22 @@ SUCCESSOR="$(ssh "$FRONTEND" oarsub -q abaca -p gpu_count=0 -l core=2,walltime=6
   "'GR_ROOT=${GR_ROOT:-} bash ${GR_ROOT:-gr-eval}/code/scripts/g5k/controller.sh'" | sed -n 's/^OAR_JOB_ID=//p')"
 echo "successor $SUCCESSOR"
 
-W="/tmp/gr-ctl-$OAR_JOB_ID"
-trap 'rm -rf "$W"' EXIT
+# Whatever stops the job counts, a missing image included: its successor would stop on it too.
+STARTED=$SECONDS
+count_strikes() {
+  if [ "$1" -ne 0 ] && [ $((SECONDS - STARTED)) -lt 300 ]; then
+    echo $(( $(cat "$STRIKES_FILE" 2>/dev/null || echo 0) + 1 )) > "$STRIKES_FILE"
+  else
+    rm -f "$STRIKES_FILE"
+  fi
+}
+trap 'count_strikes $?' EXIT
 start_image
 
-STARTED=$SECONDS
-status=0
 PUBLISH=--publish
 if [ -e "$ROOT/HOLD" ]; then PUBLISH=--no-publish; fi
-pampa-assessment control --root "$ROOT" --hours 5.5 "$PUBLISH" || status=$?
-if [ "$status" -ne 0 ] && [ $((SECONDS - STARTED)) -lt 300 ]; then
-  echo $(( $(cat "$STRIKES_FILE" 2>/dev/null || echo 0) + 1 )) > "$STRIKES_FILE"
-else
-  rm -f "$STRIKES_FILE"
-fi
+pampa-assessment control --root "$ROOT" --hours 5.5 "$PUBLISH"
 if { [ -e "$ROOT/PUBLISHED" ] || [ -e "$ROOT/COLLECTED" ]; } && [ -n "$SUCCESSOR" ]; then
   # shellcheck disable=SC2029  # $SUCCESSOR is this job's value, expanded here on purpose
   ssh "$FRONTEND" oardel "$SUCCESSOR" || true
 fi
-exit "$status"

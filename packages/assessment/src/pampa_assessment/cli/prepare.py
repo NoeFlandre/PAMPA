@@ -13,6 +13,7 @@ import polars as pl
 import typer
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 from pampa_common import retry
+from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_assessment import eunis, settings
@@ -263,9 +264,10 @@ def _prepare(
     order = round_robin(pool, settings.SEED).head(settings.LIMIT)
     root.mkdir(parents=True, exist_ok=True)
     order.write_parquet(root / "order.parquet")
-    pool.select(POOL_COLUMNS).write_parquet(root / "pool.parquet")
     write_record(root, {"landuse": landuse, "round": round_})
     eunis_legend(root).write_parquet(root / "legend.parquet")
+    with replacing(root / "pool.parquet") as temporary:  # last: prepare.sh takes a root with a pool as done
+        pool.select(POOL_COLUMNS).write_parquet(temporary)
     say(f"pool {pool.height:,} sentences, order {order.height:,} rows")
 
 
