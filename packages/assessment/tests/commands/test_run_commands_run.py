@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -52,6 +53,10 @@ class Sites:
         if site == "sophia":
             raise GridError("sophia: no answer")
         return []
+
+    def room_gb(self, _site: str) -> float:
+        """Every home has room."""
+        return math.inf
 
     def folder(self, site: str, root: str, command: str, items: Sequence[str] = ()) -> dict[str, Any]:
         """An empty folder of work, but for the last item in the outbox from the second look on."""

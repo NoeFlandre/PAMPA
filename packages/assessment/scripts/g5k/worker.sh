@@ -18,5 +18,7 @@ rsync -a --exclude READY "$ROOT/model/" "$W/model/"
 GPU="$(nvidia-smi --query-gpu=name --format=csv,noheader | head -n 1)"
 MEM="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -n 1)"
 export HF_HUB_OFFLINE=1 VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1
-pampa-assessment work --root "$ROOT" --job "$OAR_JOB_ID" --model-dir "$W/model" \
+# The guard notes the items the worker crashed on, so that the launcher can give them up.
+in_image python -m pampa_common.dispatch.guard "$ROOT" "$OAR_JOB_ID" \
+  pampa-assessment work --root "$ROOT" --job "$OAR_JOB_ID" --model-dir "$W/model" \
   --walltime-minutes "$((WALLTIME_MIN - SECONDS / 60))" --memory-mib "$MEM" --gpu "$GPU"

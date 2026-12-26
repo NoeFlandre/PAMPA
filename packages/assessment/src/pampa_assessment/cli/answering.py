@@ -10,6 +10,7 @@ from typing import Annotated
 import polars as pl
 import typer
 from pampa_common.dispatch.grid import Grid
+from pampa_common.dispatch.guard import ends_at_once
 from pampa_common.dispatch.launcher import DONE
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
@@ -68,8 +69,9 @@ def _work(
         idle_seconds=IDLE_MINUTES * 60,
         claim_count=claim_count(max_num_seqs(memory_mib), settings.ITEM_SIZE),
     )
-    finished = work(worker, limits, time.monotonic, time.sleep, _now)
-    say(f"finished items: {finished}")
+    with ends_at_once():
+        finished = work(worker, limits, time.monotonic, time.sleep, _now)
+        say(f"finished items: {finished}")
 
 
 def _now() -> str:

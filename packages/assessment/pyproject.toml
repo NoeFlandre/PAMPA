@@ -160,6 +160,8 @@ ignore_names = [
     "response",
     # launch.FolderStore: called by the launcher of pampa_common
     "close",
+    # the tests' stand-in for the sites: called by the launcher of pampa_common
+    "room_gb",
 ]
 
 # --- Duplicate code (DRY) ---------------------------------------------------
