@@ -2,8 +2,10 @@
 // `js_on_load` of a gr.HTML component (`element`, `props`, `trigger` and `watch` come from Gradio), followed by
 // the app's own map.js, which calls `start` with what differs.
 //
-// `props.value` (JSON) carries the cells of the layers the filters keep, one row per cell: [cell, count, PCA
-// colour or null, ..., main source]; the PCA label; and the search, selection and comparison.
+// `props.value` (JSON) carries the resolution and the filters of the cells, their PCA label, and the search,
+// selection and comparison. The cells themselves are megabytes, so the script asks Python for them only when the
+// resolution or the filters change: `server.cells` gives one row per cell, [cell, count, PCA colour or null, ...,
+// main source].
 //
 // The layer buttons colour the cells by density (log scale, additive blending: dense places glow), by PCA, by
 // source or by a layer of the app. On top: a search's matches, the places that read like the selected one, or a
@@ -41,7 +43,7 @@ let layer = "density";
 let labels;
 let top = 1;
 let cells = [];
-let shown = {};  // the map's state: `props.value`, parsed once per redraw
+let shown = {};  // the state on the map: `props.value`, once its cells are there
 
 const share = (n) => Math.min(1, Math.log1p(n) / Math.log1p(top));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -61,13 +63,41 @@ function colour(d) {
   return [...ramp(d[1]), alpha];
 }
 
-// The new state, its cells (the layers the filters keep), and the colour scale's top (the 99th percentile of
-// their counts). A layer button only re-renders the state it already has.
-function refreshState() {
-  try { shown = JSON.parse(props.value || "{}"); } catch { shown = {}; }
-  cells = shown.cells || [];
-  const sorted = cells.map((d) => d[1]).sort((a, b) => a - b);
-  top = sorted[Math.floor(sorted.length * 0.99)] || 1;
+// The last maps asked for, as promises of their cells: going back to one downloads nothing.
+const MAPS_KEPT = 6;
+const maps = new Map();
+
+async function unpack(packed) {
+  const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
+function cellsOf({ resolution, filters }) {
+  const key = JSON.stringify([resolution, filters]);
+  const rows = maps.get(key) ?? server.cells({ resolution, filters }).then(unpack);
+  maps.delete(key);
+  maps.set(key, rows);  // the last one used is the last to go
+  if (maps.size > MAPS_KEPT) maps.delete(maps.keys().next().value);
+  rows.catch(() => maps.delete(key));  // the next event asks again
+  return rows;
+}
+
+// Draws the new state once its cells are there, unless a newer state came meanwhile. Sets the colour scale's top
+// (the 99th percentile of the counts). A layer button only re-renders the state it already has.
+let latest = 0;
+async function refresh() {
+  const mine = ++latest;
+  const next = JSON.parse(props.value);
+  const rows = await cellsOf(next);
+  if (mine !== latest) return;
+  shown = next;
+  if (rows !== cells) {
+    cells = rows;
+    const sorted = cells.map((d) => d[1]).sort((a, b) => a - b);
+    top = sorted[Math.floor(sorted.length * 0.99)] || 1;
+  }
+  render();
+  focus();
 }
 
 function tooltip({ object, layer: shown }) {
@@ -186,9 +216,7 @@ function start(differences) {
   app = { layers: {}, ...differences };
   map.on("load", () => {
     labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-    refreshState();
-    render();
-    focus();
+    refresh();
+    watch("value", refresh);
   });
-  watch("value", () => { refreshState(); render(); focus(); });
 }

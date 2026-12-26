@@ -11,12 +11,14 @@ from importlib.resources import files
 from string import Template
 
 import gradio as gr
+import h3
 
 from explorer_base.explorer import AUTO, HINT, Explorer, K, Scores
 from explorer_base.sample import Cell, Filter, Sample
 
 ASSETS = files("explorer_base").joinpath("assets")
 START_ZOOM = 1.4  # the map's opening zoom: the whole world
+TOGETHER = 10  # visitors whose searches (or clicks, or filters) run at the same time. The others wait.
 PRIVATE = "private"  # an event the page uses that is not part of its API
 LIBRARIES = (
     '<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">'
@@ -144,14 +146,15 @@ class _Events:
     ) -> tuple:
         return self.explorer.refresh(query, other, cell, *filters, resolution=resolution, k=k)
 
-    def pick(
-        self, evt: gr.EventData, scores: Scores, resolution: int, *filters: Filter
-    ) -> tuple[str, str, Cell]:
-        cell = Cell(evt.cell)  # the map's click: the hex string of an H3 cell
-        return (*self.explorer.pick(cell, scores, *filters, resolution=resolution), cell)
+    # A click on the map gives the hex string of an H3 cell, which tells its own resolution. The map can show
+    # another one than the page's detail: a comparison has its own, and a zoom may still be on its way.
 
-    def similar(self, evt: gr.EventData, resolution: int, *filters: Filter) -> tuple[str, str]:
-        return self.explorer.similar(Cell(evt.cell), *filters, resolution=resolution)
+    def pick(self, evt: gr.EventData, scores: Scores, *filters: Filter) -> tuple[str, str, Cell, int]:
+        cell, resolution = Cell(evt.cell), h3.get_resolution(evt.cell)
+        return (*self.explorer.pick(cell, scores, *filters, resolution=resolution), cell, resolution)
+
+    def similar(self, evt: gr.EventData, *filters: Filter) -> tuple[str, str]:
+        return self.explorer.similar(Cell(evt.cell), *filters, resolution=h3.get_resolution(evt.cell))
 
     def surprise(self, resolution: int, *filters: Filter) -> tuple[str, str, Scores, Cell | None]:
         return self.explorer.surprise(*filters, resolution=resolution)
@@ -173,6 +176,10 @@ def blocks(
     ``run`` is the search, as the page's one API endpoint names its inputs: the two queries, the filters, the
     detail and the number of matches. ``controls`` makes the filters, and ``wire`` the app's own events.
     """
+
+    def cells(asked: dict) -> str:  # Gradio marks the function it serves, which it cannot do to a method
+        return explorer.cells(asked)
+
     with gr.Blocks(title=page.title, fill_width=True) as demo:
         scores = gr.State({})
         selected = gr.State(None)
@@ -196,12 +203,13 @@ def blocks(
             chips = [gr.Button(text, size="sm", elem_classes="gx-chip") for text in page.examples]
         with gr.Row(elem_id="gx-filters", equal_height=True):
             made = controls()
-        with gr.Row(equal_height=True):
+        with gr.Row(elem_id="gx-main", equal_height=True):
             world = gr.HTML(
                 explorer.world(resolution=page.start),
                 html_template=_map(page.layers),
                 js_on_load=ASSETS.joinpath("base.js").read_text() + page.script,
                 head=LIBRARIES,
+                server_functions=[cells],
                 elem_id="gx-world",
                 scale=3,
                 **page.props,
@@ -225,9 +233,9 @@ def blocks(
         for control in (*filters, k):
             control.change(*redraw, api_visibility=PRIVATE)
 
-        world.pick(events.pick, [scores, current, *filters], [world, panel, selected], api_visibility=PRIVATE)
+        world.pick(events.pick, [scores, *filters], [world, panel, selected, current], api_visibility=PRIVATE)
 
-        world.similar(events.similar, [current, *filters], [world, panel], api_visibility=PRIVATE)
+        world.similar(events.similar, filters, [world, panel], api_visibility=PRIVATE)
 
         surprise_button.click(
             events.surprise, [current, *filters], [world, panel, scores, selected], api_visibility=PRIVATE
@@ -245,4 +253,5 @@ def blocks(
 
 def launch(demo: gr.Blocks, style: str) -> None:
     """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``."""
+    demo.queue(default_concurrency_limit=TOGETHER)
     demo.launch(theme=THEME, css=ASSETS.joinpath("base.css").read_text() + style, js=DARK)

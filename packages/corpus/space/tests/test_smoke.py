@@ -26,11 +26,13 @@ def test_the_page_is_served_and_a_click_on_a_cell_lists_its_sentences(data):
             assert "PAMPA Corpus Explorer" in page.read().decode()
         world = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "gx-world")
         pick = next(fn for fn in demo.fns.values() if fn.name == "pick")
-        inputs = [{}, 4, [], []]
+        inputs = [{}, [], []]
         click = gr.EventData(world, {"cell": cell(LYON)})
         out = asyncio.run(demo.process_api(block_fn=pick, inputs=inputs, state=None, event_data=click))
-        world_state, panel, _ = out["data"]  # the selected cell is kept in the visitor's session
-        assert json.loads(world_state)["cells"]  # the map, redrawn
+        world_state, panel, *_ = out[
+            "data"
+        ]  # the selected cell and its size are kept in the visitor's session
+        assert json.loads(world_state)["selected"] == cell(LYON)
         assert "Le Rhône" in panel
     finally:
         demo.close()

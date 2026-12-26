@@ -8,12 +8,11 @@ from collections.abc import Sequence
 from importlib.resources import files
 
 import gradio as gr
-import h3
 import polars as pl
 
 from explorer_base import explorer as base
 from explorer_base import page
-from explorer_base.explorer import AUTO, HINT, K, Scores
+from explorer_base.explorer import AUTO, Scores
 from explorer_base.headers import listed
 from explorer_base.page import START_ZOOM, citation
 from explorer_base.sample import Cell, Filter
@@ -64,25 +63,6 @@ class Explorer(base.Explorer):
     def rows_of(self, cell: Cell, *filters: Filter, resolution: int | None = None) -> pl.DataFrame:
         """A few photos of ``cell``, drawn at random: a coarse cell has many."""
         return self.corpus.sample_in_cell(cell, self.rng, *filters, resolution=resolution)
-
-    def refresh(
-        self,
-        query: str,
-        other: str,
-        cell: Cell | None,
-        *filters: Filter,
-        resolution: int | None = None,
-        k: int = K,
-    ) -> tuple:
-        """As every explorer, but a selected cell of another Detail size is dropped: it is no place there."""
-        searched = query.strip() or other.strip()
-        if cell and not searched and not self._of_size(cell, resolution):
-            return self.world(*filters, resolution=resolution), HINT, {}
-        return super().refresh(query, other, cell, *filters, resolution=resolution, k=k)
-
-    def _of_size(self, cell: Cell, resolution: int | None) -> bool:
-        """Whether ``cell`` is of the Detail size ``resolution`` (the map's own when None)."""
-        return h3.get_resolution(cell) == (self.corpus.resolution if resolution is None else resolution)
 
     def zoom(self, sources: list[str], scores: Scores, is_auto: bool, shown: int, evt: gr.EventData) -> tuple:
         """The map at the detail of the new zoom, when the Detail is automatic and that detail is new.

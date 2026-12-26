@@ -185,7 +185,7 @@ def blocks(explorer: Explorer) -> gr.Blocks:
         layers={"language": "Language", "source": "Source"},
         about=_about(corpus),
         script=ASSETS.joinpath("map.js").read_text(),
-        start=corpus.resolution,
+        start=corpus.resolutions[0],  # the opening zoom shows the whole world, so the biggest cells
         props={"names": {code: views.language_name(code) for code in corpus.languages[:LEGEND_LANGUAGES]}},
     )
     return page.blocks(explorer, says, run=search, controls=lambda: _controls(corpus), wire=wire)

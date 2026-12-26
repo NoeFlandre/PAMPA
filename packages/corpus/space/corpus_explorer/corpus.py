@@ -6,7 +6,6 @@ The index holds up to two vectors per sentence (its text and its English transla
 and ``2 * row + 1``), so a search returns each sentence once, with the better of its two scores.
 """
 
-import functools
 import json
 from pathlib import Path
 from typing import ClassVar
@@ -16,6 +15,7 @@ import numpy as np
 import polars as pl
 from scipy import sparse
 
+from explorer_base.cache import Kept
 from explorer_base.sample import Cell, Filter, Sample, keep
 
 CANDIDATES = 2_000  # vectors fetched per search, before merging and filtering
@@ -89,7 +89,7 @@ class Corpus(Sample):
         self.reduced = np.load(folder / "breakdown.npy")  # each breakdown row's mean vector on the main axes
         hexes = [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in self.places.select("r", "g", "b").iter_rows()]
         self.everything = self.places.select("resolution", "cell", pca=pl.Series(hexes, dtype=pl.String))
-        self._layers = functools.lru_cache(maxsize=32)(self._cells)
+        self._layers = Kept(self._cells, 32)
         for resolution in self.resolutions:  # the map with no filter is ready at once, at every Detail size
             self._layers((), (), resolution)
 

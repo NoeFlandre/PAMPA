@@ -4,21 +4,29 @@ They are plain methods that take and return values, so they are tested without a
 page out and calls them.
 """
 
+import base64
+import functools
+import gzip
 import json
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from itertools import zip_longest
 from typing import ClassVar
 
 import gradio as gr
+import h3
 import numpy as np
 import polars as pl
 
 from explorer_base import headers
+from explorer_base.cache import Kept
 from explorer_base.encoder import Encode
 from explorer_base.sample import Cell, Filter, Sample
 
 K = 200  # matches shown by default
 SHOWN = 8  # closest rows listed per query in a comparison
+QUERIES_KEPT = 1_000  # queries whose vector is kept: the examples of the page need the GPU once
+MAPS_KEPT = 32  # maps kept packed, of a few MB at most
 AUTO = "auto"  # the Detail choice that follows the zoom
 HINT = headers.message("Click a cell, search, or press “Surprise me”.")
 
@@ -36,8 +44,9 @@ class Explorer(ABC):
 
     def __init__(self, corpus: Sample, encode: Encode, rng: np.random.Generator | None = None) -> None:
         self.corpus = corpus
-        self.encode = encode
+        self.encode = functools.lru_cache(maxsize=QUERIES_KEPT)(encode)
         self.rng = rng or np.random.default_rng()
+        self._packed = Kept(self._pack, MAPS_KEPT)
 
     @abstractmethod
     def card(self, row: dict) -> str:
@@ -67,14 +76,15 @@ class Explorer(ABC):
     ) -> str:
         """The map's state, as the page's script reads it.
 
-        The cells at ``resolution`` the filters keep, with their PCA. The search's cells of matches, the
-        selected cell, the places that read like it, and a comparison.
+        The ``resolution`` and the ``filters`` tell the page which cells to ask for (see ``cells``). Then the
+        label of their PCA, the search's cells of matches, the selected cell, the places that read like it,
+        and a comparison.
         ``focus`` moves the map to the selected cell, or without one to the matches when none is in view.
         """
         resolution = self.corpus.resolution if resolution is None else resolution
         state = {
             "resolution": resolution,
-            "cells": self.corpus.layers(*filters, resolution=resolution),
+            "filters": [sorted(kept or ()) for kept, _ in zip_longest(filters, self.corpus.FILTERS)],
             "pca_label": self.pca_label(*filters),
             "matches": self.corpus.per_cell(self._hits(scores), resolution).rows() if scores else [],
             "selected": selected,
@@ -83,6 +93,18 @@ class Explorer(ABC):
             "compare": compare,
         }
         return json.dumps(state)
+
+    def cells(self, asked: dict) -> str:
+        """The map's cells of the ``resolution`` and ``filters`` of a map's state, packed for the page.
+
+        They are megabytes at the finest Detail size, and most events leave them as they are. So the page asks
+        for them apart, only when they change, and keeps the last ones. They come as JSON, gzipped, in base64.
+        """
+        return self._packed(int(asked["resolution"]), *(tuple(kept) for kept in asked["filters"]))
+
+    def _pack(self, resolution: int, *filters: tuple[str, ...]) -> str:
+        rows = json.dumps(self.corpus.layers(*filters, resolution=resolution), separators=(",", ":"))
+        return base64.b64encode(gzip.compress(rows.encode(), compresslevel=5)).decode()
 
     def _hits(self, scores: Scores) -> pl.DataFrame:
         """The rows of the last search, with their ``score``."""
@@ -176,6 +198,10 @@ class Explorer(ABC):
             return self.world(*filters, resolution=resolution), headers.message(none), {}, None
         return (*self.pick(cell, {}, *filters, resolution=resolution, focus=True), {}, cell)
 
+    def _of_size(self, cell: Cell, resolution: int | None) -> bool:
+        """Whether ``cell`` is of the Detail size ``resolution`` (the map's own when None)."""
+        return h3.get_resolution(cell) == (self.corpus.resolution if resolution is None else resolution)
+
     def refresh(
         self,
         query: str,
@@ -185,12 +211,17 @@ class Explorer(ABC):
         resolution: int | None = None,
         k: int = K,
     ) -> tuple:
-        """After a filter or the detail changes: the search again, else the selected cell, else the map."""
+        """After a filter or the detail changes: the search again, else the selected cell, else the map.
+
+        A selected cell of another Detail size is dropped: it is no place there.
+        """
         if query.strip() or other.strip():
             return self.run(query, other, *filters, resolution=resolution, k=k)
-        if cell:
+        if not cell:
+            return self.world(*filters, resolution=resolution), gr.skip(), gr.skip()
+        if self._of_size(cell, resolution):
             return (*self.pick(cell, {}, *filters, resolution=resolution), {})
-        return self.world(*filters, resolution=resolution), gr.skip(), gr.skip()
+        return self.world(*filters, resolution=resolution), HINT, {}
 
     def clear(
         self, *filters: Filter, resolution: int | None = None
