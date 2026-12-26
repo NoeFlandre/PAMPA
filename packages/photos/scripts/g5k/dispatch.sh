@@ -12,7 +12,8 @@ CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOGS="pampa-logs/PAMPA-Photos"
 
 if [ "$ACTION" != work ]; then
-    # The commit of the caption cards. Read first: without it, no job is queued.
+    # The commit that names the workers' images: the last one that touched this package or common, as CI tags
+    # them. Read first: without it, no job is queued.
     CODE_COMMIT="$(git -C "$CODE" log -1 --format=%H -- . ../common)"
     PYTHONPATH="$(cd -P "$CODE" && cd ../common/src && pwd)${PYTHONPATH:+:$PYTHONPATH}"
     export CODE_COMMIT PYTHONPATH

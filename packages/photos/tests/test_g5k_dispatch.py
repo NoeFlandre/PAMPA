@@ -159,27 +159,9 @@ def test_order_puts_the_sources_with_the_fewest_shards_left_first():
     assert dispatch.order(shards, {"a/s1.parquet"}) == ["a/s2.parquet", "b/s1.parquet"]
 
 
-@pytest.fixture
-def code(tmp_path):
-    """A checkout that holds the files of the caption environment only."""
-    for name in models.PROFILES["gemma"].env_files:
-        (tmp_path / "code" / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / "code" / name).write_text("a")
-    return tmp_path / "code"
-
-
-def test_fingerprint_changes_with_the_environment_files(code):
-    first = dispatch.fingerprint(code, models.PROFILES["gemma"])
-    (code / models.PROFILES["gemma"].env_files[0]).write_text("b")
-    assert first != dispatch.fingerprint(code, models.PROFILES["gemma"])
-    assert len(first) == 16
-
-
-def test_the_jobs_of_a_captioner(tmp_path):
-    project = dispatch.project(models.PROFILES["gemma"], "fp", "abc")
+def test_the_workers_of_a_captioner_run_the_image_of_the_code():
+    project = dispatch.project(models.PROFILES["gemma"], "abc")
     assert project.worker(240) == "bash pampa/scripts/g5k/caption_worker.sh 220 abc gemma"
-    assert project.prepare == "bash pampa/scripts/g5k/prepare.sh fp gemma"
-    assert project.version == "fp"
 
 
 def test_the_code_reaches_every_site_but_the_own_one(grid, tmp_path, capsys):
@@ -197,7 +179,7 @@ def test_work_items_of_an_embedding_profile_are_the_single_caption_files(hub_roo
 
 
 @pytest.fixture
-def main(grid, hub, code, tmp_path, monkeypatch):
+def main(grid, hub, tmp_path, monkeypatch):
     """Run `dispatch.main`. Its exit status, then what its launcher was made with and asked."""
     seen = []
 
@@ -216,7 +198,7 @@ def main(grid, hub, code, tmp_path, monkeypatch):
         "site": "nancy",
         "budget_minutes": 2,
         "poll_seconds": 5,
-        "code_dir": code,
+        "code_dir": tmp_path / "code",
         "code_commit": "abc",
         "stage": tmp_path / "stage",
         "model": "gemma",

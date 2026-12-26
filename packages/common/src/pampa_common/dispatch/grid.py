@@ -119,6 +119,6 @@ class Grid:
         self._rsync("--ignore-existing", "--exclude=.*", f"{site}.grid5000.fr:{source}/", f"{dest}/")
 
     def push_code(self, site: str, source: Path, dest: str) -> None:
-        """Make a site's folder `dest` a copy of the code at `source`."""
+        """Make a site's folder `dest` a copy of the code at `source`, with the files its links point to."""
         excluded = [f"--exclude={name}" for name in NOT_CODE]
-        self._rsync("--delete", *excluded, f"{source}/", f"{site}.grid5000.fr:{dest}/")
+        self._rsync("--delete", "--copy-unsafe-links", *excluded, f"{source}/", f"{site}.grid5000.fr:{dest}/")
