@@ -19,12 +19,14 @@ links:  ## Open every link of the website, the READMEs and the dataset cards (ne
 examples:  ## Run the code examples of the same pages, reading only first rows (needs the network)
 	cd packages/common && uv run python -m pampa_common.examples ../..
 
-workflows:  ## The CI scripts' tests; the packages' versions and job scripts agree; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
+workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-not-yet-passed.sh
 	bash .github/scripts/test-changed-images.sh
 	bash .github/scripts/test-package-files.sh
 	bash .github/scripts/test-name-images.sh
+	bash .github/scripts/test-one-door.sh
+	bash .github/scripts/one-door.sh
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
 	git ls-files -z '*.sh' | xargs -0 uv run --project packages/common shellcheck
 

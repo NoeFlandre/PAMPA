@@ -1,0 +1,25 @@
+# The files that may use the Hugging Face Hub without pampa_common.hub (one-door.sh), each with its reason.
+# A folder ends without a slash and stands for everything in it.
+
+packages/common/src/pampa_common/hub.py       the door itself
+packages/common/shared/fake_hub.py            the fake Hub of the tests
+packages/common/src/pampa_common/examples.py  replaces a function of huggingface_hub, so that the code examples of the cards run
+packages/common/tools/inat-maps/maps.py       reads three columns of a 10 GB dataset of someone else, in place
+figures/caption-example/build.py              reads the rows of one photo with DuckDB, at a fixed revision
+packages/corpus/space                         a Space is a project of its own, and only reads
+packages/photos/space                         a Space is a project of its own, and only reads
+
+# Models, downloaded at a fixed revision by the image or the environment that runs them.
+packages/assessment/scripts/g5k/knn.sh
+packages/assessment/scripts/g5k/prepare.sh
+packages/photos/scripts/g5k/prepare.sh
+
+# `hf auth token` gives the token that pushes the images.
+.github/scripts/hub-login.sh
+
+# These move to pampa_common.hub next (issue 577).
+figures/knn-by-k/build.py
+packages/assessment/src
+packages/corpus/scripts/g5k/geofabrik_map_job.sh
+packages/corpus/src
+packages/photos/src
