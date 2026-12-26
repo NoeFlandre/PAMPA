@@ -61,7 +61,7 @@ def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarr
     continent = np.full(len(lat), None, dtype=object)
     known = np.flatnonzero(~(np.isnan(lat) | np.isnan(lon)))
     points = shapely.points(lon[known], lat[known])
-    inside, polygon = borders.tree.query(points, predicate="intersects")
+    inside, polygon = _holding(points, borders.tree)
     first = np.unique(inside, return_index=True)[1]  # a point on a shared border takes the first polygon
     inside, polygon = inside[first], polygon[first]
     outside = np.setdiff1d(np.arange(len(known)), inside)
@@ -70,6 +70,18 @@ def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarr
     found = np.concatenate([polygon, nearest])
     country[rows], continent[rows] = borders.country[found], borders.continent[found]
     return country, continent
+
+
+def _holding(points: np.ndarray, tree: shapely.STRtree) -> tuple[np.ndarray, np.ndarray]:
+    """Each point inside a polygon of ``tree``, and that polygon, as positions sorted by point.
+
+    The tree finds the polygons whose box holds the point. Each polygon is prepared once to test its points:
+    the tree's own ``intersects`` prepares the points instead, about 50 times slower on borders this detailed.
+    """
+    shapely.prepare(tree.geometries)
+    point, polygon = tree.query(points)
+    held = shapely.intersects(tree.geometries[polygon], points[point])
+    return point[held], polygon[held]
 
 
 def place(frame: pl.DataFrame, borders: Borders | None = None) -> pl.DataFrame:
