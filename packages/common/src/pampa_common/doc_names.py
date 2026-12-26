@@ -218,5 +218,5 @@ def _text(path: Path) -> str:
     return path.read_text(encoding="utf-8") if read else ""
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main())

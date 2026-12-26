@@ -121,7 +121,7 @@ def disagreements(root: Path) -> list[str]:
     return problems
 
 
-def _size(url: str) -> int:  # pragma: no cover (reads the network)
+def _size(url: str) -> int:
     """The size of the file at ``url``, as its host gives it."""
     with urlopen(Request(url, method="HEAD"), timeout=pinned.TIMEOUT_S) as answer:  # noqa: S310 (our own list)
         return int(answer.headers["Content-Length"])

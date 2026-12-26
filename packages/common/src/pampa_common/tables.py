@@ -174,6 +174,6 @@ def main(argv: list[str]) -> int:
     return 0
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     # The package describes its dataset with the classes of ``pampa_common.tables``, not of ``__main__``.
     raise SystemExit(importlib.import_module("pampa_common.tables").main(sys.argv[1:]))
