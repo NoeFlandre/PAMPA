@@ -1,0 +1,117 @@
+"""Cross-table checks: the join helpers, the card lines and the report."""
+
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from pampa_common import crosscheck
+from pampa_common.crosscheck import Check, differences, unsaid
+
+LEFT = pl.LazyFrame({"id": ["a", "b", "c"], "x": [1, 2, None], "only_left": [0, 0, 0]})
+
+
+ALL_FILES = ["README.md", "a/*", "caption_embeddings/*"]
+
+
+def test_equal_tables_have_no_difference():
+    right = pl.LazyFrame({"id": ["c", "a", "b"], "x": [None, 1, 2]})
+    assert differences(LEFT, right, on="id").is_empty()
+
+
+def test_a_value_that_differs_is_a_difference_with_both_values():
+    right = pl.LazyFrame({"id": ["a", "b", "c"], "x": [1, 5, 7]})
+    found = differences(LEFT, right, on="id").sort("id")
+    assert found.to_dicts() == [
+        {"id": "b", "x": 2, "x_there": 5, "found": "both"},
+        {"id": "c", "x": None, "x_there": 7, "found": "both"},
+    ]
+
+
+def test_a_key_on_one_side_is_a_difference():
+    right = pl.LazyFrame({"id": ["a", "b", "d"], "x": [1, 2, None]})
+    found = differences(LEFT, right, on="id").sort("id")
+    assert found.select("id", "found").rows() == [("c", "here"), ("d", "there")]
+
+
+def test_a_subset_may_lack_keys_of_the_other_table():
+    right = pl.LazyFrame({"id": ["a", "b", "c", "d"], "x": [1, 2, None, 4]})
+    assert differences(LEFT, right, on="id", subset=True).is_empty()
+    assert differences(right, LEFT, on="id", subset=True)["id"].to_list() == ["d"]
+
+
+def test_tables_can_share_a_key_of_several_columns_and_nothing_else():
+    left = pl.LazyFrame({"p": ["f", "f"], "i": ["1", "2"]})
+    right = pl.LazyFrame({"p": ["f", "g"], "i": ["1", "2"]})
+    found = differences(left, right, on=["p", "i"]).sort("p")
+    assert found.rows() == [("f", "2", "here"), ("g", "2", "there")]
+
+
+def test_a_key_repeated_on_one_side_is_a_difference():
+    right = pl.LazyFrame({"id": ["a", "a", "b", "c"], "x": [1, 1, 2, None]})
+    found = differences(LEFT, right, on="id")
+    assert found["id"].to_list() == ["a"]
+    assert found["found"].to_list() == ["repeated"]
+
+
+def test_unsaid_gives_the_lines_of_the_data_the_card_lacks():
+    assert unsaid("| a | 1 |\n| b | 2 |\n", "| a | 1 |\n| b | 3 |").to_dicts() == [
+        {"the data gives": "| b | 3 |"}
+    ]
+
+
+def test_unsaid_finds_a_phrase_across_the_lines_of_a_paragraph():
+    assert unsaid("the photos are in\n218,080 of these cells", "in 218,080 of").is_empty()
+
+
+def test_the_report_names_what_held_failed_and_was_skipped(tmp_path: Path, capsys):
+    pl.DataFrame({"x": [1]}).write_parquet(tmp_path / "t.parquet")
+    broken = pl.DataFrame({"row": list(range(5))})
+    failed = crosscheck.run(
+        tmp_path,
+        [
+            Check("one is one", ("t.parquet",), lambda _: broken.clear()),
+            Check("no row is left", ("t.parquet",), lambda _: broken),
+            Check("each text has a vector", ("t.parquet", "vectors/*.parquet"), lambda _: broken),
+        ],
+    )
+    lines = [line.split(" ", 1)[1] for line in capsys.readouterr().out.splitlines()]
+    assert failed == 1
+    assert lines == [
+        "ok: one is one",
+        "FAILED: no row is left: 5 rows",
+        "  {'row': 0}",
+        "  {'row': 1}",
+        "  {'row': 2}",
+        "SKIPPED: each text has a vector: vectors/*.parquet is not in the folder",
+        "1 held, 1 failed, 1 skipped",
+    ]
+
+
+def test_a_check_reads_the_folder_it_is_given(tmp_path: Path):
+    seen: list[Path] = []
+
+    def broken(folder: Path) -> pl.DataFrame:
+        seen.append(folder)
+        return pl.DataFrame()
+
+    assert crosscheck.run(tmp_path, [Check("read", (), broken)]) == 0
+    assert seen == [tmp_path]
+
+
+@pytest.mark.parametrize(("embeddings", "files"), [(False, ["README.md", "a/*"]), (True, ALL_FILES)])
+def test_a_release_is_downloaded_without_its_embeddings_unless_asked(tmp_path: Path, embeddings, files):
+    asked: list[list[str]] = []
+    checks = [
+        Check("one", ("a/*", "README.md"), lambda _: pl.DataFrame()),
+        Check("two", ("a/*", "caption_embeddings/*"), lambda _: pl.DataFrame()),
+    ]
+    crosscheck.crosscheck(tmp_path, checks, asked.append, embeddings=embeddings)
+    assert asked == [files]
+
+
+def test_a_release_that_breaks_a_promise_exits_with_status_1(tmp_path: Path):
+    check = Check("no row is left", (), lambda _: pl.DataFrame({"row": [0]}))
+    with pytest.raises(SystemExit) as stopped:
+        crosscheck.crosscheck(tmp_path, [check, check], lambda _: None, embeddings=False)
+    assert stopped.value.code == 1
