@@ -35,8 +35,10 @@ updates:
       - dependency-name: cuda-tile
       - dependency-name: flash-attn-4
       - dependency-name: transformers
+      - dependency-name: tokenizers
       - dependency-name: torch
       - dependency-name: numpy
+      - dependency-name: pillow
       - dependency-name: huggingface-hub
       # The language detection of the Corpus, at the version of its published labels.
       - dependency-name: fasttext-turbo

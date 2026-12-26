@@ -47,25 +47,49 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[tool.uv]
+# Each vLLM pins its own CUDA torch and transformers, and the CPU images use the CPU torch.
+conflicts = [[{ group = "embed" }, { group = "gemma" }, { group = "lfm" }]]
+
 [tool.uv.audit]
 # No fixed release of these exists yet. `make audit` reports them again once one does.
 ignore-until-fixed = [
+    "PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406",  # orjson
     "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
 ]
 ignore = [
     "GHSA-p9cj-vqc4-6qf6",  # transformers: only `transformers serve`, which we never run
+    # setuptools: vLLM needs a version below 81. These flaws concern building packages on macOS and installing old
+    # wheels on Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
+    "GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w",
 ]
 
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
 pampa-common = { path = "../common", editable = true }
-torch = { index = "pytorch-cpu" }
+torch = { index = "pytorch-cpu", group = "embed" }
 
 [dependency-groups]
 embed = [
     "pillow>=11.0.0",
     "torch>=2.5.0",
     "transformers>=4.49.0",
+]
+# Grid'5000 GPU jobs only: the two captioners, and the caption embeddings (lfm). Each pin is the version that wrote
+# the published captions, so that new captions match them: do not update these alone.
+gemma = [
+    "numpy==2.4.6",
+    "pillow==13.0.0",
+    "tokenizers==0.23.3",
+    "transformers==5.20.2",
+    "vllm==0.33.0",
+]
+lfm = [
+    "numpy==2.4.6",
+    "pillow==13.0.0",
+    "tokenizers==0.23.3",
+    "transformers==5.22.2",
+    "vllm==0.34.0",
 ]
 maps = [
     "h3>=4.1.0",
@@ -136,8 +160,8 @@ extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, w
 extra-paths = ["space", "tests/rehearsal"]
 
 [tool.ty.analysis]
-# Imported only inside the GPU steps: the `embed` group (torch, transformers) and the Grid'5000 caption
-# environment (vllm). ty passes with or without them installed.
+# Imported only inside the GPU steps: the `embed` group (torch, transformers) and the `gemma` and `lfm`
+# groups (vllm). ty passes with or without them installed.
 allowed-unresolved-imports = ["torch", "transformers", "vllm"]
 
 [tool.ty.rules]
@@ -214,10 +238,9 @@ forbidden_modules = [
 ]
 
 [tool.deptry.per_rule_ignores]
-# The step groups (embed, maps, card, explorer, location) are runtime dependencies of their steps: the Grid'5000 image
-# installs them (Dockerfile). The caption environment (scripts/g5k/caption-env) brings vllm.
-DEP004 = ["numpy", "PIL", "h3", "matplotlib", "shapely", "torch", "transformers"]
-DEP001 = ["vllm"]
+# The step groups (embed, gemma, lfm, maps, card, explorer, location) are runtime dependencies of their steps: the image
+# of each job installs them (Dockerfile).
+DEP004 = ["numpy", "PIL", "h3", "matplotlib", "shapely", "torch", "transformers", "vllm"]
 
 [tool.deptry.package_module_name_map]
 pillow = "PIL"
