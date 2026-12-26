@@ -32,5 +32,9 @@ expect pass src/a.py 'import huggingface_hub' 'src/a.py  the reason'
 expect pass space/app/a.py 'import huggingface_hub' 'space  the reason'
 expect fail src/a.py 'import huggingface_hub' 'src/b.py  the reason'
 expect fail src/a.py 'import os' 'src/a.py  a reason that is gone'
+expect fail src/a.py 'api.merge_pull_request(repo, 3)'
+expect fail src/a.py 'import huggingface_hub; huggingface_hub.HfApi().delete_repo("me/data")' 'src/a.py  the reason'
+expect fail src/a.py 'api.create_tag(repo, tag="v1")'
+expect pass packages/a/tests/test_a.py 'api.create_tag(repo, tag="v1")'
 [ "$failures" -eq 0 ] && echo "one-door.sh: all tests pass"
 exit "$failures"

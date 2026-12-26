@@ -1,5 +1,5 @@
 # The Ruff rules every PAMPA package shares. Each package's pyproject.toml starts its [tool.ruff] with
-# `extend = "../ruff.toml"` and adds only its own settings: per-file ignores and the Hub calls it bans.
+# `extend = "../ruff.toml"` and adds only its own settings, such as per-file ignores.
 line-length = 110
 
 [lint]
