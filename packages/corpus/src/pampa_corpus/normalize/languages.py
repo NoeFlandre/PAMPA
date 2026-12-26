@@ -80,22 +80,22 @@ def _script(iso3: str) -> str:
     return _SCRIPT.get(iso3) or str(langcodes.Language.get(_MACRO_OF.get(iso3, iso3)).maximize().script)
 
 
+def _glotlid(code: str) -> str:
+    if _LABEL.fullmatch(code):
+        return code
+    raise ValueError(code)  # pragma: no mutate (message unused)
+
+
 def _label(iso3: str) -> str:
     """Label of an ISO 639-3 code; macrolanguages become the individual language GlotLID uses."""
     individual = _MACRO.get(iso3, iso3)
-    return f"{individual}_{_script(individual)}"
+    return _glotlid(f"{individual}_{_script(individual)}")
 
 
 def _wikimedia(code: str) -> str:
     if code in _WIKIMEDIA:
         return _WIKIMEDIA[code]
     return _label(langcodes.Language.get(code).to_alpha3())
-
-
-def _glotlid(code: str) -> str:
-    if _LABEL.fullmatch(code):
-        return code
-    raise ValueError(code)  # pragma: no mutate (message unused)
 
 
 _CONVERTERS = {"glotlid": _glotlid, "iso639_3": _label, "wikimedia": _wikimedia}
