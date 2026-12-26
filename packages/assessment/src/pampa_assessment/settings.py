@@ -60,6 +60,7 @@ SEED = 42
 LIMIT = 100_000
 ITEM_SIZE = 250
 LEGEND_URL = "https://zenodo.org/records/16985100/files/eunis_legend_detailed.csv"
+LEGEND_SHA256 = "f23cab53e1cb7bef0cf6dcadd8219a5c1222b8da28fb7bbf6c9a1dbb78ac768f"
 
 # Abaca GPU clusters that accept this account's abaca jobs (the others answer "only
 # besteffort") with bfloat16 (Ampere or newer) and room for the 18 GB model: at least

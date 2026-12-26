@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     import polars as pl
 
 MAP_URL = "https://zenodo.org/records/16985100/files/wall_to_wall.zip"
+MAP_CHECKSUM = "md5:5fd268a6d0a644eaab33466598635578"  # the one Zenodo publishes
 MAP_MEMBER = "wall_to_wall/eunis_dominant.tif"  # the top-1 habitat of each pixel
 CORPUS_FOLDER = "polygons/eunis"
 

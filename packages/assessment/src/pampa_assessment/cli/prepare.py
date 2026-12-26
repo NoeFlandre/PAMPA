@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import shutil
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Annotated
@@ -12,7 +11,7 @@ from typing import Annotated
 import polars as pl
 import typer
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
-from pampa_common import retry
+from pampa_common import pinned
 from pampa_common.files import replacing
 from pampa_common.log import say
 
@@ -308,13 +307,12 @@ def _label_corpus_worldcover(
 
 
 def _eunis_map(folder: Path) -> Path:  # pragma: no cover (Zenodo download)
-    """The EUNIS wall-to-wall map in ``folder``, downloaded from Zenodo once."""
+    """The pinned EUNIS wall-to-wall map in ``folder``, downloaded from Zenodo once."""
     import zipfile
 
     raster = folder / eunis.MAP_MEMBER
     if not raster.is_file():
-        archive = folder / "wall_to_wall.zip"
-        retry.retry(lambda: urllib.request.urlretrieve(eunis.MAP_URL, archive))  # noqa: S310
+        archive = pinned.fetch(eunis.MAP_URL, eunis.MAP_CHECKSUM, folder)
         with zipfile.ZipFile(archive) as zipped:
             zipped.extract(eunis.MAP_MEMBER, folder)
         archive.unlink()
