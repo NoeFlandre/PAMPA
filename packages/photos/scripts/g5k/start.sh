@@ -8,4 +8,5 @@ if oarstat -u -J | python3 -c 'import json, sys; sys.exit(not any(j["name"] == "
     echo "a dispatcher is already running or waiting:" && oarstat -u | grep gdisp
     exit 0
 fi
-eval "$(PYTHONPATH=pampa/src python3 -m pampa_photos.g5k.oar)"
+COMMAND="$(PYTHONPATH=pampa/src python3 -m pampa_photos.g5k.oar)"  # apart from eval, which would hide a failure
+eval "$COMMAND"
