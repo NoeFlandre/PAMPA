@@ -1,21 +1,24 @@
 """Retry a call to the Hub, or to any HTTP server, while its failure is worth waiting out.
 
 A failure is transient when no answer came back (an ``OSError`` such as a reset connection, a timeout or
-an unknown host, as ``requests`` and ``urllib`` raise, or the ``TransportError`` of ``httpx``), when the
-server asks to slow down (429 Too Many Requests) or when it failed (5xx). Any other answer is final and raised
-at once: a missing file stays missing, a refused token stays refused. The server's ``Retry-After`` or
-``RateLimit`` header sets the wait. Otherwise it doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is
-logged to standard error, so a job's log shows it. ``Pacer`` keeps a process under a request rate, so that it
-rarely needs a retry at all.
+an unknown host, as ``requests`` and ``urllib`` raise, an answer cut short, or the ``TransportError`` of
+``httpx``), when the server asks to slow down (429 Too Many Requests) or when it failed (5xx). Any other
+answer is final and raised at once: a missing file stays missing, a refused token stays refused. The server's
+``Retry-After`` (seconds or a date) or ``RateLimit`` header sets the wait. Without one that can be read, the
+wait doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a job's log
+shows it. ``Pacer`` keeps a process under a request rate, so that it rarely needs a retry at all.
 """
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 import threading
 import time
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
+from http.client import IncompleteRead
 from typing import TYPE_CHECKING, TypeVar, cast
 
 if TYPE_CHECKING:
@@ -53,14 +56,15 @@ def _failure(error: BaseException) -> BaseException:
 
 
 def _no_answer(error: BaseException) -> bool:
-    """A dropped connection or a timeout: an ``OSError`` or an ``httpx`` ``TransportError``.
+    """A dropped connection, a timeout or a cut answer.
 
-    ``requests`` and ``urllib`` raise the first; ``httpx`` (and the ``httpx2`` of ``huggingface_hub``) the
-    second, matched by its name so that neither library is a dependency.
+    ``requests`` and ``urllib`` raise an ``OSError``, or an ``IncompleteRead`` when the answer is cut short.
+    ``httpx`` (and the ``httpx2`` of ``huggingface_hub``) raises a ``TransportError``, matched by its name so
+    that neither library is a dependency.
     """
     if isinstance(error, FileNotFoundError) or _named(error, _FINAL):
         return False
-    return isinstance(error, OSError) or _named(error, {"TransportError"})
+    return isinstance(error, OSError | IncompleteRead) or _named(error, {"TransportError"})
 
 
 def transient(error: BaseException) -> bool:
@@ -72,12 +76,25 @@ def transient(error: BaseException) -> bool:
     return code == HTTPStatus.TOO_MANY_REQUESTS or code >= HTTPStatus.INTERNAL_SERVER_ERROR
 
 
+def _seconds(retry_after: str) -> float | None:
+    """The wait a ``Retry-After`` asks for, as seconds or until a date. None when it is neither."""
+    try:
+        seconds = float(retry_after)
+        return None if math.isnan(seconds) else seconds
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(retry_after).timestamp() - time.time()
+    except (ValueError, OverflowError):
+        return None
+
+
 def _asked_s(error: BaseException) -> float | None:
-    """The wait the server asks for: its ``Retry-After`` in seconds, else the reset of its ``RateLimit``."""
+    """The wait the server asks for: its ``Retry-After``, else the reset of its ``RateLimit``."""
     headers = getattr(getattr(error, "response", None), "headers", {})
-    after = str(headers.get("Retry-After", ""))
-    if after.isdigit():
-        return float(after)
+    after = _seconds(str(headers.get("Retry-After", "")))
+    if after is not None:
+        return after
     reset = _RESET.search(headers.get("RateLimit", ""))
     is_limit = status(error) == HTTPStatus.TOO_MANY_REQUESTS
     return float(reset.group(1)) + 1 if reset and is_limit else None
@@ -86,7 +103,7 @@ def _asked_s(error: BaseException) -> float | None:
 def _wait_s(error: BaseException, first_s: float, attempt: int) -> float:
     """What the server asks for, else ``first_s`` doubled ``attempt`` times; never above the cap."""
     asked = _asked_s(_failure(error))
-    return min(MAX_WAIT_S, first_s * 2**attempt if asked is None else asked)
+    return min(MAX_WAIT_S, max(0.0, first_s * 2**attempt if asked is None else asked))
 
 
 T = TypeVar("T")  # what the retried call returns

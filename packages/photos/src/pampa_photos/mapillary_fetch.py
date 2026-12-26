@@ -20,6 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -61,6 +62,8 @@ RETRY_FIRST_WAIT_S = 30.0  # then doubled: the Graph API counts its rate limits 
 RETRIES = 3
 TIMEOUT_S = 60
 RETRY_CODES = frozenset({429, 500, 502, 503, 504})
+# No answer, or one cut short
+NO_ANSWER = (urllib.error.URLError, TimeoutError, ConnectionError, HTTPException)
 REFUSED = frozenset({403, 404, 410})
 
 
@@ -100,7 +103,7 @@ def _retryable(error: BaseException) -> bool:
 
     The body of an HTTP error answer, which holds an open file, is freed before the wait.
     """
-    if not isinstance(error, urllib.error.URLError | TimeoutError):
+    if not isinstance(error, NO_ANSWER):
         return False
     if isinstance(error, urllib.error.HTTPError):
         if error.code not in RETRY_CODES:
@@ -140,7 +143,7 @@ def fetch_photo(
         if error.code in REFUSED:
             return {"status": f"http_{error.code}", "data": None, "fetch_url": None}
         return None
-    except (urllib.error.URLError, TimeoutError, KeyError, ValueError):
+    except (*NO_ANSWER, KeyError, TypeError, ValueError):  # or an answer that is not the photo's
         return None
 
 
