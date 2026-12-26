@@ -1,4 +1,4 @@
-"""The photo and caption embedders, and the landscape prompts (`photos-embed` and `photos-gemma`)."""
+"""The photo and caption embedders, and the landscape prompts (`photos-embed` and `photos-lfm`)."""
 
 import numpy as np
 import pytest

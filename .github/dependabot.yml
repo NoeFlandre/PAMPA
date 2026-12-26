@@ -17,8 +17,6 @@ updates:
       - /packages/corpus/space
       - /packages/photos
       - /packages/photos/space
-      - /packages/photos/scripts/g5k/caption-env
-      - /packages/photos/scripts/g5k/lfm-env
     schedule:
       interval: weekly
     cooldown:

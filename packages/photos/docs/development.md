@@ -14,7 +14,6 @@ make card      # the dataset card on the Hub against the Hub files
 | Dependencies | deptry (`make deps`) | every import declared, every declared dependency used |
 | Dead code | vulture, twice | unused code, then code that only the tests use |
 | Duplicates | pylint duplicate-code | no copied blocks of 4 lines or more |
-| Pinned common | ty (`make pinned-common`) | the caption workers still fit the commit of `packages/common` that their Grid'5000 environments pin (`scripts/g5k/caption-env`, `lfm-env`) |
 | Spelling | typos (`make spelling`) | no typo in code, docs or comments; licence and cluster names listed in `pyproject.toml` |
 | Workflows | zizmor (`make workflows` at the root) | least-privilege permissions, no persisted checkout credentials, pinned actions |
 | Shell scripts | ShellCheck (`make workflows` at the root) | every `.sh` of the repository, following the files it sources |
@@ -67,7 +66,7 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/cap.py`, `rewrite.py` | density cap, and the removal of photos from every table |
 | `src/pampa_photos/private.py` | the images whose license does not allow sharing them, moved to the private repo |
 | `src/pampa_photos/layout.py`, `packs.py`, `shards.py` | where each file sits on the Hub, files that pack several shards, the shards a job works on |
-| `scripts/g5k/` | job scripts: launcher, worker, site preparation, CPU steps, and the captioners' environments, `caption-env/` and `lfm-env/` |
+| `scripts/g5k/` | job scripts: launcher, caption worker, CPU steps |
 | `dataset/TEMPLATE.md` | prose of the dataset card |
 | `../common/tools/hero/`, `dataset/assets/pipeline.svg` | the pipeline drawing at the top of the card (Node, SVG, `make hero`) |
 | `tests/` | tests, no network (an in-memory hub in `tests/fakes.py`) |
