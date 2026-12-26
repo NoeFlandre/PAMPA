@@ -188,6 +188,6 @@ def _label_chunk(chunk: tuple[list[bytes], str]) -> list[Label]:
     return label_polygons(list(shapely.from_wkb(wkbs)), path)
 
 
-def tile_keys() -> list[str]:  # pragma: no cover (reads ESA's bucket)
+def tile_keys() -> list[str]:
     """Return the keys of every map tile in ESA's public bucket, refused if a tile changed."""
     return pinned.objects(BUCKET, TILES, TILES_SHA256)

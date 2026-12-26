@@ -64,7 +64,7 @@ def _crosscheck(
 def _redraw_maps(
     snapshot: Snapshot,
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # One download of the files the maps need, then one pull request of every map, for the owner to merge.
     Hub().snapshot(
         settings.RESULTS_DATASET,
@@ -89,7 +89,7 @@ def _redraw_maps(
 )
 def _refresh_card(
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # Refused if the dataset moved since its small files were read.
     head = Hub().revision(settings.RESULTS_DATASET, pr)
     root = Hub().snapshot(settings.RESULTS_DATASET, SMALL_FILES, revision=head)
@@ -102,7 +102,7 @@ def _refresh_card(
     "folder-cards",
     help="Rewrite every pool folder's short card and delete retired files, as one Hub pull request",
 )
-def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:  # pragma: no cover
+def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:
     # One download of the small files at the head, one pull request that leaves the root card as it is.
     head = snapshot_head(snapshot, list(SMALL_FILES), pr)
     files = Hub().list_repo_files(settings.RESULTS_DATASET, revision=head)
@@ -131,7 +131,7 @@ def _root_files(
 def _retag(
     snapshot: Snapshot,
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # One download of those tables and the summaries, then one commit of the tables tagged again.
     head = Hub().revision(settings.RESULTS_DATASET, pr)
     tables = method_tables(Hub().list_repo_files(settings.RESULTS_DATASET, revision=head))
@@ -157,7 +157,7 @@ HELD_OUT_INPUTS = (SUMMARY, LLM_PREDICTIONS, f"{KNN_DIR}/{PREDICTIONS}")
 def _held_out(
     snapshot: Snapshot,
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # One download of both methods' answers, then one commit of a table per pool.
     patterns = [f"*/{path}" for path in HELD_OUT_INPUTS]
     head = snapshot_head(snapshot, patterns, pr)
@@ -190,7 +190,7 @@ LABELLERS = ("lfm25", "gemma4")
 def _balanced(
     snapshot: Snapshot,
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # One download of the sentence answers, then one commit of a table per pool.
     patterns = [f"*/sentences/*/*/{path}" for path in (SUMMARY, LLM_PREDICTIONS)]
     head = snapshot_head(snapshot, patterns, pr)
@@ -210,9 +210,7 @@ def _balanced(
     )
 
 
-def _write_balanced_pair(
-    sentences: Path, pair: tuple[str, str], labeller: str, legend: Legend
-) -> list[Path]:  # pragma: no cover
+def _write_balanced_pair(sentences: Path, pair: tuple[str, str], labeller: str, legend: Legend) -> list[Path]:
     """Score the pools ``pair`` under ``sentences`` on the cells both hold, at one mix; write each."""
     folders = [sentences / kind / labeller for kind in pair]
     columns = ["cell", "gold_identifiers", "predicted"]

@@ -314,7 +314,7 @@ def _prepare(
     say(f"pool {size:,} sentences, order {order.height:,} rows")
 
 
-def _write_worldcover_vrt(folder: Path) -> Path:  # pragma: no cover
+def _write_worldcover_vrt(folder: Path) -> Path:
     """Write the VRT over ESA's public WorldCover tiles into ``folder``."""
     folder.mkdir(parents=True, exist_ok=True)
     raster = folder / "worldcover.vrt"
@@ -331,7 +331,7 @@ def _label_corpus_worldcover(
     revision: Annotated[str, typer.Option(help="The corpus commit to read")],
     out: Folder,
     workers: Workers = 64,
-) -> None:  # pragma: no cover
+) -> None:
     target = out / PurePosixPath(part).name
     if target.is_file():
         say(f"{target.name} done already")
@@ -347,7 +347,7 @@ def _label_corpus_worldcover(
     say(f"{target.name}: {table.height:,} polygons, {labelled:,} labelled")
 
 
-def _eunis_map(folder: Path) -> Path:  # pragma: no cover (Zenodo download)
+def _eunis_map(folder: Path) -> Path:
     """The pinned EUNIS wall-to-wall map in ``folder``, downloaded from Zenodo once."""
     import zipfile
 
@@ -390,16 +390,25 @@ def _check_parts(folder: str, parts: list[Path], shapes: list[str]) -> None:
 
 
 def label_operations(
-    folder: str, parts: list[Path], shapes: list[str], published: list[str]
+    folder: str, parts: list[Path], shapes: list[str], held: list[str]
 ) -> list[CommitOperationAdd | CommitOperationDelete]:
-    """One commit: a labelled file per file of ``shapes``; the folder's other ``published`` files go."""
+    """One commit: a labelled file per file of ``shapes``. The folder's other files go.
+
+    They are picked from ``held``, all the corpus holds: the Hub refuses to list a folder not there yet.
+    """
     _check_parts(folder, parts, shapes)
     adds = {f"{folder}/{path.name}": path for path in parts}
-    stale = sorted(set(published) - set(adds))
+    stale = sorted(path for path in {*held} - {*adds} if path.startswith(f"{folder}/"))
     return [
         *(CommitOperationAdd(name, str(path)) for name, path in adds.items()),
         *map(CommitOperationDelete, stale),
     ]
+
+
+def _shape_files(revision: str) -> dict[str, str | None]:
+    """The SHA-256 of each file of the corpus' polygons, by path."""
+    tree = Hub().list_repo_tree(settings.SOURCE_DATASET, path_in_repo=SHAPES_FOLDER, revision=revision)
+    return {item.path: getattr(getattr(item, "lfs", None), "sha256", None) for item in tree}
 
 
 @app.command("publish-corpus-labels", help="Push the corpus' EUNIS or WorldCover labels in one pull request")
@@ -415,16 +424,12 @@ def _publish_corpus_labels(
     folder = LABEL_FOLDERS[labels]
     ref = f"refs/pr/{pr}" if pr else None
     head = Hub().revision(settings.SOURCE_DATASET, ref)
-
-    def files(path: str, commit: str) -> dict[str, str | None]:
-        tree = Hub().list_repo_tree(settings.SOURCE_DATASET, path_in_repo=path, revision=commit)
-        return {item.path: getattr(getattr(item, "lfs", None), "sha256", None) for item in tree}
-
-    shapes = files(SHAPES_FOLDER, revision)
-    if shapes != files(SHAPES_FOLDER, head):
+    shapes = _shape_files(revision)
+    if shapes != _shape_files(head):
         raise typer.BadParameter(f"{SHAPES_FOLDER} changed since {revision}: label the head again")
     parts = sorted(out.glob("train-*.parquet"))
-    operations = label_operations(folder, parts, list(shapes), list(files(folder, head)))
+    held = Hub().list_repo_files(settings.SOURCE_DATASET, revision=head)
+    operations = label_operations(folder, parts, list(shapes), held)
     info = Hub().create_commit(
         settings.SOURCE_DATASET,
         operations,
@@ -438,7 +443,7 @@ def _publish_corpus_labels(
 @app.command("prepare-photos-worldcover", help="Build the WorldCover photo pool and order")
 def _prepare_photos_worldcover(
     compact: Folder, index: Folder, out: Folder, workers: Workers = 16, oversample: Workers = 130_000
-) -> None:  # pragma: no cover
+) -> None:
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
     head = round_robin(keyed_photos(photos), settings.SEED, oversample)
@@ -453,7 +458,7 @@ def _prepare_photos_worldcover(
 
 
 @app.command("prepare-photos", help="Build the photo pool and order")
-def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder) -> None:  # pragma: no cover
+def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder) -> None:
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
     photos = gold_codes_of(photos, raster)

@@ -107,7 +107,7 @@ def _knn_embed(
     model_dir: Folder,
     # Photo captions are embedded up to 4,096 tokens, as in the photo dataset.
     max_tokens: Workers = 512,
-) -> None:  # pragma: no cover
+) -> None:
     from pampa_assessment.embedding import (
         VllmEncoder,
         embed_missing,
@@ -217,7 +217,7 @@ def _knn_geo(
     root: Root,
     pool: Pool,
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # The pool is named, not read from the root: early roots record folder names of an earlier layout.
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
     # Photos are their own places: only sentence pools have a place test.
@@ -237,7 +237,7 @@ def _knn_geo(
 def _location_gap(
     snapshot: Snapshot,
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # One download of both tests' answers, then one commit of every gap table.
     head = snapshot_head(snapshot, location_inputs(ROOT_POOLS), pr)
     _, written = compare_pools(snapshot, ROOT_POOLS, load_legends(snapshot))

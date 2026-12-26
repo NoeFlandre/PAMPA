@@ -29,7 +29,7 @@ def _publish_comparison(
         list[Path], typer.Option("--root", help="A run root (repeat for each, the first one leads)")
     ],
     pr: PullRequest = None,
-) -> None:  # pragma: no cover
+) -> None:
     # The root card lists the pools in the order given; the first one leads.
     variants = [variant_of(root) for root in roots]
     uploads = [

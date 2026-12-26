@@ -49,6 +49,9 @@ each other and with the root card: answers, true classes, test regions, scores a
   text (`counted_scores` in `tests/support.py`).
 - **End to end** (`tests/test_end_to_end.py`): a run of 300 sentences from the pool to the publish commit,
   with only the model replaced, and the same run with an item delivered twice, which the contracts refuse.
+- **Commands** (`tests/commands/`): every command runs from start to finish on a tiny
+  Corpus, with a fake Hugging Face on disk (`common/shared/rehearsal/in_process.py`) and stand-ins for the model
+  libraries. The commands themselves make the 20 pools of the root card, publish them and rework them.
 - **Identifiers** have types of their own (`identifiers.Revision`, `identifiers.Cell`), so ty catches a
   branch name passed for a pinned commit, or a place passed for an H3 cell.
 

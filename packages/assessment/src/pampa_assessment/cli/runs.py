@@ -40,7 +40,7 @@ def finish(root: Path, *, publish: bool) -> None:
 
 
 @app.command("fetch", help="Download the published results")
-def _fetch(root: Root) -> None:  # pragma: no cover
+def _fetch(root: Root) -> None:
     # The published answers become the one result item that finalize reads.
     path = f"{RunRecord.read(root).prefix}{LLM_PREDICTIONS}"
     Hub().snapshot(settings.RESULTS_DATASET, [path], dest=root / "published")
