@@ -469,7 +469,6 @@ def keyed_statuses(table: pa.Table) -> Iterator[tuple[tuple[str, str], str]]:
     columns = (table[name].to_pylist() for name in ("platform", "photo_id", "status"))
     for platform, photo_id, status in zip(*columns, strict=True):
         keyed = ((platform, photo_id), status)
-        keyed = ((platform, photo_id), status)
         yield cast("tuple[tuple[str, str], str]", keyed)  # pragma: no mutate (types only)
 
 
