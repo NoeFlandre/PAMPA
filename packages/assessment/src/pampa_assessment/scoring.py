@@ -21,15 +21,13 @@ if TYPE_CHECKING:
     from pampa_assessment.metrics import Interval
 
 PREFIXES = (1_000, 10_000, 100_000)
-# Each F1 column has its 95% bootstrap interval in ``<column>_low`` and ``_high``.
-F1_COLUMNS = ("micro_f1", "macro_f1", "baseline_micro_f1", "baseline_macro_f1")
 # Translated runs are also scored per source language, for the most common ones.
 TOP_LANGUAGES = 8
 
 
 @dataclass(frozen=True)
 class Summary:
-    """Counts that describe a whole run, for the dataset card."""
+    """Counts that describe a whole run, kept in its ``summary.json``."""
 
     sentences: int
     truncated: int

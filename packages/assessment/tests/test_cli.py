@@ -125,14 +125,13 @@ def _root(tmp_path: Path, legend_table: pl.DataFrame, record: dict[str, Any]) ->
         ),
     ],
 )
-def test_finalize_writes_the_card_the_root_card_reads(
+def test_finalize_writes_what_the_root_card_reads(
     tmp_path: Path, legend_table: pl.DataFrame, name: str, record: dict[str, Any]
 ) -> None:
     root = _root(tmp_path, legend_table, record)
     result = CliRunner().invoke(cli.app, ["finalize", "--root", str(root)])
     assert result.exit_code == 0, result.output
     final = root / "final"
-    check_golden(f"finalize_{name}.md", (final / "README.md").read_text())
     check_golden(f"finalize_{name}.json", (final / "summary.json").read_text())
     variant = variant_of(root)
     described = {key: value for key, value in vars(variant).items() if key not in {"metrics", "summary"}}
@@ -148,10 +147,9 @@ def test_a_root_with_an_older_summary_reads_back_with_its_neighbours(
     record = json.loads(written.read_text())
     written.write_text(json.dumps({key: record[key] for key in ("landuse", "pool", "summary")}))
     knn, places = knn_results(), place_results()
-    for folder, results in ((KNN_DIR, knn), (PLACES_DIR, places)):
+    for folder, metrics in ((KNN_DIR, knn.metrics), (PLACES_DIR, places)):
         (root / folder).mkdir()
-        results.metrics.write_parquet(root / folder / "metrics.parquet")
-        (root / folder / "summary.json").write_text(json.dumps(results.summary))
+        metrics.write_parquet(root / folder / "metrics.parquet")
     knn.regions.write_parquet(root / KNN_DIR / "regions.parquet")
 
     variant = variant_of(root)
@@ -164,10 +162,8 @@ def test_a_root_with_an_older_summary_reads_back_with_its_neighbours(
     assert variant.knn is not None
     assert variant.knn.metrics.equals(knn.metrics)
     assert variant.knn.regions.equals(knn.regions)
-    assert variant.knn.summary == knn.summary
     assert variant.places is not None
-    assert variant.places.metrics.equals(places.metrics)
-    assert variant.places.summary == places.summary
+    assert variant.places.equals(places)
 
     written.write_text(json.dumps({**record, "sentences": "matched"}))
     assert variant_of(root).sentences == "matched"
@@ -217,16 +213,6 @@ def test_experiment_folders_are_the_ones_the_run_made(tmp_path: Path) -> None:
     (tmp_path / PLACES_DIR).mkdir()
 
     assert runs.experiment_folders(tmp_path) == [tmp_path / PLACES_DIR]
-
-
-def test_an_experiment_is_read_only_when_it_has_metrics(tmp_path: Path) -> None:
-    assert runs._read(tmp_path, lambda metrics, summary: (metrics, summary)) is None
-
-    pl.DataFrame({"k": [1]}).write_parquet(tmp_path / "metrics.parquet")
-    (tmp_path / "summary.json").write_text('{"test_cells": 3}', encoding="utf-8")
-
-    read = runs._read(tmp_path, lambda metrics, summary: (metrics.height, summary))
-    assert read == (1, {"test_cells": 3})
 
 
 def test_uploads_are_placed_at_their_path_in_the_dataset(tmp_path: Path) -> None:

@@ -52,7 +52,7 @@ def pool(**changes: object) -> Variant:
         metrics=pl.DataFrame([{"prefix": 100_000, "level": 1, **model}]),
         summary=SUMMARY,
         pool=2_228_299,
-        knn=KnnResults(knn, {}, pl.DataFrame()),
+        knn=KnnResults(knn, pl.DataFrame()),
         labelling_round="gemma4-e4b-p2fb4856",
         folder="eunis/sentences/yes/gemma4/",
         held_out=held_out,

@@ -17,7 +17,7 @@ from pampa_assessment.contracts import ContractError
 from pampa_assessment.legend import Legend
 from pampa_assessment.pipeline import Generation
 from pampa_assessment.pool import add_cells
-from pampa_assessment.publish import CardInputs, finalize, operations
+from pampa_assessment.publish import RunInputs, finalize, operations
 from pampa_assessment.sampling import round_robin
 from pampa_assessment.worker import Limits, WorkerJob, work
 from pampa_assessment.workqueue import enqueue
@@ -67,7 +67,7 @@ def _run(tmp_path: Path, legend: Legend) -> Path:
     limits = Limits(deadline=float("inf"), idle_seconds=0, claim_count=3)
     assert len(work(job, limits, lambda: 0.0, lambda _: None, lambda: "t")) == SENTENCES // ITEM_SIZE
     final = tmp_path / "final"
-    finalize(queue / "outbox", final, CardInputs(legend, SENTENCES, landuse="yes"), prefixes=(100, 300))
+    finalize(queue / "outbox", final, RunInputs(legend, SENTENCES, landuse="yes"), prefixes=(100, 300))
     return final
 
 
@@ -81,7 +81,7 @@ def test_a_tiny_run_goes_from_the_pool_to_a_dry_run_commit(tmp_path, legend):
     assert metrics["micro_f1"].is_between(0, 1).all()
     paths = sorted(op.path_in_repo for op in operations(final, prefix="eunis/sentences/yes/lfm25/"))
     assert "eunis/sentences/yes/lfm25/llm/predictions.parquet" in paths
-    assert "eunis/sentences/yes/lfm25/README.md" in paths
+    assert "eunis/sentences/yes/lfm25/README.md" not in paths  # `folder-cards` writes it
     assert "eunis/sentences/yes/lfm25/assets/worldmap.png" in paths
 
 

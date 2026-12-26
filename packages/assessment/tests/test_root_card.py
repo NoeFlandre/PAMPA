@@ -43,7 +43,7 @@ def write_folder(folder: Path, legend: Legend, *, places: bool) -> None:
     knn.regions.write_parquet(folder / "knn" / "regions.parquet")
     if places:
         (folder / "knn_places").mkdir()
-        place_results().metrics.write_parquet(folder / "knn_places" / "metrics.parquet")
+        place_results().write_parquet(folder / "knn_places" / "metrics.parquet")
 
 
 def test_a_hub_folder_reads_back_as_its_pool(tmp_path: Path, legend: Legend) -> None:
@@ -83,11 +83,9 @@ def test_a_folder_keeps_every_field_of_its_record(tmp_path: Path, legend: Legend
     assert pool.source_revision == "abc1234"
     assert pool.prefix == "gemma4/"
     assert pool.knn is not None
-    assert pool.knn.summary == {}
     assert pool.knn.regions.equals(knn_results().regions)
     assert pool.places is not None
-    assert pool.places.summary == {}
-    assert pool.places.metrics.equals(place_results().metrics)
+    assert pool.places.equals(place_results())
     assert (pool.held_out, pool.balanced) == (None, None)
 
 

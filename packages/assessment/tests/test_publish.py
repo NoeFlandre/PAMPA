@@ -35,7 +35,6 @@ def _results(tmp_path: Path) -> tuple[Path, Path]:
     ):
         path.parent.mkdir(parents=True, exist_ok=True)
         pl.DataFrame({"id": [path.stem]}).write_parquet(path)
-    (out / "README.md").write_text("card", encoding="utf-8")
     return out, knn
 
 
@@ -45,7 +44,6 @@ def test_operations_put_every_upload_under_the_variant_folder(tmp_path: Path) ->
     paths = sorted(op.path_in_repo for op in operations(out, [knn], prefix="eunis/sentences/no/lfm25/"))
 
     assert paths == [
-        "eunis/sentences/no/lfm25/README.md",
         "eunis/sentences/no/lfm25/knn/metrics.parquet",
         "eunis/sentences/no/lfm25/llm/metrics.parquet",
         "eunis/sentences/no/lfm25/llm/predictions.parquet",

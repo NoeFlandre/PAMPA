@@ -107,7 +107,7 @@
   },
   "finalize": {
    "handler": "_finalize",
-   "help": "Score and write the card",
+   "help": "Score the answers and draw the maps",
    "root": {
     "default": "None",
     "flags": [

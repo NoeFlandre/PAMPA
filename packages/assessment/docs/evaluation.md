@@ -59,7 +59,8 @@ the corpus or to an open one (`--pr N`), once the polygons it was read from are 
    `knn_places/` (nearest neighbours by text, per text and per place), `location/` and
    `location_places/` (by location only); then `analyses/balanced/` (the paired scores of
    the root card's texts chart) and `assets/` (the maps). `layout.py` names every file, and
-   each folder card lists its files in a "Files" table.
+   each folder card lists its subfolders in a "Files" table. `publish` sends no card: `refresh-card`
+   and `folder-cards` (below) write it from the published scores.
    `pampa-assessment publish-comparison --root <lfm-yes> --root <lfm-no> [--root <other-yes>] [--pr refs/pr/N]`
    adds the root README, the side-by-side comparison and its dataset configs
    (`llm_predictions` and `knn_predictions`, each listing that file of every folder; every
@@ -176,8 +177,8 @@ sentences per place (1, 2–4, 5–19, 20+), for every k.
 bash <code>/scripts/g5k/run.sh knn-places
 ```
 
-`finalize` and `publish` (also through `run.sh`) add a section, the files and,
-for experiment 2, the split map, for each of `<root>/knn` and
+`finalize` and `publish` (also through `run.sh`) add the files and, for
+experiment 2, the split map, for each of `<root>/knn` and
 `<root>/knn_places` that exists.
 
 ## Location only

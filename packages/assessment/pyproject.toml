@@ -128,7 +128,6 @@ extend-exclude = ["tests/golden"]
 # runs.
 "src/pampa_assessment/cli/*.py" = ["FBT001", "FBT002", "PLR0917", "TC001", "TC002", "TC003", "PLC0415"]
 # Card templates: a Markdown paragraph is one line.
-"src/pampa_assessment/card.py" = ["E501"]
 "src/pampa_assessment/comparison/*.py" = ["E501"]
 
 # --- Type checking ----------------------------------------------------------
@@ -159,6 +158,8 @@ ignore_names = [
     "pytest_configure", "HF_TOKEN_PATH",
     # the autouse fixture that keeps the maps' land small
     "_little_land",
+    # scoring.Summary: fields of the published summary.json
+    "gold_per_sentence", "predicted_per_sentence", "baseline_share",
 ]
 
 # --- Duplicate code (DRY) ---------------------------------------------------
