@@ -249,3 +249,9 @@ def test_a_site_without_a_free_gpu_of_a_pool_gets_none(make, grid):
     grid.gpus["nancy"] = Counter()
     make(Work(item(remaining=1)), Limits(besteffort=0)).cycle(NIGHT)
     assert grid.submitted == []
+
+
+def test_a_nearly_full_site_gets_no_job(make, grid):
+    grid.room = {"nancy": 0.5}
+    make(Work(item())).cycle(NIGHT)
+    assert set(grid.clusters()) == {"sophia/esterel"}

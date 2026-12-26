@@ -16,7 +16,7 @@ def job(number, role, *, started):
 def test_the_report_counts_units_jobs_speed_and_end():
     jobs = [job(1, "gruss", started=False), job(2, "gres", started=True), job(3, "gres", started=False)]
     state = State(jobs, Health(blocked={"nancy/grat": NOW + 1}), [(NOW - 1800, 2)])
-    report = status.summary("p", {"a": (3, 5), "b": (2, 4)}, state, NIGHT, silent=["sophia"])
+    report = status.summary("p", {"a": (3, 5), "b": (2, 4)}, state, NIGHT, silent=["sophia"], full=["nancy"])
     assert report == {
         "name": "p",
         "updated": "2026-11-17 22:00",
@@ -26,6 +26,7 @@ def test_the_report_counts_units_jobs_speed_and_end():
         "jobs": {"nancy/gres": [1, 1], "nancy/gruss": [0, 1]},
         "left_alone": ["nancy/grat"],
         "silent": ["sophia"],
+        "full": ["nancy"],
         "rate_per_hour": 6.0,
         "end": "2026-11-17 22:40",
     }
@@ -47,7 +48,14 @@ def test_the_history_keeps_one_hour():
 
 def test_the_report_is_printed_for_a_person(tmp_path, capsys):
     state = State([job(2, "gres", started=True)], Health(blocked={"nancy/grat": NOW + 1}), [(NOW - 3600, 1)])
-    report = status.summary("p", {"a": (3, 5), "": (0, 1)}, state, NIGHT, silent=["sophia"])
+    report = status.summary(
+        "p",
+        {"a": (3, 5), "": (0, 1)},
+        state,
+        NIGHT,
+        silent=["sophia"],
+        full=["nancy"],
+    )
     path = tmp_path / "status.json"
     path.write_text(json.dumps(report), encoding="utf-8")
     status.main([str(path)])
@@ -62,6 +70,7 @@ def test_the_report_is_printed_for_a_person(tmp_path, capsys):
         "speed: 2 per hour, done around 2026-11-17 23:30 (Paris)",
         "left alone after failures: nancy/grat",
         "no answer from: sophia",
+        "nothing new there, storage nearly full: nancy",
     ]
 
 

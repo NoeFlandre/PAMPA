@@ -8,23 +8,26 @@ Every project uses this loop. What differs is the plan: `free` puts one-hour job
   that ended to the plan, which counts what failed (`health`)
 * applies the plan: queue moves, cancellations, submissions.
 
-A site that does not answer is left out of the cycle, and its jobs keep the state they had. The state is saved
-before anything is submitted, so a killed launcher never counts an ended job twice. A cycle that fails is
-tried again at the next one.
+A site that does not answer is left out of the cycle, and its jobs keep the state they had. A site whose home
+is nearly full (`storage`) gets nothing new until there is room again. The state is saved before anything is
+submitted, so a killed launcher never counts an ended job twice. A cycle that fails is tried again at the next
+one.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 
 from pampa_common.dispatch import status
 from pampa_common.dispatch.grid import GridError
 from pampa_common.dispatch.policy import paris_now
 from pampa_common.dispatch.state import State, Tracked
+from pampa_common.dispatch.storage import RESERVE_GB
 from pampa_common.files import save_text
 from pampa_common.log import say
 
@@ -46,10 +49,15 @@ Seen = TypeVar("Seen")
 
 @dataclass(frozen=True)
 class View(Generic[Seen]):
-    """What a site shows in one cycle: what the plan looked at, and the user's jobs, launchers excepted."""
+    """What a site shows in one cycle: what the plan looked at, the jobs (no launchers), and the storage."""
 
     seen: Seen
     jobs: list[Job] = field(default_factory=list)
+    room_gb: float = math.inf
+
+    def fits(self, size_gb: float = 0.0) -> bool:
+        """Whether the home can take this much more and keep its reserve."""
+        return self.room_gb >= size_gb + RESERVE_GB
 
 
 @dataclass(frozen=True)
@@ -140,7 +148,8 @@ class Launcher(Generic[Seen]):
 
     def _view(self, site: str) -> View[Seen]:
         seen = self.planner.look(self.grid, site)
-        return View(seen, [job for job in self.grid.jobs(site) if not job.launches])
+        jobs = [job for job in self.grid.jobs(site) if not job.launches]
+        return View(seen, jobs, self.grid.room_gb(site))
 
     def _own(self, view: View[Seen]) -> dict[int, tuple[str, Job]]:
         """The jobs of this launcher on a site, with their roles."""
@@ -231,11 +240,23 @@ class Launcher(Generic[Seen]):
     def _report(self, views: Mapping[str, View[Seen]], now: datetime) -> None:
         """Log the cycle in one line, and write the progress report for `python3 status.py`."""
         groups, state = self.planner.progress(), self.state
-        report = status.summary(self.name, groups, state, now, silent=sorted(set(self.sites) - set(views)))
+        report = status.summary(
+            self.name,
+            groups,
+            state,
+            now,
+            silent=sorted(set(self.sites) - set(views)),
+            full=[site for site, view in views.items() if not view.fits()],
+        )
         state.history = status.record(state.history, now.timestamp(), report["done"])
         started = sum(job.started for job in state.jobs)
         waiting = len(state.jobs) - started
         say(f"{report['done']}/{report['total']} done, jobs running {started}, waiting {waiting}")
+        for note in status.notes(report):
+            say(note)
+        self._write(report)
+
+    def _write(self, report: dict[str, Any]) -> None:
         if self.status_file is not None:
             self.status_file.parent.mkdir(parents=True, exist_ok=True)
             save_text(self.status_file, json.dumps(report, indent=1))
@@ -256,9 +277,7 @@ class Launcher(Generic[Seen]):
         while (clock() - start).total_seconds() < budget_s:
             outcome = self._attempt(clock())
             if outcome:
-                self.planner.close()
-                self.state_file.unlink(missing_ok=True)  # the next run starts afresh
-                return DONE
+                return self._finish()
             worked |= outcome is not None
             failed += outcome is None
             if failed >= MAX_FAILED_CYCLES and not worked:
@@ -266,6 +285,11 @@ class Launcher(Generic[Seen]):
             sleep(poll_s)
         self.planner.close()
         return HAND_OVER
+
+    def _finish(self) -> int:
+        self.planner.close()
+        self.state_file.unlink(missing_ok=True)  # the next run starts afresh
+        return DONE
 
     def _attempt(self, now: datetime) -> bool | None:
         """A cycle's answer, None when it failed."""

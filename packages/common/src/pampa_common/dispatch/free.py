@@ -254,7 +254,7 @@ class _Room:
         jobs = _every_job(views, state)
         self.per_site = Counter(site for site, _ in jobs)
         self.besteffort = sum(queue == "besteffort" for _, queue in jobs)
-        self.free = {site: view.seen for site, view in views.items()}
+        self.free = {site: view.seen for site, view in views.items() if view.fits()}
         self.waiting = state.waiting()
 
     def fill(self, pools: Sequence[Pool], wanted: int) -> list[Pool]:

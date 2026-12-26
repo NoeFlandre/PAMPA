@@ -6,7 +6,7 @@ from dispatch_fakes import GRES, NIGHT, FakeGrid, minutes
 
 from pampa_common.dispatch import launcher as module
 from pampa_common.dispatch.grid import GridError
-from pampa_common.dispatch.launcher import DONE, FAILED, HAND_OVER, Launcher, Move, Plan, Submission
+from pampa_common.dispatch.launcher import DONE, FAILED, HAND_OVER, Launcher, Move, Plan, Submission, View
 from pampa_common.dispatch.oar import Job, Request
 from pampa_common.dispatch.state import State
 
@@ -241,3 +241,16 @@ def test_a_launcher_that_has_worked_once_keeps_trying(make):
 
 def test_a_pool_knows_its_place():
     assert GRES.place == "nancy/gres"
+
+
+@pytest.mark.parametrize(
+    ("room", "size", "fits"), [(1.0, 0.0, True), (0.9, 0.0, False), (21.0, 20.0, True), (20.9, 20.0, False)]
+)
+def test_a_home_keeps_a_reserve(room, size, fits):
+    assert View("seen", [], room).fits(size) is fits
+
+
+def test_a_nearly_full_site_is_reported(make, grid, tmp_path):
+    grid.room = {"nancy": 0.5}
+    make(status_file=tmp_path / "status.json").cycle(NIGHT)
+    assert json.loads((tmp_path / "status.json").read_text())["full"] == ["nancy"]

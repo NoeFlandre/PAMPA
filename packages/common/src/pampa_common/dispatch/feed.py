@@ -6,10 +6,10 @@ queued on a site or claimed by a worker, and unassigned otherwise. Each cycle:
 * collects the outboxes (`Store`)
 * gives the items of ended workers back to their site's queue
 * takes back the queued items that are finished, and those beyond `queue_depth` per running worker of the
-  site, so idle sites never hold work that busy sites could do
+  site, so idle and full sites never hold work that busy sites could do
 * tops up the queue of every site with running workers
-* cancels the waiting workers the work left does not need, newest first, and default-queue workers that could
-  cross 09:00
+* cancels the waiting workers of the full sites, those the work left does not need, newest first, and
+  default-queue workers that could cross 09:00
 * submits workers while the work left gives each `items_per_worker` items: one per cluster of a prepared
   site, then a second one, up to `waiting_per_cluster` waiting jobs per cluster and the cap of each queue
 * submits the job that prepares a site, when the project has one and the site is not ready.
@@ -68,7 +68,8 @@ class Project:
     """The workers of a project: where they run, their work folder in each home, and their commands.
 
     `worker` gives a worker's command from the minutes of its walltime. `prepare`, when given, is the command
-    of the job that makes a site ready, which then writes `version` to the folder's READY file.
+    of the job that makes a site ready, which then writes `version` to the folder's READY file. It adds up to
+    `prepare_gb` to the home.
     """
 
     name: str
@@ -80,6 +81,7 @@ class Project:
     worker: Callable[[int], str]
     prepare: str = ""
     version: str | None = None
+    prepare_gb: float = 0.0
 
 
 class Store(Protocol):  # pragma: no mutate block (signatures only)
@@ -183,31 +185,35 @@ class Feeder:
 
     def plan(self, views: Mapping[str, View[Shelf]], state: State, now: datetime) -> Plan:
         """What to do now, on the sites that answered."""
-        shelves = {site: view.seen for site, view in sorted(views.items())}
+        shelves = {site: views[site].seen for site in sorted(views)}
+        fed = _roomy(views)
         workers = [job for job in _workers_on(views, state) if not job.cancelled]
         work = _work(self.items, self.store.finished, shelves.values())
         useful = math.ceil(work.left / self.project.limits.items_per_worker)
-        cancel = _spare(workers, useful, now)
+        cancel = _spare(workers, useful, fed, now)
         if not work.left:
             return Plan(done=set(self.items) <= self.store.finished, cancel=cancel)
         return Plan(
             done=False,
-            moves=self._moves(shelves, state, work),
+            moves=self._moves(shelves, fed, state, work),
             cancel=cancel,
             submit=[
-                *self._workers(shelves, state, useful - len(workers), now),
-                *self._preparations(shelves, state, now),
+                *self._workers(fed, state, useful - len(workers), now),
+                *self._preparations(views, state, now),
             ],
         )
 
-    def _moves(self, shelves: Mapping[str, Shelf], state: State, work: _Work) -> list[Move]:
-        """Per site: the claims to give back, the queued items to take back, and those to add."""
+    def _moves(
+        self, shelves: Mapping[str, Shelf], fed: Container[str], state: State, work: _Work
+    ) -> list[Move]:
+        """Per site: the claims to give back, the queued items to take back, and those to add if `fed`."""
         left = iter(work.unassigned)
         moves: list[Move] = []
         for site, shelf in shelves.items():
             here = _workers_on({site}, state)
-            keep = self.project.limits.queue_depth * sum(job.started for job in here)
+            running = sum(job.started for job in here) if site in fed else 0
             moves += _reclaim(site, self.project.root, shelf, here)
+            keep = self.project.limits.queue_depth * running
             moves += self._refill(site, shelf.queue, work.done, keep, left)
         return moves
 
@@ -251,9 +257,12 @@ class Feeder:
         )
         return Submission(pool.site, pool.cluster, request)
 
-    def _preparations(self, shelves: Mapping[str, Shelf], state: State, now: datetime) -> list[Submission]:
-        """The job that prepares each site that is not ready, unless one is there or failed just now."""
-        unready = [site for site, shelf in shelves.items() if not self._ready(shelf)]
+    def _preparations(
+        self, views: Mapping[str, View[Shelf]], state: State, now: datetime
+    ) -> list[Submission]:
+        """The job that prepares each site with room that is not ready, unless one is there or just failed."""
+        roomy = _roomy(views, self.project.prepare_gb)
+        unready = [site for site, shelf in roomy.items() if not self._ready(shelf)]
         return [self._preparation(site, now) for site in unready if _may_prepare(site, state, now)]
 
     def _preparation(self, site: str, now: datetime) -> Submission:
@@ -299,6 +308,11 @@ def _workers_on(sites: Container[str], state: State) -> list[Tracked]:
     return [job for job in state.jobs if job.site in sites and job.role != PREPARE]
 
 
+def _roomy(views: Mapping[str, View[Shelf]], size_gb: float = 0.0) -> dict[str, Shelf]:
+    """The work folders of the sites whose home can take this much more, sorted by site."""
+    return {site: view.seen for site, view in sorted(views.items()) if view.fits(size_gb)}
+
+
 def _may_prepare(site: str, state: State, now: datetime) -> bool:
     """Whether no job prepares the site, and none failed to just now."""
     busy = any(job.role == PREPARE for job in state.on(site).values())
@@ -311,11 +325,12 @@ def _reclaim(site: str, root: str, shelf: Shelf, here: list[Tracked]) -> list[Mo
     return [Move(site, root, "reclaim", live)] if set(shelf.claimed) - set(live) else []
 
 
-def _spare(workers: list[Tracked], useful: int, now: datetime) -> list[Tracked]:
-    """Waiting workers to cancel: those that could cross 09:00, then the newest beyond `useful` workers."""
+def _spare(workers: list[Tracked], useful: int, fed: Container[str], now: datetime) -> list[Tracked]:
+    """Waiting workers to cancel: those outside the `fed` sites or crossing 09:00, then the newest extra."""
     waiting = [job for job in workers if not job.started]
     groups: dict[bool, list[Tracked]] = {True: [], False: []}
     for job in sorted(waiting, key=lambda job: (job.submitted, job.id), reverse=True):
-        groups[must_cancel(job.queue, timedelta(seconds=job.walltime_s), now)].append(job)
-    crossing, others = groups[True], groups[False]
-    return crossing + others[: max(0, len(workers) - len(crossing) - useful)]
+        crossing = must_cancel(job.queue, timedelta(seconds=job.walltime_s), now)
+        groups[crossing or job.site not in fed].append(job)
+    never, others = groups[True], groups[False]
+    return never + others[: max(0, len(workers) - len(never) - useful)]

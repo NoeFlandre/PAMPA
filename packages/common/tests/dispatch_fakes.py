@@ -22,7 +22,10 @@ def minutes(count):
 
 
 class FakeGrid:
-    """`down` sites do not answer, and `refuse` names the clusters whose jobs OAR refuses."""
+    """`down` sites do not answer, and `refuse` names the clusters whose jobs OAR refuses.
+
+    `room` is the space left in the homes that are not empty, in GB.
+    """
 
     def __init__(self, root, sites=("nancy", "sophia", "lille")):
         self.root = root
@@ -32,6 +35,7 @@ class FakeGrid:
         self.down, self.refuse = set(), set()
         self.submitted, self.cancelled = [], []
         self.ready = True
+        self.room = {}
 
     def _up(self, site):
         if site in self.down:
@@ -51,6 +55,10 @@ class FakeGrid:
     def passes(self, site, check):
         self._up(site)
         return self.ready
+
+    def room_gb(self, site):
+        self._up(site)
+        return self.room.get(site, 24.0)
 
     def usage(self, site):
         return "OK"
