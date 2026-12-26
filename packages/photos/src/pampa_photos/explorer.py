@@ -335,7 +335,7 @@ def _write_pieces(frames: Iterable[pl.DataFrame], path: Path) -> Path:
 def _part_shards(plan_frame: pl.DataFrame, part: tuple[int, int]) -> list[str]:
     """The image shards of `part` that hold a planned photo, in order."""
     names = sorted(plan_frame["shard"].unique().to_list())
-    return [name for name in names if shards.in_part(name.rsplit("/", 1)[-1], part)]
+    return [name for name in names if shards.in_part(name, part)]
 
 
 def run_thumbs(
