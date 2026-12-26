@@ -126,3 +126,19 @@ def test_write_table_caps_row_groups_and_keeps_the_footer(tmp_path):
     assert meta.row_group(0).column(0).compression == "ZSTD"
     assert meta.row_group(0).column(0).has_offset_index
     assert pq.read_table(path).equals(table, check_metadata=True)
+
+
+def test_no_rows_leaves_no_shards_of_an_earlier_run(tmp_path):
+    out = tmp_path / "d"
+    write_shards(pl.DataFrame({"x": [1, 2]}), out, rows_per_shard=4)
+    assert write_stream([], 0, out, rows_per_shard=4) == []
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("total", [2, 5, 9])
+def test_a_wrong_row_count_is_refused_and_keeps_the_earlier_shards(tmp_path, total):
+    out = tmp_path / "d"
+    write_shards(pl.DataFrame({"x": [0]}), out, rows_per_shard=4)
+    with pytest.raises(ValueError, match=f"expected {total} rows, got 3"):
+        write_stream([pl.DataFrame({"x": [1, 2, 3]})], total, out, rows_per_shard=4)
+    assert pl.read_parquet(out)["x"].to_list() == [0]
