@@ -151,6 +151,10 @@ class FakeHub:
         self._set_ref(repo, kind, f"refs/pr/{number}", self.sha(repo, kind))
         return number
 
+    def merge(self, repo: str, number: int, kind: str | None = "dataset") -> None:
+        """What only the owner does: make pull request `number` the new main."""
+        self._set_ref(repo, kind, MAIN, self.sha(repo, kind, f"refs/pr/{number}"))
+
     def commit(
         self, repo: str, kind: str | None, revision: str | None, operations: Iterable[Any], message: str
     ) -> str:
@@ -291,12 +295,17 @@ class _Api:
         repo_type: str | None = None,
         revision: str | None = None,
         create_pr: bool | None = None,
+        parent_commit: str | None = None,
         **_: Any,
     ) -> Any:
+        from huggingface_hub.errors import HfHubHTTPError
+
         hub = _hub()
         _allowed(self.token)
         opened = None
         with hub._locked():  # noqa: SLF001
+            if parent_commit and parent_commit != hub.sha(repo_id, repo_type, revision):
+                raise _refusal(HfHubHTTPError, 412, f"{repo_id} moved since {parent_commit}")
             if create_pr:
                 revision = opened = f"refs/pr/{hub.open_pull_request(repo_id, repo_type)}"
             oid = hub.commit(repo_id, repo_type, revision, operations, commit_message)
@@ -423,14 +432,19 @@ class _Api:
     ) -> list[Any]:
         from huggingface_hub.errors import RemoteEntryNotFoundError
 
-        prefix = f"{path_in_repo}/" if path_in_repo else ""
+        prefix = f"{path_in_repo.rstrip('/')}/" if path_in_repo else ""
         held = _hub().files(repo_id, revision, repo_type)
         paths = [path for path in sorted(held) if path.startswith(prefix)]
         if prefix and not paths:
-            raise _not_found(RemoteEntryNotFoundError, path_in_repo)
+            raise _refusal(RemoteEntryNotFoundError, 404, f"no {path_in_repo}")
         blobs = _hub().root / "blobs"
         return [
-            SimpleNamespace(path=path, size=(blobs / held[path]).stat().st_size, type="file")
+            SimpleNamespace(
+                path=path,
+                size=(blobs / held[path]).stat().st_size,
+                type="file",
+                lfs=SimpleNamespace(sha256=held[path]),
+            )
             for path in paths
             if recursive or "/" not in path.removeprefix(prefix)
         ]
@@ -476,10 +490,10 @@ def _hub() -> FakeHub:
     return FakeHub.of(Cluster.current())
 
 
-def _not_found(kind: Callable[..., Exception], path: object) -> Exception:
-    """The client's own error for a missing file, which the code catches by its class."""
-    response = SimpleNamespace(status_code=404, headers={}, request=None)
-    return kind(f"404: no {path}", response=response)
+def _refusal(kind: Callable[..., Exception], status: int, message: str) -> Exception:
+    """The client's own error for a refused call, which the code catches by its class or its status."""
+    response = SimpleNamespace(status_code=status, headers={}, request=None)
+    return kind(f"{status}: {message}", response=response)
 
 
 def _download(
