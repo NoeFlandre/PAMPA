@@ -31,6 +31,10 @@ Every push to the Hub (`hub.propose`, `hub.publish_snapshot`, the explorer's dat
 columns, where present, must be non-null, unique (ids), on the globe (coordinates) and known (licences). A
 broken release raises `ContractError` and nothing is sent.
 
+The contracts read one table at a time. `pampa-corpus crosscheck` compares the tables of a whole version with each
+other and with the card: sentences, labels, polygons, places, texts, Explorer files and counts
+(`pampa_corpus.crosscheck`). Run it before each new version, as [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) says.
+
 * **Tests** are written first and run on small synthetic tables shaped like the upstream files; no network.
 * **Smoke test** (`space/tests/test_smoke.py`): the Space serves the page on a local port and answers a click on
   a map cell.

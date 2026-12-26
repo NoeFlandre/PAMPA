@@ -19,3 +19,4 @@
 ::: pampa_corpus.publish.report
 ::: pampa_corpus.hub
 ::: pampa_corpus.contracts
+::: pampa_corpus.crosscheck
