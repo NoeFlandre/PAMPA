@@ -79,7 +79,6 @@ NO_OPTIONS = [
     ("manifest", "manifest", "main"),
     ("landscape", "landscape", "main"),
     ("landscape-embeddings", "landscape_embeddings", "main"),
-    ("inat-source-maps", "inat_source_maps", "main"),
     ("index", "index", "main"),
     ("verify", "verify", "main"),
 ]

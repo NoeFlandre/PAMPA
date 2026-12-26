@@ -22,7 +22,6 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 * `mapillary-fetch`: Capped fetch of the mapillary:// photos...
 * `cap`: Photos above the cap of 1,000 per H3 cell,...
 * `rewrite-cap`: Remove the photos above the cap from the...
-* `inat-source-maps`: One-off: the maps of sources/inaturalist/...
 * `private`: Move the images whose license does not...
 * `shape`: The 360° check of the stored images:...
 * `location`: Location artifacts of the stored photos...
@@ -151,20 +150,6 @@ $ pampa-photos rewrite-cap [OPTIONS]
 
 * `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
 * `--only-index / --no-only-index`: rewrite the index parts and the flags only  [default: no-only-index]
-* `--help`: Show this message and exit.
-
-## `pampa-photos inat-source-maps`
-
-One-off: the maps of sources/inaturalist/ from the upstream card, at resolution 5 (PAMPA#311).
-
-**Usage**:
-
-```console
-$ pampa-photos inat-source-maps [OPTIONS]
-```
-
-**Options**:
-
 * `--help`: Show this message and exit.
 
 ## `pampa-photos private`
