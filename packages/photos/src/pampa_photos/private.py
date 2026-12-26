@@ -168,7 +168,7 @@ def _paths(api: HubApi, fs: HubFs) -> list[str]:
     return targets(index)
 
 
-def main(*, part: tuple[int, int] = (0, 1), check_only: bool = False) -> None:  # pragma: no cover
+def main(*, part: tuple[int, int] = (0, 1), check_only: bool = False) -> None:
     """Move the closed images of one part of the files, or with `check_only` check every file."""
     api, fs = hub.connect()
     paths = _paths(api, fs)

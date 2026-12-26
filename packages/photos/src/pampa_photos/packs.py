@@ -104,9 +104,7 @@ def pack(table: pa.Table, max_rows: int) -> list[tuple[str, pa.Table]]:
     Each row names its photo shard in `shard`. Returns (`<source>/shards-AAAAA-BBBBB.parquet`, rows) per pack,
     by source then shard number, the rows of a pack ordered by shard number then photo_id.
     """
-    keys = pl.from_arrow(table.select(["shard", "photo_id"]))
-    if not isinstance(keys, pl.DataFrame):  # pragma: no cover (types only: a table gives a frame)
-        raise TypeError(type(keys))
+    keys = pl.DataFrame(table.select(["shard", "photo_id"]))
     order = (
         keys.with_row_index("row")
         .with_columns(

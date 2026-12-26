@@ -183,7 +183,7 @@ def similarity_map(scores: pl.DataFrame, points: pl.DataFrame, path: Path) -> Pa
     )
 
 
-def main() -> None:  # pragma: no cover
+def main() -> None:
     """Measure every photo, then write the card's summary and figures into dataset/."""
     work = work_root()
     revision = hub.Hub().revision(hub.REPO, hub.head())

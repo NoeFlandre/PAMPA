@@ -36,7 +36,7 @@ def read_wikimedia(path: Path) -> pl.DataFrame:
     )
 
 
-def wikimedia_links() -> pl.DataFrame:  # pragma: no cover
+def wikimedia_links() -> pl.DataFrame:
     """The Wikimedia links of the pinned Google Landmarks v2 train set, downloaded once."""
     return read_wikimedia(pinned.fetch(GLDV2_URL, GLDV2_SHA256, work_root() / "gldv2"))
 

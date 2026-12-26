@@ -539,17 +539,22 @@ def _snapshot(
 
 
 class _FileSystem:
-    """The two calls of `HfFileSystem` the jobs make, on `datasets/<repo>[@<revision>]/<path>`."""
+    """The two calls of `HfFileSystem` the jobs make: `datasets/<repo>[@<revision>]/<path>`, or a bucket's."""
 
     def __init__(self, **_: Any) -> None:
         self._hub = _hub()
 
     def _read(self, path: str) -> bytes:
         kind, owner, name, *rest = path.split("/")
+        if kind == "buckets":
+            return self._hub.bucket(f"{owner}/{name}").joinpath(*rest).read_bytes()
         name, _, revision = name.partition("@")
         if revision == "refs":  # refs/pr/<n>
             revision, rest = "/".join([revision, *rest[:2]]), rest[2:]
-        return self._hub.read(f"{owner}/{name}", "/".join(rest), revision or None, kind.removesuffix("s"))
+        try:
+            return self._hub.read(f"{owner}/{name}", "/".join(rest), revision or None, kind.removesuffix("s"))
+        except RefusedError as error:
+            raise FileNotFoundError(path) from error
 
     def open(self, path: str, _mode: str = "rb", **_: Any) -> BinaryIO:
         """Open a file for reading."""

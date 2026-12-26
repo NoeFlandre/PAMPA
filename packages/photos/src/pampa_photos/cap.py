@@ -80,7 +80,7 @@ def dropped_photos(api: hub.HubApi, fs: hub.HubFs, *, cap: int = CAP) -> list[tu
     return [(p, i, shard_of[(p, i)]) for p, i in sorted(select_drops(cells, cap=cap))]
 
 
-def main(*, out: Path) -> None:  # pragma: no cover
+def main(*, out: Path) -> None:
     """Write the photos above the cap to `dropped.parquet` in the folder `out`.
 
     Nothing is changed on the Hub here: the drop itself is `pampa-photos rewrite-cap`.

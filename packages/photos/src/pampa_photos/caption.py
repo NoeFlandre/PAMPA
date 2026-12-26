@@ -425,7 +425,7 @@ def generate_completions(
     ]
 
 
-def load_engine(model_dir: Path, sizes: Tuning) -> Engine:  # pragma: no cover
+def load_engine(model_dir: Path, sizes: Tuning) -> Engine:
     """A vLLM engine for the model files in `model_dir`, sized to the GPU."""
     from vllm import LLM
 
@@ -441,7 +441,7 @@ def load_engine(model_dir: Path, sizes: Tuning) -> Engine:  # pragma: no cover
     )
 
 
-class VllmCaptioner:  # pragma: no cover
+class VllmCaptioner:
     """Gemma 4 E4B served by vLLM on the GPU of the job: bfloat16, thinking off, the prompt after the photo.
 
     Needs the caption environment (scripts/g5k/caption-env: vllm, transformers) and the model files in
@@ -496,12 +496,12 @@ def captioner_classes() -> dict[str, Callable[[str, Path, Tuning], Captioner]]:
     return {"gemma": VllmCaptioner, "lfm": LfmCaptioner}
 
 
-def captioner_for(model: str, prompt: str, model_dir: Path, sizes: Tuning) -> Captioner:  # pragma: no cover
+def captioner_for(model: str, prompt: str, model_dir: Path, sizes: Tuning) -> Captioner:
     """The captioner of a model name, loaded on the GPU of the job."""
     return captioner_classes()[model](prompt, model_dir, sizes)
 
 
-class LfmCaptioner:  # pragma: no cover
+class LfmCaptioner:
     """LFM3-VL-2B served by vLLM on the GPU of the job: bfloat16, thinking off, the prompt after the photo.
 
     Each photo is first scaled to IMAGE_BUDGET visual tokens, as the Gemma captioner keeps them.

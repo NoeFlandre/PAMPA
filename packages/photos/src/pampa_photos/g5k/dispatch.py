@@ -87,7 +87,7 @@ class Grid(Protocol):  # pragma: no mutate block (signatures only)
 Runner = Callable[[list[str], str], str]
 
 
-def _subprocess(argv: list[str], stdin: str) -> str:  # pragma: no cover
+def _subprocess(argv: list[str], stdin: str) -> str:
     return subprocess.run(argv, input=stdin, capture_output=True, text=True, check=True, timeout=300).stdout  # noqa: S603
 
 

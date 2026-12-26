@@ -56,7 +56,7 @@ class Encoder(Protocol):  # pragma: no mutate block (signatures only)
         """One unit-length embedding per text, as rows of an array."""
 
 
-class HarrierEncoder:  # pragma: no cover
+class HarrierEncoder:
     """Harrier with transformers: left-padded batches, last-token pooling, bfloat16 on a GPU when possible."""
 
     def __init__(self, name: str = MODEL, revision: str = REVISION) -> None:
@@ -162,7 +162,7 @@ def main(
     model: str = layout.GEMMA,
     part: tuple[int, int] = (0, 1),
     budget_minutes: float | None = None,
-) -> None:  # pragma: no cover
+) -> None:
     """Embed the caption shards that have no embedding yet."""
     api, fs = hub.connect()
     budget_s = None if budget_minutes is None else budget_minutes * 60
@@ -205,9 +205,7 @@ def work_queue(
     return done
 
 
-def queue_main(
-    *, work_dir: Path, job: str, model: str, model_dir: Path, budget_minutes: float
-) -> None:  # pragma: no cover
+def queue_main(*, work_dir: Path, job: str, model: str, model_dir: Path, budget_minutes: float) -> None:
     """A caption-embedding worker: embeds the caption shards of its site queue until the budget ends."""
     _, fs = hub.connect()
     deadline = time.monotonic() + budget_minutes * 60

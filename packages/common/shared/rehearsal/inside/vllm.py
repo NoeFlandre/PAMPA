@@ -32,7 +32,7 @@ class LLM:
     def generate(self, inputs: list[dict[str, Any]], params: list[SamplingParams], **_: Any) -> list[Any]:
         assert len(inputs) == len(params)
         standins.compute()
-        return [standins.completion("A forest beside a river, seen from above.") for _ in inputs]
+        return [standins.completion(f"A forest of {n} trees, seen from above.") for n in range(len(inputs))]
 
     def chat(self, prompts: list[Any], _params: SamplingParams, **_: Any) -> list[Any]:
         standins.compute()

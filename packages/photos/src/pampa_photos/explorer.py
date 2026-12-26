@@ -706,7 +706,7 @@ def process_pool(workers: int) -> ProcessPoolExecutor:
     return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"))
 
 
-def _step(options: Options, step: str, part: tuple[int, int] = (0, 1)) -> None:  # pragma: no cover
+def _step(options: Options, step: str, part: tuple[int, int] = (0, 1)) -> None:
     """Run one step with `options`, `part` for the thumbnails."""
     api, fs = hub.connect()
     STEPS[step](api, fs, options, part)
@@ -729,7 +729,7 @@ def run_all(
         step(options, name)
 
 
-def main(*, step: str, options: Options) -> None:  # pragma: no cover
+def main(*, step: str, options: Options) -> None:
     """Run one step of the explorer build, or `all` of them."""
     if step == "all":
         run_all(options)

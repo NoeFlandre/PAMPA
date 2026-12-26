@@ -9,8 +9,10 @@ from __future__ import annotations
 import io
 import sys
 from contextlib import contextmanager
+from email.message import Message
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.error import HTTPError
 
 import huggingface_hub
 import pytest
@@ -79,19 +81,24 @@ def _replace(monkeypatch: pytest.MonkeyPatch, name: str, function: object) -> No
 
 
 @pytest.fixture
-def web(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
+def web(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes | int]:
     """What every other site serves, by the start of its address: a test fills it."""
     return serve(monkeypatch)
 
 
-def serve(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
-    """The pages `urllib` finds, empty at first. An address that is not there fails the test."""
-    pages: dict[str, bytes] = {}
+def serve(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes | int]:
+    """The pages `urllib` finds, empty at first. A number is the error a site answers with.
+
+    An address that is not there fails the test.
+    """
+    pages: dict[str, bytes | int] = {}
 
     def urlopen(url: str, *_: object, **__: object) -> _Answer:
         found = next((page for start, page in pages.items() if url.startswith(start)), None)
         if found is None:
             raise AssertionError(f"the test serves nothing at {url}")
+        if isinstance(found, int):
+            raise HTTPError(url, found, "refused", Message(), None)
         return _Answer(found)
 
     monkeypatch.setattr("urllib.request.urlopen", urlopen)

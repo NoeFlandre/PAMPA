@@ -53,7 +53,7 @@ def counts_map(cells: pl.DataFrame, path: Path, *, label: str = LABEL) -> Path:
     )
 
 
-def main() -> None:  # pragma: no cover
+def main() -> None:
     """Count the captioned photos per cell at the current revision and draw the card's map into dataset/."""
     work = work_root()
     revision = hub.Hub().revision(hub.REPO, hub.head())

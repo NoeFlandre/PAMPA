@@ -219,7 +219,7 @@ def with_found(flags: pl.DataFrame, found: pl.DataFrame) -> pl.DataFrame:
     return unset(kept.join(found, on=location.KEYS, how="left"))
 
 
-def locate() -> None:  # pragma: no cover
+def locate() -> None:
     """Compute the location flags of every stored photo and write them into the table, with `is_360`."""
     api, fs = hub.connect()
     work = work_root()
@@ -229,7 +229,7 @@ def locate() -> None:  # pragma: no cover
     say(f"location: {counts.row(0, named=True)}")
 
 
-def compare_captions() -> None:  # pragma: no cover
+def compare_captions() -> None:
     """Compute `caption_similarity` of every stored photo and write it into the table, with `is_360`."""
     api, fs = hub.connect()
     work = work_root()
@@ -238,7 +238,7 @@ def compare_captions() -> None:  # pragma: no cover
     say(f"caption similarity: {scored.count():,} photos, mean {scored.mean()}")
 
 
-def main() -> None:  # pragma: no cover
+def main() -> None:
     """Flag the 360 photos."""
     api, fs = hub.connect()
     flags = sweep(api, fs, work_root())

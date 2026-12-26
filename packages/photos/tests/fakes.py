@@ -8,9 +8,20 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from pampa_common import countries
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_photos.hub import REPO
+
+# One square country, Testland, on [0, 10] x [0, 10]: tests place their photos without downloading borders.
+TESTLAND = countries.borders_from(
+    [
+        {
+            "properties": {"ADMIN": "Testland", "CONTINENT": "Europe"},
+            "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]},
+        }
+    ]
+)
 
 
 class FakeHub:

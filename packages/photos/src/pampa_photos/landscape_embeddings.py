@@ -147,7 +147,7 @@ def run(
     return len(ids)
 
 
-def main() -> None:  # pragma: no cover
+def main() -> None:
     """Command line: copy the embeddings of the stored iNaturalist photos."""
     api, fs = hub.connect()
     columns = ["platform", "photo_id", "status", "shard"]

@@ -688,3 +688,7 @@ def test_main_gives_the_dispatcher_and_the_run_what_it_was_asked(grid, tmp_path,
     assert sleep is dispatch.time.sleep
     assert options == {"budget_s": 120, "poll_s": 7}
     assert sent == [("sophia", args["code_dir"])]
+
+
+def test_a_command_gets_its_input_and_gives_back_what_it_prints():
+    assert dispatch._subprocess(["cat"], "queued\n") == "queued\n"

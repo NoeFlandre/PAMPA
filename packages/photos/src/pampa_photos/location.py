@@ -279,12 +279,12 @@ def read_caption_flags(folder: Path) -> pl.DataFrame:
     return caption_flags(captions).unique(KEYS).collect(engine="streaming")
 
 
-def download_land(work: Path) -> list[Path]:  # pragma: no cover
+def download_land(work: Path) -> list[Path]:
     """The pinned Natural Earth layers, downloaded once into `work`."""
     return [pinned.fetch(url, sha256, work) for url, sha256 in LAND_LAYERS]
 
 
-def compute(work: Path, now: datetime) -> pl.DataFrame:  # pragma: no cover
+def compute(work: Path, now: datetime) -> pl.DataFrame:
     """The location flags of every stored photo, from one download of the index and the captions."""
     local = hub.download_folders(["index", f"captions/{CAPTIONER}"], work / "location-hub", hub.head())
     photos = stored_photos(local / "index")

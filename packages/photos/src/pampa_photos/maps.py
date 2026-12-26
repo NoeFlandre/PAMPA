@@ -211,7 +211,7 @@ def subset_uploads(
     return uploads
 
 
-def main(*, source: str | None = None) -> None:  # pragma: no cover
+def main(*, source: str | None = None) -> None:
     """Draw the maps of one source, or of each subset, and commit them."""
     api, fs = hub.connect()
     path = hub.download_file(SUBSET_REPO, SUBSET_FILE, work_root() / "landscape")
