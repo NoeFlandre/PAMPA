@@ -203,12 +203,10 @@ of its texts' points, normalised again.
    sentence pools, `<folder>/location_places/`): predictions, metrics and a
    summary with the median distance to the closest training text. Nothing comes
    back to the home but the logs.
-2. **Card** (`pampa-assessment location-card --snapshot <dir>`, any machine): reads
-   the text and location answers of every pool, writes `gap.parquet` beside each
-   (per level and metric: each method at its own best k, text minus location,
-   with a 95% paired bootstrap interval over the same test texts), and adds the
-   "Location only" section and a `location-<eval>-gap` config to the root card,
-   in one commit.
+2. **Compare** (`pampa-assessment location-gap --snapshot <dir>`, any machine): reads
+   the text and location answers of every pool and writes `gap.parquet` beside each
+   (per level and metric: both methods at the card's k, text minus location, with a 95%
+   paired bootstrap interval over the same test texts), in one commit.
 
 ```bash
 GR_ROOT=<root> oarsub -q abaca \
@@ -257,13 +255,11 @@ pampa-assessment prepare-translated --source <copy> --round <round> --task eunis
 # controller scores but does not publish
 GR_ROOT=<root> bash <root>/code/scripts/g5k/controller.sh
 GR_ROOT=<root> bash <root>/code/scripts/g5k/knn.sh
-# Once both are in: score and publish each root, then the card, all in one pull request:
+# Once both are in: score and publish each root, then the folder cards, all in one pull request:
 # the first publish prints its URL, whose number is the N of the next commands
 GR_ROOT=<root> bash <root>/code/scripts/g5k/run.sh finalize
 GR_ROOT=<root> bash <root>/code/scripts/g5k/run.sh publish [--pr refs/pr/N]
-pampa-assessment card-translated --pr refs/pr/N --root <root> [--root <root> ...] --snapshot <dir> \
-  --english eunis/sentences/yes/lfm25 --english eunis/sentences/yes/gemma4 \
-  --english worldcover/sentences/yes/lfm25 --english worldcover/sentences/yes/gemma4
+pampa-assessment refresh-card --pr refs/pr/N
 ```
 
 Workers are named after their run (`gr-w-<cluster>.<root>`), so the controllers of

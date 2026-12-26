@@ -1,30 +1,23 @@
-"""One run's results: ``fetch``, ``finalize``, ``publish``, and ``card-translated`` from run roots."""
+"""One run's results: ``fetch``, ``finalize`` and ``publish``."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Any
 
 import polars as pl
 import typer
-from huggingface_hub import (
-    CommitOperationAdd,
-    HfApi,
-)
-from huggingface_hub.errors import HfHubHTTPError
 from pampa_common.log import say
 
 from pampa_assessment import hub, settings
 from pampa_assessment.card import KnnResults, PlaceResults
 from pampa_assessment.cli.files import read_shapes, run_pool
-from pampa_assessment.cli.hub_io import commit_to_hub, hub_token
-from pampa_assessment.cli.options import PullRequest, Root, Snapshot
+from pampa_assessment.cli.hub_io import commit_to_hub
+from pampa_assessment.cli.options import PullRequest, Root
 from pampa_assessment.comparison import Variant
-from pampa_assessment.configs import listing, with_configs
 from pampa_assessment.layout import (
     KNN_DIR,
-    LLM_LANGUAGES,
     LLM_METRICS,
     LLM_PREDICTIONS,
     METRICS,
@@ -34,11 +27,7 @@ from pampa_assessment.layout import (
 from pampa_assessment.legend import load_legend
 from pampa_assessment.publish import CardInputs, finalize, operations
 from pampa_assessment.record import RunRecord
-from pampa_assessment.root_card import (
-    hub_variant,
-)
 from pampa_assessment.scoring import Summary
-from pampa_assessment.translated_card import splice, translation_section
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -121,79 +110,6 @@ def variant_of(root: Path) -> Variant:
         captioner=record.get("captioner", ""),
         sentences=record.get("sentences", "original"),
     )
-
-
-@app.command("card-translated", help="Splice the translated runs' section into the root card")
-def _translated_card(
-    roots: Annotated[list[Path], typer.Option("--root", help="A translated run's root; repeat for each")],
-    english: Annotated[
-        list[str], typer.Option(help="A published folder of an English run of the whole map; repeat for each")
-    ],
-    snapshot: Snapshot,
-    pr: PullRequest = None,
-) -> None:  # pragma: no cover
-    """Splice the translated runs' section and configs into the root card, in a pull request.
-
-    The English runs of the whole map are read from their published folders, in
-    one download. The commit names the card it read as its parent, so it is
-    refused, and retried on a fresh read, when the card moved meanwhile.
-    """
-    runs = [variant_of(root) for root in roots]
-    english_runs = _published_runs(english, snapshot, pr)
-    section = translation_section([*runs, *english_runs], _languages_of(roots))
-    if not any(_splice_card(section, pr) for _ in range(CARD_ATTEMPTS)):
-        message = "the card kept moving; nothing was committed"
-        raise RuntimeError(message)
-
-
-def _languages_of(roots: list[Path]) -> dict[str, pl.DataFrame]:
-    """Return the runs' scores per source language, by Hub folder, where kept."""
-    found = {}
-    for root in roots:
-        path = root / "final" / LLM_LANGUAGES
-        if path.exists():
-            found[RunRecord.read(root).prefix.rstrip("/")] = pl.read_parquet(path)
-    return found
-
-
-CARD_ATTEMPTS = 5
-
-
-def _published_runs(folders: list[str], snapshot: Path, pr: str | None) -> list[Variant]:  # pragma: no cover
-    """Read published runs' card inputs from one download of their score files."""
-    names = (
-        SUMMARY,
-        f"*/{METRICS}",
-        f"{KNN_DIR}/regions.parquet",
-    )
-    hub.snapshot(
-        settings.RESULTS_DATASET,
-        [f"{folder}/{name}" for folder in folders for name in names],
-        revision=pr,
-        local_dir=snapshot,
-    )
-    return [hub_variant(snapshot / folder, folder) for folder in folders]
-
-
-def _splice_card(section: str, pr: str | None) -> bool:  # pragma: no cover
-    """Commit the card spliced on the current head to a pull request; False when the card moved."""
-    api = HfApi(token=hub_token())
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
-    paths = set(api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head))
-    readme = hub.download(settings.RESULTS_DATASET, "README.md", revision=head)
-    card = with_configs(splice(readme.read_text(encoding="utf-8"), section), listing(paths))
-    try:
-        url = commit_to_hub(
-            [CommitOperationAdd("README.md", card.encode("utf-8"))],
-            "Root card: the translated sentences section",
-            parent=head,
-            pr=pr,
-        )
-    except HfHubHTTPError as error:
-        say(f"card moved, retrying: {error}")
-        return False
-    say(url)
-    return True
 
 
 def _read[T](folder: Path, make: Callable[[pl.DataFrame, dict[str, Any]], T]) -> T | None:

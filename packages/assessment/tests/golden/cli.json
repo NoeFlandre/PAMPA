@@ -26,54 +26,6 @@
     "type": "<path>"
    }
   },
-  "card-translated": {
-   "english": {
-    "default": "None",
-    "flags": [
-     "--english"
-    ],
-    "help": "A published folder of an English run of the whole map; repeat for each",
-    "metavar": null,
-    "repeated": true,
-    "required": true,
-    "type": "<list[str]>"
-   },
-   "handler": "_translated_card",
-   "help": "Splice the translated runs' section into the root card",
-   "pr": {
-    "default": "None",
-    "flags": [
-     "--pr"
-    ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
-    "repeated": false,
-    "required": false,
-    "type": "<str>"
-   },
-   "roots": {
-    "default": "None",
-    "flags": [
-     "--root"
-    ],
-    "help": "A translated run's root; repeat for each",
-    "metavar": null,
-    "repeated": true,
-    "required": true,
-    "type": "<list[Path]>"
-   },
-   "snapshot": {
-    "default": "None",
-    "flags": [
-     "--snapshot"
-    ],
-    "help": "Local copy of the published files",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<path>"
-   }
-  },
   "control": {
    "handler": "_control",
    "help": "Run the controller loop",
@@ -433,32 +385,6 @@
     "repeated": false,
     "required": false,
     "type": "<int>"
-   }
-  },
-  "location-card": {
-   "handler": "_location_card",
-   "help": "Compare the location-only baseline with the text and add it to the root card",
-   "pr": {
-    "default": "None",
-    "flags": [
-     "--pr"
-    ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
-    "repeated": false,
-    "required": false,
-    "type": "<str>"
-   },
-   "snapshot": {
-    "default": "None",
-    "flags": [
-     "--snapshot"
-    ],
-    "help": "Local copy of the published files",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<path>"
    }
   },
   "location-gap": {

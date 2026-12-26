@@ -37,7 +37,6 @@
 ::: pampa_assessment.settings
 ::: pampa_assessment.siteops
 ::: pampa_assessment.status
-::: pampa_assessment.translated_card
 ::: pampa_assessment.worker
 ::: pampa_assessment.workqueue
 ::: pampa_assessment.worldcover

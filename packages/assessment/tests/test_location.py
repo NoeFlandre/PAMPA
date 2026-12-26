@@ -8,19 +8,16 @@ import polars as pl
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from pampa_common.skeleton import missing_legends
 
 from pampa_assessment.knn import CARD_K, build_sets, parent_cell, run_knn
 from pampa_assessment.legend import Legend
 from pampa_assessment.location import (
     EARTH_RADIUS_KM,
-    Located,
     SphereNearest,
     compare_pools,
     gap,
     kilometres,
     location_inputs,
-    location_section,
     nearest_km,
     read_located,
     run_located,
@@ -192,41 +189,6 @@ def test_gap_refuses_answers_on_different_texts(legend: Legend) -> None:
         gap(text, text.head(3), legend)
 
 
-def gap_rows(text: float, location: float) -> pl.DataFrame:
-    rows = [
-        {
-            "level": 1,
-            "metric": metric,
-            "text_k": 10,
-            "location_k": 25,
-            "texts": 100,
-            "text": text,
-            "location": location,
-            "gap": text - location,
-            "gap_low": text - location - 0.01,
-            "gap_high": text - location + 0.01,
-        }
-        for metric in ("micro_f1", "macro_f1")
-    ]
-    return pl.DataFrame(rows)
-
-
-def test_location_section_gives_one_row_per_pool_and_a_place_table() -> None:
-    results = {
-        "eunis/sentences/yes/lfm25": Located(gap_rows(0.37, 0.30), gap_rows(0.48, 0.40), 120.0),
-        "eunis/photos/gemma4": Located(gap_rows(0.42, 0.45), None, 3.5),
-    }
-    section = location_section(results)
-    assert section.startswith("## Location only\n")
-    assert missing_legends(section) == []
-    assert "| `eunis/sentences/yes/lfm25` | 0.370 | 0.300 | +0.070 [+0.060, +0.080] |" in section
-    assert "| `eunis/photos/gemma4` | 0.420 | 0.450 | -0.030 [-0.040, -0.020] |" in section
-    assert "| 120 km |" in section
-    per_place = section.split("### Per place")[1]
-    assert "eunis/sentences/yes/lfm25" in per_place
-    assert "eunis/photos/gemma4" not in per_place
-
-
 def test_nearest_km_is_the_median_distance_to_the_closest_neighbour() -> None:
     neighbours = pl.DataFrame({"id": ["a", "b", "c"], "similarities": [[1.0, 0.5], [0.0, -1.0], [1.0, 0.0]]})
     assert nearest_km(neighbours) == pytest.approx(0.0)
@@ -245,10 +207,8 @@ def test_read_located_pairs_each_text_and_place_test_with_its_baseline(
     same = answers(GOLD, GOLD)
     for name in ("knn", "location", "knn_places", "location_places"):
         write_answers(tmp_path / name, same, scores({1: 1.0}))
-    (tmp_path / "location" / "summary.json").write_text(json.dumps({"nearest_km": 42.0}))
     pool = read_located(tmp_path, legend)
     assert pool is not None
-    assert pool.nearest_km == 42.0
     assert pool.places is not None
     assert pool.texts["gap"].to_list() == pytest.approx([0.0] * pool.texts.height)
 
@@ -257,7 +217,6 @@ def test_read_located_has_no_place_table_without_a_place_test(tmp_path: Path, le
     same = answers(GOLD, GOLD)
     for name in ("knn", "location"):
         write_answers(tmp_path / name, same, scores({1: 1.0}))
-    (tmp_path / "location" / "summary.json").write_text(json.dumps({"nearest_km": 3.0}))
     pool = read_located(tmp_path, legend)
     assert pool is not None
     assert pool.places is None
@@ -268,9 +227,8 @@ def test_read_located_skips_a_pool_without_the_baseline(tmp_path: Path, legend: 
     assert read_located(tmp_path, legend) is None
 
 
-def test_location_inputs_name_the_card_and_every_test_file_of_each_pool() -> None:
+def test_location_inputs_name_every_test_file_of_each_pool() -> None:
     inputs = location_inputs(["eunis/photos/gemma4"])
-    assert inputs[0] == "README.md"
     assert "eunis/photos/gemma4/knn/predictions.parquet" in inputs
     assert "eunis/photos/gemma4/location_places/metrics.parquet" in inputs
     assert "eunis/photos/gemma4/location/summary.json" in inputs
@@ -281,7 +239,6 @@ def test_compare_pools_writes_each_gap_table_beside_its_baseline(tmp_path: Path,
     done = tmp_path / "eunis" / "photos" / "gemma4"
     for name in ("knn", "location"):
         write_answers(done / name, same, scores({1: 1.0}))
-    (done / "location" / "summary.json").write_text(json.dumps({"nearest_km": 3.0}))
     write_answers(tmp_path / "eunis" / "photos" / "lfm3_vl" / "knn", same, scores({1: 1.0}))
     pools, written = compare_pools(
         tmp_path, ["eunis/photos/gemma4", "eunis/photos/lfm3_vl"], {"eunis": legend}
@@ -315,33 +272,6 @@ def test_run_located_writes_the_baseline_of_a_root(
     summary = json.loads((tmp_path / "location" / "summary.json").read_text())
     assert summary["test_sentences"] == 2
     assert summary["nearest_km"] > 100
-
-
-def test_location_section_introduces_and_captions_both_tables() -> None:
-    texts = pl.concat([gap_rows(0.9, 0.8).with_columns(level=pl.lit(2, pl.Int64)), gap_rows(0.37, 0.30)])
-    macro = pl.col("metric") == "macro_f1"
-    texts = texts.with_columns(gap=pl.when(macro).then(pl.lit(0.055)).otherwise("gap"))
-    pools = {"a": Located(texts, gap_rows(0.48, 0.40), 1234.0), "b": Located(gap_rows(0.4, 0.5), None, 3.0)}
-    head = "By text, micro F1 | By location, micro F1 | Words add, micro F1 | Words add, macro F1"
-    section = location_section(pools)
-    per_text, per_place = section.split("\n\n### Per text\n\n")[1].split("\n\n### Per place\n\n")
-    assert per_text == (
-        "Each pool's test texts, by what they say and by where they are:\n\n"
-        f"| Pool | {head} | Nearest |\n|---|---|---|---|---|---|\n"
-        "| `a` | 0.370 | 0.300 | +0.070 [+0.060, +0.080] | +0.055 [+0.060, +0.080] | 1,234 km |\n"
-        "| `b` | 0.400 | 0.500 | -0.100 [-0.110, -0.090] | -0.100 [-0.110, -0.090] | 3 km |\n\n"
-        "*Table: one row per pool; F1 at level 1 (0 to 1); the gap with its 95% paired bootstrap interval in "
-        "brackets; the median distance to the closest training text, in km.*"
-    )
-    assert per_place.startswith(
-        "The same test on places, each place's point the mean of its texts' points (sentence pools only):\n\n"
-        f"| Pool | {head} |\n|---|---|---|---|---|\n"
-        "| `a` | 0.480 | 0.400 | +0.080 [+0.070, +0.090] | +0.080 [+0.070, +0.090] |\n\n"
-        "*Table: one row per sentence pool; F1 at level 1 (0 to 1); the gap with its 95% paired bootstrap "
-        "interval in brackets.*\n\n"
-    )
-    assert section.endswith("\n\n")
-    assert not section.endswith("X\n\n")
 
 
 def test_run_located_can_run_again_and_makes_missing_folders(tmp_path: Path, legend: Legend) -> None:

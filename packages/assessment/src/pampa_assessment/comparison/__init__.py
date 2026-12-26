@@ -7,29 +7,17 @@ the data, the method, the results, the limitations and how to cite it.
 - ``readme``: the whole card, from the pools' runs.
 - ``pools``: what the card reads from one pool's run, and the pools of each eval.
 - ``headline``: the best pool of each eval, and the findings drawn from the scores.
-- ``results``: every method's scores at every level, pool by pool.
 - ``folders``: the tables of each pool's folder, for the dataset configs.
-- ``splicing``: sections folded and replaced in a published card.
 """
 
 from pampa_assessment.comparison.folders import folder_files
 from pampa_assessment.comparison.headline import takeaways
-from pampa_assessment.comparison.pools import LEVELS, Variant, best_k
+from pampa_assessment.comparison.pools import Variant
 from pampa_assessment.comparison.readme import render_comparison
-from pampa_assessment.comparison.results import results_exhibit
-from pampa_assessment.comparison.splicing import (
-    folded,
-    splice_section,
-)
 
 __all__ = [
-    "LEVELS",
     "Variant",
-    "best_k",
-    "folded",
     "folder_files",
     "render_comparison",
-    "results_exhibit",
-    "splice_section",
     "takeaways",
 ]

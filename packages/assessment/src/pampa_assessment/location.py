@@ -21,7 +21,6 @@ import numpy as np
 import polars as pl
 from scipy.spatial import KDTree
 
-from pampa_assessment.card import exhibit, markdown_table
 from pampa_assessment.knn import CARD_K, KS, run_knn
 from pampa_assessment.layout import (
     GEO_DIR,
@@ -58,35 +57,14 @@ GAP = "gap.parquet"
 TEST_FILES = (PREDICTIONS, METRICS_FILE, SUMMARY)
 TASKS = ("eunis", "worldcover")
 METRICS = ("micro_f1", "macro_f1")
-_INTRO = (
-    "When the nearest neighbours guess a text's land right, is it thanks to what the text says, or "
-    "because similar texts come from nearby places, which share their land? This baseline runs the same "
-    "test with the text never read: each test text takes the classes of the k training texts **closest "
-    "on the map** (great-circle distance between the centres of their H3 cells, about 9 km across), "
-    "whatever they say. Everything else is the text test's: the "
-    "same test texts, the same training pool, the same held-out regions (so the closest neighbours also "
-    "lie outside the test text's region), the same vote, k values and scores. A place's point is the "
-    "mean of its texts' points."
-)
-_READING = (
-    f"Level-1 F1, both methods at k = {CARD_K}. *Words add*: nearest neighbours by text minus by location, "
-    "with its 95% paired bootstrap interval (1,000 resamples of the same test texts). A gap near zero means "
-    "the text test mostly reads geography. *Nearest*: the median distance from a test text to its closest "
-    "training text."
-)
-_FILES = (
-    f"Every level, metric and k is in each pool folder's `{GEO_DIR}/` (per text) and `{GEO_PLACES_DIR}/` "
-    f"(per place, sentence pools): `predictions.parquet`, `metrics.parquet`, `summary.json` and `{GAP}`."
-)
 
 
 @dataclass(frozen=True)
 class Located:
-    """One pool's gap tables, per text and per place (sentence pools only), and its median distance."""
+    """One pool's gap tables, per text and per place (sentence pools only)."""
 
     texts: pl.DataFrame
     places: pl.DataFrame | None
-    nearest_km: float
 
     def tables(self) -> list[tuple[str, pl.DataFrame]]:
         """Return each gap table with the folder it belongs in."""
@@ -136,13 +114,10 @@ def read_located(folder: Path, legend: Legend) -> Located | None:
     """Return a downloaded pool folder's gap tables, or None while it has no baseline."""
     if not (folder / GEO_DIR / PREDICTIONS).exists():
         return None
-    summary = json.loads((folder / GEO_DIR / SUMMARY).read_text(encoding="utf-8"))
     places = None
     if (folder / GEO_PLACES_DIR / PREDICTIONS).exists():
         places = gap(_answers(folder / PLACES_DIR), _answers(folder / GEO_PLACES_DIR), legend)
-    return Located(
-        gap(_answers(folder / KNN_DIR), _answers(folder / GEO_DIR), legend), places, summary["nearest_km"]
-    )
+    return Located(gap(_answers(folder / KNN_DIR), _answers(folder / GEO_DIR), legend), places)
 
 
 def _answers(folder: Path) -> pl.DataFrame:
@@ -197,52 +172,10 @@ def paired_bootstrap(ours: np.ndarray, theirs: np.ndarray) -> tuple[np.ndarray, 
     return point, low, high
 
 
-def location_section(pools: Mapping[str, Located]) -> str:
-    """Return the card section of the baseline: per text for every pool, then per place."""
-    texts = markdown_table(
-        [
-            "Pool",
-            "By text, micro F1",
-            "By location, micro F1",
-            "Words add, micro F1",
-            "Words add, macro F1",
-            "Nearest",
-        ],
-        [[*_cells(name, pool.texts), f"{pool.nearest_km:,.0f} km"] for name, pool in pools.items()],
-    )
-    places = markdown_table(
-        ["Pool", "By text, micro F1", "By location, micro F1", "Words add, micro F1", "Words add, macro F1"],
-        [_cells(name, pool.places) for name, pool in pools.items() if pool.places is not None],
-    )
-    parts = [
-        "## Location only",
-        _INTRO,
-        _READING,
-        "### Per text",
-        exhibit(
-            "Each pool's test texts, by what they say and by where they are:",
-            texts,
-            "one row per pool; F1 at level 1 (0 to 1); the gap with its 95% paired bootstrap interval in "
-            "brackets; the median distance to the closest training text, in km.",
-        ),
-        "### Per place",
-        exhibit(
-            "The same test on places, each place's point the mean of its texts' points "
-            "(sentence pools only):",
-            places,
-            "one row per sentence pool; F1 at level 1 (0 to 1); the gap with its 95% paired bootstrap "
-            "interval in brackets.",
-        ),
-        _FILES,
-    ]
-    return "\n\n".join(parts) + "\n\n"
-
-
 def location_inputs(pools: Collection[str]) -> list[str]:
-    """Return the published files the comparison reads: the root card and each pool's four tests."""
+    """Return the published files the comparison reads: each pool's four tests."""
     tests = (KNN_DIR, PLACES_DIR, GEO_DIR, GEO_PLACES_DIR)
     return [
-        "README.md",
         *(f"{pool}/{test}/{name}" for pool in pools for test in tests for name in TEST_FILES),
     ]
 
@@ -296,14 +229,3 @@ def _write(
     metrics.write_parquet(folder / METRICS_FILE)
     (folder / SUMMARY).write_text(json.dumps(summary, indent=1), encoding="utf-8")
     return [folder / PREDICTIONS, folder / METRICS_FILE, folder / SUMMARY]
-
-
-def _cells(name: str, table: pl.DataFrame) -> list[str]:
-    level_one = table.filter(pl.col("level") == 1)
-    micro = level_one.filter(pl.col("metric") == "micro_f1").row(0, named=True)
-    macro = level_one.filter(pl.col("metric") == "macro_f1").row(0, named=True)
-    return [f"`{name}`", f"{micro['text']:.3f}", f"{micro['location']:.3f}", _gap(micro), _gap(macro)]
-
-
-def _gap(row: Mapping[str, float]) -> str:
-    return f"{row['gap']:+.3f} [{row['gap_low']:+.3f}, {row['gap_high']:+.3f}]"

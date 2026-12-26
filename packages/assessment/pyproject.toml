@@ -128,7 +128,7 @@ extend-exclude = ["tests/golden"]
 # runs.
 "src/pampa_assessment/cli/*.py" = ["FBT001", "FBT002", "PLR0917", "TC001", "TC002", "TC003", "PLC0415"]
 # Card templates: a Markdown paragraph is one line.
-"src/pampa_assessment/{card,translated_card}.py" = ["E501"]
+"src/pampa_assessment/card.py" = ["E501"]
 "src/pampa_assessment/comparison/*.py" = ["E501"]
 
 # --- Type checking ----------------------------------------------------------
@@ -236,7 +236,7 @@ source_modules = [
     "pampa_assessment.metrics", "pampa_assessment.scoring",
     "pampa_assessment.knn", "pampa_assessment.places",
     "pampa_assessment.card", "pampa_assessment.balanced",
-    "pampa_assessment.comparison", "pampa_assessment.translated_card",
+    "pampa_assessment.comparison",
     "pampa_assessment.geometry", "pampa_assessment.worldmap",
     "pampa_assessment.held_out", "pampa_assessment.folder_readme",
 ]

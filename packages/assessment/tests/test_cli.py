@@ -21,7 +21,7 @@ from pampa_assessment import cli, settings
 from pampa_assessment.cli import runs
 from pampa_assessment.cli.hub_io import hub_token, uploads_of
 from pampa_assessment.cli.runs import variant_of
-from pampa_assessment.layout import KNN_DIR, LLM_LANGUAGES, LLM_METRICS, PLACES_DIR
+from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
 from pampa_assessment.pipeline import Generation, build_rows
 from pampa_assessment.record import RunRecord
@@ -227,22 +227,6 @@ def test_an_experiment_is_read_only_when_it_has_metrics(tmp_path: Path) -> None:
 
     read = runs._read(tmp_path, lambda metrics, summary: (metrics.height, summary))
     assert read == (1, {"test_cells": 3})
-
-
-def test_languages_are_kept_by_hub_folder_for_the_roots_that_scored_them(tmp_path: Path) -> None:
-    scored, unscored = tmp_path / "a", tmp_path / "b"
-    for root, folder in (
-        (scored, "eunis/sentences/translated/lfm25"),
-        (unscored, "eunis/sentences/yes/lfm25"),
-    ):
-        (root / "final" / "llm").mkdir(parents=True)
-        (root / "variant.json").write_text(json.dumps({"landuse": "yes", "folder": folder}), encoding="utf-8")
-    pl.DataFrame({"language": ["fr"]}).write_parquet(scored / "final" / LLM_LANGUAGES)
-
-    found = runs._languages_of([scored, unscored])
-
-    assert list(found) == ["eunis/sentences/translated/lfm25"]
-    assert found["eunis/sentences/translated/lfm25"]["language"].to_list() == ["fr"]
 
 
 def test_uploads_are_placed_at_their_path_in_the_dataset(tmp_path: Path) -> None:
