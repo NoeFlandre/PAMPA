@@ -1,0 +1,25 @@
+[
+  {
+    "package": "corpus",
+    "flavour": "jobs",
+    "prefix": "",
+    "image": "pampa-corpus",
+    "build-args": "FLAVOUR=jobs\nEXTRAS=--extra translate --extra embed --extra split --extra tokenize --extra explorer"
+  },
+  {
+    "package": "corpus",
+    "flavour": "label",
+    "prefix": "label-",
+    "image": "pampa-corpus",
+    "build-args": "FLAVOUR=label\nEXTRAS=--extra label"
+  },
+  {
+    "package": "corpus",
+    "flavour": "vllm",
+    "prefix": "vllm-",
+    "image": "pampa-corpus",
+    "build-args": "FLAVOUR=vllm\nEXTRAS=--extra vllm"
+  },
+  { "package": "assessment", "flavour": "jobs", "prefix": "", "image": "pampa-assessment", "build-args": "" },
+  { "package": "photos", "flavour": "jobs", "prefix": "", "image": "pampa-photos", "build-args": "" }
+]

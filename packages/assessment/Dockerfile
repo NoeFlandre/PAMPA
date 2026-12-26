@@ -44,11 +44,21 @@ COPY assessment/pyproject.toml assessment/README.md assessment/LICENSE assessmen
 COPY assessment/src assessment/src
 RUN uv build --wheel --out-dir /dist common && uv build --wheel --out-dir /dist assessment
 
-FROM base
+FROM base AS runtime
 COPY --from=deps /opt/venv /opt/venv
 RUN --mount=from=wheel,source=/dist,target=/dist uv pip install --python /opt/venv --no-deps /dist/*.whl
-# Fail the build, not a job, when a compiled dependency misses a system library.
-RUN python -c "import rasterio, shapely"
-# vLLM's Triton builds its CUDA driver module with a C compiler when an engine starts.
-RUN python -c "from triton.runtime.build import _find_compiler; _find_compiler('c')"
 CMD ["pampa-assessment", "--help"]
+
+# CI builds this stage before it publishes the image: everything the jobs load must load, without the network and as
+# an ordinary user, as on Grid'5000. `docker build --target test` runs it by hand.
+FROM runtime AS test
+COPY common/shared/check_image.py /check_image.py
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+USER nobody
+RUN --network=none python /check_image.py pampa_assessment affine rasterio.features rasterio.warp shapely torch \
+      transformers:AutoModel vllm:LLM vllm.v1.engine.core vllm.v1.worker.gpu_worker Python.h \
+    && ssh -V && rsync --version > /dev/null \
+    && pampa-assessment --help > /dev/null && hf --help > /dev/null
+
+# The published image: the last stage, which a build makes by default.
+FROM runtime

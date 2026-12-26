@@ -5,6 +5,7 @@ node pulls it again.
 """
 
 import re
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -24,3 +25,13 @@ def test_the_dependencies_install_from_the_exported_lock_not_from_pyproject() ->
     assert "-r /pylock.toml" in dockerfile["deps"]
     assert "pyproject.toml" not in dockerfile["deps"]
     assert "uv.lock" not in dockerfile["deps"]
+
+
+def test_the_image_is_tested_with_every_library_that_only_its_jobs_import() -> None:
+    """ty lists them: the modules that the code imports inside a job, from an extra."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    checked = re.findall(r"[\w.]+", stages((ROOT / "Dockerfile").read_text())["test"])
+
+    libraries = pyproject["tool"]["ty"]["analysis"]["allowed-unresolved-imports"]
+
+    assert {name.split(".")[0] for name in checked} >= set(libraries)

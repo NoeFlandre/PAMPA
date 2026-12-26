@@ -57,7 +57,7 @@ COPY corpus/pyproject.toml corpus/README.md corpus/LICENSE corpus/
 COPY corpus/src corpus/src
 RUN uv build --wheel --out-dir /dist common && uv build --wheel --out-dir /dist corpus
 
-FROM base
+FROM base AS runtime
 ARG FLAVOUR
 # osmium-tool (jobs): the polygons and headers of the Geofabrik extracts (pampa-corpus geofabrik-count, geofabrik-index).
 RUN [ "$FLAVOUR" != jobs ] || { apt-get update && apt-get install -y --no-install-recommends osmium-tool \
@@ -68,3 +68,30 @@ RUN --mount=from=wheel,source=/dist,target=/dist uv pip install --python /opt/ve
 RUN [ "$FLAVOUR" != jobs ] \
     || { find /opt/venv -path '*/nvidia/*/lib' -type d > /etc/ld.so.conf.d/nvidia.conf && ldconfig; }
 CMD ["pampa-corpus", "--help"]
+
+# CI builds this stage before it publishes the image: everything the jobs load must load, without the network and as
+# an ordinary user, as on Grid'5000. `docker build --target test` runs it by hand.
+FROM runtime AS test
+COPY common/shared/check_image.py /check_image.py
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+USER nobody
+ARG FLAVOUR
+RUN --network=none set -e; case "$FLAVOUR" in \
+      jobs) \
+        python /check_image.py pampa_corpus ctranslate2 faiss fasttext jinja2 sentencepiece torch \
+          sentence_transformers:SentenceTransformer transformers:AutoTokenizer wtpsplit:SaT \
+          libcublas.so.12 libcudnn.so.9; \
+        osmium --version; ct2-transformers-converter --help > /dev/null ;; \
+      label) \
+        python /check_image.py pampa_corpus sglang.srt.entrypoints.engine:Engine sglang.srt.managers.scheduler \
+          cuda.tile flash_attn.cute Python.h; \
+        nvcc --version ;; \
+      vllm) \
+        python /check_image.py pampa_corpus vllm:LLM vllm.v1.engine.core vllm.v1.worker.gpu_worker \
+          transformers:AutoProcessor Python.h; \
+        nvcc --version ;; \
+    esac; \
+    pampa-corpus --help > /dev/null; hf --help > /dev/null; uv --version
+
+# The published image: the last stage, which a build makes by default.
+FROM runtime

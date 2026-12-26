@@ -6,6 +6,7 @@ minutes, and every Grid'5000 node pulls it again.
 """
 
 import re
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
@@ -34,3 +35,13 @@ def test_ci_caches_every_stage_of_the_image() -> None:
     cache_to = workflow.split("cache-to:")[1].split("- name:")[0]
 
     assert "mode=max" in cache_to
+
+
+def test_the_image_is_tested_with_every_library_that_only_its_jobs_import() -> None:
+    """ty lists them: the modules that the code imports inside a job, from an extra."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    checked = re.findall(r"[\w.]+", stages((ROOT / "Dockerfile").read_text())["test"])
+
+    libraries = pyproject["tool"]["ty"]["analysis"]["allowed-unresolved-imports"]
+
+    assert {name.split(".")[0] for name in checked} >= set(libraries)
