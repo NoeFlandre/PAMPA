@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 
 import polars as pl
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
-from pampa_common.skeleton import changes, missing_legends
+from pampa_common.skeleton import require
 
 from pampa_assessment import contracts, settings
 from pampa_assessment.layout import (
@@ -291,10 +291,6 @@ def comparison_operations(readme: str) -> list[CommitOperationAdd]:
     ]
 
 
-class CardStructureError(ValueError):
-    """A root card whose structure differs from the frozen :data:`SKELETON`, or that lacks a legend."""
-
-
 def locked(commit_operations: Sequence[CommitOperation]) -> Sequence[CommitOperation]:
     """Return ``commit_operations``, refused if the root card they upload breaks the card's rules.
 
@@ -302,11 +298,11 @@ def locked(commit_operations: Sequence[CommitOperation]) -> Sequence[CommitOpera
     before it and a ``*Table: …*`` or ``*Figure: …*`` caption after it.
 
     Raises:
-        CardStructureError: with the headings and table rows added (+) or dropped (-), and the
-            first line of each table or figure without a legend.
+        pampa_common.skeleton.CardStructureError: with the headings and table rows added (+) or
+            dropped (-), and the first line of each table or figure without a legend.
     """
-    if found := [problem for card in _root_cards(commit_operations) for problem in _broken_rules(card)]:
-        raise CardStructureError("\n".join(found))
+    for card in _root_cards(commit_operations):
+        require(card, files(__package__).joinpath(SKELETON).read_text(encoding="utf-8"))
     return commit_operations
 
 
@@ -317,12 +313,6 @@ def _root_cards(commit_operations: Sequence[CommitOperation]) -> list[str]:
         for operation in commit_operations
         if isinstance(operation, CommitOperationAdd) and operation.path_in_repo == "README.md"
     ]
-
-
-def _broken_rules(card: str) -> list[str]:
-    """Return how ``card`` leaves :data:`SKELETON`, then each table or figure without a legend."""
-    snapshot = files(__package__).joinpath(SKELETON).read_text(encoding="utf-8")
-    return changes(card, snapshot) + [f"no legend: {line}" for line in missing_legends(card)]
 
 
 def _made(out: Path, prefix: str) -> list[CommitOperationAdd]:

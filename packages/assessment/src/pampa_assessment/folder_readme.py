@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pampa_common.card import table
+
 from pampa_assessment import settings
 from pampa_assessment.card import LEGEND_RECORD, WORLDCOVER_RECORD
 from pampa_assessment.comparison.chart_rows import Point, signal_points
@@ -67,13 +69,13 @@ def _results(pool: Variant, texts: str, micro: list[Point | None], macro: list[P
     held_out = compared_row(pool)
     baseline = held_out.get("baseline", pool.summary.baseline_class)
     rows = [
-        f"| {method.format(baseline=baseline)} | {_cell(row_micro)} | {_cell(row_macro)} |"
+        [method.format(baseline=baseline), _cell(row_micro), _cell(row_macro)]
         for method, row_micro, row_macro in zip(METHODS, micro, macro, strict=True)
         if row_micro is not None and row_macro is not None
     ]
     tested = int(held_out.get("sentences", pool.summary.sentences))
     intro = f"Level-1 F1 on the {tested:,} {texts} of the held-out regions, {_SCALE}"
-    return "\n".join([intro, "", "| Method | Micro F1 | Macro F1 |", "|---|---|---|", *rows])
+    return f"{intro}\n\n{table(['Method', 'Micro F1', 'Macro F1'], rows, left=3)}"
 
 
 def _title(pool: Variant) -> str:
@@ -160,8 +162,8 @@ def _files(files: Iterable[str]) -> str:
     """Return one row per file or subfolder of ``FOLDERS`` that the folder holds."""
     held = list(files)
     rows = [
-        f"| `{name}` | {text} |"
+        [f"`{name}`", text]
         for name, text in FOLDERS.items()
         if any(path == name or path.startswith(name) for path in held)
     ]
-    return "\n".join(["| File or folder | What it holds |", "|---|---|", *rows])
+    return table(["File or folder", "What it holds"], rows, left=2)

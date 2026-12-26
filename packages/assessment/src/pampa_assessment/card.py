@@ -5,12 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from pampa_common.card import table
+
 from pampa_assessment import settings
 from pampa_assessment.photos import CAPTIONERS
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
     import polars as pl
 
 # The predictions quote corpus texts, which keep their licenses: ODbL (OpenStreetMap), CC BY-SA 4.0
@@ -104,21 +104,9 @@ LEGEND_RECORD = settings.LEGEND_URL.split("/files/")[0]
 WORLDCOVER_RECORD = "https://esa-worldcover.org/en/data-access"
 
 
-def markdown_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
-    """Return a Markdown table with one header row and one line per row."""
-    lines = [f"| {' | '.join(header)} |", f"|{'---|' * len(header)}"]
-    lines.extend(f"| {' | '.join(row)} |" for row in rows)
-    return "\n".join(lines)
-
-
 def exhibit(intro: str, body: str, caption: str) -> str:
-    """Return a table or figures with their legend: ``intro`` before, an italic caption after.
-
-    The caption reads ``*Figure: …*`` under images and ``*Table: …*`` under a table, the form
-    ``pampa_common.skeleton.missing_legends`` checks.
-    """
-    kind = "Figure" if body.lstrip().startswith("![") else "Table"
-    return f"{intro}\n\n{body.strip()}\n\n*{kind}: {caption}*"
+    """Return a table with its legend, as ``pampa_common.skeleton`` checks it: ``intro``, then a caption."""
+    return f"{intro}\n\n{body}\n\n*Table: {caption}*"
 
 
 def folded(summary: str, body: str) -> str:
@@ -150,11 +138,8 @@ COLUMNS = {
 
 def columns_table() -> str:
     """Return the Markdown table that describes every result column."""
-    rows = [
-        f"| {', '.join(f'`{name}`' for name in names.split(', '))} | {text} |"
-        for names, text in COLUMNS.items()
-    ]
-    return "\n".join(["| Column | Meaning |", "|---|---|", *rows])
+    rows = [[", ".join(f"`{name}`" for name in names.split(", ")), text] for names, text in COLUMNS.items()]
+    return table(["Column", "Meaning"], rows, left=2)
 
 
 def front_matter(configs: str = "") -> str:

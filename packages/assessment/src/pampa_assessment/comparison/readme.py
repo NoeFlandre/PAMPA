@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from pampa_common.card import table
 from pampa_common.layout import glossary
 
 from pampa_assessment import settings
@@ -14,7 +15,6 @@ from pampa_assessment.card import (
     exhibit,
     folded,
     front_matter,
-    markdown_table,
 )
 from pampa_assessment.comparison.figures import BY_K_FIGURE, HELD_OUT_FIGURE, TEXTS_FIGURE
 from pampa_assessment.comparison.folders import folder_files
@@ -224,7 +224,7 @@ def _changelog() -> str:
         "Every Hub tag",
         exhibit(
             "One row per Hub tag:",
-            markdown_table(["Hub tag", "Date", "Change", "Code release"], rows),
+            table(["Hub tag", "Date", "Change", "Code release"], rows, left=4),
             "one row per Hub tag, newest first; dates are UTC, as YYYY-MM-DD.",
         ),
     )
@@ -249,22 +249,14 @@ def _pinned_line() -> str:
 
 def _structure() -> str:
     """Return the columns of the answers, folded under their own line."""
-    return _folds(
-        [
-            (
-                "Data fields",
-                exhibit(
-                    "The columns of the `llm_predictions` config:",
-                    columns_table(),
-                    "one row per column or group of columns, with what it holds.",
-                ),
-            ),
-        ]
+    return folded(
+        "Data fields",
+        exhibit(
+            "The columns of the `llm_predictions` config:",
+            columns_table(),
+            "one row per column or group of columns, with what it holds.",
+        ),
     )
-
-
-def _folds(parts: list[tuple[str, str]]) -> str:
-    return "\n".join(folded(summary, body) for summary, body in parts if body.strip())
 
 
 def sample_sizes(pools: list[Variant]) -> str:
