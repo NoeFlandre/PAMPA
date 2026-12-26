@@ -2,8 +2,9 @@
 # job per package. The `repository` job checks what belongs to no package. GitHub runs 20 jobs of the account at
 # once, so few jobs that do more finish sooner than many small ones.
 #
-# On a pull request, a package runs only if the change can affect it (.github/scripts/packages-of.sh). On main,
-# everything runs after each merge, so a wrong rule cannot hide a failure for long.
+# On a pull request, a package runs only if the change can affect it (.github/scripts/packages-of.sh) and its checks
+# have not passed yet on the same files (.github/scripts/not-yet-passed.sh). On main, everything runs after each
+# merge, so a wrong rule cannot hide a failure for long.
 #
 # The `check` job at the end passes only if every other job passed or had nothing to check: it is the one required
 # status check. Heavy jobs (labelling, embedding, publishing) run on Grid'5000, never here.
@@ -26,6 +27,9 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # not-yet-passed.sh lists the caches
     outputs:
       packages: ${{ steps.packages.outputs.packages }}
     steps:
@@ -36,12 +40,15 @@ jobs:
       - id: packages
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           bash .github/scripts/test-changed-packages.sh
+          bash .github/scripts/test-not-yet-passed.sh
           if [ "$EVENT" = pull_request ]; then
             changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"  # alone, so that a failure stops the job
             mapfile -t files <<< "$changed"
             packages="$(bash .github/scripts/changed-packages.sh "${files[@]}")"
+            packages="$(bash .github/scripts/not-yet-passed.sh "$packages")"
           else
             packages='["assessment","common","corpus","photos"]'
           fi
@@ -105,6 +112,17 @@ jobs:
               { echo "::error::make $TARGETS fails on Python $python"; failed=1; }
           done
           exit "$failed"
+      - id: key
+        run: |
+          echo "key=$(bash ../../.github/scripts/package-key.sh "$PACKAGE")" >> "$GITHUB_OUTPUT"
+          touch "$RUNNER_TEMP/passed"
+        env:
+          PACKAGE: ${{ matrix.package }}
+      - name: Remember that these files passed
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/passed
+          key: ${{ steps.key.outputs.key }}
 
   repository:
     runs-on: ubuntu-latest
