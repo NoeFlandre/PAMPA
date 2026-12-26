@@ -15,8 +15,8 @@ from pampa_common.digest import sha256_text
 
 from pampa_corpus import leftovers
 from pampa_corpus.build.release import REPO
-from pampa_corpus.contracts import LICENSES
 from pampa_corpus.label import repair
+from pampa_corpus.tables import LICENSES
 from pampa_corpus.translate import models
 
 if TYPE_CHECKING:

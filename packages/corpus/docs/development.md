@@ -31,7 +31,12 @@ Every upload of a whole folder (`hub.propose` for a release, `hub.publish_snapsh
 translation benchmark) first runs `pampa_corpus.contracts.enforce` on that folder: each folder of Parquet files must have all its
 `train-XXXXX-of-YYYYY` shards and one schema, and its `id`, `polygon_id`, `text`, `lat`, `lon` and `license`
 columns, where present, must be non-null, unique (ids), on the globe (coordinates) and known (licences). A
-broken release raises `ContractError` and nothing is sent.
+broken release raises `ContractError` and nothing is sent. A table that `pampa_corpus.tables` describes must also
+keep its allowed values, and its columns that are never empty.
+
+`pampa_corpus.tables` is the one description of the tables. The nightly card check, these contracts, the card's
+column tables and the [Tables](tables.md) page read it. To add or change a column, edit it first, then run
+`make tables`.
 
 The contracts read one table at a time. `pampa-corpus crosscheck` compares the tables of a whole version with each
 other and with the card: sentences, labels, polygons, places, texts, Explorer files and counts
@@ -66,8 +71,9 @@ other and with the card: sentences, labels, polygons, places, texts, Explorer fi
   fails the run when the score (mutants caught over mutants run) falls below `MUTATION_FLOOR` in the Makefile.
   The floor only goes up: the gate asks to raise it once the score is a point above it.
 * **Dataset card** (`make card`, `pampa_common.card_check`): the card on the Hub must keep its promises about the
-  dataset's files. Every config's `data_files` pattern matches a file, and every column a field table names
-  is held by a Parquet file (one footer read per table). The Card workflow runs it every night.
+  dataset's files. Every config's `data_files` pattern matches a file, the files hold the columns and types
+  that `tables.py` describes, no more and no less (one footer read per folder), and the card's column tables are
+  those made from it. The Card workflow runs it every night.
 * **Card structure and legends** (`pampa_common.skeleton`): `src/pampa_corpus/publish/templates/card.skeleton`
   freezes the full card's headings and table columns. A test renders the full card against it, and `make card`
   compares the live card with it. Only generated numbers change between releases. A new section, heading or

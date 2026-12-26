@@ -15,6 +15,7 @@ from pampa_corpus.build import assemble
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement
 from pampa_corpus.publish import stac
+from pampa_corpus.tables import LICENSES
 
 ONE = "train-00000-of-00001.parquet"
 LFM, GEMMA = crosscheck.DECISIONS
@@ -69,7 +70,7 @@ def _data(shapes: pl.DataFrame) -> pl.DataFrame:
     kind = kinds.when(original).then(pl.lit("original")).otherwise(pl.lit("nllb"))
     rows = rows.with_columns(
         polygon_id=pl.col("polygon_ids").list.first(),
-        license=pl.col("source").replace_strict(crosscheck.contracts.LICENSES),
+        license=pl.col("source").replace_strict(LICENSES),
         translation=kind,
         translation_language=pl.when(kind == "nllb").then("language"),
         translation_flags=pl.when(kind == "nllb").then(pl.lit(["length_ratio_outlier"])),

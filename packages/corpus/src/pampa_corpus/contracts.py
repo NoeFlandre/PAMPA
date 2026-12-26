@@ -3,7 +3,9 @@
 A table is the Parquet files of one folder (``data/wikipedia/fra_Latn``, ``polygons/shapes``, ...). Each
 table must have all its ``train-XXXXX-of-YYYYY`` shards, one schema, and values that keep the rules of the
 columns it has: identifiers present and unique, coordinates present and on the globe, texts present, licences
-known. A column without a rule is free, so the same contract checks every folder, from rows to vectors.
+known. A column without a rule is free, so the same contract checks every folder, from rows to vectors. A
+table that ``pampa_corpus.tables`` describes must also keep what it says: the columns that are never empty and
+the allowed values.
 
 ``enforce`` runs before a whole folder is uploaded, so a job that wrote a broken release fails loudly instead
 of publishing.
@@ -17,14 +19,10 @@ from pathlib import Path
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.tables import Column, Table
 
-# The licence of the sentences of each source.
-LICENSES = {
-    "website": "other",
-    "osm_description": "ODbL-1.0",
-    "wikipedia": "CC-BY-SA-4.0",
-    "wikivoyage": "CC-BY-SA-4.0",
-}
+from pampa_corpus.tables import DATASET, LICENSES
+
 NOT_NULL = ("id", "polygon_id", "text", "lat", "lon", "license")
 ON_THE_GLOBE = {"lat": 90, "lon": 180}  # the bound of each coordinate, either side of zero
 UNIQUE = ("id", "polygon_id")
@@ -50,13 +48,35 @@ class ContractError(ValueError):
 def _rules(columns: list[str]) -> dict[str, pl.Expr]:
     """The rules that apply to a table of ``columns``: ``"<column>: {} <what breaks it>"`` to its count."""
     ruled = _ruled(columns)
-    return {f"{name}: {{}} {what}": count(pl.col(name)) for name, what, count in RULES if name in ruled}
+    by_name = {f"{name}: {{}} {what}": count(pl.col(name)) for name, what, count in RULES if name in ruled}
+    table = DATASET.holding(columns)
+    return by_name | (_table_rules(table) if table else {})
 
 
 def _ruled(columns: list[str]) -> list[str]:
     """``columns`` without ``polygon_id`` in a table that links polygons to documents: it repeats there."""
     links = "document_id" in columns
     return [name for name in columns if name != "polygon_id" or not links]
+
+
+def _table_rules(table: Table) -> dict[str, pl.Expr]:
+    """The rules that the description of ``table`` sets on its columns."""
+    return dict(rule for column in table.columns for rule in _described(column))
+
+
+def _described(column: Column) -> list[tuple[str, pl.Expr]]:
+    """The rules that the description of ``column`` sets: never empty, and one of its allowed values."""
+    values, known = pl.col(column.name), sorted(column.values)
+    if column.type.startswith("list["):
+        values = values.explode()
+    return [
+        *([(f"{column.name}: {{}} null", pl.col(column.name).null_count())] if column.required else []),
+        *(
+            [(f"{column.name}: {{}} not in {', '.join(known)}", (~values.is_in(known)).sum())]
+            if known
+            else []
+        ),
+    ]
 
 
 def _shards(files: list[Path]) -> list[str]:
