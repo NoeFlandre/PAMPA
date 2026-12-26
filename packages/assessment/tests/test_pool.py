@@ -32,11 +32,17 @@ def make_pool() -> pl.DataFrame:
 
 
 def test_landuse_ids_keeps_only_the_chosen_decision() -> None:
-    decisions = pl.DataFrame(
+    decisions = pl.LazyFrame(
         {"id": ["a", "b", "c", "d"], "decision": ["yes", "no", "failed", "yes"]},
     )
-    assert landuse_ids(decisions, "yes")["id"].to_list() == ["a", "d"]
-    assert landuse_ids(decisions, "no")["id"].to_list() == ["b"]
+    everyone = pl.Series(["d", "c", "b", "a"])
+    assert sorted(landuse_ids(decisions, "yes", everyone)["id"]) == ["a", "d"]
+    assert landuse_ids(decisions, "no", everyone)["id"].to_list() == ["b"]
+
+
+def test_landuse_ids_leaves_out_the_decisions_on_other_sentences() -> None:
+    decisions = pl.LazyFrame({"id": ["a", "b"], "decision": ["yes", "yes"]})
+    assert landuse_ids(decisions, "yes", pl.Series(["b", "z"]))["id"].to_list() == ["b"]
 
 
 def test_select_keeps_only_original_landuse_single_polygon() -> None:

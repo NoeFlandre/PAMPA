@@ -6,7 +6,8 @@ import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Annotated
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Annotated
 
 import polars as pl
 import typer
@@ -16,7 +17,14 @@ from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_assessment import eunis, settings
-from pampa_assessment.cli.hub_io import eunis_legend, hub_token, read_source, source_files
+from pampa_assessment.cli.hub_io import (
+    downloaded,
+    eunis_legend,
+    hub_token,
+    kept_rows,
+    read_source,
+    source_files,
+)
 from pampa_assessment.cli.options import ROUNDS, TASKS, Folder, Root, Round, Workers, choice
 from pampa_assessment.photos import (
     CAPTIONERS,
@@ -27,9 +35,8 @@ from pampa_assessment.photos import (
     keyed_photos,
     labelled_head,
     paired_photos,
-    sampled_order,
     stored_index,
-    texts_of,
+    with_captions,
 )
 from pampa_assessment.pool import (
     NLLB,
@@ -69,9 +76,15 @@ from pampa_assessment.worldcover import (
 from pampa_assessment.worldcover import legend_table as worldcover_legend
 from pampa_assessment.worldcover import with_gold as with_worldcover_gold
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 app = typer.Typer()
 
 
+SHAPES_FOLDER = "polygons/shapes/"
+# The corpus is read in this many parts, so its 100 million sentences are never in memory together.
+PARTS = 16
 POOL_COLUMNS = ["id", "text", "cell", "polygon_id", "gold_codes"]
 
 
@@ -79,35 +92,26 @@ POOL_COLUMNS = ["id", "text", "cell", "polygon_id", "gold_codes"]
 def _prepare_worldcover(
     root: Root,
     round_: Round,
-    parts: Workers = 16,
+    parts: Workers = PARTS,
     workers: Workers = 16,
     oversample: Workers = 140_000,
     landuse: Annotated[str, choice(settings.LANDUSE_CHOICES)] = "yes",
-) -> None:  # pragma: no cover
-    decisions = read_source([settings.LABELLING_ROUNDS[round_]], DECISION_COLUMNS)
-    relevant = landuse_ids(decisions, landuse)
-    files = source_files("data/")
-    pool = pl.concat(
-        [
-            add_cells(
-                select_sentences(
-                    read_source(select_part(files, part, parts), SENTENCE_COLUMNS),
-                    relevant,
-                )
-            )
-            for part in range(parts)
-        ],
-        how="vertical",
-    )
-    shapes = read_source(source_files("polygons/shapes/"), ["polygon_id", "geometry"])
-    order = _worldcover_order(
-        round_robin(pool, settings.SEED).head(oversample),
-        shapes,
-        root,
-        workers,
-    )
+) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=root) as folder:
+        pool = _corpus_pool(
+            Path(folder), round_, landuse, parts, lambda rows, ids: add_cells(select_sentences(rows, ids))
+        )
+        head = round_robin(pool, settings.SEED, oversample)
+        size = _keep_pool(root, pool, ["id", "text", "cell", "polygon_id"])
+    shapes = kept_rows(
+        source_files(SHAPES_FOLDER),
+        settings.SOURCE_DATASET_REVISION,
+        "polygon_id",
+        head["polygon_id"].unique(),
+    ).select("polygon_id", "geometry")
+    order = _worldcover_order(head, shapes.lazy(), root, workers)
     order.write_parquet(root / "order.parquet")
-    pool.select("id", "text", "cell", "polygon_id").write_parquet(root / "pool.parquet")
     worldcover_legend().write_parquet(root / "legend.parquet")
     record = {
         "landuse": landuse,
@@ -116,14 +120,46 @@ def _prepare_worldcover(
         "folder": worldcover_folder(landuse, round_),
     }
     write_record(root, record)
-    say(f"pool {pool.height:,}, order {order.height:,}")
+    say(f"pool {size:,}, order {order.height:,}")
 
 
-def _worldcover_order(
-    head: pl.DataFrame, shapes: pl.DataFrame, root: Path, workers: int
-) -> pl.DataFrame:  # pragma: no cover
+def _corpus_pool(
+    folder: Path,
+    round_: str,
+    landuse: str,
+    parts: int,
+    build: Callable[[pl.DataFrame, pl.DataFrame], pl.DataFrame],
+) -> pl.LazyFrame:
+    """Write the pool in ``folder``, a part of the corpus at a time, and return a scan of it.
+
+    Only one part's sentences are ever in memory. ``build`` makes a part's rows from its sentences
+    and the ids of those the round gave this decision.
+    """
+    files = source_files("data/")
+    parts = min(parts, len(files))
+    with downloaded([settings.LABELLING_ROUNDS[round_]], settings.SOURCE_DATASET_REVISION) as decisions:
+        for part in range(parts):
+            sentences = read_source(select_part(files, part, parts), SENTENCE_COLUMNS)
+            ids = landuse_ids(pl.scan_parquet(decisions), landuse, sentences["id"])
+            build(sentences, ids).write_parquet(folder / f"part-{part:05d}.parquet")
+    return pl.scan_parquet(folder)
+
+
+def _keep_pool(root: Path, pool: pl.LazyFrame, columns: list[str]) -> int:
+    """Write the pool's ``columns`` in the run's root, and return its size."""
+    with replacing(root / "pool.parquet") as temporary:
+        pool.select(columns).sink_parquet(temporary)
+    return _size(pool)
+
+
+def _size(pool: pl.LazyFrame) -> int:
+    return int(pool.select(pl.len()).collect().item())
+
+
+def _worldcover_order(head: pl.DataFrame, shapes: pl.LazyFrame, root: Path, workers: int) -> pl.DataFrame:
     """Label the polygons of an ordered head and keep the first sentences with gold."""
-    head = head.join(shapes, on="polygon_id", how="inner").sort("position")
+    wanted = shapes.filter(pl.col("polygon_id").is_in(head["polygon_id"].unique().implode())).collect()
+    head = head.join(wanted, on="polygon_id", how="inner").sort("position")
     labels = label_wkb(head["geometry"].to_list(), _write_worldcover_vrt(root), workers)
     return with_worldcover_gold(head.drop("geometry"), labels, settings.LIMIT)
 
@@ -142,25 +178,22 @@ def _prepare_translated(
     matched: Folder,
     workers: Workers = 16,
     oversample: Workers = 140_000,
-) -> None:  # pragma: no cover
+) -> None:
     """Write the translated run's root and the matched English run's root.
 
     Both read one local copy of the corpus at the pinned revision (``--source``),
     so the sentences are read once for both. The matched English sample takes
     the cells of the translated sample, with the same sampler and seed.
     """
-    decisions = _local(source, settings.LABELLING_ROUNDS[round_], DECISION_COLUMNS)
-    landuse = landuse_ids(decisions.collect(), "yes")
-    columns = [*SENTENCE_COLUMNS, *TRANSLATION_COLUMNS]
-    sentences = _local(source, "data/*/*/*.parquet", columns).filter(ONE_POLYGON).collect()
-    pools = {kind: select_sentences(sentences, landuse, kind) for kind in (NLLB, ORIGINAL)}
     run = Translation(source, round_, task, translated, matched, workers, oversample)
     prepare = _eunis_runs if task == "eunis" else _worldcover_runs
-    pools, orders, legend = prepare(run, pools)
     roots = {NLLB: (translated, "translated"), ORIGINAL: (matched, "matched")}
-    for kind, (root, sentences_kind) in roots.items():
-        _write_run(root, orders[kind], legend, run, sentences_kind)
-        _write_pool(root, pools[kind], keep=task == "eunis")
+    translated.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=translated) as folder:
+        pools, orders, legend = prepare(run, Path(folder))
+        for kind, (root, sentences_kind) in roots.items():
+            _write_run(root, orders[kind], legend, run, sentences_kind)
+            _write_pool(root, pools[kind], keep=task == "eunis")
 
 
 @dataclass(frozen=True)
@@ -176,28 +209,50 @@ class Translation:
     oversample: int
 
 
-Runs = tuple[dict[str, pl.DataFrame], dict[str, pl.DataFrame], pl.DataFrame]
+Runs = tuple[dict[str, pl.LazyFrame], dict[str, pl.DataFrame], pl.DataFrame]
 
 
-def _eunis_runs(run: Translation, pools: dict[str, pl.DataFrame]) -> Runs:  # pragma: no cover
+def _local_pools(
+    folder: Path, run: Translation, build: Callable[[pl.DataFrame], pl.DataFrame]
+) -> dict[str, pl.LazyFrame]:
+    """Write the translated and the English pool in ``folder``, part by part (see ``_corpus_pool``).
+
+    ``build`` adds the gold or the cells to a part's land-use sentences.
+    """
+    decisions = _local(run.source, settings.LABELLING_ROUNDS[run.labelling_round], DECISION_COLUMNS)
+    files = [str(path) for path in run.source.glob("data/*/*/*.parquet")]
+    kinds = (NLLB, ORIGINAL)
+    parts = min(PARTS, len(files))
+    for part in range(parts):
+        scan = pl.scan_parquet(select_part(files, part, parts)).select(
+            *SENTENCE_COLUMNS, *TRANSLATION_COLUMNS
+        )
+        sentences = scan.filter(ONE_POLYGON).collect()
+        landuse = landuse_ids(decisions, "yes", sentences["id"])
+        for kind in kinds:
+            pool = build(select_sentences(sentences, landuse, kind))
+            pool.write_parquet(folder / f"{kind}-{part:05d}.parquet")
+    return {kind: pl.scan_parquet(folder / f"{kind}-*.parquet") for kind in kinds}
+
+
+def _eunis_runs(run: Translation, folder: Path) -> Runs:
     """Return the pools with gold, both orders and the EUNIS legend."""
-    labels = _local(run.source, "polygons/eunis/*.parquet", LABEL_COLUMNS)
-    labels = compact_labels(labels.collect())
-    pools = {kind: add_cells(attach_gold(pool, labels)) for kind, pool in pools.items()}
-    translated = round_robin(pools[NLLB], settings.SEED).head(settings.LIMIT)
-    matched = matched_order(pools[ORIGINAL], translated, settings.SEED)
-    orders = {NLLB: translated, ORIGINAL: matched.head(settings.LIMIT)}
+    labels = compact_labels(_local(run.source, "polygons/eunis/*.parquet", LABEL_COLUMNS).collect())
+    pools = _local_pools(folder, run, lambda rows: add_cells(attach_gold(rows, labels)))
+    translated = round_robin(pools[NLLB], settings.SEED, settings.LIMIT)
+    matched = matched_order(pools[ORIGINAL], translated, settings.SEED, settings.LIMIT)
+    orders = {NLLB: translated, ORIGINAL: matched}
     return pools, orders, eunis_legend(run.translated)
 
 
-def _worldcover_runs(run: Translation, pools: dict[str, pl.DataFrame]) -> Runs:  # pragma: no cover
+def _worldcover_runs(run: Translation, folder: Path) -> Runs:
     """Return the pools, both orders labelled with WorldCover, and its legend."""
-    pools = {kind: add_cells(pool) for kind, pool in pools.items()}
-    shapes = _local(run.source, "polygons/shapes/*.parquet", ["polygon_id", "geometry"]).collect()
-    head = round_robin(pools[NLLB], settings.SEED).head(run.oversample)
+    pools = _local_pools(folder, run, add_cells)
+    shapes = _local(run.source, "polygons/shapes/*.parquet", ["polygon_id", "geometry"])
+    head = round_robin(pools[NLLB], settings.SEED, run.oversample)
     translated = _worldcover_order(head, shapes, run.translated, run.workers)
-    head = matched_order(pools[ORIGINAL], translated, settings.SEED)
-    matched = _worldcover_order(head.head(run.oversample), shapes, run.matched, run.workers)
+    head = matched_order(pools[ORIGINAL], translated, settings.SEED, run.oversample)
+    matched = _worldcover_order(head, shapes, run.matched, run.workers)
     return pools, {NLLB: translated, ORIGINAL: matched}, worldcover_legend()
 
 
@@ -223,22 +278,21 @@ def _write_run(
     say(f"{sentences}: order {order.height:,}")
 
 
-def _write_pool(root: Path, pool: pl.DataFrame, *, keep: bool) -> None:
+def _write_pool(root: Path, pool: pl.LazyFrame, *, keep: bool) -> None:
     """Record the pool's size, and keep the pool itself when its gold is known.
 
     A WorldCover pool has gold only in its sample, so only its size is kept.
     """
-    if keep:
-        pool.select(*POOL_COLUMNS).write_parquet(root / "pool.parquet")
+    size = _keep_pool(root, pool, POOL_COLUMNS) if keep else _size(pool)
     written = json.loads((root / RECORD_FILE).read_text(encoding="utf-8"))
-    write_record(root, {**written, "pool": pool.height})
-    say(f"{written['sentences']}: pool {pool.height:,}")
+    write_record(root, {**written, "pool": size})
+    say(f"{written['sentences']}: pool {size:,}")
 
 
 @app.command("prepare", help="Build the order and legend")
 def _prepare(
     root: Root,
-    parts: Workers = 16,
+    parts: Workers = PARTS,
     landuse: Annotated[str, choice(settings.LANDUSE_CHOICES)] = "yes",
     round_: Annotated[
         str,
@@ -246,28 +300,19 @@ def _prepare(
             ROUNDS, "--round", help_text="The labelling round whose land-use decisions pick the sentences"
         ),
     ] = settings.DEFAULT_ROUND,
-) -> None:  # pragma: no cover
+) -> None:
     labels = read_source(source_files("polygons/eunis/"), LABEL_COLUMNS)
-    decisions = read_source([settings.LABELLING_ROUNDS[round_]], DECISION_COLUMNS)
-    relevant = landuse_ids(decisions, landuse)
-    sentence_files = source_files("data/")
-    pools = [
-        build_pool(
-            read_source(select_part(sentence_files, part, parts), SENTENCE_COLUMNS),
-            labels,
-            relevant,
-        )
-        for part in range(parts)
-    ]
-    pool = pl.concat(pools, how="vertical")
-    order = round_robin(pool, settings.SEED).head(settings.LIMIT)
     root.mkdir(parents=True, exist_ok=True)
-    order.write_parquet(root / "order.parquet")
-    write_record(root, {"landuse": landuse, "round": round_})
-    eunis_legend(root).write_parquet(root / "legend.parquet")
-    with replacing(root / "pool.parquet") as temporary:  # last: prepare.sh takes a root with a pool as done
-        pool.select(POOL_COLUMNS).write_parquet(temporary)
-    say(f"pool {pool.height:,} sentences, order {order.height:,} rows")
+    with TemporaryDirectory(dir=root) as folder:
+        pool = _corpus_pool(
+            Path(folder), round_, landuse, parts, lambda rows, ids: build_pool(rows, labels, ids)
+        )
+        order = round_robin(pool, settings.SEED, settings.LIMIT)
+        order.write_parquet(root / "order.parquet")
+        write_record(root, {"landuse": landuse, "round": round_})
+        eunis_legend(root).write_parquet(root / "legend.parquet")
+        size = _keep_pool(root, pool, POOL_COLUMNS)  # last: prepare.sh takes a root with a pool as done
+    say(f"pool {size:,} sentences, order {order.height:,} rows")
 
 
 def _write_worldcover_vrt(folder: Path) -> Path:  # pragma: no cover
@@ -279,9 +324,6 @@ def _write_worldcover_vrt(folder: Path) -> Path:  # pragma: no cover
         encoding="utf-8",
     )
     return raster
-
-
-SHAPES_FOLDER = "polygons/shapes/"
 
 
 @app.command("label-corpus-worldcover", help="WorldCover labels of one file of the corpus' polygons")
@@ -403,17 +445,14 @@ def _publish_corpus_labels(
 def _prepare_photos_worldcover(
     compact: Folder, index: Folder, out: Folder, workers: Workers = 16, oversample: Workers = 130_000
 ) -> None:  # pragma: no cover
-    photos = paired_photos(
-        stored_index(index),
-        captions_of(compact, "gemma4"),
-        captions_of(compact, "lfm3_vl"),
-    )
-    head = round_robin(keyed_photos(photos), settings.SEED).head(oversample)
+    captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
+    photos = paired_photos(stored_index(index), *captions)
+    head = round_robin(keyed_photos(photos), settings.SEED, oversample)
     raster = _write_worldcover_vrt(out)
     codes = label_points(head["lon"].to_list(), head["lat"].to_list(), raster, workers)
     labelled = labelled_head(head, codes, len(codes))
     pool = labelled.select("id", "cell", "polygon_id", "gold_codes", "region", "lat", "lon")
-    order = labelled.head(settings.LIMIT).join(texts_of(photos), on="id", how="left")
+    order = with_captions(labelled.head(settings.LIMIT), *captions)
     pool.write_parquet(out / "pool.parquet")
     order.write_parquet(out / "order.parquet")
     say(f"paired {photos.height:,}, labelled {pool.height:,}, order {order.height:,}")
@@ -421,14 +460,11 @@ def _prepare_photos_worldcover(
 
 @app.command("prepare-photos", help="Build the photo pool and order")
 def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder) -> None:  # pragma: no cover
-    photos = paired_photos(
-        stored_index(index),
-        captions_of(compact, "gemma4"),
-        captions_of(compact, "lfm3_vl"),
-    )
+    captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
+    photos = paired_photos(stored_index(index), *captions)
     photos = gold_codes_of(photos, raster)
     pool = eligible_pool(photos)
-    order = sampled_order(pool, texts_of(photos), settings.SEED, settings.LIMIT)
+    order = with_captions(round_robin(pool, settings.SEED, settings.LIMIT), *captions)
     out.mkdir(parents=True, exist_ok=True)
     pool.write_parquet(out / "pool.parquet")
     order.write_parquet(out / "order.parquet")

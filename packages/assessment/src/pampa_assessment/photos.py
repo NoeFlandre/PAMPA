@@ -15,12 +15,13 @@ import polars as pl
 
 from pampa_assessment.labelling import point_codes
 from pampa_assessment.pool import add_cells
-from pampa_assessment.sampling import round_robin
+from pampa_assessment.sampling import own_texts
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 BUDGET_CUT = "length"
+PHOTO = ["platform", "photo_id"]  # what names a photo in every table
 # Captioner key -> (name on the card, model repository). The photo dataset keeps each
 # model's captions under ``captions/<model name>/`` and writes the model in every row.
 CAPTIONERS = {
@@ -39,46 +40,52 @@ def _photos_glob(folder: Path, prefix: str, model: str | None = None) -> str:
     return str(folder / f"{stem}.parquet")
 
 
-def stored_index(folder: Path) -> pl.DataFrame:
+def stored_index(folder: Path) -> pl.LazyFrame:
     """Return one row per stored-or-not photo: platform, id, coordinates, status."""
-    files = pl.scan_parquet(_photos_glob(folder, "index"))
-    return (
-        files.select("platform", "photo_id", "lat", "lon", "status")
-        .unique(subset=["platform", "photo_id"], keep="first")
-        .collect()
-    )
+    return pl.scan_parquet(_photos_glob(folder, "index")).select(*PHOTO, "lat", "lon", "status")
 
 
-def captions_of(folder: Path, captioner: str) -> pl.DataFrame:
+def captions_of(folder: Path, captioner: str) -> pl.LazyFrame:
     """Return one captioner's caption rows: platform, id, caption, finish reason."""
     files = pl.scan_parquet(_photos_glob(folder, "captions", caption_folder(captioner)))
-    # A shard fetched twice under two names must not pair a photo twice.
-    return (
-        files.select("platform", "photo_id", "caption", "finish_reason")
-        .unique(subset=["platform", "photo_id"], keep="first", maintain_order=True)
-        .collect()
-    )
+    return files.select(*PHOTO, "caption", "finish_reason")
 
 
-def _finished(captions: pl.DataFrame, name: str) -> pl.DataFrame:
-    usable = (
+def _finished(captions: pl.LazyFrame) -> pl.LazyFrame:
+    return captions.filter(
         pl.col("caption").is_not_null()
         & (pl.col("caption").str.len_chars() > 0)
         & (pl.col("finish_reason") != BUDGET_CUT)
-    )
-    return captions.filter(usable).select("platform", "photo_id", pl.col("caption").alias(name))
+    ).select(PHOTO)
 
 
-def paired_photos(index: pl.DataFrame, gemma: pl.DataFrame, lfm: pl.DataFrame) -> pl.DataFrame:
-    """Return the stored photos that have both captions finished within the budget."""
+def paired_photos(index: pl.LazyFrame, gemma: pl.LazyFrame, lfm: pl.LazyFrame) -> pl.DataFrame:
+    """Return the stored photos that have both captions finished within the budget.
+
+    The captions themselves stay on the disk: ``with_captions`` reads those of the sample.
+    """
     stored = index.filter(
         (pl.col("status") == "ok") & pl.col("lat").is_not_null() & pl.col("lon").is_not_null()
-    ).unique(subset=["platform", "photo_id"], keep="first")
-    return (
-        stored.join(_finished(gemma, "gemma4"), on=["platform", "photo_id"], how="inner")
-        .join(_finished(lfm, "lfm3_vl"), on=["platform", "photo_id"], how="inner")
-        .select("platform", "photo_id", "lat", "lon", "gemma4", "lfm3_vl")
-    )
+    ).select(*PHOTO, "lat", "lon")
+    paired = stored
+    for captions in (gemma, lfm):
+        paired = paired.join(_finished(captions), on=PHOTO, how="semi", maintain_order="left")
+    # A shard fetched twice under two names must not give a photo twice.
+    return paired.collect(engine="streaming").unique(PHOTO, keep="first", maintain_order=True)
+
+
+def with_captions(order: pl.DataFrame, gemma: pl.LazyFrame, lfm: pl.LazyFrame) -> pl.DataFrame:
+    """Add the captions of both captioners to the photos of ``order``, as ``gemma4`` and ``lfm3_vl``."""
+    for name, captions in (("gemma4", gemma), ("lfm3_vl", lfm)):
+        named = captions.select(_unit().alias("id"), pl.col("caption").alias(name))
+        wanted = named.filter(pl.col("id").is_in(order["id"].implode()))
+        texts = own_texts(wanted).collect(engine="streaming")
+        order = order.join(texts.unique("id"), on="id", how="left", maintain_order="left")
+    return order
+
+
+def _unit() -> pl.Expr:
+    return pl.concat_str(PHOTO, separator="/")
 
 
 def with_gold(photos: pl.DataFrame, codes: list[int | None]) -> pl.DataFrame:
@@ -101,9 +108,7 @@ def eligible_pool(photos: pl.DataFrame) -> pl.DataFrame:
 
 def keyed_photos(photos: pl.DataFrame) -> pl.DataFrame:
     """Return each photo's id, H3 cell, unit id, region and point (gold if given)."""
-    keyed = add_cells(photos).with_columns(
-        unit=pl.concat_str([pl.col("platform"), pl.col("photo_id")], separator="/")
-    )
+    keyed = add_cells(photos).with_columns(unit=_unit())
     gold = [pl.col("code").alias("gold_codes")] if "code" in photos.columns else []
     return keyed.select(
         pl.col("unit").alias("id"),
@@ -129,21 +134,6 @@ def labelled_head(head: pl.DataFrame, codes: list[int | None], limit: int) -> pl
         .drop("code", "position")
         .with_row_index("position")
         .with_columns(pl.col("position").cast(pl.Int64))
-    )
-
-
-def sampled_order(pool: pl.DataFrame, texts: pl.DataFrame, seed: int, limit: int) -> pl.DataFrame:
-    """Return the first ``limit`` photos in round-robin order, with both captions."""
-    order = round_robin(pool, seed).head(limit)
-    return order.join(texts, on="id", how="left")
-
-
-def texts_of(photos: pl.DataFrame) -> pl.DataFrame:
-    """Return id and both captions for each photo."""
-    return photos.select(
-        pl.concat_str([pl.col("platform"), pl.col("photo_id")], separator="/").alias("id"),
-        "gemma4",
-        "lfm3_vl",
     )
 
 

@@ -16,9 +16,14 @@ NLLB = "nllb"
 ONE_POLYGON = pl.col("polygon_ids").list.len() == 1
 
 
-def landuse_ids(decisions: pl.DataFrame, decision: str) -> pl.DataFrame:
-    """Return the ids that the labelling round gave this decision (yes or no)."""
-    return decisions.filter(pl.col("decision") == decision).select("id")
+def landuse_ids(decisions: pl.LazyFrame, decision: str, among: pl.Series) -> pl.DataFrame:
+    """Return the ids of ``among`` that the labelling round gave this decision (yes or no).
+
+    A round decides on every sentence of the corpus, so its table is read as a stream: only the ids found
+    are ever held in memory.
+    """
+    decided = decisions.filter(pl.col("decision") == decision).select("id")
+    return decided.join(pl.LazyFrame({"id": among}), on="id", how="semi").collect(engine="streaming")
 
 
 def select_sentences(
