@@ -5,6 +5,8 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
 [`packages/assessment`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/assessment) and
 [`packages/photos`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos).
 
+- **The Hub**, with the `[hub]` extra: `hub`, the one door to the Hugging Face Hub
+  ([decision](adr/0001-one-door-to-the-hub.md)).
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy),
   `dispatch` (the [GPU dispatcher](dispatch.md); how the jobs run: [Grid'5000 jobs](abaca.md)), `stac` and `citation` (each dataset's STAC Collection and `CITATION.cff`),
   `front_matter` (each card's YAML header, block style), `layout` (the shard file names and footer
