@@ -1,4 +1,4 @@
-"""Command-line entry point. The heavy commands run inside an OAR job on Grid'5000.
+"""Command-line entry point. Only ``work`` and ``knn-embed`` need a GPU.
 
 ``pampa-assessment --help`` lists the commands, and ``<command> --help`` their options.
 Exit codes: 0 the command finished; 1 it failed (the traceback is in the job log);

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import polars as pl
+import polars.selectors as cs
 import typer
 from huggingface_hub import (
     CommitOperationAdd,
@@ -15,19 +16,25 @@ from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_assessment import hub, settings
+from pampa_assessment.agreement import neighbour_gaps, score_gaps
 from pampa_assessment.cli.files import SHAPES_FILE, write_atomic
 from pampa_assessment.cli.hub_io import (
     commit_to_hub,
+    eunis_legend,
+    kept_rows,
     load_legends,
     polygon_shapes,
     snapshot_head,
+    source_files,
     uploads_of,
 )
 from pampa_assessment.cli.options import Folder, PullRequest, Root, Snapshot, Workers, choice
+from pampa_assessment.identifiers import Cell
 from pampa_assessment.knn import (
     CARD_K,
     TEST_SHARE,
     VECTOR_FOLDERS,
+    Nearest,
     Sets,
     build_sets,
     choose_test_area,
@@ -35,11 +42,12 @@ from pampa_assessment.knn import (
     read_vectors,
     run_knn,
     score_languages,
+    split,
     text_keys,
     vectors_by_key,
     with_parent,
 )
-from pampa_assessment.layout import KNN_DIR, PLACES_DIR
+from pampa_assessment.layout import KNN_DIR, LLM_PREDICTIONS, METRICS, PLACES_DIR, SUMMARY
 from pampa_assessment.legend import Legend, load_legend
 from pampa_assessment.location import (
     compare_pools,
@@ -48,35 +56,42 @@ from pampa_assessment.location import (
     sphere_vectors,
 )
 from pampa_assessment.places import run_places
-from pampa_assessment.record import RunRecord
+from pampa_assessment.record import RunRecord, write_record
 from pampa_assessment.root_card import (
     ROOT_POOLS,
 )
 from pampa_assessment.scoring import top_languages
-from pampa_assessment.search import GpuNearest
+from pampa_assessment.search import CpuNearest, GpuNearest
+from pampa_assessment.worldcover import legend_table as worldcover_legend
 
 app = typer.Typer()
 # The run's 100,000-text sample: every nearest-neighbour method tests and trains on it alone.
 ORDER = "order.parquet"
+# The computer that runs the search. The published results come from a GPU, so it is the default.
+DEVICES = ("gpu", "cpu")
+Device = Annotated[str, choice(DEVICES, help_text="Search on one GPU, or on the processor of any computer")]
+
+
+def _search(device: str) -> Nearest:
+    return GpuNearest() if device == "gpu" else CpuNearest()
 
 
 @app.command("knn-vectors", help="Keep the sample's vectors")
-def _knn_vectors(root: Root) -> None:  # pragma: no cover
-    """Keep the corpus vectors of the sample's texts, from one copy of their folder."""
+def _knn_vectors(
+    root: Root,
+    files: Annotated[
+        int | None,
+        typer.Option(help="Read only the first files of the folder: enough for knn-compare, not for knn"),
+    ] = None,
+) -> None:
+    """Keep the corpus vectors of the sample's texts, from one pass over their folder."""
     sample = pl.read_parquet(root / ORDER, columns=["id", "text"])
     sentences = RunRecord.read(root).sentences
     folder, key = VECTOR_FOLDERS.get(sentences, VECTOR_FOLDERS["original"])
-    local = hub.snapshot(
-        settings.SOURCE_DATASET, [f"{folder}/*.parquet"], revision=settings.EMBEDDINGS_REVISION
-    )
+    names = source_files(f"{folder}/", settings.EMBEDDINGS_REVISION)[:files]
     keys = text_keys(sample)
-    stored = (
-        pl.scan_parquet(Path(local) / folder / "*.parquet")
-        .select(pl.col(key).alias("key"), "vector")
-        .filter(pl.col("key").is_in(keys["key"].unique().implode()))
-        .collect()
-    )
-    vectors = vectors_by_key(keys, stored)
+    stored = kept_rows(names, settings.EMBEDDINGS_REVISION, key, keys["key"].unique())
+    vectors = vectors_by_key(keys, stored.rename({key: "key"}))
     fill_by_text(sample, vectors).write_parquet(root / "vectors.parquet")
 
 
@@ -110,15 +125,19 @@ def _knn_embed(
     say(record)
 
 
+def sample_area(sample: pl.DataFrame) -> frozenset[Cell]:
+    """Return the test regions of a sample, drawn with the seed every run shares."""
+    return choose_test_area(with_parent(sample)["parent"].to_list(), settings.SEED, TEST_SHARE)
+
+
 def neighbour_sets(root: Path, legend: Legend, *, located: bool = False) -> Sets:
     """Return the split of the root's sample; ``located``: each text's vector is its place, not its words."""
     sample = pl.read_parquet(root / ORDER)
-    parents = with_parent(sample)["parent"].to_list()
     return build_sets(
         sample,
         sphere_vectors(sample) if located else read_vectors(root),
         legend=legend,
-        area=choose_test_area(parents, settings.SEED, TEST_SHARE),
+        area=sample_area(sample),
         by_text=not located,
     )
 
@@ -131,11 +150,11 @@ def _write(folder: Path, tables: dict[str, pl.DataFrame], summary: dict[str, Any
     typer.echo(f"{summary}\n{tables['metrics']}")
 
 
-@app.command("knn", help="Run the KNN evaluation on one GPU")
-def _knn(root: Root) -> None:
+@app.command("knn", help="Run the KNN evaluation on one GPU, or on the processor")
+def _knn(root: Root, device: Device = "gpu") -> None:
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
     sets = neighbour_sets(root, legend)
-    report = run_knn(sets, legend=legend, nearest=GpuNearest())
+    report = run_knn(sets, legend=legend, nearest=_search(device))
     tables = {
         "predictions": report.predictions,
         "neighbours": report.neighbours,
@@ -149,20 +168,56 @@ def _knn(root: Root) -> None:
     _write(root / KNN_DIR, tables, sets.summary)
 
 
-@app.command("knn-places", help="Run the per-place KNN on one GPU")
-def _knn_places(root: Root) -> None:
+@app.command("knn-places", help="Run the per-place KNN on one GPU, or on the processor")
+def _knn_places(root: Root, device: Device = "gpu") -> None:
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
-    report = run_places(neighbour_sets(root, legend), legend=legend, nearest=GpuNearest())
+    report = run_places(neighbour_sets(root, legend), legend=legend, nearest=_search(device))
     tables = {"predictions": report.predictions, "metrics": report.metrics}
     _write(root / PLACES_DIR, tables, report.summary)
+
+
+Pool = Annotated[str, choice(ROOT_POOLS, "--pool", help_text="The run's published pool folder")]
+
+
+# What a published answer keeps of the sample's row.
+SAMPLE_COLUMNS = (
+    *("id", "text", "source_text", "language", "region", "polygon_id"),
+    *("cell", "lat", "lon", "gold_codes", "round", "position"),
+)
+
+
+@app.command("knn-root", help="Set up a run root from a published pool, for its nearest neighbours")
+def _knn_root(root: Root, pool: Pool) -> None:
+    """Rebuild a pool's sample, with its true classes, from the language model's published answers."""
+    names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
+    answers, summary = (hub.snapshot(settings.RESULTS_DATASET, names) / name for name in names)
+    root.mkdir(parents=True, exist_ok=True)
+    pl.scan_parquet(answers).select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet(root / ORDER)
+    record = json.loads(summary.read_text(encoding="utf-8"))
+    legend = worldcover_legend() if record["task"] == "worldcover" else eunis_legend(root)
+    legend.write_parquet(root / "legend.parquet")
+    del record["summary"]  # the language model's results
+    write_record(root, {**record, "folder": pool})
+
+
+@app.command("knn-compare", help="Compare the processor's search with a pool's published neighbours")
+def _knn_compare(root: Root, pool: Pool) -> None:
+    names = [f"{pool}/{KNN_DIR}/{name}" for name in ("neighbours.parquet", METRICS)]
+    folder = hub.snapshot(settings.RESULTS_DATASET, names)
+    neighbours, metrics = (pl.read_parquet(folder / name) for name in names)
+    sample, vectors = pl.read_parquet(root / ORDER), read_vectors(root)
+    parts = split(sample, sample_area(sample))
+    train, test = (rows.join(vectors, on="id", maintain_order="left") for rows in (parts.train, parts.test))
+    typer.echo(json.dumps(neighbour_gaps(train, test, neighbours, CpuNearest()), indent=1))
+    ours = root / KNN_DIR / METRICS
+    if ours.exists():
+        typer.echo(score_gaps(pl.read_parquet(ours), metrics))
 
 
 @app.command("knn-geo", help="Run and publish the location-only nearest neighbours of one root (CPU)")
 def _knn_geo(
     root: Root,
-    pool: Annotated[
-        str, choice(ROOT_POOLS, "--pool", help_text="The pool folder the root's run was published as")
-    ],
+    pool: Pool,
     pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # The pool is named, not read from the root: early roots record folder names of an earlier layout.

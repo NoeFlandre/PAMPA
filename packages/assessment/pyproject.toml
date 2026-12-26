@@ -236,7 +236,7 @@ forbidden_modules = ["pampa_assessment.cli"]
 name = "Scores, cards and figures are computed from files: no Hub call, no job"
 type = "forbidden"
 source_modules = [
-    "pampa_assessment.metrics", "pampa_assessment.scoring",
+    "pampa_assessment.metrics", "pampa_assessment.scoring", "pampa_assessment.agreement",
     "pampa_assessment.knn", "pampa_assessment.places",
     "pampa_assessment.card", "pampa_assessment.balanced",
     "pampa_assessment.comparison",

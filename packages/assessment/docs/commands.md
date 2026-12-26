@@ -29,8 +29,10 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `knn-vectors`: Keep the sample's vectors
 * `sample-shapes`: Keep the polygons of the sample, for its...
 * `knn-embed`: Embed the sample sentences with no stored...
-* `knn`: Run the KNN evaluation on one GPU
-* `knn-places`: Run the per-place KNN on one GPU
+* `knn`: Run the KNN evaluation on one GPU, or on...
+* `knn-places`: Run the per-place KNN on one GPU, or on...
+* `knn-root`: Set up a run root from a published pool,...
+* `knn-compare`: Compare the processor's search with a...
 * `knn-geo`: Run and publish the location-only nearest...
 * `location-gap`: Compare text and location-only neighbours...
 * `fetch`: Download the published results
@@ -266,6 +268,7 @@ $ pampa-assessment knn-vectors [OPTIONS]
 **Options**:
 
 * `--root <path>`: The run root  [required]
+* `--files <int>`: Read only the first files of the folder: enough for knn-compare, not for knn
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment sample-shapes`
@@ -302,7 +305,7 @@ $ pampa-assessment knn-embed [OPTIONS]
 
 ## `pampa-assessment knn`
 
-Run the KNN evaluation on one GPU
+Run the KNN evaluation on one GPU, or on the processor
 
 **Usage**:
 
@@ -313,11 +316,12 @@ $ pampa-assessment knn [OPTIONS]
 **Options**:
 
 * `--root <path>`: The run root  [required]
+* `--device gpu|cpu`: Search on one GPU, or on the processor of any computer  [default: gpu]
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment knn-places`
 
-Run the per-place KNN on one GPU
+Run the per-place KNN on one GPU, or on the processor
 
 **Usage**:
 
@@ -328,6 +332,39 @@ $ pampa-assessment knn-places [OPTIONS]
 **Options**:
 
 * `--root <path>`: The run root  [required]
+* `--device gpu|cpu`: Search on one GPU, or on the processor of any computer  [default: gpu]
+* `--help`: Show this message and exit.
+
+## `pampa-assessment knn-root`
+
+Set up a run root from a published pool, for its nearest neighbours
+
+**Usage**:
+
+```console
+$ pampa-assessment knn-root [OPTIONS]
+```
+
+**Options**:
+
+* `--root <path>`: The run root  [required]
+* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
+* `--help`: Show this message and exit.
+
+## `pampa-assessment knn-compare`
+
+Compare the processor's search with a pool's published neighbours
+
+**Usage**:
+
+```console
+$ pampa-assessment knn-compare [OPTIONS]
+```
+
+**Options**:
+
+* `--root <path>`: The run root  [required]
+* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment knn-geo`
@@ -343,7 +380,7 @@ $ pampa-assessment knn-geo [OPTIONS]
 **Options**:
 
 * `--root <path>`: The run root  [required]
-* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The pool folder the root's run was published as  [required]
+* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
 * `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
