@@ -135,7 +135,9 @@ vectors can be planned, embedded and committed while the translation runs; the l
 `embed_fill_job.sh` then do only `embeddings_en`, since a folder already planned is not planned again.
 
 The launcher (`configs/embed.toml`) asks `embed-pending` which work shards are still in the bucket, and
-starts one `embed-work` job per free GPU until none is left.
+starts one `embed-work` job per free GPU until none is left. A shard that crashes three jobs is
+[given up](https://noeflandre.github.io/PAMPA/common/dispatch/#work-that-is-given-up) and listed in the launcher's log.
+The fill then refuses to run until the launcher, started again, has done it. The translation works the same way.
 
 `translate-fill` (`pampa_corpus.translate.fill`) gives the four columns to the rows with none and leaves every other
 row and file as it was. `embed-plan` and `embed-fill` (`pampa_corpus.embedding`) keep one vector per distinct text of

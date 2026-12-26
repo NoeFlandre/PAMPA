@@ -6,6 +6,8 @@ import io
 
 import polars as pl
 from lines import cpu, dispatch, gpu
+from pampa_common.dispatch.launcher import GAPS
+from pampa_common.dispatch.worksite import MAX_CRASHES
 from release import REPO, parquet, shard
 
 PULL = "refs/pr/1"
@@ -44,6 +46,33 @@ def test_the_translation_goes_on_after_its_launcher_and_a_gpu_job_died(planned):
     planned.cluster.sleep(2 * 3600)  # what the dead job had claimed is free again
     launcher = planned.cluster.run(planned.cluster.submit(dispatch("translate.toml")), kill_at="pampa-corpus")
     assert launcher.status == -9
+    planned.cluster.run_queue()
+    assert planned.hub.bucket_files(TRANSLATION, "work/") == []
+
+
+def test_a_shard_that_crashes_every_job_is_given_up_until_the_next_start(planned):
+    (planned.cluster.root / "oarnodes-nancy").write_text(FREE_GPUS)
+    planned.cluster.crash_gpu_jobs("neue forest")
+    launcher = planned.cluster.run(planned.cluster.submit(dispatch("translate.toml")))
+    assert launcher.status == GAPS, launcher.output()
+    assert planned.hub.bucket_files(TRANSLATION, "work/") == ["work/deu_Latn/00000.parquet"]
+    assert "given up, tried again by the next start: deu_Latn/00000\n" in launcher.output()
+    crashed = [job for job in planned.cluster.jobs("Terminated") if job.gpu and job.status]
+    assert len(crashed) == MAX_CRASHES
+
+    planned.cluster.crash_gpu_jobs("")
+    again = planned.cluster.run(planned.cluster.submit(dispatch("translate.toml")))
+    assert again.status == 0, again.output()
+    assert planned.hub.bucket_files(TRANSLATION, "work/") == []
+
+
+def test_no_job_goes_to_a_site_whose_storage_is_nearly_full(planned):
+    (planned.cluster.root / "oarnodes-nancy").write_text(FREE_GPUS)
+    planned.cluster.fill_home("nancy", 24.5)
+    waiting = planned.cluster.run(planned.cluster.submit(dispatch("translate.toml")), walltime=3600)
+    assert "nothing new there, storage nearly full: nancy" in waiting.output()
+    assert not [job for job in planned.cluster.jobs() if job.gpu]
+    planned.cluster.fill_home("nancy", 3)
     planned.cluster.run_queue()
     assert planned.hub.bucket_files(TRANSLATION, "work/") == []
 

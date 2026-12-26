@@ -162,10 +162,43 @@ def test_run_measures_each_shard_by_its_own_duration(bucket, tmp_path):
 
 
 def test_pending_reports_the_dispatch_item_of_the_bucket(bucket):
-    bucket.data.update({"work/00001.parquet": b"", "results/00000.parquet": b""})
-    assert json.loads(workqueue.pending(bucket, key="nllb", memory_gb=16)) == [
-        {"key": "nllb", "memory_gb": 16, "remaining": 1, "fp16_ok": True, "done": 1}
+    files = [f"work/{n:05d}.parquet" for n in range(1, 5)] + ["results/00000.parquet"]
+    files += ["claims/00001.990", "claims/00002.990", "claims/00000.990"]
+    files += [f"crashes/{shard}.{started}" for shard in ("00002", "00003") for started in range(3)]
+    files += ["crashes/00004.1", "crashes/00004.2", *(f"crashes/00000.{started}" for started in range(3))]
+    bucket.data.update(dict.fromkeys(files, b""))
+    assert json.loads(workqueue.pending(bucket, key="nllb", memory_gb=16, now=1000)) == [
+        {
+            "key": "nllb",
+            "memory_gb": 16,
+            "remaining": 2,
+            "claimed": 1,
+            "given_up": ["00002", "00003"],
+            "fp16_ok": True,
+            "done": 1,
+        }
     ]
+
+
+def test_a_shard_that_crashes_three_jobs_is_left_out_until_it_is_tried_again(bucket, tmp_path):
+    _bucket_with(bucket, {"a/00000": [(b"k", "fra_Latn", "bad")], "a/00001": [(b"j", "fra_Latn", "y")]})
+
+    def crash(work):
+        if "bad" in work["text"].to_list():
+            raise RuntimeError("the engine died")
+        return _upper(work)
+
+    clock = Clock(1.0)
+    for crashes in (1, 2, 3):
+        with pytest.raises(RuntimeError, match="the engine died"):
+            workqueue.Worker(bucket, crash, tmp_path, 0, budget_s=1e6, clock=clock).run()
+        assert len(bucket.files("crashes/a/00000.")) == crashes
+        assert bucket.files("claims/") == []
+    assert workqueue.Worker(bucket, crash, tmp_path, 0, budget_s=1e6, clock=clock).run() == 1
+    assert bucket.files("work/") == ["work/a/00000.parquet"]
+    workqueue.try_again(bucket)
+    assert workqueue.Worker(bucket, _upper, tmp_path, 0, budget_s=1e6, clock=clock).run() == 1
+    assert bucket.files("work/") == []
 
 
 def test_worker_writes_arrow_tables_as_they_are(bucket, tmp_path):

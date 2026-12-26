@@ -27,7 +27,15 @@ def test_pending_counts_the_work_left_and_done(bucket):
         {"work/embeddings/00001.parquet": b"", "results/embeddings/00000.parquet": b"", "plan.json": b""}
     )
     assert json.loads(embedding.pending(bucket)) == [
-        {"key": "embed", "memory_gb": 16, "remaining": 1, "fp16_ok": True, "done": 1}
+        {
+            "key": "embed",
+            "memory_gb": 16,
+            "remaining": 1,
+            "claimed": 0,
+            "given_up": [],
+            "fp16_ok": True,
+            "done": 1,
+        }
     ]
 
 

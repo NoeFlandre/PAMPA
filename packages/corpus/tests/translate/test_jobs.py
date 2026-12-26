@@ -40,7 +40,15 @@ def test_plan_unit_uploads_the_summary_last_and_cleans_up(bucket, tmp_path, monk
 def test_pending_counts_the_work_shards(bucket):
     bucket.data.update({"work/a/0.parquet": b"", "work/a/1.parquet": b"", "results/a/2.parquet": b""})
     assert json.loads(jobs.pending(bucket)) == [
-        {"key": "nllb", "memory_gb": jobs.MEMORY_GB, "remaining": 2, "fp16_ok": True, "done": 1}
+        {
+            "key": "nllb",
+            "memory_gb": jobs.MEMORY_GB,
+            "remaining": 2,
+            "claimed": 0,
+            "given_up": [],
+            "fp16_ok": True,
+            "done": 1,
+        }
     ]
 
 
