@@ -85,11 +85,13 @@ def table(df: pl.DataFrame, columns: dict[str, Column]) -> str:
     return "\n".join([*header, *rows])
 
 
-def _config(name: str, path: str) -> dict[str, Any]:
+def _config(name: str, path: str | list[str]) -> dict[str, Any]:
     return {"config_name": name, "data_files": [{"split": "train", "path": path}]}
 
 
 POLYGONS_DIR = "polygons/shapes"
+# The Hub preview and a stream of ``sentences`` read the sources in this order: articles open the preview.
+SOURCES = ("wikipedia", "wikivoyage", "website", "osm_description")
 
 
 def configs(rounds: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -99,7 +101,7 @@ def configs(rounds: tuple[str, ...]) -> list[dict[str, Any]]:
     Languages and sources are columns of ``sentences``, and folders of ``data/``, not configs.
     """
     return [
-        {**_config("sentences", "data/*/*/*.parquet"), "default": True},
+        {**_config("sentences", [f"data/{source}/*/*.parquet" for source in SOURCES]), "default": True},
         *(_config(f"labels_{attach.ALIASES[r]}", f"{attach.folder(r)}/decisions.parquet") for r in rounds),
         _config("shapes", f"{POLYGONS_DIR}/*.parquet"),
     ]

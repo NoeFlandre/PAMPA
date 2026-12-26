@@ -23,7 +23,11 @@ configs:
 - config_name: sentences
   data_files:
   - split: train
-    path: "data/*/*/*.parquet"
+    path:
+    - "data/wikipedia/*/*.parquet"
+    - "data/wikivoyage/*/*.parquet"
+    - "data/website/*/*.parquet"
+    - "data/osm_description/*/*.parquet"
   default: true
 - config_name: labels_lfm25
   data_files:
