@@ -53,10 +53,10 @@ import h3
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from huggingface_hub import SpaceHardware
 from pampa_common import pinned
 from pampa_common.files import replacing
 from pampa_common.log import say
+from pampa_common.retry import Pacer
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 from PIL import Image, UnidentifiedImageError
 
@@ -67,7 +67,7 @@ from pampa_photos.schema import VECTOR
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
 
-    from huggingface_hub import HfApi
+    from pampa_common.hub import Hub
 
     from pampa_photos.hub import HubFs
 
@@ -202,7 +202,7 @@ def vectors(keys: pl.DataFrame, table: pl.DataFrame) -> np.ndarray:
 # Each read of a file on the Hub is one GET request. The Hub's quota is shared by every job of the account, so
 # each process starts at most REQUESTS_PER_SECOND requests a second.
 REQUESTS_PER_SECOND = float(os.environ.get("EXPLORER_REQUESTS_PER_SECOND", "10"))
-_PACER = hub.Pacer(REQUESTS_PER_SECOND)
+_PACER = Pacer(REQUESTS_PER_SECOND)
 
 
 def read(path: str, columns: list[str], revision: hub.Revision) -> pl.DataFrame:
@@ -448,11 +448,9 @@ class Options:
     code_only: bool = False  # `publish`: send the code, not the sample
 
 
-SPACE_HARDWARE = SpaceHardware.ZERO_A10G
 SPACE_CODE = Path("space")  # relative to the checkout the command runs in, like dataset/
 # The files of the Space that come from space/ in this repository (its tests and tooling stay here).
 SPACE_FILES = ["README.md", "app.py", "requirements.txt", "photos_explorer/**", "explorer_base/**"]
-BYTECODE = ["**/__pycache__/**", "*.pyc"]
 SAMPLE_CARD = """# Photos Explorer data
 
 What the [PAMPA Photos Explorer](https://huggingface.co/spaces/{space}) Space reads, from
@@ -474,7 +472,7 @@ Each photo keeps the license and credit of its source; see the dataset card.
 
 
 def publish(
-    api: HfApi,
+    api: Hub,
     code: Path,
     sample: Path | None,
     space: str,
@@ -493,10 +491,10 @@ def publish(
     A sample whose tables break their data contract (``contracts.enforce``) stops it before anything is sent.
     """
     sent = [] if sample is None else [_send_sample(api, sample, space, revision, sample_repo)]
-    return [*sent, _send_code(api, code, space)]
+    return [*sent, api.publish_space(code, space, SPACE_FILES, "Code from PAMPA packages/photos/space")]
 
 
-def _send_sample(api: HfApi, sample: Path, space: str, revision: hub.Revision, sample_repo: str) -> str:
+def _send_sample(api: Hub, sample: Path, space: str, revision: hub.Revision, sample_repo: str) -> str:
     contracts.enforce(sample.rglob("*.parquet"))
     meta = json.loads((sample / "meta.json").read_text())
     (sample / "README.md").write_text(
@@ -505,35 +503,16 @@ def _send_sample(api: HfApi, sample: Path, space: str, revision: hub.Revision, s
         )
     )
     info = api.upload_folder(
-        repo_id=sample_repo,
-        repo_type="dataset",
-        folder_path=sample,
+        sample,
+        sample_repo,
         path_in_repo=SAMPLE_FOLDER,
         delete_patterns=["*.parquet", "*.npy"],
         commit_message=f"{SAMPLE_FOLDER}/: Space sample of the dataset at {revision}",
-        create_pr=True,
     )
     return str(info.pr_url)
 
 
-def _send_code(api: HfApi, code: Path, space: str) -> str:
-    api.create_repo(
-        space, repo_type="space", space_sdk="gradio", space_hardware=SPACE_HARDWARE, exist_ok=True
-    )
-    info = api.upload_folder(
-        repo_id=space,
-        repo_type="space",
-        folder_path=code,
-        allow_patterns=SPACE_FILES,
-        delete_patterns=SPACE_FILES,
-        ignore_patterns=BYTECODE,
-        commit_message="Code from PAMPA packages/photos/space",
-        create_pr=True,
-    )
-    return str(info.pr_url)
-
-
-def _files(api: HfApi, options: Options) -> list[str]:
+def _files(api: Hub, options: Options) -> list[str]:
     return api.list_repo_files(hub.REPO, repo_type="dataset", revision=options.revision)
 
 
@@ -645,14 +624,14 @@ def local_means(
         yield _means_of(paths, CellMeans(groups[first : first + MEANS_GROUPS], photos, dims, first))
 
 
-def _means(_api: HfApi, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
+def _means(_api: Hub, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
     # The caption embeddings (about 35 GB) are downloaded once to the node's work folder, then read there.
     local = hub.download_folders(["index", "caption_embeddings"], work_root() / "means-hub", options.revision)
     _write_pieces(local_means(local), options.out / "means.parquet")
     shutil.rmtree(local)
 
 
-def _counts(api: HfApi, fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
+def _counts(api: Hub, fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
     tables = hub.read_each(
         fs, _under(_files(api, options), "index/"), INDEX_COLUMNS, options.workers, options.revision
     )
@@ -662,7 +641,7 @@ def _counts(api: HfApi, fs: HubFs, options: Options, _part: tuple[int, int]) -> 
     )
 
 
-def _plan(api: HfApi, fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
+def _plan(api: Hub, fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
     sample = build_plan(
         fs,
         _files(api, options),
@@ -675,22 +654,22 @@ def _plan(api: HfApi, fs: HubFs, options: Options, _part: tuple[int, int]) -> No
     _write(sample, options.out / "plan.parquet")
 
 
-def _thumbs(_api: HfApi, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
+def _thumbs(_api: Hub, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
     run_thumbs(
         pl.read_parquet(options.out / "plan.parquet"), part, options.revision, options.out, options.workers
     )
 
 
-def _captions(api: HfApi, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
+def _captions(api: Hub, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
     keys = pl.read_parquet(options.out / "plan.parquet").select(KEYS)
     run_captions(_files(api, options), keys, part, options)
 
 
-def _assemble(_api: HfApi, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
+def _assemble(_api: Hub, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
     say(json.dumps(assemble(options.out, options.revision)))
 
 
-def _publish(api: HfApi, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
+def _publish(api: Hub, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
     urls = publish(
         api,
         SPACE_CODE,

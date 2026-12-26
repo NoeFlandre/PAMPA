@@ -11,12 +11,12 @@ import pyarrow.parquet as pq
 import pytest
 from fakes import FakeHub
 from pampa_common import countries
+from pampa_common.retry import Pacer
 
-from pampa_photos import hub
 from pampa_photos import mapillary_fetch as fetch
 from pampa_photos.schema import SCHEMA
 
-UNPACED = hub.Pacer(1e9)
+UNPACED = Pacer(1e9)
 
 
 def _no_wait(seconds):
@@ -76,7 +76,7 @@ def test_choose_takes_everything_when_fewer_than_the_limit():
 def test_the_fetch_paces_its_requests_at_two_a_second():
     sleeps = []
     now = [0.0]
-    pacer = hub.Pacer(fetch.REQUESTS_PER_SECOND, clock=lambda: now[0], sleep=sleeps.append)
+    pacer = Pacer(fetch.REQUESTS_PER_SECOND, clock=lambda: now[0], sleep=sleeps.append)
     for _ in range(3):
         pacer.wait()
     assert sleeps == [0.5, 1.0]

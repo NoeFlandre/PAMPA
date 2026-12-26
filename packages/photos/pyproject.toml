@@ -19,8 +19,7 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "pampa-common[maps,places]",
-    "huggingface-hub>=2.3.0",
+    "pampa-common[hub,maps,places]",
     "polars>=2.0.0",
     "pyarrow>=26.0.0",
     "shapely>=2.2.0",
@@ -114,16 +113,10 @@ grat = "grat"  # a Grid'5000 cluster
 
 [tool.ruff]
 extend = "../ruff.toml"
-
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-# Hub reads go through pampa_photos.hub, which paces requests, backs off on 429 and batches commits.
-"huggingface_hub.hf_hub_download".msg = "Use pampa_photos.hub (download_folders, fetch_bytes)."
-"huggingface_hub.snapshot_download".msg = "Use pampa_photos.hub.download_folders."
-"huggingface_hub.HfFileSystem".msg = "Use pampa_photos.hub.connect() and its paced reads."
+extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, which checks it
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["D", "ANN", "S101", "S108", "S311", "PLR2004", "INP001", "SLF001", "ARG", "TID251"]
-"src/pampa_photos/hub.py" = ["TID251"]
 # Run by the Grid'5000 frontends' own python3, without the package: standard library only, so no say().
 "src/pampa_photos/g5k/{worksite,status,oar,models}.py" = ["T201"]
 "space/**" = ["TID251"]  # the Space is its own project: it reads its data repository with huggingface_hub
@@ -164,8 +157,8 @@ ignore_names = [
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
     # autouse fixtures that every test uses
-    "_no_pacing", "_offline", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
-    # parameters of the Protocols that describe huggingface_hub and vLLM (hub.HubApi, caption.Engine)
+    "_no_pacing", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
+    # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)
     "repo_id", "repo_type", "path_in_repo", "recursive", "commit_message", "use_tqdm", "mode",
     # job caps per OAR queue, read by the queue's name (policy.Limits)
     "abaca", "besteffort", "default",
@@ -219,17 +212,6 @@ source_modules = [
     "pampa_photos.g5k.worksite", "pampa_photos.g5k.status",
 ]
 forbidden_modules = ["pampa_common", "polars", "numpy", "huggingface_hub"]
-
-[[tool.importlinter.contracts]]
-name = "Only hub.py talks to the Hub; the explorer publishes its Space"
-type = "forbidden"
-source_modules = ["pampa_photos"]
-forbidden_modules = ["huggingface_hub"]
-ignore_imports = [
-    "pampa_photos.hub -> huggingface_hub",
-    "pampa_photos.explorer -> huggingface_hub",
-]
-allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Frontend tools use the standard library only: they run on the system Python (docs/adr/0004)"

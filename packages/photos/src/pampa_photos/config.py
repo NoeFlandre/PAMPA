@@ -14,11 +14,6 @@ def work_root() -> Path:
     return Path(os.environ.get("PHOTOS_WORK", "work"))
 
 
-def hf_token() -> str | None:
-    """Write token for the Hub, read from HF_TOKEN. Never stored in code or files."""
-    return os.environ.get("HF_TOKEN")
-
-
 def pull_request() -> str | None:
     """The open pull request of the dataset to read and add to (``refs/pr/N``), read from PHOTOS_PR.
 

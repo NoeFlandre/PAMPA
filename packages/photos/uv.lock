@@ -1520,6 +1520,9 @@ version = "0.13.0"
 source = { editable = "../common" }
 
 [package.optional-dependencies]
+hub = [
+    { name = "huggingface-hub" },
+]
 maps = [
     { name = "h3" },
     { name = "matplotlib" },
@@ -1579,8 +1582,7 @@ name = "pampa-photos"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [
-    { name = "huggingface-hub" },
-    { name = "pampa-common", extra = ["maps", "places"] },
+    { name = "pampa-common", extra = ["hub", "maps", "places"] },
     { name = "polars" },
     { name = "pyarrow" },
     { name = "shapely" },
@@ -1638,8 +1640,7 @@ maps = [
 
 [package.metadata]
 requires-dist = [
-    { name = "huggingface-hub", specifier = ">=2.3.0" },
-    { name = "pampa-common", extras = ["maps", "places"], editable = "../common" },
+    { name = "pampa-common", extras = ["hub", "maps", "places"], editable = "../common" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "pyarrow", specifier = ">=26.0.0" },
     { name = "shapely", specifier = ">=2.2.0" },

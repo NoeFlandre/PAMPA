@@ -8,9 +8,9 @@ make card      # the dataset card on the Hub against the Hub files
 
 | Check | Tool | What it enforces |
 |---|---|---|
-| Format and lint | ruff, every rule (`select = ["ALL"]`) | one style; Google docstrings; complexity at most 5 per function; Hub downloads only through `hub.py` |
+| Format and lint | ruff, every rule (`select = ["ALL"]`) | one style; Google docstrings; complexity at most 5 per function; `huggingface_hub` only in `pampa_common.hub`, where every write goes to a pull request (also checked by `.github/scripts/one-door.sh`) |
 | Types | ty, every rule an error | every signature typed, `Any` only for raw JSON and Hub rows |
-| Architecture | import-linter (`make imports`) | layers (command line, Hub client, shared basics), no import cycle, `huggingface_hub` only in `hub.py` (and in `explorer.py`, which publishes the Space), torch, transformers and vLLM only in the GPU steps |
+| Architecture | import-linter (`make imports`) | layers (command line, Hub client, shared basics), no import cycle, torch, transformers and vLLM only in the GPU steps |
 | Dependencies | deptry (`make deps`) | every import declared, every declared dependency used |
 | Dead code | vulture, twice | unused code, then code that only the tests use |
 | Duplicates | pylint duplicate-code | no copied blocks of 4 lines or more |
@@ -44,7 +44,7 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/config.py` | input and work folders and the token, from the environment |
 | `src/pampa_photos/tables.py` | The one description of every published table, read by the card check, the card's column table and the [Tables](tables.md) page. Edit it first to add a column, then run `make tables` |
 | `src/pampa_photos/schema.py` | Parquet columns, Hugging Face features (`Image` for the photo bytes), size limits |
-| `src/pampa_photos/hub.py` | every read and write on the dataset repo; batched commits |
+| `src/pampa_photos/hub.py` | every read and write on the dataset repo, over `pampa_common.hub`; batched commits |
 | `src/pampa_photos/contracts.py` | data contracts every Parquet file keeps before a commit sends it |
 | `src/pampa_photos/manifest.py`, `landscape.py` | the photos with a public link; the iNaturalist landscape subset |
 | `src/pampa_photos/download.py`, `fetch.py` | one download with retries; shards of images |

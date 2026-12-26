@@ -1,16 +1,12 @@
-import ast
 import inspect
-from pathlib import Path
 
-import huggingface_hub
 import pytest
 from fakes import FakeHub
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi, HfFileSystem, hf_hub_download
+from pampa_common.hub import Hub
 
-import pampa_photos
 from pampa_photos import hub
 
-PAIRS = [(hub.HubApi, HfApi), (hub.HubFs, HfFileSystem)]
+PAIRS = [(hub.HubApi, Hub), (hub.HubFs, Hub)]
 
 
 def _methods(protocol: type) -> list[str]:
@@ -44,26 +40,3 @@ def test_the_fake_hub_has_the_same_methods_and_parameters_as_the_protocols():
     for protocol in (hub.HubApi, hub.HubFs):
         for name in _methods(protocol):
             assert _params(getattr(FakeHub, name)) == _params(getattr(protocol, name)), name
-
-
-def test_commit_operations_take_the_arguments_the_package_passes():
-    assert {"path_in_repo", "path_or_fileobj"} <= set(inspect.signature(CommitOperationAdd).parameters)
-    assert "path_in_repo" in inspect.signature(CommitOperationDelete).parameters
-
-
-def test_hf_hub_download_takes_the_arguments_the_landscape_step_passes():
-    params = list(inspect.signature(hf_hub_download).parameters)
-    assert params[:2] == ["repo_id", "filename"]
-    assert {"repo_type", "token", "local_dir"} <= set(params)
-
-
-def test_every_huggingface_hub_name_the_package_imports_exists():
-    names: set[str] = set()
-    for path in Path(pampa_photos.__file__).parent.glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom) and node.module == "huggingface_hub":
-                names |= {alias.name for alias in node.names}
-    assert names
-    assert all(hasattr(huggingface_hub, name) for name in names), sorted(
-        n for n in names if not hasattr(huggingface_hub, n)
-    )

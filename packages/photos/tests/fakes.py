@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_photos.hub import REPO
 
@@ -16,7 +16,7 @@ from pampa_photos.hub import REPO
 class FakeHub:
     """Files of `repo` live under `root`, so reads, writes, deletes and listings behave like the real repo.
 
-    The same object stands in for HfApi (uploads, listings, deletes) and HfFileSystem (open, info).
+    The same object stands in for both values of `hub.connect` (`HubApi` and `HubFs`).
     """
 
     def __init__(self, root: Path, files: dict[str, Path] | None = None, repo: str = REPO) -> None:

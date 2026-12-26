@@ -5,8 +5,7 @@ description = "Environment of the caption GPU jobs (Gemma 4 E4B under vLLM). The
 requires-python = ">=3.13,<3.14"  # the nodes' system Python (prepare.sh), as pampa-common needs
 # The versions of llms-xx-to-en-translation, which runs Gemma 4 E4B under vLLM on the same Grid'5000 GPUs.
 dependencies = [
-    "pampa-common",  # the Hub retry policy (pampa_photos.caption)
-    "huggingface-hub>=0.34",
+    "pampa-common[hub]",  # every call to the Hub (pampa_photos.hub)
     "numpy>=1.26",
     "pillow>=11.0.0",
     "polars>=2.0.0",  # the checks of the photo tables (pampa_photos.contracts)
@@ -21,7 +20,7 @@ package = false
 
 [tool.uv.sources]
 # The jobs' nodes have only packages/photos, so the shared code comes from GitHub, at a commit of main.
-pampa-common = { git = "https://github.com/NoeFlandre/PAMPA", rev = "605386c63ecef64902155f90d626bcc3085bf7e4", subdirectory = "packages/common" }
+pampa-common = { git = "https://github.com/NoeFlandre/PAMPA", rev = "c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e", subdirectory = "packages/common" }
 
 [tool.uv.audit]
 # No fixed release of these exists yet. `make audit` reports them again once one does.

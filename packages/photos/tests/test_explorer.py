@@ -2,8 +2,7 @@ import io
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import Any, cast, override
 
 import h3
 import numpy as np
@@ -11,8 +10,9 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from fake_hub import serve
 from fakes import FakeHub
-from huggingface_hub.utils import filter_repo_objects
+from pampa_common.hub import Hub
 from photos_explorer.catalog import Catalog
 from PIL import Image
 from typer.testing import CliRunner
@@ -20,11 +20,6 @@ from typer.testing import CliRunner
 from pampa_photos import cli, explorer
 from pampa_photos.contracts import ContractError
 from pampa_photos.hub import REPO, Revision
-
-if TYPE_CHECKING:
-    from huggingface_hub import HfApi
-
-    from pampa_photos.hub import HubFs
 
 SPACE_APP = Path(__file__).parents[1] / "space"
 
@@ -218,7 +213,7 @@ def repo(hub_root: Path, write_table, monkeypatch):
     fake = FakeHub(hub_root)
 
     # The explorer reads one GET per file: in the tests those are the fake hub's files.
-    def fetch(path: str, token: str | None = None, revision: str | None = None) -> bytes:
+    def fetch(path: str, revision: str | None = None) -> bytes:
         return (hub_root / path).read_bytes()
 
     monkeypatch.setattr(explorer.hub, "fetch_bytes", fetch)
@@ -309,19 +304,6 @@ def test_the_work_folder_defaults_to_the_run_folder(monkeypatch):
     assert (str(seen[0].out), seen[0].parts, seen[0].space) == ("run/explorer", 8, explorer.SPACE)
 
 
-class FakeSpaceApi:
-    def __init__(self):
-        self.uploads, self.created = [], []
-
-    def create_repo(self, repo_id, **kwargs):
-        self.created.append((repo_id, kwargs))
-
-    def upload_folder(self, **kwargs):
-        self.uploads.append(kwargs)
-        assert kwargs["create_pr"] is True  # never main
-        return SimpleNamespace(pr_url=f"https://hf.co/{kwargs['repo_id']}/pr")
-
-
 def _sample(tmp_path):
     """A sample folder holding only its meta.json."""
     sample = tmp_path / "sample"
@@ -330,54 +312,65 @@ def _sample(tmp_path):
     return sample
 
 
-def test_publish_opens_a_pull_request_for_the_sample_then_one_for_the_code(tmp_path):
-    api = FakeSpaceApi()
-    urls = explorer.publish(cast("HfApi", api), tmp_path / "code", _sample(tmp_path), "me/space", REV)
-    data, code = api.uploads
-    assert urls == [f"https://hf.co/{explorer.SAMPLE_REPO}/pr", "https://hf.co/me/space/pr"]
-    options = {"repo_type": "space", "space_sdk": "gradio", "space_hardware": "zero-a10g", "exist_ok": True}
-    assert api.created == [("me/space", options)]
-    assert (code["repo_id"], code["repo_type"], code["folder_path"]) == (
-        "me/space",
-        "space",
-        tmp_path / "code",
-    )
-    assert code["allow_patterns"] == explorer.SPACE_FILES
-    assert code["delete_patterns"] == explorer.SPACE_FILES
-    assert data["repo_id"] == explorer.SAMPLE_REPO == "NoeFlandre/PAMPA-Photos"
-    assert data["path_in_repo"] == explorer.SAMPLE_FOLDER == "explorer"
-    assert data["delete_patterns"] == ["*.parquet", "*.npy"]  # files of an older sample go
-    assert data["repo_type"] == "dataset"
-    assert data["folder_path"] == tmp_path / "sample"
-    assert REV in data["commit_message"]
+def _code(tmp_path):
+    """The code of a Space, with files that stay in this repository."""
+    code = tmp_path / "code"
+    for name in (
+        "app.py",
+        "photos_explorer/ui.py",
+        "photos_explorer/__pycache__/ui.pyc",
+        "tests/test_app.py",
+    ):
+        (code / name).parent.mkdir(parents=True, exist_ok=True)
+        (code / name).write_text(name)
+    return code
 
 
-def test_publish_leaves_python_bytecode_out_of_the_space(tmp_path):
-    api = FakeSpaceApi()
-    explorer.publish(cast("HfApi", api), tmp_path / "code", None, "me/space", REV)
-    assert api.uploads[0]["ignore_patterns"] == ["**/__pycache__/**", "*.pyc"]
+SAMPLE_PR = f"https://huggingface.co/datasets/{explorer.SAMPLE_REPO}/discussions/1"
 
 
-def test_publish_sends_the_files_shared_by_both_explorers():
+def test_publish_opens_a_pull_request_for_the_sample_then_one_for_the_code(tmp_path, monkeypatch):
+    with serve(monkeypatch) as fake:
+        old = {"explorer/old.parquet": b"old", "explorer/notes.md": b"kept", "data/a.parquet": b"photo"}
+        fake.publish(explorer.SAMPLE_REPO, old)
+        fake.publish(
+            "me/space", {"app.py": b"old", "photos_explorer/gone.py": b"old", "x": b"kept"}, kind="spaces"
+        )
+        urls = explorer.publish(Hub(), _code(tmp_path), _sample(tmp_path), "me/space", REV)
+        sample = fake.files(explorer.SAMPLE_REPO, "refs/pr/1")
+        code = fake.files("me/space", "refs/pr/1", kind="spaces")
+        assert fake.files(explorer.SAMPLE_REPO) == old  # never main
+    assert urls == [SAMPLE_PR, "https://huggingface.co/spaces/me/space/discussions/1"]
+    # The tables of an older sample go, the rest of the dataset stays.
+    kept = {"explorer/notes.md", "data/a.parquet"}
+    assert sample.keys() == kept | {"explorer/meta.json", "explorer/README.md"}
+    assert code == {
+        "app.py": b"app.py",
+        "photos_explorer/ui.py": b"photos_explorer/ui.py",
+        "x": b"kept",
+    }
+
+
+def test_publish_sends_the_files_shared_by_both_explorers(monkeypatch):
     # A Space is complete on its own. The upload follows a link to a file, not a link to a folder, so each
     # shared file has its own link.
-    sent = filter_repo_objects(
-        [path.relative_to(SPACE_APP).as_posix() for path in SPACE_APP.glob("**/*") if path.is_file()],
-        allow_patterns=explorer.SPACE_FILES,
-        ignore_patterns=explorer.BYTECODE,
-    )
+    with serve(monkeypatch) as fake:
+        explorer.publish(Hub(), SPACE_APP, None, "me/space", REV)
+        sent = fake.files("me/space", "refs/pr/1", kind="spaces")
     shared = (SPACE_APP / "explorer_base" / "page.py").resolve().parent
     files = {
         f"explorer_base/{p.relative_to(shared).as_posix()}" for p in shared.rglob("*.*") if p.suffix != ".pyc"
     }
     assert files
-    assert files <= set(sent)
+    assert files <= sent.keys()
 
 
-def test_publish_gives_the_sample_a_card_naming_its_revision_and_files(tmp_path):
+def test_publish_gives_the_sample_a_card_naming_its_revision_and_files(tmp_path, monkeypatch):
     sample = _sample(tmp_path)
     (sample / "meta.json").write_text(json.dumps({"revision": "0123456789", "photos": 1234}))
-    explorer.publish(cast("HfApi", FakeSpaceApi()), tmp_path / "code", sample, "me/space", REV)
+    with serve(monkeypatch) as fake:
+        fake.publish(explorer.SAMPLE_REPO, {"README.md": b"card"})
+        explorer.publish(Hub(), _code(tmp_path), sample, "me/space", REV)
     card = (sample / "README.md").read_text()
     assert card.startswith("# Photos Explorer data\n")  # a folder README of the dataset, not a card
     assert "at revision `0123456`" in card
@@ -387,48 +380,41 @@ def test_publish_gives_the_sample_a_card_naming_its_revision_and_files(tmp_path)
         assert f"`{name}`" in card
 
 
-def test_publish_refuses_a_sample_that_breaks_its_contract_before_sending_anything(tmp_path):
+def test_publish_refuses_a_sample_that_breaks_its_contract_before_sending_anything(tmp_path, monkeypatch):
     sample = _sample(tmp_path)
     pl.DataFrame({"platform": ["flickr"], "photo_id": ["1"], "license": [None]}).write_parquet(
         sample / "photos.parquet"
     )
-    api = FakeSpaceApi()
-    with pytest.raises(ContractError, match="license: 1 null"):
-        explorer.publish(cast("HfApi", api), tmp_path / "code", sample, "me/space", REV)
-    assert api.created == api.uploads == []
+    with serve(monkeypatch) as fake:
+        with pytest.raises(ContractError, match="license: 1 null"):
+            explorer.publish(Hub(), _code(tmp_path), sample, "me/space", REV)
+        assert fake.requests == []
 
 
-def test_the_publish_step_names_the_pull_requests_in_the_order_to_merge_them(tmp_path, capsys):
-    out = tmp_path
-    _sample(out).rename(out / "space")
-    options = explorer.Options(revision=REV, out=out)
-    api = FakeSpaceApi()
-    explorer.STEPS["publish"](
-        cast("HfApi", api), cast("HubFs", api), options, (0, 1)
-    )  # publish reads no file
+def _publish_step(monkeypatch, options):
+    """Run the last step on a fake Hub: it sends the Space of this repository."""
+    with serve(monkeypatch) as fake:
+        fake.publish(explorer.SAMPLE_REPO, {"README.md": b"card"})
+        explorer.STEPS["publish"](Hub(), Hub(), options, (0, 1))
+        return fake
+
+
+def test_the_publish_step_names_the_pull_requests_in_the_order_to_merge_them(tmp_path, monkeypatch, capsys):
+    _sample(tmp_path).rename(tmp_path / "space")
+    fake = _publish_step(monkeypatch, explorer.Options(revision=REV, out=tmp_path))
     said = capsys.readouterr().out
-    assert (
-        f"in this order: https://hf.co/{explorer.SAMPLE_REPO}/pr, https://hf.co/{explorer.SPACE}/pr" in said
-    )
+    assert f"in this order: {SAMPLE_PR}, https://huggingface.co/spaces/{explorer.SPACE}/discussions/1" in said
     assert "set SAMPLE_REVISION in space/app.py" in said  # the Space reads one exact commit
-    sample, code = api.uploads
-    assert sample["commit_message"] == f"explorer/: Space sample of the dataset at {REV}"
-    assert code["folder_path"] == Path("space")
-    assert code["commit_message"] == "Code from PAMPA packages/photos/space"
+    assert f"explorer/: Space sample of the dataset at {REV}" in fake.messages(explorer.SAMPLE_REPO)
+    assert "Code from PAMPA packages/photos/space" in fake.messages(explorer.SPACE, kind="spaces")
+    code = fake.files(explorer.SPACE, "refs/pr/1", kind="spaces")
+    assert code["app.py"] == Path("space/app.py").read_bytes()
 
 
-def test_the_publish_step_for_the_code_alone_asks_for_no_new_commit(tmp_path, capsys):
-    options = explorer.Options(revision=REV, out=tmp_path, code_only=True)
-    api = FakeSpaceApi()
-    explorer.STEPS["publish"](cast("HfApi", api), cast("HubFs", api), options, (0, 1))
+def test_the_publish_step_for_the_code_alone_asks_for_no_new_commit(tmp_path, monkeypatch, capsys):
+    fake = _publish_step(monkeypatch, explorer.Options(revision=REV, out=tmp_path, code_only=True))
+    assert fake.pulls(explorer.SAMPLE_REPO) == []
     assert "SAMPLE_REVISION" not in capsys.readouterr().out
-
-
-def test_publish_without_a_sample_sends_only_the_code(tmp_path):
-    api = FakeSpaceApi()
-    urls = explorer.publish(cast("HfApi", api), tmp_path / "code", None, "me/space", REV)
-    assert len(api.uploads) == 1
-    assert urls == ["https://hf.co/me/space/pr"]
 
 
 def test_a_part_already_written_is_not_read_again(repo, tmp_path, monkeypatch):
@@ -780,7 +766,7 @@ def test_every_step_reads_the_revision_asked_for_with_the_workers_asked_for(
     for step in ("counts", "plan", "thumbs", "captions"):
         fake.revisions.clear()
         workers.clear()
-        explorer.STEPS[step](cast("HfApi", fake), cast("HubFs", fake), options, (0, 1))
+        explorer.STEPS[step](cast("Hub", fake), cast("Hub", fake), options, (0, 1))
         assert set(fake.revisions) == {REV}, step
         assert set(workers) == {3}, step
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.parquet")) == [
@@ -807,7 +793,7 @@ def test_the_means_step_reads_a_copy_of_the_revision_and_deletes_it(tmp_path, mo
     monkeypatch.setattr(explorer.hub, "download_folders", download)
     monkeypatch.setattr(explorer, "local_means", lambda local: iter([pl.DataFrame({"read": [str(local)]})]))
     options = explorer.Options(revision=REV, out=tmp_path / "out")
-    explorer.STEPS["means"](cast("HfApi", object()), cast("HubFs", object()), options, (0, 1))
+    explorer.STEPS["means"](cast("Hub", object()), cast("Hub", object()), options, (0, 1))
     local = tmp_path / "work" / "means-hub"
     assert asked == [(["index", "caption_embeddings"], local, REV)]
     assert pl.read_parquet(tmp_path / "out" / "means.parquet")["read"].to_list() == [str(local)]
@@ -839,7 +825,7 @@ def test_the_counts_step_reads_index_parts_of_other_number_types(hub_root, tmp_p
     )
     fake = FakeHubAtRevisions(hub_root)
     options = explorer.Options(revision=REV, out=tmp_path)
-    explorer.STEPS["counts"](cast("HfApi", fake), cast("HubFs", fake), options, (0, 1))
+    explorer.STEPS["counts"](cast("Hub", fake), cast("Hub", fake), options, (0, 1))
     counts = pl.read_parquet(tmp_path / "counts.parquet").filter(pl.col("resolution") == explorer.RESOLUTION)
     assert counts["photos"].to_list() == [1, 1, 1]
 
