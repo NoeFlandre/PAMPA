@@ -173,8 +173,45 @@
    }
   },
   "knn": {
+   "device": {
+    "default": "gpu",
+    "flags": [
+     "--device"
+    ],
+    "help": "Search on one GPU, or on the processor of any computer",
+    "metavar": "gpu|cpu",
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "handler": "_knn",
-   "help": "Run the KNN evaluation on one GPU",
+   "help": "Run the KNN evaluation on one GPU, or on the processor",
+   "root": {
+    "default": "None",
+    "flags": [
+     "--root"
+    ],
+    "help": "The run root",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
+  "knn-compare": {
+   "handler": "_knn_compare",
+   "help": "Compare the processor's search with a pool's published neighbours",
+   "pool": {
+    "default": "None",
+    "flags": [
+     "--pool"
+    ],
+    "help": "The run's published pool folder",
+    "metavar": "eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4",
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
    "root": {
     "default": "None",
     "flags": [
@@ -232,7 +269,7 @@
     "flags": [
      "--pool"
     ],
-    "help": "The pool folder the root's run was published as",
+    "help": "The run's published pool folder",
     "metavar": "eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4",
     "repeated": false,
     "required": true,
@@ -262,8 +299,45 @@
    }
   },
   "knn-places": {
+   "device": {
+    "default": "gpu",
+    "flags": [
+     "--device"
+    ],
+    "help": "Search on one GPU, or on the processor of any computer",
+    "metavar": "gpu|cpu",
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
    "handler": "_knn_places",
-   "help": "Run the per-place KNN on one GPU",
+   "help": "Run the per-place KNN on one GPU, or on the processor",
+   "root": {
+    "default": "None",
+    "flags": [
+     "--root"
+    ],
+    "help": "The run root",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
+  "knn-root": {
+   "handler": "_knn_root",
+   "help": "Set up a run root from a published pool, for its nearest neighbours",
+   "pool": {
+    "default": "None",
+    "flags": [
+     "--pool"
+    ],
+    "help": "The run's published pool folder",
+    "metavar": "eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4",
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
    "root": {
     "default": "None",
     "flags": [
@@ -277,6 +351,17 @@
    }
   },
   "knn-vectors": {
+   "files": {
+    "default": "None",
+    "flags": [
+     "--files"
+    ],
+    "help": "Read only the first files of the folder: enough for knn-compare, not for knn",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<int>"
+   },
    "handler": "_knn_vectors",
    "help": "Keep the sample's vectors",
    "root": {
