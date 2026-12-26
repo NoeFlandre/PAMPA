@@ -5,10 +5,11 @@
 set -uo pipefail
 IDS="${1:?usage: when_done.sh \"JOB IDS\" COMMAND...}"
 shift
+active() { grep -q " [WRLH] " <<<"$(oarstat -j "$1" 2>/dev/null)"; }  # running or waiting
 for id in $IDS; do
-    oarstat -j "$id" 2>/dev/null | grep -q " [WRLH] " || { echo "job $id is not running or waiting" >&2; exit 1; }
+    active "$id" || { echo "job $id is not running or waiting" >&2; exit 1; }
 done
 for id in $IDS; do
-    while oarstat -j "$id" 2>/dev/null | grep -q " [WRLH] "; do sleep 60; done
+    while active "$id"; do sleep 60; done
 done
 "$@"

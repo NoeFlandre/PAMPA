@@ -366,10 +366,18 @@ def test_the_publish_step_names_the_pull_requests_in_the_order_to_merge_them(tmp
     explorer.STEPS["publish"](
         cast("HfApi", api), cast("HubFs", api), options, (0, 1)
     )  # publish reads no file
+    said = capsys.readouterr().out
     assert (
-        f"in this order: https://hf.co/{explorer.SAMPLE_REPO}/pr, https://hf.co/{explorer.SPACE}/pr"
-        in capsys.readouterr().out
+        f"in this order: https://hf.co/{explorer.SAMPLE_REPO}/pr, https://hf.co/{explorer.SPACE}/pr" in said
     )
+    assert "set SAMPLE_REVISION in space/app.py" in said  # the Space reads one exact commit
+
+
+def test_the_publish_step_for_the_code_alone_asks_for_no_new_commit(tmp_path, capsys):
+    options = explorer.Options(revision=REV, out=tmp_path, code_only=True)
+    api = FakeSpaceApi()
+    explorer.STEPS["publish"](cast("HfApi", api), cast("HubFs", api), options, (0, 1))
+    assert "SAMPLE_REVISION" not in capsys.readouterr().out
 
 
 def test_publish_without_a_sample_sends_only_the_code(tmp_path):

@@ -23,7 +23,6 @@ from pampa_corpus.label.text import KEY_COLUMN
 from pampa_corpus.publish import report, stats, themes
 
 BUCKET = "NoeFlandre/georeset-pca"
-RELEASE = "v2.4"
 ENGLISH_LANGUAGE = "eng_Latn"
 PR_TITLE = "Principal components maps rebuilt on the text-keyed vectors"
 CORPORA = (themes.LANDUSE, themes.ENGLISH_POOL)  # the two maps, in the order of the card
@@ -134,11 +133,13 @@ def fetch_themes(work: Path, bucket: Bucket) -> None:
         bucket.get([(path, work / "themes" / corpus.name / Path(path).name) for path in files])
 
 
-def propose(out: Path, work: Path, bucket: Bucket) -> str:  # pragma: no cover (Grid'5000 CPU job)
-    """The card with the maps, and a pull request with only the figures and the card."""
+def propose(
+    release: str, out: Path, work: Path, bucket: Bucket
+) -> str:  # pragma: no cover (Grid'5000 CPU job)
+    """The card of ``release`` with the maps, and a pull request with only the figures and the card."""
     # The release, with the folders the card counts (vectors, decisions) and the context its card keeps.
     next_release.fetch_release(
-        out, work, RELEASE, ("embeddings", "embeddings_en", attach.folder(attach.CURRENT))
+        out, work, release, ("embeddings", "embeddings_en", attach.folder(attach.CURRENT))
     )
     fetch_themes(work, bucket)
     report.build_card(Layout(work, out), REPO)

@@ -121,6 +121,16 @@ def test_the_results_say_the_inputs_are_pinned(legend: Legend) -> None:
     assert "not recomputed" in lead
 
 
+def test_the_card_names_the_two_pools_scored_on_an_earlier_corpus(legend: Legend) -> None:
+    text = render_comparison([make_variant(legend, "yes", 10)])
+    yes, no = "`eunis/sentences/yes/lfm25/` uses `v1.3`", "`eunis/sentences/no/lfm25/` uses `v2.1`"
+
+    assert text.count(f"Corpus `v2.2` ({yes} and {no})") == 2
+    assert "uses Corpus `v1.3` (revision `a631910`)" in text
+    assert "uses Corpus `v2.1` (revision `890a7cc`), not `v2.2`." in text
+    assert "folder table" not in text
+
+
 def test_the_card_no_longer_charts_the_landscape_score(legend: Legend) -> None:
     text = render_comparison(
         [

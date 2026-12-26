@@ -1,0 +1,43 @@
+# Every week, read PAMPA as a new reader does: open the links and run the code examples of the website, the READMEs
+# and the dataset cards (pampa_common.links, pampa_common.examples). A job fails only on a broken link or example,
+# and its summary names it with its page. A pull request that changes these checks runs them too.
+name: Readers
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"  # Mondays, 05:23 UTC
+  pull_request:
+    paths:
+      - .github/workflows/readers.yml
+      - packages/common/src/pampa_common/examples.py
+      - packages/common/src/pampa_common/links.py
+      - packages/common/src/pampa_common/pages.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [links, examples]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/common/uv.lock
+      - run: uv sync --locked
+        working-directory: packages/common
+      - run: make --silent ${{ matrix.check }} | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash  # with pipefail, so that a failed check fails the step
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit

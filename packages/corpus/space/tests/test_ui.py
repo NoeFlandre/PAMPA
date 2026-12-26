@@ -25,11 +25,19 @@ def test_a_search_lights_up_the_matching_cells_and_lists_the_matches(explorer):
     state = json.loads(world)
     assert [m[0] for m in state["matches"]] == [cell(LYON), cell(PARIS)]
     assert state["selected"] is None
-    assert state["focus"] is None
+    assert state["focus"]
     assert "“rhone”" in panel
     assert "2 closest sentences in 2 places" in panel
     assert panel.index("Le Rhône") < panel.index("Des vignes")
     assert len(scores) == 2
+
+
+def test_a_new_search_or_comparison_asks_the_map_to_show_its_matches(explorer):
+    world, _, scores = explorer.search("rhone", [], [])
+    assert json.loads(world)["focus"] is True
+    assert json.loads(explorer.run("rhone", "vines", [], [])[0])["focus"] is True
+    assert json.loads(explorer.search("  ", [], [])[0])["focus"] is False
+    assert json.loads(explorer.pick(cell(PARIS), scores, [], [])[0])["focus"] is False
 
 
 def test_an_empty_search_clears_the_matches(explorer):
@@ -44,7 +52,7 @@ def test_picking_a_cell_lists_its_sentences_with_the_last_matches_first(explorer
     world, panel = explorer.pick(cell(PARIS), scores, [], [])
     state = json.loads(world)
     assert state["selected"] == cell(PARIS)
-    assert state["focus"] is None
+    assert not state["focus"]
     assert len(state["matches"]) == 2
     assert "120 relevant sentences in this cell" in panel
     assert panel.index("Des vignes") < panel.index("Wheat fields")  # the match first
@@ -62,7 +70,8 @@ def test_picking_an_empty_cell_says_so(explorer):
 def test_surprise_flies_to_a_place_and_forgets_the_search(explorer):
     world, panel, scores, chosen = explorer.surprise([], [])
     state = json.loads(world)
-    assert state["focus"] == state["selected"] == chosen in {cell(PARIS), cell(LYON)}
+    assert state["focus"]
+    assert state["selected"] == chosen in {cell(PARIS), cell(LYON)}
     assert "in this cell" in panel
     assert scores == {}
 

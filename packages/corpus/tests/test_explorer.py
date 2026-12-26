@@ -205,6 +205,14 @@ def test_the_command_builds_from_the_tagged_release(release, tmp_path, monkeypat
     assert json.loads(result.output)["revision"] == "NoeFlandre/PAMPA-Corpus@v2.3"
 
 
+def test_the_command_asks_for_the_release(monkeypatch):
+    # A default would go out of date at the next release and build an old map without a word.
+    monkeypatch.setattr(hub, "revision_of", lambda repo, ref: pytest.fail(f"read {ref}"))
+    result = CliRunner().invoke(cli.app, ["explorer-build"])
+    assert result.exit_code == 2
+    assert "Missing option" in result.output
+
+
 class SpaceApi:
     """Records the Hub calls of explorer-publish."""
 
