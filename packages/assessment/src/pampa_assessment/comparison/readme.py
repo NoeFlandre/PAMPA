@@ -57,7 +57,7 @@ From a text to the EUNIS habitat and the WorldCover land cover at its place:
 
 *Figure: the evaluation, step by step; [How the evaluation works](#how-the-evaluation-works) gives each step.*
 
-- **Texts:** {texts:,} corpus sentences and photo captions in {len(pools)} pools, from Corpus `{settings.SOURCE_DATASET_TAG}` and photos `{settings.PHOTO_DATASET_TAG}`. {_pinned_line()}
+- **Texts:** {texts:,} corpus sentences and photo captions in {len(pools)} pools, from Corpus {_corpus_tags()} and photos `{settings.PHOTO_DATASET_TAG}`. {_pinned_line()}
 - **Predictors:** nearest neighbours over [`{EMBEDDING_MODEL}`](https://huggingface.co/{EMBEDDING_MODEL}) embeddings, and [`{settings.MODEL_ID}`](https://huggingface.co/{settings.MODEL_ID}) zero-shot.
 - **Baselines:** the majority class, and nearest neighbours by location alone, which never read the text.
 - **Scores:** micro and macro F1 with 95% bootstrap intervals, in the `results` config; every answer is in the dataset.
@@ -136,7 +136,7 @@ One folder per pool, `<task>/sentences/<pool>/<labeller>/` or `<task>/photos/<ca
 - **Two probes of the signal.** One language model with one prompt, zero-shot, and one embedding model; other predictors may find more, so the scores are a lower bound on what a text says.
 - **English text, uneven coverage.** Places with few texts stay thin; translated runs cover the other languages.
 - **Nearest-neighbour k** is chosen on the test set; every k is in the `results` config.
-- **Pinned inputs.** The scores describe Corpus `{settings.SOURCE_DATASET_TAG}` and photos `{settings.PHOTO_DATASET_TAG}`, not later releases.
+- **Pinned inputs.** The scores describe Corpus {_corpus_tags()} and photos `{settings.PHOTO_DATASET_TAG}`, not later releases.
 
 ## License
 
@@ -234,6 +234,12 @@ def _pool_files(pools: list[Variant]) -> list[str]:
     return [path for pool in pools for path in folder_files(pool)]
 
 
+def _corpus_tags() -> str:
+    """Return the corpus tag of the pools, and in brackets the earlier ones."""
+    earlier = " and ".join(f"`{folder}` uses `{tag}`" for folder, tag, _ in settings.EARLIER_POOLS)
+    return f"`{settings.SOURCE_DATASET_TAG}` ({earlier})"
+
+
 def _pinned_line() -> str:
     return (
         "The scores are not recomputed for later releases: later Corpus releases repair labels and "
@@ -287,15 +293,23 @@ def _texts_line() -> str:
         f"English corpus sentences from [`{settings.SOURCE_DATASET}`]"
         f"(https://huggingface.co/datasets/{settings.SOURCE_DATASET}) at tag "
         f"`{settings.SOURCE_DATASET_TAG}` (revision "
-        f"`{settings.SOURCE_DATASET_REVISION[:7]}`, unless the folder table names "
-        "another), linked to one OpenStreetMap polygon and split by a labelling model "
+        f"`{settings.SOURCE_DATASET_REVISION[:7]}`), linked to one OpenStreetMap polygon and split by a labelling model "
         f"({' or '.join(settings.LABELLER_NAMES.values())}) into those that describe land use (`yes`) and the others "
         "(`no`); the same sentences machine-translated from other languages; and "
         f"captions by {' and '.join(name for name, _ in CAPTIONERS.values())} of the same photos, from "
         f"[`{settings.PHOTO_DATASET}`](https://huggingface.co/datasets/{settings.PHOTO_DATASET}) "
         f"at tag `{settings.PHOTO_DATASET_TAG}` (revision "
         f"`{settings.PHOTO_DATASET_REVISION[:7]}`). The photo results were computed at revision "
-        f"`{settings.PHOTO_RESULTS_REVISION}`, which the folder table names; the history rewrite of "
+        f"`{settings.PHOTO_RESULTS_REVISION}`, which each pool's `summary.json` names; the history rewrite of "
         f"`{settings.PHOTO_DATASET_TAG}` removed that revision, and its captions are the ones at "
-        f"`{settings.PHOTO_DATASET_TAG}`."
+        f"`{settings.PHOTO_DATASET_TAG}`. {_earlier_pools_line()}"
     )
+
+
+def _earlier_pools_line() -> str:
+    """Name the pools scored on an earlier corpus, with its tag and revision."""
+    uses = [
+        f"`{folder}` uses Corpus `{tag}` (revision `{revision[:7]}`)"
+        for folder, tag, revision in settings.EARLIER_POOLS
+    ]
+    return f"{' and '.join(uses)}, not `{settings.SOURCE_DATASET_TAG}`."

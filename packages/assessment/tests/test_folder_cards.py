@@ -145,7 +145,7 @@ def test_card_names_the_corpus_tag(legend: Legend) -> None:
     yes = Variant("yes", score_prefixes(rows, legend, (1, 3)), summarize(rows), 10)
     text = render_comparison([yes])
     assert (
-        f"at tag `{settings.SOURCE_DATASET_TAG}` (revision `{settings.SOURCE_DATASET_REVISION[:7]}`, unless"
+        f"at tag `{settings.SOURCE_DATASET_TAG}` (revision `{settings.SOURCE_DATASET_REVISION[:7]}`)"
     ) in text
 
 
