@@ -50,7 +50,7 @@ def borders_from(features: Sequence[dict[str, Any]]) -> Borders:
 
 
 @cache
-def natural_earth() -> Borders:  # pragma: no cover
+def natural_earth() -> Borders:
     """The pinned Natural Earth borders, downloaded once into the machine's temporary folder."""
     path = pinned.fetch(URL, SHA256, Path(tempfile.gettempdir()) / "pampa-natural-earth")
     return borders_from(json.loads(path.read_text(encoding="utf-8"))["features"])

@@ -1,4 +1,5 @@
 import hashlib
+import io
 
 import pytest
 
@@ -90,3 +91,15 @@ def test_a_bucket_whose_files_changed_is_refused(monkeypatch, changed):
     monkeypatch.setattr(pinned, "read", _bucket(*changed))
     with pytest.raises(ValueError, match=rf"{BUCKET}/{PREFIX}: SHA-256 .* of its list of files"):
         pinned.objects(BUCKET, PREFIX, LISTING)
+
+
+def test_a_file_is_downloaded_from_its_url(tmp_path, monkeypatch):
+    pages = {"https://example.org/file.csv": b"data"}
+    monkeypatch.setattr(pinned.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(pages[url]))
+    path = pinned.fetch("https://example.org/file.csv", hashlib.sha256(b"data").hexdigest(), tmp_path)
+    assert path.read_bytes() == b"data"
+
+
+def test_a_page_is_read_as_text(monkeypatch):
+    monkeypatch.setattr(pinned.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"<Key>\xc3\xa9"))
+    assert pinned.read("https://example.org/list") == "<Key>é"

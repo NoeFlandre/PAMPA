@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import polars as pl
 import pytest
@@ -146,3 +148,15 @@ def test_any_coordinates_give_one_row_each(points):
     out = countries.place(frame, countries.borders_from(FEATURES))
     assert out.height == len(points)
     assert (out["country"].is_null() == out["continent"].is_null()).all()
+
+
+def test_the_borders_are_read_from_the_pinned_file(tmp_path, monkeypatch):
+    square = {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]}
+    file = tmp_path / "borders.geojson"
+    properties = {"ADMIN": "Testland", "CONTINENT": "Europe"}
+    file.write_text(json.dumps({"features": [{"properties": properties, "geometry": square}]}))
+    asked = []
+    monkeypatch.setattr(countries.pinned, "fetch", lambda *args: asked.append(args[:2]) or file)
+    borders = countries.natural_earth.__wrapped__()  # past its cache
+    assert asked == [(countries.URL, countries.SHA256)]
+    assert borders.country.tolist() == ["Testland"]

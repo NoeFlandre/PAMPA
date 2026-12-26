@@ -47,5 +47,5 @@ def main(argv: Sequence[str] | None = None) -> None:
     say(f"pruned {len(prune(args.root, args.days))} log files older than {args.days:g} days")
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     main()

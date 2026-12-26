@@ -130,5 +130,5 @@ def main(argv: list[str]) -> int:
     return _report(found, f"{card_path} keeps the structure of {snapshot}")
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))

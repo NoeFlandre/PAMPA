@@ -1,0 +1,10 @@
+# The code that the coverage skips: file (from packages/), how many `pragma: no cover` (or "all" when the file is
+# omitted), reason. test-package-files.sh fails when this list and the code differ. Try a test first: the commands
+# run on a fake Hugging Face with stand-ins for the model libraries (common/shared/rehearsal).
+assessment/src/pampa_assessment/embedding.py 1 the embedding model, on a GPU
+assessment/src/pampa_assessment/engine.py 1 the language model, on a GPU
+assessment/src/pampa_assessment/search.py 1 the nearest-neighbour search, on a GPU
+corpus/src/pampa_corpus/label/engine.py all the language models, on a GPU
+corpus/src/pampa_corpus/label/tokenizer.py all the tokenizers of the language models
+corpus/src/pampa_corpus/rebuild.py 1 the pool of processes that runs the stages
+photos/space/photos_explorer/search.py 1 the embedding model of the Space

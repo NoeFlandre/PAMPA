@@ -69,7 +69,8 @@ online and unchanged. To run it by hand, use `make inputs` at the root.
 
 1. Branch from `main` with a short-lived branch.
 2. Write a failing test first, then the code that makes it pass.
-3. Keep functions small: ruff, ty, 100% branch coverage and a CRAP score below 6 are enforced.
+3. Keep functions small: ruff, ty, 100% branch coverage and a CRAP score below 6 are enforced. The code that the
+   coverage skips is listed with its reasons in `.github/scripts/not-covered.txt`, which a check compares with it.
 4. Document every public module, class and function with a docstring.
 5. Every bug gets a permanent test: first a test that fails because of the bug, then the fix. The test
    stays, so the bug cannot come back.
