@@ -29,8 +29,8 @@ differed, and each had gaps:
 - The tests use a fake Hub (`shared/fake_hub.py`) behind the real client. It can refuse a request, drop the
   connection before the Hub acts, or lose the answer after.
 
-`.github/scripts/one-door.sh` checks this, and lists the few exceptions with their reason. The Spaces are one:
-each is a project of its own, which only reads.
+`.github/scripts/one-door.sh` checks this, and `one-door.txt` beside it lists the few exceptions with their
+reason. The Spaces are one: each is a project of its own, which only reads.
 
 ## Consequences
 
