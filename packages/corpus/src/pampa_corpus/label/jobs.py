@@ -84,14 +84,14 @@ def remove(bucket: Bucket) -> None:
     bucket.remove()
 
 
-def plan_corpus(bucket: Bucket, scratch: Path, sample: int, seed: int) -> None:  # pragma: no cover
+def plan_corpus(bucket: Bucket, scratch: Path, sample: int, seed: int) -> None:
     """``plan`` on a sample of the corpus, tokenized with the benchmark's chat template."""
     bucket.create()
     encode = tokenizer.chat_encoder(config.MODEL_ID, config.MODEL_REVISION)
     plan(_corpus_sample(sample, seed, scratch / "corpus"), bucket, scratch, encode)
 
 
-def work_on_gpu(bucket: Bucket, scratch: Path) -> None:  # pragma: no cover
+def work_on_gpu(bucket: Bucket, scratch: Path) -> None:
     """``work`` with the benchmark's SGLang engine; GPU memory is released at the end."""
     engine = SGLangEngine(config.engine_kwargs(), config.SAMPLING)
     try:
@@ -113,7 +113,7 @@ def balanced(frame: pl.DataFrame, n: int, seed: int) -> pl.DataFrame:
     return pl.concat([relevant, other])
 
 
-def _corpus_sample(n: int, seed: int, folder: Path) -> pl.DataFrame:  # pragma: no cover
+def _corpus_sample(n: int, seed: int, folder: Path) -> pl.DataFrame:
     """``n`` corpus rows, half labelled relevant and half not, from four data files spread over the repo."""
     rev = hub.revision(REPO)
     files = sorted(f for f in hub.list_files(REPO, rev) if f.startswith("data/") and f.endswith(".parquet"))

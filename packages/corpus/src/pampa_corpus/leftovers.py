@@ -136,7 +136,7 @@ def known_languages(files: Collection[str]) -> set[str]:
     }
 
 
-def plan(pr: int, scratch: Path) -> None:  # pragma: no cover
+def plan(pr: int, scratch: Path) -> None:
     """Make the new rows, the edits and the texts to label from the release, and stage them (GPU job)."""
     rev = hub.revision_of(REPO, repair.RELEASE)
     corpus = scratch / "corpus"
@@ -158,7 +158,7 @@ def plan(pr: int, scratch: Path) -> None:  # pragma: no cover
     hub.add_to_pr(REPO, pr, staged, "Leftovers: new rows, edit links stripped, texts to label")
 
 
-def _sat() -> Split:  # pragma: no cover (loads SaT, on the GPU when there is one)
+def _sat() -> Split:
     import torch
     from wtpsplit import SaT
 
@@ -174,7 +174,7 @@ def _sat() -> Split:  # pragma: no cover (loads SaT, on the GPU when there is on
     return lambda pages: list(model.split(pages))
 
 
-def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:  # pragma: no cover
+def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
     """Label one shard of the staged texts in round ``key`` on this node's GPU and stage the results."""
     name = repair.staged_name(repair.LEFTOVER_KINDS[key], index, count)
     staging = hub.Revision(f"refs/pr/{pr}")

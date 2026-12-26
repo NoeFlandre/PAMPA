@@ -169,6 +169,9 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 
 # --- Types (ty): every rule is an error ------------------------------------------
 
+[tool.ty.environment]
+extra-paths = ["tests/rehearsal"]  # the rehearsals' data serve the command tests too
+
 [tool.ty.analysis]
 # Imported only inside the GPU and CPU job steps, from their extras (`label`, `tokenize`, `translate`, `embed`,
 # `split`): ty passes with or without them installed.
@@ -213,7 +216,7 @@ ignore-signatures = true
 
 [tool.pytest.ini_options]
 filterwarnings = ["error"]  # a warning is a bug to fix, or to silence here with its reason
-pythonpath = [".", "tests"]
+pythonpath = [".", "tests", "tests/rehearsal"]
 testpaths = ["tests"]
 norecursedirs = [".*", "data", "__pycache__"]
 

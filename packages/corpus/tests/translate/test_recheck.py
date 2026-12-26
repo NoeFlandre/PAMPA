@@ -1,5 +1,6 @@
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 
 from pampa_corpus.translate import recheck
 
@@ -77,3 +78,9 @@ def test_a_missing_translation_is_read_as_empty_and_one_changed_row_rewrites_the
     )
     assert asked == ["", "Hallo", "Bonjour"]
     assert (counts["changed"], counts["files"]) == (1, 1)
+
+
+def test_a_worker_process_needs_the_language_identifier(tmp_path, monkeypatch):
+    monkeypatch.setattr(recheck, "_LID", None)
+    with pytest.raises(RuntimeError, match="_load"):
+        recheck._recheck_in_process(tmp_path)

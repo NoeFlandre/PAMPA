@@ -70,18 +70,18 @@ def totals(counts: Iterable[dict[str, int]]) -> dict[str, int]:
 _LID: models.GlotLid | None = None
 
 
-def _load() -> None:  # pragma: no cover (loads GlotLID in a worker process)
+def _load() -> None:
     global _LID  # noqa: PLW0603  one GlotLID per worker process, loaded by the pool's initializer
     _LID = models.GlotLid()
 
 
-def _recheck_in_process(path: Path) -> dict[str, int]:  # pragma: no cover (worker process)
+def _recheck_in_process(path: Path) -> dict[str, int]:
     if _LID is None:
         raise RuntimeError("the worker process was started without _load")
     return recheck_file(path, _LID.labels)
 
 
-def recheck_all(scratch: Path, workers: int) -> str:  # pragma: no cover (Grid'5000 CPU job)
+def recheck_all(scratch: Path, workers: int) -> str:
     """Recheck every data file of ``main``; commit the rewritten ones to a new PR and return its URL."""
     rev = hub.revision(REPO)
     hub.snapshot(REPO, rev, scratch, ["data/*"])

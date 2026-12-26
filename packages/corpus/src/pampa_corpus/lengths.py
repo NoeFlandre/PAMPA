@@ -118,7 +118,7 @@ def write(folder: Path, out: Path, revision: str) -> Path:
     return out
 
 
-def main(revision: str, out: Path, work: Path) -> Path:  # pragma: no cover
+def main(revision: str, out: Path, work: Path) -> Path:
     """Download the ``texts/`` tables of UNITS at `revision` once, then write their lengths to `out`."""
     patterns = [f"{FOLDER}/{unit.table}/*" for unit in UNITS]
     local = hub.snapshot(REPO, hub.Revision(revision), work, patterns)

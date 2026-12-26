@@ -27,11 +27,11 @@ class Nllb:
     def __init__(
         self, model: Path, translator: Any = None, tokenizer: Any = None, batch_tokens: int = BATCH_TOKENS
     ) -> None:
-        if translator is None:  # pragma: no cover (needs a GPU)
+        if translator is None:
             import ctranslate2
 
             translator = ctranslate2.Translator(str(model), device="cuda", compute_type="float16")
-        if tokenizer is None:  # pragma: no cover (needs the model files)
+        if tokenizer is None:
             from transformers import AutoTokenizer
 
             tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True)
@@ -72,7 +72,7 @@ class GlotLid:
     """GlotLID v3, the benchmark's language identifier; texts are flattened to one line."""
 
     def __init__(self, model: Any = None) -> None:
-        if model is None:  # pragma: no cover (downloads the model)
+        if model is None:
             import fasttext
 
             model = fasttext.load_model(
