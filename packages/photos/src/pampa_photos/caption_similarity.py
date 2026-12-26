@@ -6,9 +6,9 @@ same, about 0.73 for the captions of two random photos of one platform. A low va
 captioner saw a photograph where the other saw a map, a chart or a text graphic. Null for a photo without both
 captions.
 
-The two models pack their shards into files differently (`shards-AAAAA-BBBBB.parquet`), so each Gemma file is
-paired with the LFM files whose shard range overlaps its own: one file at a time, never a whole platform, in
-memory.
+The two models pack their shards into files differently (`packs`), and new shards are not packed yet. So each
+Gemma file is paired with the LFM files that share a shard with it: one file at a time in memory, never a
+whole platform.
 
 Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-similarity  (`shape.compare_captions`)
 """
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 
-from pampa_photos import hub, layout
+from pampa_photos import hub, layout, packs
 from pampa_photos.embed import normalise
 from pampa_photos.schema import VECTOR
 
@@ -57,15 +57,10 @@ def similarity(gemma: pl.DataFrame, lfm: pl.DataFrame) -> pl.DataFrame:
     return keys.with_columns(caption_similarity=pl.Series(cosine(left, right))).cast(dict(_SCHEMA))
 
 
-def _span(name: str) -> tuple[int, int]:
-    first, last = name.removeprefix("shards-").removesuffix(".parquet").split("-")
-    return int(first), int(last)
-
-
 def overlapping(name: str, others: list[str]) -> list[str]:
-    """The names in `others` whose shard range meets that of `name` (all `shards-AAAAA-BBBBB.parquet`)."""
-    first, last = _span(name)
-    return [other for other in others if _span(other)[0] <= last and _span(other)[1] >= first]
+    """The names in `others` that cover a shard `name` covers: packs, or the file of one shard."""
+    covered = packs.done_names([name])
+    return [other for other in others if not covered.isdisjoint(packs.done_names([other]))]
 
 
 def _source_pairs(gemma: Path, lfm: Path) -> Iterator[tuple[pl.DataFrame, pl.DataFrame]]:
@@ -92,12 +87,12 @@ def read(folder: Path) -> pl.DataFrame:
     return pl.concat([pl.DataFrame(schema=_SCHEMA), *frames])
 
 
-def download(work: Path, revision: hub.Revision) -> Path:  # pragma: no cover
+def download(work: Path, revision: hub.Revision) -> Path:
     """A local copy of both caption embedding folders at `revision`, as `caption_embeddings/`."""
     folders = [f"{FOLDER}/{model}" for model in layout.CAPTION_MODELS]
     return hub.download_folders(folders, work / "caption-similarity-hub", revision) / FOLDER
 
 
-def compute(work: Path) -> pl.DataFrame:  # pragma: no cover
+def compute(work: Path) -> pl.DataFrame:
     """`similarity` of every photo, from one download of both caption embedding folders."""
     return read(download(work, hub.head()))
