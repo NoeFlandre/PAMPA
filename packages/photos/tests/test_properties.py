@@ -135,9 +135,10 @@ def test_caption_means_do_not_depend_on_how_the_vectors_are_split_into_files(row
     embeddings = photos.select(explorer.KEYS).with_columns(
         vector=pl.Series(vectors, dtype=pl.Array(pl.Float64, 3))
     )
-    whole = explorer.CellMeans(photos, dims=3, resolutions=(2, 4))
+    groups = explorer.cell_groups(photos, resolutions=(2, 4))
+    whole = explorer.CellMeans(*groups, dims=3)
     whole.add(embeddings)
-    parts = explorer.CellMeans(photos, dims=3, resolutions=(2, 4))
+    parts = explorer.CellMeans(*groups, dims=3)
     for part in range(files):
         parts.add(embeddings.gather_every(files, offset=part))
     expected, got = whole.frame(), parts.frame()
