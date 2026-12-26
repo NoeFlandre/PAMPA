@@ -19,9 +19,8 @@ classifiers = [
 ]
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "pampa-common[maps]",
+    "pampa-common[hub,maps]",
     "h3>=4.5.0",
-    "huggingface-hub>=2.4.0",
     "matplotlib>=3.10",
     "numpy>=2.3",
     "polars[rtcompat]>=2.1.0",
@@ -105,14 +104,10 @@ extend = "../ruff.toml"
 target-version = "py313"
 src = ["src", "tests", "."]
 # Golden files are rendered output: formatting them would break the comparison.
-extend-exclude = ["tests/golden"]
-
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-# Hub downloads go through pampa_assessment.hub, which backs off on 429: never a file read byte range
-# by byte range, nor one request per file in a loop of its own.
-"huggingface_hub.hf_hub_download".msg = "Use pampa_assessment.hub.download."
-"huggingface_hub.snapshot_download".msg = "Use pampa_assessment.hub.snapshot."
-"huggingface_hub.HfFileSystem".msg = "Download with pampa_assessment.hub, then read the local files."
+extend-exclude = [
+    "tests/golden",
+    "tests/fake_hub.py",  # a link to a file of packages/common, which checks it
+]
 
 [tool.ruff.lint.per-file-ignores]
 # The tests import the `labelling` extra (rasterio, shapely, pyproj) and the modules under test where they use them.
@@ -120,7 +115,6 @@ extend-exclude = ["tests/golden"]
 # Optional extras (`labelling`, the GPU libraries) and heavy plotting are imported where they are used, so the base
 # install runs.
 "src/pampa_assessment/{embedding,engine,eunis,labelling,search,worldcover,worldmap}.py" = ["PLC0415"]
-"src/pampa_assessment/hub.py" = ["TID251"]
 # Frontend scripts on the system Python (no Typer): their stdout is the result, and scripts/g5k/sites.sh parses siteops'.
 "src/pampa_assessment/{siteops,status}.py" = ["T201"]
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
@@ -218,7 +212,7 @@ DEP001 = ["torch"]
 # --- Architecture: import boundaries (lint-imports) -----------------------------
 
 [tool.importlinter]
-root_packages = ["pampa_assessment"]
+root_packages = ["pampa_assessment", "pampa_common"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -244,7 +238,7 @@ source_modules = [
     "pampa_assessment.held_out", "pampa_assessment.folder_readme",
 ]
 forbidden_modules = [
-    "pampa_assessment.hub", "pampa_assessment.controller",
+    "pampa_common.hub", "pampa_assessment.controller",
     "pampa_assessment.g5k", "pampa_assessment.workqueue",
 ]
 allow_indirect_imports = true  # publish names its files as the work queue does

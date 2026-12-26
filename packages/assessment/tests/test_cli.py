@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from pampa_assessment import cli, settings
 from pampa_assessment.cli import runs
-from pampa_assessment.cli.hub_io import hub_token, uploads_of
+from pampa_assessment.cli.hub_io import uploads_of
 from pampa_assessment.cli.runs import variant_of
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
@@ -233,24 +233,3 @@ def test_the_entry_point_runs_the_app(
         cli.main()
     assert stop.value.code == 0
     assert "Usage: pampa-assessment" in capsys.readouterr().out
-
-
-def test_the_token_comes_from_the_environment_first(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("HF_TOKEN", "from-env")
-    monkeypatch.setenv("HF_TOKEN_PATH", str(tmp_path / "missing"))
-    assert hub_token() == "from-env"
-
-
-def test_the_token_file_is_hf_token_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / "token").write_text("from-file\n")
-    monkeypatch.delenv("HF_TOKEN", raising=False)
-    monkeypatch.setenv("HF_TOKEN_PATH", str(tmp_path / "token"))
-    assert hub_token() == "from-file"
-
-
-def test_the_token_file_defaults_to_the_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    (tmp_path / ".hf_token").write_text("from-home\n")
-    monkeypatch.delenv("HF_TOKEN", raising=False)
-    monkeypatch.delenv("HF_TOKEN_PATH", raising=False)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    assert hub_token() == "from-home"

@@ -6,9 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from huggingface_hub import (
-    HfApi,
-)
+from pampa_common.hub import Hub
 from pampa_common.log import say
 
 from pampa_assessment import settings
@@ -40,7 +38,7 @@ def _publish_comparison(
         for op in operations(root / "final", experiment_folders(root), prefix=variant.prefix)
     ]
     readme = render_comparison(variants)
-    existing = HfApi().list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=pr)
+    existing = Hub().list_repo_files(settings.RESULTS_DATASET, revision=pr)
     url = commit_to_hub(
         [*uploads, *comparison_operations(readme), *legacy_deletions(existing)],
         "Publish every pool and the root card",

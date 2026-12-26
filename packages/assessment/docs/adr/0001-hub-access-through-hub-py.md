@@ -1,6 +1,6 @@
 # 0001. All Hub downloads go through `pampa_assessment.hub`
 
-Status: Accepted (2026-12-08)
+Status: Replaced on 2026-12-26 by [`pampa_common.hub`, the one door to the Hub](https://noeflandre.github.io/PAMPA/common/adr/0001-one-door-to-the-hub/)
 
 ## Context
 
@@ -21,3 +21,5 @@ the account is rate limited (HTTP 429) and every job stalls.
 
 - The retry policy changes in one place, and tests replace one module.
 - The back-off is `pampa_common.retry`, the policy shared by every PAMPA package.
+
+<!-- allowed names: pampa_assessment.hub, src/pampa_assessment/hub.py -->

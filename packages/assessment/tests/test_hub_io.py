@@ -1,16 +1,23 @@
-"""The shared Hub reads and the summary reader of commits, with the Hub calls replaced."""
+"""The shared Hub reads and commits, against a fake Hub."""
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
 
 import polars as pl
 import pytest
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, Hub, MovedError
 
-from pampa_assessment import hub, settings
+from fake_hub import FakeHub, serve
+from pampa_assessment import settings
 from pampa_assessment.cli import hub_io
+
+
+@pytest.fixture
+def fake(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeHub]:
+    """An empty fake Hub."""
+    with serve(monkeypatch) as found:
+        yield found
 
 
 @pytest.fixture
@@ -26,12 +33,12 @@ def downloads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path
         paths[name].parent.mkdir(parents=True, exist_ok=True)
         frame.write_parquet(paths[name])
 
-    def snapshot(repo: str, patterns: list[str], *, revision: str) -> Path:
+    def snapshot(_: Hub, repo: str, patterns: list[str], *, revision: str) -> Path:
         assert (repo, revision) == (settings.SOURCE_DATASET, settings.SOURCE_DATASET_REVISION)
         assert set(patterns) <= set(files)
         return tmp_path
 
-    monkeypatch.setattr(hub, "snapshot", snapshot)
+    monkeypatch.setattr(Hub, "snapshot", snapshot)
     return paths
 
 
@@ -65,13 +72,13 @@ def test_kept_rows_never_holds_more_than_a_few_files_on_the_disk(
 ) -> None:
     monkeypatch.setattr(hub_io, "FILES_AT_ONCE", 1)
     asked: list[tuple[list[str], int]] = []
-    snapshot = hub.snapshot
+    snapshot = Hub.snapshot
 
-    def counted(repo: str, patterns: list[str], *, revision: str) -> Path:
+    def counted(hub: Hub, repo: str, patterns: list[str], *, revision: str) -> Path:
         asked.append((patterns, sum(path.exists() for path in downloads.values())))
-        return snapshot(repo, patterns, revision=revision)
+        return snapshot(hub, repo, patterns, revision=revision)
 
-    monkeypatch.setattr(hub, "snapshot", counted)
+    monkeypatch.setattr(Hub, "snapshot", counted)
 
     rows = hub_io.kept_rows(list(downloads), settings.SOURCE_DATASET_REVISION, "id", pl.Series(["b1", "a1"]))
 
@@ -80,7 +87,7 @@ def test_kept_rows_never_holds_more_than_a_few_files_on_the_disk(
 
 
 def test_summary_reader_prefers_the_uploaded_summary_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hub, "download", pytest.fail)
+    monkeypatch.setattr(Hub, "download", pytest.fail)
     summary = {"model": "m", "model_revision": "r"}
     operations = [
         CommitOperationAdd("eunis/a/summary.json", json.dumps(summary).encode()),
@@ -93,7 +100,7 @@ def test_summary_reader_prefers_the_uploaded_summary_bytes(monkeypatch: pytest.M
 def test_summary_reader_reads_an_uploaded_summary_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(hub, "download", pytest.fail)
+    monkeypatch.setattr(Hub, "download", pytest.fail)
     path = tmp_path / "summary.json"
     path.write_text('{"model": "m"}', encoding="utf-8")
 
@@ -102,21 +109,28 @@ def test_summary_reader_reads_an_uploaded_summary_file(
     assert reader("eunis/a") == {"model": "m"}
 
 
-def test_summary_reader_falls_back_to_the_summary_at_the_parent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = tmp_path / "summary.json"
-    path.write_text('{"model": "hub"}', encoding="utf-8")
-    asked: list[tuple[str, str, str | None]] = []
+def test_summary_reader_falls_back_to_the_summary_at_the_parent(fake: FakeHub) -> None:
+    parent = fake.publish(settings.RESULTS_DATASET, {"eunis/b/summary.json": b'{"model": "hub"}'})
+    fake.publish(settings.RESULTS_DATASET, {"eunis/b/summary.json": b'{"model": "later"}'})
 
-    def download(repo: str, name: str, *, revision: str | None) -> Path:
-        asked.append((repo, name, revision))
-        return path
+    assert hub_io.summary_reader([], parent)("eunis/b") == {"model": "hub"}
 
-    monkeypatch.setattr(hub, "download", download)
 
-    assert hub_io.summary_reader([], "parent")("eunis/b") == {"model": "hub"}
-    assert asked == [(settings.RESULTS_DATASET, "eunis/b/summary.json", "parent")]
+def test_source_files_are_the_parquet_files_under_a_prefix(fake: FakeHub) -> None:
+    files = {"data/a.parquet": b"", "data/notes.md": b"", "polygons/b.parquet": b""}
+    revision = fake.publish(settings.SOURCE_DATASET, files)
+
+    assert hub_io.source_files("data/", revision) == ["data/a.parquet"]
+
+
+def test_the_head_of_a_pull_request_is_downloaded_and_named(fake: FakeHub, tmp_path: Path) -> None:
+    main = fake.publish(settings.RESULTS_DATASET, {"README.md": b"main", "a.txt": b""})
+    hub_io.commit_to_hub([CommitOperationAdd("b/README.md", b"pull request")], "Add b")
+
+    assert hub_io.snapshot_head(tmp_path / "main", ["*README.md"]) == main
+    assert [path.name for path in (tmp_path / "main").glob("*.*") if path.is_file()] == ["README.md"]
+    assert hub_io.snapshot_head(tmp_path / "pr", ["*README.md"], "refs/pr/1") != main
+    assert (tmp_path / "pr" / "b" / "README.md").read_bytes() == b"pull request"
 
 
 @pytest.fixture
@@ -149,38 +163,23 @@ def test_polygon_shapes_refuse_a_sample_with_missing_polygons(shapes: list[str])
         hub_io.polygon_shapes(pl.Series(["way/1", "way/9"]), settings.SOURCE_DATASET_REVISION, complete=True)
 
 
-@pytest.mark.parametrize(
-    ("pr", "target", "url"),
-    [
-        (None, {"revision": None, "create_pr": True}, "https://hf.co/pr/9"),
-        ("refs/pr/4", {"revision": "refs/pr/4", "create_pr": False}, "https://hf.co/commit/1"),
-    ],
-)
-def test_a_commit_opens_a_pull_request_or_joins_the_one_named_and_never_goes_to_main(
-    monkeypatch: pytest.MonkeyPatch, pr: str | None, target: dict[str, Any], url: str
-) -> None:
-    sent: list[tuple[str, dict[str, Any]]] = []
+def test_a_commit_opens_a_pull_request_or_joins_the_one_named(fake: FakeHub) -> None:
+    fake.publish(settings.RESULTS_DATASET, {"README.md": b""})
+    page = f"https://huggingface.co/datasets/{settings.RESULTS_DATASET}"
 
-    def create_commit(repo: str, **options: Any) -> SimpleNamespace:
-        sent.append((repo, options))
-        opened = "https://hf.co/pr/9" if options["create_pr"] else None
-        return SimpleNamespace(pr_url=opened, commit_url="https://hf.co/commit/1")
+    assert hub_io.commit_to_hub([CommitOperationAdd("a.txt", b"a")], "Add a") == f"{page}/discussions/1"
+    url = hub_io.commit_to_hub([CommitOperationAdd("b.txt", b"b")], "Add b", pr="refs/pr/1")
+    assert url.startswith(f"{page}/commit/")
+    assert hub_io.commit_to_hub([CommitOperationAdd("c.txt", b"c")], "Add c") == f"{page}/discussions/2"
 
-    monkeypatch.setenv("HF_TOKEN", "hf_test")
-    monkeypatch.setattr(hub_io, "HfApi", lambda token: SimpleNamespace(create_commit=create_commit))
-    upload = CommitOperationAdd("a.txt", b"text")
+    assert fake.files(settings.RESULTS_DATASET, "refs/pr/1").keys() == {"README.md", "a.txt", "b.txt"}
+    assert fake.files(settings.RESULTS_DATASET).keys() == {"README.md"}
 
-    assert hub_io.commit_to_hub([upload], "Add a text", parent="abc", pr=pr) == url
 
-    assert sent == [
-        (
-            settings.RESULTS_DATASET,
-            {
-                "repo_type": "dataset",
-                "operations": [upload],
-                "commit_message": "Add a text",
-                "parent_commit": "abc",
-                **target,
-            },
-        )
-    ]
+def test_a_commit_is_refused_when_the_dataset_moved(fake: FakeHub) -> None:
+    parent = fake.publish(settings.RESULTS_DATASET, {"README.md": b""})
+    fake.publish(settings.RESULTS_DATASET, {"README.md": b"later"})
+
+    with pytest.raises(MovedError):
+        hub_io.commit_to_hub([CommitOperationAdd("a.txt", b"a")], "Add a", parent=parent)
+    assert fake.pulls(settings.RESULTS_DATASET) == []

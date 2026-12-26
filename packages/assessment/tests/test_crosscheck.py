@@ -206,12 +206,12 @@ def test_the_command_downloads_a_revision_and_fails_on_a_broken_promise(
 ) -> None:
     asked = []
     monkeypatch.setattr(published, "load_legends", lambda _: {"eunis": legend})
-    monkeypatch.setattr(published.hub, "snapshot", lambda *args, **options: asked.append((args, options)))
+    monkeypatch.setattr(published.Hub, "snapshot", lambda _, *args, **options: asked.append((args, options)))
     command = ["crosscheck", "--folder", str(release), "--revision", "refs/pr/7"]
     assert CliRunner().invoke(cli.app, command).exit_code == 0
     [((repo, patterns), options)] = asked
     assert repo == settings.RESULTS_DATASET
     assert {"README.md", "**/llm/predictions.parquet"} <= set(patterns)
-    assert options == {"revision": "refs/pr/7", "local_dir": release}
+    assert options == {"revision": "refs/pr/7", "dest": release}
     (release / "README.md").write_text("")
     assert CliRunner().invoke(cli.app, command).exit_code == 1

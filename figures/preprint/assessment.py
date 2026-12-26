@@ -19,11 +19,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from pampa_assessment import hub
 from pampa_assessment.comparison.figures import WHITE, by_k_chart, held_out_panels, texts_chart
 from pampa_assessment.root_card import ROOT_POOLS, SMALL_FILES, hub_variant
 from pampa_assessment.worldmap import split_panels
 from pampa_common import worldmap
+from pampa_common.hub import Hub
 from release import RELEASES, record, revision
 from style import INTER, style
 
@@ -33,11 +33,11 @@ DRAWN = ("evals_landuse_translation.pdf", "evals_heldout_regions.pdf", "evals_kn
 def main(out: Path) -> None:
     """Download the small files once, then draw the charts into ``out``."""
     with tempfile.TemporaryDirectory() as tmp, style(INTER):
-        snap = hub.snapshot(
+        snap = Hub().snapshot(
             RELEASES["assessment"]["repo"],
             SMALL_FILES,
             revision=revision("assessment"),
-            local_dir=Path(tmp),
+            dest=Path(tmp),
         )
         pools = [hub_variant(snap / name, name) for name in ROOT_POOLS if (snap / name).is_dir()]
         for chart, name in ((texts_chart, "evals_landuse_translation"), (by_k_chart, "evals_knn_llm")):
