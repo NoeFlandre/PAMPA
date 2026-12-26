@@ -14,7 +14,8 @@ photo is dropped: each check is a boolean column of the `flags` table (see `shap
 - `at_sea`: more than SEA_KM from the Natural Earth coast (`sea_km`; 0 on land).
 - `aircraft_view`, `not_photo`: the caption says the photo was taken from an aircraft, or is not a photograph
   (a map, drawing, scan...). Null when the photo has no caption.
-- `bad_timestamp`: `captured_at` is missing, unreadable, after the run, or a camera default date.
+- `bad_timestamp`: `captured_at` is missing, unreadable, after the run, before the first
+  photograph, or a camera default date.
 
 Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos location  (see `shape.locate`)
 """
@@ -22,6 +23,7 @@ Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos location  (see `shape.
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -33,7 +35,7 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
-    from shapely import MultiPolygon
+    from shapely import MultiPolygon, STRtree
 
 
 KEYS = ["platform", "photo_id"]
@@ -45,7 +47,12 @@ COARSE_DECIMALS = 2
 STACK_MIN = 10
 SEA_KM = 20.0
 KM_PER_DEGREE = 111.2
+FULL_TURN = 360  # degrees of longitude
 DEFAULT_DATES = ("1970-01-01", "1980-01-01", "2000-01-01", "1989-05-29")
+# The year of Niépce's view from the window at Le Gras, the oldest surviving photograph: no photo is older.
+FIRST_PHOTOGRAPH = date(1826, 1, 1)
+# A UTC timestamp as the platforms write it, such as "2020-05-01T10:00:00Z" or "2020-05-01 10:00:00.5".
+_UTC = r"^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)(?:\.\d+)?Z?$"
 CAPTIONER = layout.GEMMA
 AIRCRAFT_PHRASES = (
     r"(from|through) (an?|the) (airplane|aircraft|plane|airliner|jet)\b",
@@ -108,12 +115,9 @@ def null_or_zero(lat: pl.Expr, lon: pl.Expr) -> pl.Expr:
 
 
 def seconds(captured_at: pl.Expr) -> pl.Expr:
-    """Epoch seconds of a timestamp with a time of day; null for a date alone or an unreadable one."""
-    return (
-        pl.when(captured_at.str.len_chars() > len("2000-01-01"))
-        .then(captured_at.str.to_datetime(strict=False, time_zone="UTC").dt.epoch("s"))
-        .otherwise(None)
-    )
+    """Epoch seconds of a UTC timestamp with a time of day; null for a date alone or an unreadable one."""
+    written = captured_at.str.replace(_UTC, "$1 $2")
+    return written.str.to_datetime("%Y-%m-%d %H:%M:%S", strict=False, time_zone="UTC").dt.epoch("s")
 
 
 def jumps(seconds: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
@@ -126,6 +130,7 @@ def jumps(seconds: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
             break
         later = close + lag
         d_lat, d_lon = np.abs(lat[close] - lat[later]), np.abs(lon[close] - lon[later])
+        d_lon = np.minimum(d_lon, FULL_TURN - d_lon)  # the short way, across the antimeridian or not
         jump = ((d_lat < SAME_DEGREES) & (d_lon > JUMP_DEGREES)) | (
             (d_lon < SAME_DEGREES) & (d_lat > JUMP_DEGREES)
         )
@@ -148,13 +153,16 @@ def track_jumps(photos: pl.DataFrame) -> pl.DataFrame:
 
 
 def bad_timestamp(captured_at: pl.Expr, now: datetime) -> pl.Expr:
-    """Missing, unreadable, later than `now`, or a camera default date, judged on the date alone.
+    """Missing, unreadable, later than `now`, before `FIRST_PHOTOGRAPH`, or a camera default date.
+
+    It is judged on the date alone.
 
     The date alone reads both the full timestamps of most platforms and the bare dates of iNaturalist.
     """
     day = captured_at.str.slice(0, len("2000-01-01"))
     parsed = day.str.to_date("%Y-%m-%d", strict=False)
-    return parsed.is_null() | (parsed > pl.lit(now.date())) | day.is_in(DEFAULT_DATES)
+    possible = parsed.is_between(FIRST_PHOTOGRAPH, now.date())
+    return parsed.is_null() | ~possible | day.is_in(DEFAULT_DATES)
 
 
 def caption_flags(captions: pl.LazyFrame) -> pl.LazyFrame:
@@ -165,21 +173,37 @@ def caption_flags(captions: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
+def _coast_km(lat: np.ndarray, lon: np.ndarray, coasts: STRtree) -> np.ndarray:
+    """Distance in km from each point off land to the nearest of `coasts`, on a local flat plane."""
+    import shapely
+
+    points = shapely.points(lon, lat)
+    nearest = coasts.geometries[coasts.query_nearest(points, all_matches=False)[1]]
+    ends = shapely.get_coordinates(shapely.shortest_line(points, nearest)).reshape(-1, 2, 2)
+    d_lat = ends[:, 1, 1] - ends[:, 0, 1]
+    d_lon = (ends[:, 1, 0] - ends[:, 0, 0]) * np.cos(np.radians(ends[:, 0, 1]))
+    return np.hypot(d_lat, d_lon) * KM_PER_DEGREE
+
+
 def sea_km(lat: np.ndarray, lon: np.ndarray, land: MultiPolygon) -> np.ndarray:
-    """Distance in km from each point to the nearest land (0 on land), approximated on a local flat plane."""
+    """Distance in km from each point to the nearest land, 0 on land and NaN without coordinates.
+
+    It is measured on a local flat plane. A point closer to ±180° than to the land on its side is also
+    measured from the other side, a full turn away.
+    """
     import shapely
 
     shapely.prepare(land)
-    distance = np.zeros(len(lat))
-    off = np.flatnonzero(~shapely.intersects_xy(land, lon, lat))
+    known = np.isfinite(lat) & np.isfinite(lon)
+    distance = np.where(known, 0.0, np.nan)
+    off = np.flatnonzero(known & ~shapely.intersects_xy(land, lon, lat))
     if off.size:
-        parts = shapely.get_parts(land)
-        points = shapely.points(lon[off], lat[off])
-        nearest = shapely.STRtree(parts).query_nearest(points, all_matches=False)[1]
-        ends = shapely.get_coordinates(shapely.shortest_line(points, parts[nearest])).reshape(-1, 2, 2)
-        d_lat = ends[:, 1, 1] - ends[:, 0, 1]
-        d_lon = (ends[:, 1, 0] - ends[:, 0, 0]) * np.cos(np.radians(ends[:, 0, 1]))
-        distance[off] = np.hypot(d_lat, d_lon) * KM_PER_DEGREE
+        coasts = shapely.STRtree(shapely.get_parts(land))
+        distance[off] = _coast_km(lat[off], lon[off], coasts)
+        to_edge = (FULL_TURN / 2 - np.abs(lon[off])) * np.cos(np.radians(lat[off])) * KM_PER_DEGREE
+        edge = off[to_edge < distance[off]]
+        other_side = _coast_km(lat[edge], lon[edge] - np.copysign(FULL_TURN, lon[edge]), coasts)
+        distance[edge] = np.minimum(distance[edge], other_side)
     return distance
 
 
@@ -209,7 +233,7 @@ def location_flags(
     jumped = track_jumps(photos).with_columns(jumped=pl.lit(value=True))
     return (
         photos.with_columns(
-            sea_km=pl.Series(distance),
+            sea_km=pl.Series(distance).fill_nan(None),
             pile=pl.len().over("platform", lat.round(6), lon.round(6)).cast(pl.Int32),
         )
         .join(jumped, on=KEYS, how="left")
