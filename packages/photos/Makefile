@@ -1,6 +1,6 @@
 MUTATION_FLOOR := 0.92
 CLI := pampa_photos
-DATASET := NoeFlandre/PAMPA-Photos
+TABLES := pampa_photos.tables
 SKELETON := dataset/card.skeleton
 HAS_SPACE := 1
 JOB_ENVS := scripts/g5k/caption-env scripts/g5k/lfm-env

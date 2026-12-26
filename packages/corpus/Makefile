@@ -1,6 +1,6 @@
 MUTATION_FLOOR := 0.96
 CLI := pampa_corpus
-DATASET := NoeFlandre/PAMPA-Corpus
+TABLES := pampa_corpus.tables
 SKELETON := src/pampa_corpus/publish/templates/card.skeleton
 HAS_SPACE := 1
 HERO := corpus

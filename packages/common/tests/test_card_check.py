@@ -1,12 +1,15 @@
 import io
+import sys
+from types import ModuleType
 
 import polars as pl
 import pytest
 from fake_hub import CUT, serve
 
 from pampa_common import card_check as module
-from pampa_common.card_check import named_columns, patterns, problems, snippets, table_files, unmatched
+from pampa_common.card_check import column_tables, patterns, snippets, table_files, types, unmatched
 from pampa_common.skeleton import skeleton
+from pampa_common.tables import WITH_TYPE, Column, Dataset, Field, Table, card_table
 
 CARD = """---
 configs:
@@ -55,9 +58,45 @@ FILES = [
     "labels/d.parquet",
 ]
 COLUMNS = {
-    "data/a/train-00000-of-00002.parquet": ["id", "lat", "lon"],
-    "labels/d.parquet": ["id", "decision"],
+    "data/a/train-00000-of-00002.parquet": {"id": "string", "lat": "float64", "lon": "float64"},
+    "labels/d.parquet": {"id": "string", "decision": "string"},
 }
+ROW = Field("the row", Column("id", "string"))
+PLACE = Field("where (`way/1`)", Column("lat", "float64"), Column("lon", "float64"))
+DECISION = Field("`yes` or `no`", Column("decision", "string", values=("yes", "no")))
+DATASET = Dataset(
+    REPO,
+    (
+        Table("all", ("data/*/*.parquet",), "One row per sentence", (ROW, PLACE)),
+        Table("labels", ("labels/*.parquet",), "One row per label", (ROW, DECISION)),
+    ),
+    (card_table((ROW, PLACE), WITH_TYPE), card_table((DECISION,), ("column", "meaning"))),
+)
+
+
+def problems(card: str, files=FILES, columns=COLUMNS) -> list[str]:
+    return module.problems(card, files, columns.__getitem__, DATASET)
+
+
+@pytest.fixture
+def hub(monkeypatch):
+    """Publish a card on a fake Hub, beside the files and the module that describes them."""
+    described = ModuleType("described")
+    vars(described)["DATASET"] = DATASET
+    monkeypatch.setitem(sys.modules, "described", described)
+    kinds = {"string": pl.String(), "float64": pl.Float64()}
+
+    def file(name: str) -> bytes:
+        rows = io.BytesIO()
+        schema = {column: kinds[kind] for column, kind in COLUMNS.get(name, {}).items()}
+        pl.DataFrame(schema=schema).write_parquet(rows)
+        return rows.getvalue()
+
+    with serve(monkeypatch) as fake:
+        fake.fail("file", 503, CUT)
+        yield lambda card: fake.publish(
+            REPO, {name: file(name) for name in FILES} | {"README.md": card.encode()}
+        )
 
 
 def test_patterns_read_every_form_of_data_files() -> None:
@@ -96,8 +135,8 @@ def test_a_double_star_matches_any_depth_and_question_marks_one_character() -> N
     assert unmatched(configs, files) == ["config dot: no file matches v1.a.json"]
 
 
-def test_named_columns_come_from_field_and_column_tables_only() -> None:
-    assert named_columns(CARD) == ["id", "lat", "lon", "decision"]
+def test_column_tables_are_those_whose_first_header_is_field_or_column() -> None:
+    assert column_tables(CARD) == list(DATASET.card_tables)
 
 
 def test_table_files_reads_one_file_per_table() -> None:
@@ -120,75 +159,106 @@ def test_table_files_reads_one_file_per_table() -> None:
 
 
 def test_a_card_that_matches_its_files_has_no_problem() -> None:
-    assert problems(CARD, FILES, COLUMNS.__getitem__, repo=REPO) == []
+    assert problems(CARD) == []
 
 
-def test_a_documented_column_no_file_holds_is_a_problem() -> None:
-    card = CARD.replace("| `decision` |", "| `landuse` |")
-
-    assert problems(card, FILES, COLUMNS.__getitem__, repo=REPO) == [
-        "the card documents `landuse`, which no Parquet file holds"
+def test_a_line_of_the_card_that_the_description_does_not_make_is_a_problem() -> None:
+    assert problems(CARD.replace("| `decision` |", "| `landuse` |")) == [
+        "the card's column tables differ from tables.py: -| `decision` | `yes` or `no` |",
+        "the card's column tables differ from tables.py: +| `landuse` | `yes` or `no` |",
     ]
 
 
-def test_footers_stop_once_every_documented_column_is_found() -> None:
-    # A repository can hold thousands of tables: footers are read only until every documented column is seen.
-    card = CARD.replace("| `decision` |", "| `lat` |")
-    read: list[str] = []
+def test_a_column_that_the_card_leaves_out_is_a_problem() -> None:
+    assert problems(CARD.replace("| `id` | string | the row |\n", "")) == [
+        "the card's column tables differ from tables.py: -| `id` | string | the row |"
+    ]
 
-    def columns_of(file: str) -> list[str]:
-        read.append(file)
-        return COLUMNS[file]
 
-    assert problems(card, FILES, columns_of, repo=REPO) == []
-    assert read == ["data/a/train-00000-of-00002.parquet"]
+def test_a_file_that_differs_from_its_description_is_a_problem() -> None:
+    labels = {"id": "int64", "new": "bool"}
+
+    assert problems(CARD, columns=COLUMNS | {"labels/d.parquet": labels}) == [
+        "table labels: `id` is int64, described as string (in labels/d.parquet)",
+        "table labels: `decision` (string) is missing (in labels/d.parquet)",
+        "table labels: `new` (bool) is not described (in labels/d.parquet)",
+    ]
+
+
+def test_a_difference_that_many_folders_share_is_reported_once() -> None:
+    first, second = "data/a/train-00000-of-00002.parquet", "data/b/train-00000-of-00001.parquet"
+    columns = COLUMNS | {file: {"id": "string", "lat": "float64"} for file in (first, second)}
+
+    assert problems(CARD, [*FILES, second], columns) == [
+        f"table all: `lon` (float64) is missing (in {first})"
+    ]
+
+
+def test_a_config_whose_files_no_table_describes_is_a_problem() -> None:
+    card = CARD.replace("path: data/*/*.parquet", "path: '**/*.parquet'")
+
+    assert problems(card) == ["config all: tables.py describes no table with its files"]
+
+
+def test_a_config_may_load_a_part_of_a_table() -> None:
+    assert problems(CARD.replace("path: data/*/*.parquet", "path: data/a/*.parquet")) == []
+
+
+def test_a_described_table_without_files_is_a_problem() -> None:
+    card = CARD.replace('data_files="labels/*.parquet"', "data_files=FILES")
+
+    assert problems(card, [file for file in FILES if not file.startswith("labels/")]) == [
+        "table labels: no file matches the files tables.py gives"
+    ]
+
+
+def test_types_are_written_as_a_description_writes_them() -> None:
+    schema = {
+        "a": pl.String(),
+        "b": pl.Boolean(),
+        "c": pl.List(pl.UInt16()),
+        "d": pl.Array(pl.Float32(), 4),
+        "e": pl.Struct({"bytes": pl.Binary(), "path": pl.String()}),
+    }
+
+    assert types(schema.items()) == {
+        "a": "string",
+        "b": "bool",
+        "c": "list[uint16]",
+        "d": "list[float32, 4]",
+        "e": "struct[bytes: binary, path: string]",
+    }
 
 
 def test_a_config_without_files_is_a_problem() -> None:
     card = CARD.replace("path: data/*/*.parquet", "path: gone/*.parquet")
 
-    assert problems(card, FILES, COLUMNS.__getitem__, repo=REPO) == [
-        "config all: no file matches gone/*.parquet"
-    ]
+    assert problems(card) == ["config all: no file matches gone/*.parquet"]
 
 
-@pytest.fixture
-def publish(monkeypatch):
-    """Publish a card on a fake Hub, beside the files that it describes."""
+def test_main_reports_each_problem_and_fails(hub, capsys) -> None:
+    hub(CARD + "\n| Column |\n|---|\n")
 
-    def files(name: str) -> bytes:
-        rows = io.BytesIO()
-        pl.DataFrame(schema=COLUMNS.get(name, [])).write_parquet(rows)
-        return rows.getvalue()
-
-    with serve(monkeypatch) as fake:
-        fake.fail("file", 503, CUT)
-        yield lambda card: fake.publish(
-            REPO, {name: files(name) for name in FILES} | {"README.md": card.encode()}
-        )
+    assert module.main(["described"]) == 1
+    assert capsys.readouterr().out == (
+        "me/data: the card's column tables differ from tables.py: +| Column |\n"
+        "me/data: the card's column tables differ from tables.py: +|---|\n"
+    )
 
 
-def test_main_reports_each_problem_and_fails(publish, capsys) -> None:
-    card = CARD.replace("| `decision` |", "| `landuse` |")
-    publish(card)
+def test_main_passes_a_matching_card(hub, capsys) -> None:
+    hub(CARD)
 
-    assert module.main([REPO]) == 1
-    assert capsys.readouterr().out == "me/data: the card documents `landuse`, which no Parquet file holds\n"
-
-
-def test_main_passes_a_matching_card(publish, capsys) -> None:
-    publish(CARD)
-
-    assert module.main([REPO]) == 0
+    assert module.main(["described"]) == 0
     assert capsys.readouterr().out == "me/data: the card matches its files\n"
 
 
-def test_main_compares_the_card_with_its_skeleton_snapshot(publish, capsys, tmp_path) -> None:
-    publish(CARD.replace("### Fields", "### Columns"))
+def test_main_compares_the_card_with_its_skeleton_snapshot(hub, capsys, tmp_path) -> None:
+    hub(CARD.replace("### Fields", "### Columns"))
     snapshot = tmp_path / "card.skeleton"
     snapshot.write_text(skeleton(CARD), encoding="utf-8")
 
-    assert module.main([REPO, "--skeleton", str(snapshot)]) == 1
+    assert module.main(["described", "--skeleton", str(snapshot)]) == 1
     out = capsys.readouterr().out
     assert "me/data: the card's structure changed: -### Fields" in out
     assert "me/data: the card's structure changed: +### Columns" in out
@@ -241,9 +311,7 @@ def test_a_python_snippet_that_does_not_parse_is_a_problem() -> None:
 def test_snippet_problems_are_card_problems() -> None:
     card = CARD.replace('"me/data", "all"', '"me/data", "fra_Latn"')
 
-    assert problems(card, FILES, COLUMNS.__getitem__, repo=REPO) == [
-        "a snippet loads config fra_Latn, which the card does not declare"
-    ]
+    assert problems(card) == ["a snippet loads config fra_Latn, which the card does not declare"]
 
 
 def test_an_argument_the_snippet_computes_is_not_checked() -> None:
@@ -285,17 +353,19 @@ load_dataset("me/data", "gone")
 
 
 def test_a_card_without_configs_or_snippets_has_no_problem() -> None:
-    assert problems("# A dataset\n", FILES, COLUMNS.__getitem__, repo=REPO) == []
+    dataset = Dataset(REPO, DATASET.tables)
+
+    assert module.problems("# A dataset\n", FILES, COLUMNS.__getitem__, dataset) == []
 
 
-def test_main_reports_file_and_structure_problems_together(publish, capsys, tmp_path) -> None:
-    publish(CARD.replace("| `decision` |", "| `landuse` |").replace("# A dataset", "# A corpus"))
+def test_main_reports_file_and_structure_problems_together(hub, capsys, tmp_path) -> None:
+    hub(CARD.replace("path: data/*/*.parquet", "path: gone/*.parquet").replace("# A dataset", "# A corpus"))
     snapshot = tmp_path / "card.skeleton"
     snapshot.write_text(skeleton(CARD), encoding="utf-8")
 
-    assert module.main([REPO, "--skeleton", str(snapshot)]) == 1
+    assert module.main(["described", "--skeleton", str(snapshot)]) == 1
     assert capsys.readouterr().out.splitlines() == [
-        "me/data: the card documents `landuse`, which no Parquet file holds",
+        "me/data: config all: no file matches gone/*.parquet",
         "me/data: the card's structure changed: -# A dataset",
         "me/data: the card's structure changed: +# A corpus",
     ]
