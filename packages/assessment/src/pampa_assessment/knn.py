@@ -259,7 +259,8 @@ def build_sets(
     sample = _with_gold(sample, legend)
     parts = split(sample, area)
     filled = fill_by_text(sample.select("id", "text"), vectors) if by_text else vectors.select("id", "vector")
-    train, test = parts.train.join(filled, on="id"), parts.test.join(filled, on="id")
+    # In the sample's order: the search gives a tie to the earlier row, so a rerun finds the same neighbours.
+    train, test = (rows.join(filled, on="id", maintain_order="left") for rows in (parts.train, parts.test))
     missing = parts.test.height - test.height
     if missing:
         noun = "text has" if missing == 1 else "texts have"
@@ -284,7 +285,7 @@ def evaluate(
     ks: Sequence[int] = KS,
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Return the predictions per test row and k, and each test row's neighbours."""
-    found, similarities = nearest(_matrix(test), _matrix(train), max(ks))
+    found, similarities = nearest(matrix(test), matrix(train), max(ks))
     predictions = predict(test, train, found, ks, VOTE_SHARE)
     neighbours = pl.DataFrame(
         {
@@ -307,7 +308,7 @@ def _with_gold(frame: pl.DataFrame, legend: Legend) -> pl.DataFrame:
     return frame.with_columns(pl.Series("gold_identifiers", gold, dtype=pl.List(pl.String)))
 
 
-def _matrix(frame: pl.DataFrame) -> np.ndarray:
+def matrix(frame: pl.DataFrame) -> np.ndarray:
     """Return the ``vector`` column as one 2-D float32 array.
 
     Stored as fixed-width arrays, or as lists of one width (the photo shards).
