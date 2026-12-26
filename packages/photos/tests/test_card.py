@@ -412,11 +412,14 @@ def test_the_card_opens_with_the_pipeline_drawing_and_the_explorer_space():
 def test_the_card_front_matter_opens_with_every_photo_as_its_default_config():
     front = yaml.safe_load((card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8").split("---\n", 2)[1])
     assert front["size_categories"] == ["1M<n<10M"]
-    first = front["configs"][0]
-    assert first == {"config_name": "photos", "data_files": "data/*/*.parquet", "default": True}
-    names = [config["config_name"] for config in front["configs"]]
-    platforms = names[1 : names.index("index")]
-    assert platforms == sorted(platforms)
+    first, *rest = front["configs"]
+    assert (first["config_name"], first["default"]) == ("photos", True)
+    names = [config["config_name"] for config in rest]
+    platforms = rest[: names.index("index")]
+    assert names[: len(platforms)] == sorted(names[: len(platforms)])
+    # The Hub preview opens on the first folder: Wikimedia, whose images can all be shown.
+    assert first["data_files"][0] == "data/wikimedia/*.parquet"
+    assert sorted(first["data_files"]) == [config["data_files"] for config in platforms]
 
 
 def test_the_card_links_the_assessment_and_ends_with_its_citation():
