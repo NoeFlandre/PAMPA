@@ -53,3 +53,19 @@ updates:
     groups:
       drawings:
         patterns: ["*"]
+  # The starting images of the job images, locked by digest. Monthly: each update rebuilds several GB of layers.
+  - package-ecosystem: docker
+    directories: [/packages/assessment, /packages/corpus, /packages/photos]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      images:
+        patterns: ["*"]
+    # Updated by hand: a new Python or CUDA version must suit the locked libraries. Their rebuilds still come.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: nvidia/cuda
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

@@ -1,18 +1,23 @@
-# syntax=docker/dockerfile:1
 # Runtime image of the Grid'5000 jobs (scripts/g5k), pushed by CI (.github/workflows/image.yml) to
 # cr.hf.co/noeflandre/pampa-assessment, tagged with the commit it was built from: the package with
 # the gpu (vLLM), labelling and tracking extras. Model weights are not included: jobs download them at the
 # revisions pinned in settings.py.
 #   docker build -t pampa-assessment -f packages/assessment/Dockerfile packages   # from the repository root
-FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
+FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
 
-FROM python:3.13-slim-trixie AS base
-COPY --from=uv /uv /usr/local/bin/uv
+FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS system
 # The controller reaches the other sites' frontends over ssh and gathers their results with rsync. Rasterio's
 # GDAL needs libexpat, and vLLM's Triton compiles its CUDA driver module with gcc when an engine starts.
-RUN apt-get update \
+# The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
+# same versions. When the nightly Audit workflow reports a flaw with a fix, move the day forward.
+ARG APT_DAY=20261226T000000Z
+RUN echo "APT::Snapshot \"$APT_DAY\";" > /etc/apt/apt.conf.d/50snapshot \
+    && apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends openssh-client rsync libexpat1 gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
+
+FROM system AS base
+COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH
 
