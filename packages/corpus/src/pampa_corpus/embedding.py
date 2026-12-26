@@ -59,12 +59,12 @@ Encode = Callable[[list[str]], np.ndarray]
 
 
 def pending(bucket: Bucket) -> str:
-    """The dispatcher's work item (``pampa_common.dispatch``) of the embedding job."""
+    """The launcher's work item (``pampa_common.dispatch``) of the embedding job."""
     return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB)
 
 
 def torch_dtype(dtype: str | None) -> str:
-    """bf16 as for ``embeddings``; float32 where the dispatcher reports no bf16 (float16 may overflow)."""
+    """bf16 as for ``embeddings``; float32 where the launcher reports no bf16 (float16 may overflow)."""
     return "float32" if dtype == "float16" else "bfloat16"
 
 

@@ -134,7 +134,7 @@ PR=<n> bash scripts/g5k/card_render_job.sh        # CPU job, last: the card, its
 vectors can be planned, embedded and committed while the translation runs; the last `embed_plan_job.sh` and
 `embed_fill_job.sh` then do only `embeddings_en`, since a folder already planned is not planned again.
 
-The GPU dispatcher (`configs/embed.toml`) asks `embed-pending` which work shards are still in the bucket, and
+The launcher (`configs/embed.toml`) asks `embed-pending` which work shards are still in the bucket, and
 starts one `embed-work` job per free GPU until none is left.
 
 `translate-fill` (`pampa_corpus.translate.fill`) gives the four columns to the rows with none and leaves every other
@@ -287,7 +287,7 @@ Everything runs on Grid'5000; working files live in a private Hub bucket.
 pull request ──translate-plan──▶ bucket work/<unit>/<n>.parquet   distinct (language, text) to translate
    (CPU job)                     bucket routes/<unit>.parquet       website rows GlotLID reassigns
                                  bucket plan/<unit>.json            counts
-             ──translate-work──▶ bucket results/<unit>/<n>.parquet  one GPU job per free GPU (dispatcher),
+             ──translate-work──▶ bucket results/<unit>/<n>.parquet  one GPU job per free GPU (launcher),
    (GPU jobs)                                                       work shards deleted once translated
              ──translate-fill──▶ the data files with those rows, in one commit to the pull request
    (CPU job)
@@ -307,15 +307,14 @@ mkdir -p ~/pampa-logs/PAMPA-Corpus && cd ~
 oarsub -q abaca -n pampa-convert -p "gpu_count=0 AND memnode>=98304" -l nodes=1,walltime=1:30 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err \
   "bash <repo>/scripts/g5k/convert_model.sh"
 oarsub -q abaca -n pampa-plan -p "gpu_count=0" -l nodes=1,walltime=6:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/plan_job.sh"
-# GPU jobs on every site until no work shard is left (the GPU dispatcher of packages/common)
-oarsub -q abaca -n dispatch -p "gpu_count=0" -l nodes=1,walltime=1:00 \
-  "bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh <repo>/configs/translate.toml"
+# GPU jobs on every site until no work shard is left (the launcher of packages/common)
+bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start <repo>/configs/translate.toml
 # then
 oarsub -q abaca -n pampa-fill -p "gpu_count=0" -l nodes=1,walltime=4:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/translate_fill_job.sh"
 ```
 
 `<repo>` is the path of this package on the Grid'5000 site (`~/pampa-src`, a link into the clone
-`~/pampa-repo` that `scripts/g5k/site_setup.sh` makes). The dispatcher and its settings
+`~/pampa-repo` that `scripts/g5k/site_setup.sh` makes). The launcher and its settings
 (`configs/translate.toml`, `configs/embed.toml`) are described in
 [pampa-common's docs](https://noeflandre.github.io/PAMPA/common/dispatch/).
 

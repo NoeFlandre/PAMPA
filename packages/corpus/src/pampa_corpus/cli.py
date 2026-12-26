@@ -78,7 +78,7 @@ def translate_recheck(scratch: Scratch = Path("/tmp/pampa-recheck"), workers: Wo
 
 @app.command("translate-pending")
 def translate_pending() -> None:
-    """Work items for the GPU dispatcher (pampa_common.dispatch): the work shards left in the bucket."""
+    """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
     typer.echo(translation.pending(Bucket()))
 
 
@@ -121,7 +121,7 @@ def embed_plan(
 
 @app.command("embed-pending")
 def embed_pending() -> None:
-    """Work items for the GPU dispatcher (pampa_common.dispatch): the work shards left in the bucket."""
+    """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
     typer.echo(embedding.pending(Bucket(embedding.BUCKET)))
 
 
