@@ -37,7 +37,19 @@ COPY photos/pyproject.toml photos/README.md photos/LICENSE photos/
 COPY photos/src photos/src
 RUN uv build --wheel --out-dir /dist common && uv build --wheel --out-dir /dist photos
 
-FROM base
+FROM base AS runtime
 COPY --from=deps /opt/venv /opt/venv
 RUN --mount=from=wheel,source=/dist,target=/dist uv pip install --python /opt/venv --no-deps /dist/*.whl
 CMD ["python", "-m", "pampa_photos"]
+
+# CI builds this stage before it publishes the image: everything the jobs load must load, without the network and as
+# an ordinary user, as on Grid'5000. `docker build --target test` runs it by hand.
+FROM runtime AS test
+COPY common/shared/check_image.py /check_image.py
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
+USER nobody
+RUN --network=none python /check_image.py pampa_photos torch transformers:AutoModel transformers:AutoProcessor \
+    && python -m pampa_photos --help > /dev/null
+
+# The published image: the last stage, which a build makes by default.
+FROM runtime
