@@ -50,6 +50,12 @@ def test_hub_token_falls_back_to_the_hub_cache(tmp_path: Path) -> None:
     assert hub_token(tmp_path).stdout == "hf_cache\n"
 
 
+def test_hub_token_fails_when_there_is_none(tmp_path: Path) -> None:
+    missing = hub_token(tmp_path)
+    assert (missing.returncode != 0, missing.stdout) == (True, "")
+    assert "no Hub token" in missing.stderr
+
+
 def git(repo: Path, *args: str) -> str:
     command = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args]
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()

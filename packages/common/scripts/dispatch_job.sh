@@ -5,11 +5,13 @@
 #     "bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh ~/pampa-src/configs/translate.toml"
 # Everything it installs lives in node-local /tmp and is deleted when it ends. The project's ``pending``
 # command may keep its own files in $DISPATCH_SCRATCH. Logs: ~/pampa-logs/dispatch/<config>.log.
+# After 5 dispatchers in a row that failed within 10 minutes of their start, the last one is not resubmitted.
 set -uo pipefail
 CONFIG="${1:?config file}"
 COMMON="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$HOME/pampa-logs/dispatch"
 LOG="$LOGS/$(basename "$CONFIG" .toml).log"
+FAILS="$LOGS/$(basename "$CONFIG" .toml).failures"
 export DISPATCH_SCRATCH="/tmp/pampa-dispatch-${OAR_JOB_ID:-$$}"
 trap 'rm -rf "$DISPATCH_SCRATCH"' EXIT
 mkdir -p "$LOGS" "$DISPATCH_SCRATCH"
@@ -20,6 +22,17 @@ timeout 3000 "$DISPATCH_SCRATCH/uv/bin/uv" run --project "$COMMON" --frozen --no
   python -m pampa_common.dispatch run "$CONFIG" >> "$LOG" 2>&1
 status=$?
 echo "dispatcher stopped ($status): $(date)" >> "$LOG"
+if [ "$status" -ne 0 ] && [ "$SECONDS" -lt 600 ]; then
+  count=$(($(cat "$FAILS" 2>/dev/null || echo 0) + 1))
+  echo "$count" > "$FAILS"
+  if [ "$count" -ge 5 ]; then
+    echo "5 dispatchers in a row stopped at once: fix the cause above and submit again" >> "$LOG"
+    rm -f "$FAILS"
+    exit 1
+  fi
+else
+  rm -f "$FAILS"
+fi
 if [ "$status" -eq 0 ]; then
   echo "nothing pending; not resubmitting" >> "$LOG"
   exit 0
