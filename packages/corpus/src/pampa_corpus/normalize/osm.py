@@ -38,11 +38,9 @@ def polygon_id(osm_type: pl.Expr, osm_id: pl.Expr) -> pl.Expr:
 
 
 def primary_tag(tags_json: pl.Expr) -> pl.Expr:
-    """``key=value`` of the first ``PRIMARY_KEYS`` key present in a JSON tag object."""
-    return pl.coalesce(
-        pl.concat_str(pl.lit(f"{key}="), tags_json.str.extract(f'"{key}":\\s*"([^"]*)"'))
-        for key in PRIMARY_KEYS
-    )
+    """``key=value`` of the first ``PRIMARY_KEYS`` key present in a JSON tag object, the value as tagged."""
+    tags = tags_json.str.json_decode(pl.Struct(dict.fromkeys(PRIMARY_KEYS, pl.String)))
+    return pl.coalesce(pl.concat_str(pl.lit(f"{key}="), tags.struct.field(key)) for key in PRIMARY_KEYS)
 
 
 def has_letters(text: pl.Expr, minimum: int = 2) -> pl.Expr:

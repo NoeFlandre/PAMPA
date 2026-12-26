@@ -10,6 +10,7 @@ from pampa_corpus.normalize.languages import UNDETERMINED, normalize
         ("zxx_Zxxx", "glotlid", "zxx_Zxxx"),
         ("spa", "glotlid", UNDETERMINED),
         ("fra", "iso639_3", "fra_Latn"),
+        ("01", "iso639_3", UNDETERMINED),
         ("ita", "iso639_3", "ita_Latn"),
         ("rus", "iso639_3", "rus_Cyrl"),
         ("arb", "iso639_3", "arb_Arab"),

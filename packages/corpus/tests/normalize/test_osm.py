@@ -1,8 +1,12 @@
+import json
 from typing import Any
 
 import polars as pl
+from hypothesis import given
+from hypothesis import strategies as st
 
 from pampa_corpus.normalize.osm import (
+    PRIMARY_KEYS,
     has_letters,
     polygon_id,
     primary_tag,
@@ -58,3 +62,13 @@ def test_has_letters():
 
 def test_has_letters_custom_minimum():
     assert _eval(has_letters(pl.col("t"), 1), t=["a", "1"]) == [True, False]
+
+
+_KEYS = st.sampled_from([*PRIMARY_KEYS[:4], "name", "old:landuse"]) | st.text(max_size=6)
+_VALUES = st.text(max_size=12) | st.text('\\"\n\t:{}', max_size=8)
+
+
+@given(st.dictionaries(_KEYS, _VALUES, max_size=5), st.booleans())
+def test_primary_tag_gives_the_value_as_it_was_tagged(tags, ascii_only):
+    expected = next((f"{key}={tags[key]}" for key in PRIMARY_KEYS if key in tags), None)
+    assert _eval(primary_tag(pl.col("j")), j=[json.dumps(tags, ensure_ascii=ascii_only)]) == [expected]
