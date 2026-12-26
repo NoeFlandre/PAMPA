@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 LOGS = "pampa-logs/PAMPA-Assessment"  # every PAMPA package logs under ~/pampa-logs/<name>
 WALLTIME = timedelta(hours=3)
+ITEM_GB = 0.001  # the answers to 250 sentences: 0.2 MB on average in the largest published run
 
 # The Abaca clusters that accept this account's jobs (the others answer "only besteffort") with bfloat16
 # (Ampere or newer) and room for the 18 GB model: at least 40 GB, except Grenoble's 24 GB L4 (vercors16),
@@ -80,7 +81,14 @@ def project(name: str, root: str) -> Project:
         return f"GR_ROOT={root} bash {root}/code/scripts/g5k/worker.sh {minutes}"
 
     return Project(
-        name=name, root=root, logs=LOGS, pools=POOLS, limits=Limits(), walltime=WALLTIME, worker=worker
+        name=name,
+        root=root,
+        logs=LOGS,
+        pools=POOLS,
+        limits=Limits(),
+        walltime=WALLTIME,
+        item_gb=ITEM_GB,
+        worker=worker,
     )
 
 

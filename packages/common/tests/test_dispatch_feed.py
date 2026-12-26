@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -10,6 +11,7 @@ from pampa_common.dispatch.feed import Feeder, Limits, Project
 from pampa_common.dispatch.health import PAUSE_S
 from pampa_common.dispatch.launcher import Launcher
 from pampa_common.dispatch.oar import Job
+from pampa_common.dispatch.state import Tracked
 
 ITEMS = [f"flickr/shard-{n:05d}.parquet" for n in range(20)]
 LIMITS = Limits(abaca=10, besteffort=2, default=3, waiting_per_cluster=2, items_per_worker=1, queue_depth=2)
@@ -48,6 +50,7 @@ def make(grid, tmp_path):
             pools=pools,
             limits=limits,
             walltime=timedelta(hours=4),
+            item_gb=0.1,
             worker=lambda minutes: f"bash worker.sh {minutes}",
             prepare=prepare,
             version="v1" if prepare else None,
@@ -396,3 +399,61 @@ def test_a_worker_being_cancelled_does_not_count_and_is_not_cancelled_twice(make
     grid.room = {"nancy": 0.5}
     launcher.cycle(NIGHT)
     assert grid.cancelled == []
+
+
+def test_a_site_holds_no_more_items_than_its_home_has_room_for(make, grid):
+    """Three workers would keep 6 items. At 0.1 GB an item, 0.55 GB above the reserve hold 5."""
+    launcher = make(pools=(GRES, GRUSS))
+    launcher.cycle(NIGHT)
+    grid.start("nancy")
+    for number in list(grid.queue["nancy"])[3:]:
+        grid.end("nancy", number)
+    grid.room = {"nancy": 1.55}
+    launcher.cycle(NIGHT + minutes(1))
+    assert len(grid.site("nancy").snapshot()["queue"]) == 5
+    grid.site("nancy").claim("100")
+    launcher.cycle(NIGHT + minutes(2))
+    seen = grid.site("nancy").snapshot()
+    assert len(seen["queue"]) == 4  # and the one that is claimed
+    grid.room = {"nancy": 1.25}  # other files came in
+    launcher.cycle(NIGHT + minutes(3))
+    assert len(grid.site("nancy").snapshot()["queue"]) == 1
+
+
+def test_a_preparation_leaves_room_for_the_results_of_the_items_the_site_holds(make, grid, tmp_path):
+    launcher = make(pools=(GRES,), prepare="bash prepare.sh")
+    launcher.planner.project = replace(launcher.planner.project, prepare_gb=20.0)
+    launcher.status_file = tmp_path / "status.json"
+    launcher.state.jobs.append(Tracked(7, "nancy", "gres", "abaca", 3600, NIGHT.timestamp(), 0, started=True))
+    grid.add("nancy", Job(7, "p.gres", "Running", "abaca", 3600))
+    grid.site("nancy").enqueue(ITEMS[:1])
+    grid.site("nancy").claim("7")
+    grid.room = {"nancy": 21.05}
+    launcher.cycle(NIGHT)
+    assert grid.submitted == []
+    assert json.loads((tmp_path / "status.json").read_text())["full"] == ["nancy"]
+    grid.room = {"nancy": 21.35}
+    launcher.cycle(NIGHT + minutes(1))
+    assert grid.clusters() == ["nancy/prepare"]
+
+
+def test_a_site_being_prepared_gets_no_items(make, grid):
+    launcher = make(pools=(GRES,), prepare="bash prepare.sh")
+    for number, role in ((7, "gres"), (8, "prepare")):
+        launcher.state.jobs.append(
+            Tracked(number, "nancy", role, "abaca", 3600, NIGHT.timestamp(), 0, started=True)
+        )
+        grid.add("nancy", Job(number, f"p.{role}", "Running", "abaca", 3600))
+    grid.site("nancy").enqueue(ITEMS[:1])
+    launcher.cycle(NIGHT)
+    assert grid.site("nancy").snapshot()["queue"] == []
+
+
+def test_no_worker_is_added_beyond_those_whose_results_fit(make, grid):
+    """At 2 items of 0.1 GB a worker, 0.35 GB above the reserve is enough for one worker."""
+    grid.room = {"nancy": 1.35}
+    launcher = make(pools=(GRES, GRUSS))
+    launcher.cycle(NIGHT)
+    grid.start("nancy", next(iter(grid.queue["nancy"])))
+    launcher.cycle(NIGHT + minutes(1))
+    assert [job.state for job in grid.queue["nancy"].values()] == ["Running"]

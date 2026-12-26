@@ -7,13 +7,15 @@ queued on a site or claimed by a worker, and unassigned otherwise. Each cycle:
 * collects the outboxes (`Store`)
 * gives the items of ended workers back to their site's queue
 * takes back the queued items that are finished, and those beyond `queue_depth` per running worker of the
-  site, so idle and full sites never hold work that busy sites could do
+  site, so idle sites never hold work that busy sites could do. A site also holds no more items than its home
+  has room for, once each has its result (`item_gb`)
 * tops up the queue of every site with running workers
-* cancels the waiting workers of the full sites, those the work left does not need, newest first, and
-  default-queue workers that could cross 09:00
+* cancels the waiting workers of the sites without room for the items of one more worker, those the work left
+  does not need, newest first, and default-queue workers that could cross 09:00
 * submits workers while the work left gives each `items_per_worker` items: one per cluster of a prepared
   site, then a second one, up to `waiting_per_cluster` waiting jobs per cluster and the cap of each queue
-* submits the job that prepares a site, when the project has one and the site is not ready.
+* submits the job that prepares a site, when the project has one, the site is not ready and its home has room.
+  Meanwhile the site gets no items.
 
 A worker that ended without a finished item although there was work for it, or that never started, is a
 failure of its cluster.
@@ -80,6 +82,7 @@ class Project:
     pools: tuple[Pool, ...]
     limits: Limits
     walltime: timedelta
+    item_gb: float  # the size of the largest result
     worker: Callable[[int], str]
     prepare: str = ""
     version: str | None = None
@@ -108,6 +111,10 @@ class Shelf:
     stats: dict[str, int] = field(default_factory=dict)
     crashes: dict[str, int] = field(default_factory=dict)
     ready: str | None = None
+
+    def held(self) -> int:
+        """The items claimed by its workers."""
+        return sum(map(len, self.claimed.values()))
 
 
 @dataclass(frozen=True)
@@ -198,7 +205,7 @@ class Feeder:
     def plan(self, views: Mapping[str, View[Shelf]], state: State, now: datetime) -> Plan:
         """What to do now, on the sites that answered."""
         shelves = {site: views[site].seen for site in sorted(views)}
-        fed = _roomy(views)
+        fed = self._fed(views, state)
         work = _work(self.items, self.store.finished, shelves.values())
         workers = [job for job in _workers_on(views, state) if not job.cancelled]
         useful = math.ceil(work.left / self.project.limits.items_per_worker)
@@ -208,7 +215,8 @@ class Feeder:
         return Plan(
             done=False,
             given_up=sorted(work.given_up),
-            moves=self._moves(shelves, fed, state, work),
+            full=self._full(views, fed),
+            moves=self._moves(views, state, work),
             cancel=cancel,
             submit=[
                 *self._workers(fed, state, useful - len(workers), now),
@@ -224,24 +232,35 @@ class Feeder:
             for site, shelf in shelves.items()
             for move in self._orders(site, {"dequeue": shelf.queue, "forget-crashes": list(shelf.crashes)})
         ]
-        return Plan(done, sorted(work.given_up), moves if done else [], cancel)
+        return Plan(done, given_up=sorted(work.given_up), moves=moves if done else [], cancel=cancel)
 
     def _orders(self, site: str, items: Mapping[str, list[str]]) -> list[Move]:
         """The commands of a site's work folder that have items to work on."""
         return [Move(site, self.project.root, command, some) for command, some in items.items() if some]
 
-    def _moves(
-        self, shelves: Mapping[str, Shelf], fed: Container[str], state: State, work: _Work
-    ) -> list[Move]:
-        """Per site: the claims to give back, the queued items to take back, and those to add if `fed`."""
+    def _fits(self, view: View[Shelf]) -> float:
+        """How many items a site may hold, queued or claimed, so that all their results fit in its home."""
+        return view.spare_gb / self.project.item_gb
+
+    def _fed(self, views: Mapping[str, View[Shelf]], state: State) -> dict[str, Shelf]:
+        """The work folders of the sites with room for the items of one more worker."""
+        depth = self.project.limits.queue_depth
+        return {
+            site: view.seen
+            for site, view in views.items()
+            if self._fits(view) >= depth * (_running(site, state) + 1)
+        }
+
+    def _moves(self, views: Mapping[str, View[Shelf]], state: State, work: _Work) -> list[Move]:
+        """Per site: the claims to give back, the queued items to take back, and those to add."""
         left = iter(work.unassigned)
         moves: list[Move] = []
-        for site, shelf in shelves.items():
-            here = _workers_on({site}, state)
-            running = sum(job.started for job in here) if site in fed else 0
-            moves += _reclaim(site, self.project.root, shelf, here)
-            keep = self.project.limits.queue_depth * running
-            moves += self._refill(site, shelf.queue, work.done | work.given_up, keep, left)
+        for site, view in sorted(views.items()):
+            shelf = view.seen
+            fed = 0 if _preparing(site, state) else _running(site, state)
+            keep = min(self.project.limits.queue_depth * fed, self._fits(view) - shelf.held())
+            moves += _reclaim(site, self.project.root, shelf, _workers_on({site}, state))
+            moves += self._refill(site, shelf.queue, work.done | work.given_up, max(0, int(keep)), left)
         return moves
 
     def _refill(
@@ -283,13 +302,28 @@ class Feeder:
         )
         return Submission(pool.site, pool.cluster, request)
 
+    def _full(self, views: Mapping[str, View[Shelf]], fed: Container[str]) -> list[str]:
+        """The sites whose home has no room for one more worker, or for their preparation."""
+        return [
+            site
+            for site, view in sorted(views.items())
+            if site not in fed or not (self._ready(view.seen) or self._can_prepare(view))
+        ]
+
+    def _can_prepare(self, view: View[Shelf]) -> bool:
+        """Whether what the preparation adds fits beside the results of the items the site holds."""
+        items = len(view.seen.queue) + view.seen.held()
+        return view.spare_gb >= self.project.prepare_gb + items * self.project.item_gb
+
     def _preparations(
         self, views: Mapping[str, View[Shelf]], state: State, now: datetime
     ) -> list[Submission]:
-        """The job that prepares each site with room that is not ready, unless one is there or just failed."""
-        roomy = _roomy(views, self.project.prepare_gb)
-        unready = [site for site, shelf in roomy.items() if not self._ready(shelf)]
-        return [self._preparation(site, now) for site in unready if _may_prepare(site, state, now)]
+        """The job that prepares each site that needs it and has room, unless one is there or just failed."""
+        return [
+            self._preparation(site, now)
+            for site, view in sorted(views.items())
+            if not self._ready(view.seen) and self._can_prepare(view) and _may_prepare(site, state, now)
+        ]
 
     def _preparation(self, site: str, now: datetime) -> Submission:
         """A CPU node, in the Abaca queue when the site has Abaca pools."""
@@ -334,15 +368,17 @@ def _workers_on(sites: Container[str], state: State) -> list[Tracked]:
     return [job for job in state.jobs if job.site in sites and job.role != PREPARE]
 
 
-def _roomy(views: Mapping[str, View[Shelf]], size_gb: float = 0.0) -> dict[str, Shelf]:
-    """The work folders of the sites whose home can take this much more, sorted by site."""
-    return {site: view.seen for site, view in sorted(views.items()) if view.fits(size_gb)}
+def _running(site: str, state: State) -> int:
+    return sum(job.started for job in _workers_on({site}, state))
+
+
+def _preparing(site: str, state: State) -> bool:
+    return any(job.role == PREPARE for job in state.on(site).values())
 
 
 def _may_prepare(site: str, state: State, now: datetime) -> bool:
     """Whether no job prepares the site, and none failed to just now."""
-    busy = any(job.role == PREPARE for job in state.on(site).values())
-    return not busy and state.health.ok(f"{site}/{PREPARE}", now.timestamp())
+    return not _preparing(site, state) and state.health.ok(f"{site}/{PREPARE}", now.timestamp())
 
 
 def _reclaim(site: str, root: str, shelf: Shelf, here: list[Tracked]) -> list[Move]:

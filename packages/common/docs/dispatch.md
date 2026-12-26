@@ -15,9 +15,12 @@ submits it. It makes the same promises to every project:
 * **A silent site is left alone.** Its jobs are neither lost nor judged, and the other sites go on.
 * **A cluster that fails twice in a row** (OAR refuses the job, or the job dies without doing anything) is left
   alone for two hours, then tried again.
-* **A home is never filled.** Each cycle reads the storage quota of every site. A site with less than 1 GB left under
-  its soft limit gets no new job and no new work, and the other sites take over what it had not started. Its running
-  jobs finish. It is used again as soon as there is room.
+* **A home is never filled.** Each cycle reads the storage quota of every site, and always keeps 1 GB free under its
+  soft limit. In the `feed` plan, a site gets a new worker or more work only if the results still to come from all
+  its work, running jobs included, fit above that 1 GB (`Project.item_gb`). A site is prepared only if its
+  environment fits too (`Project.prepare_gb`). The jobs of the `free` plan write only their logs in the home. A site
+  without room gets nothing new, and the other sites take over what it had not started. Its running jobs finish. It
+  is used again as soon as there is room.
 * **Work that always crashes is given up**, after three crashes. The rest of the run goes on, and what was given up
   is listed (see [below](#work-that-is-given-up)).
 * **A launcher that cannot work stops.** After five failures in a row no other is queued.

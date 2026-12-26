@@ -20,7 +20,6 @@ launcher tries it again.
 from __future__ import annotations
 
 import json
-import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -55,12 +54,13 @@ class View(Generic[Seen]):
     """What a site shows in one cycle: what the plan looked at, the jobs (no launchers), and the storage."""
 
     seen: Seen
-    jobs: list[Job] = field(default_factory=list)
-    room_gb: float = math.inf
+    jobs: list[Job]
+    room_gb: float
 
-    def fits(self, size_gb: float = 0.0) -> bool:
-        """Whether the home can take this much more and keep its reserve."""
-        return self.room_gb >= size_gb + RESERVE_GB
+    @property
+    def spare_gb(self) -> float:
+        """What may still be written in the home: its room, less the reserve."""
+        return self.room_gb - RESERVE_GB
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,7 @@ class Plan:
 
     done: bool
     given_up: list[str] = field(default_factory=list)
+    full: list[str] = field(default_factory=list)  # the sites that get nothing new for lack of storage
     moves: list[Move] = field(default_factory=list)
     cancel: list[Tracked] = field(default_factory=list)
     submit: list[Submission] = field(default_factory=list)
@@ -189,7 +190,7 @@ class Launcher(Generic[Seen]):
         self.state.jobs = [job for job in self.state.jobs if job not in gone]
         plan = self.planner.plan(views, self.state, now)
         self.given_up = plan.given_up
-        self._report(views, now)
+        self._report(views, plan, now)
         self.state.save(self.state_file)
         self._apply(plan, clock)
         self.state.save(self.state_file)
@@ -243,7 +244,7 @@ class Launcher(Generic[Seen]):
             )
         )
 
-    def _report(self, views: Mapping[str, View[Seen]], now: datetime) -> None:
+    def _report(self, views: Mapping[str, View[Seen]], plan: Plan, now: datetime) -> None:
         """Log the cycle in one line, and write the progress report for `python3 status.py`."""
         groups, state = self.planner.progress(), self.state
         report = status.summary(
@@ -252,8 +253,8 @@ class Launcher(Generic[Seen]):
             state,
             now,
             silent=sorted(set(self.sites) - set(views)),
-            full=[site for site, view in views.items() if not view.fits()],
-            given_up=self.given_up,
+            full=plan.full,
+            given_up=plan.given_up,
         )
         state.history = status.record(state.history, now.timestamp(), report["done"])
         started = sum(job.started for job in state.jobs)
