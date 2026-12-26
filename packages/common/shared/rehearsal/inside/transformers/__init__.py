@@ -78,7 +78,7 @@ class AutoModel:
         return self
 
     def __call__(self, *, texts: list[str], **_: Any) -> SimpleNamespace:
-        standins.compute()
+        standins.compute(texts)
         vectors = np.stack([standins.vector(text, self.HARRIER) for text in texts])
         return SimpleNamespace(last_hidden_state=Tensor(vectors[:, None, :]))
 

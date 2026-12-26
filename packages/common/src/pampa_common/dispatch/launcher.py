@@ -12,6 +12,9 @@ A site that does not answer is left out of the cycle, and its jobs keep the stat
 is nearly full (`storage`) gets nothing new until there is room again. The state is saved before anything is
 submitted, so a killed launcher never counts an ended job twice. A cycle that fails is tried again at the next
 one.
+
+Work that keeps crashing is given up, so that the launcher can end. It is listed in every report, and the next
+launcher tries it again.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ if TYPE_CHECKING:
     from pampa_common.dispatch.health import Health
     from pampa_common.dispatch.oar import Job, Request
 
-DONE, FAILED, HAND_OVER = 0, 1, 3  # the exit statuses `relay` reads
+DONE, FAILED, HAND_OVER, GAPS = 0, 1, 3, 4  # the exit statuses `relay` reads
 MAX_FAILED_CYCLES = 5  # cycles failing in a row, with none that ever worked, before the launcher stops
 GRACE_S = 600.0  # a job of a silent site is forgotten this long after its walltime
 
@@ -83,9 +86,10 @@ class Submission:
 
 @dataclass(frozen=True)
 class Plan:
-    """What one cycle does. `done`: nothing is left to do, now or later."""
+    """What one cycle does. `done`: nothing is left to do, now or later, except the work `given_up`."""
 
     done: bool
+    given_up: list[str] = field(default_factory=list)
     moves: list[Move] = field(default_factory=list)
     cancel: list[Tracked] = field(default_factory=list)
     submit: list[Submission] = field(default_factory=list)
@@ -132,6 +136,7 @@ class Launcher(Generic[Seen]):
         self.name, self.sites, self.planner, self.grid = name, sorted(set(sites)), planner, grid
         self.state_file, self.status_file = state_file, status_file
         self.state = State.load(state_file)
+        self.given_up: list[str] = []
 
     def _try(self, what: str, action: Callable[[], object]) -> None:
         try:
@@ -183,6 +188,7 @@ class Launcher(Generic[Seen]):
         gone = [*ended, *self._lost(views, clock)]
         self.state.jobs = [job for job in self.state.jobs if job not in gone]
         plan = self.planner.plan(views, self.state, now)
+        self.given_up = plan.given_up
         self._report(views, now)
         self.state.save(self.state_file)
         self._apply(plan, clock)
@@ -247,6 +253,7 @@ class Launcher(Generic[Seen]):
             now,
             silent=sorted(set(self.sites) - set(views)),
             full=[site for site, view in views.items() if not view.fits()],
+            given_up=self.given_up,
         )
         state.history = status.record(state.history, now.timestamp(), report["done"])
         started = sum(job.started for job in state.jobs)
@@ -271,6 +278,7 @@ class Launcher(Generic[Seen]):
     ) -> int:
         """Cycle every `poll_s` seconds until done (0) or until `budget_s` seconds have passed (3).
 
+        Status 4 when all is done except work that was given up.
         Status 1 when the first MAX_FAILED_CYCLES cycles all failed: another launcher would fail too.
         """
         start, worked, failed = clock(), False, 0
@@ -289,7 +297,7 @@ class Launcher(Generic[Seen]):
     def _finish(self) -> int:
         self.planner.close()
         self.state_file.unlink(missing_ok=True)  # the next run starts afresh
-        return DONE
+        return GAPS if self.given_up else DONE
 
     def _attempt(self, now: datetime) -> bool | None:
         """A cycle's answer, None when it failed."""

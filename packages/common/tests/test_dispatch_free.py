@@ -8,7 +8,7 @@ from dispatch_fakes import DAY, NIGHT, FakeGrid, minutes
 
 from pampa_common.dispatch import free
 from pampa_common.dispatch.free import Filler, Item, Limits, Project
-from pampa_common.dispatch.launcher import Launcher
+from pampa_common.dispatch.launcher import GAPS, Launcher
 from pampa_common.dispatch.oar import Job
 from pampa_common.dispatch.policy import Pool
 
@@ -174,7 +174,10 @@ def test_an_item_whose_jobs_make_no_progress_is_given_up(make, grid, capsys):
         _end_one_job(launcher, grid)
     assert launcher.cycle(NIGHT)
     assert len(grid.submitted) == free.MAX_NO_PROGRESS
-    assert "gave up on w: 3 jobs in a row ended without progress" in capsys.readouterr().out
+    assert (
+        "given up, tried again by the next start: all of w (3 jobs in a row without progress)"
+        in capsys.readouterr().out
+    )
 
 
 def test_progress_forgives_the_jobs_before(make, grid):
@@ -255,3 +258,47 @@ def test_a_nearly_full_site_gets_no_job(make, grid):
     grid.room = {"nancy": 0.5}
     make(Work(item())).cycle(NIGHT)
     assert set(grid.clusters()) == {"sophia/esterel"}
+
+
+def test_units_a_job_has_claimed_need_no_other_job(make, grid):
+    launcher = make(Work(item(remaining=3, claimed=2)))
+    assert not launcher.cycle(NIGHT)
+    assert len(grid.submitted) == 1
+    launcher.planner._read.items = [
+        item(remaining=2, claimed=2)
+    ]  # their job has died: they are free again later
+    assert not launcher.cycle(NIGHT)
+    assert len(grid.submitted) == 1
+
+
+def test_a_besteffort_job_without_progress_does_not_count(make, grid):
+    grid.gpus["nancy"].clear()
+    launcher = make(Work(item(remaining=1)))
+    for minute in range(4):
+        assert not launcher.cycle(NIGHT + minutes(minute))
+        grid.start("sophia")
+        assert not launcher.cycle(NIGHT + minutes(minute))
+        grid.end("sophia")
+    assert len(grid.submitted) == 4
+    assert launcher.given_up == []
+
+
+def test_units_given_up_are_listed_counted_and_forgotten_at_the_end(make, tmp_path):
+    asked = []
+
+    def read(command):
+        asked.append(command)
+        return [item(remaining=0, done=9, given_up=["fra/1"])]
+
+    launcher = make(read)
+    assert launcher.run(budget_s=60, poll_s=1, clock=lambda: NIGHT) == GAPS
+    assert launcher.given_up == ["fra/1"]
+    assert launcher.planner.progress() == {"w": (9, 10)}
+    assert asked == ["bash pending.sh", "bash pending.sh --try-again"]
+
+
+def test_crashes_are_not_forgotten_while_work_is_left(make):
+    launcher = make(Work(item(given_up=["fra/1"])))
+    launcher.cycle(NIGHT)
+    launcher.planner.close()  # `Work` refuses any other command
+    assert launcher.given_up == ["fra/1"]

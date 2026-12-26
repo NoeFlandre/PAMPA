@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+from pampa_common.dispatch.launcher import GAPS
+
 CONFIG = """
 name = "toy"
 pending = "bash $HOME/toy/pending.sh"
@@ -124,6 +126,32 @@ def test_a_nearly_full_site_gets_no_job_until_there_is_room(grid, toy):
     grid.job(LINE)
     assert not list((toy / "left").iterdir())
     assert "nothing new there, storage nearly full: nancy" in grid.cluster.jobs()[0].output()
+
+
+def test_work_given_up_is_listed_and_tried_again_by_the_next_start(grid, toy):
+    """The project of `toy` leaves item b out until it is told to try again."""
+    (toy / "pending.sh").write_text("""
+    [ "${1:-}" = --try-again ] && touch "$HOME/toy/again"
+    left=$(ls "$HOME/toy/left" | grep -cv b)
+    given_up='"b"'
+    [ -e "$HOME/toy/again" ] && left=$(ls "$HOME/toy/left" | wc -l) && given_up=
+    printf '[{"key": "toy", "memory_gb": 16, "remaining": %d, "done": 0,' "$left"
+    printf '"given_up": [%s]}]' "$given_up"
+    """)
+    (toy / "job.sh").write_text("""
+    nvidia-smi --query-gpu=name --format=csv
+    for item in $(ls "$HOME/toy/left" | grep "$([ -e "$HOME/toy/again" ] && echo . || echo '[ac]')"); do
+        rm "$HOME/toy/left/$item" 2>/dev/null && exit
+    done
+    """)
+    ended_with_gaps = grid.cluster.run(grid.cluster.submit(LINE))
+    assert ended_with_gaps.status == GAPS
+    assert "given up, tried again by the next start: b" in ended_with_gaps.output()
+    assert [path.name for path in (toy / "left").iterdir()] == ["b"]
+    assert not grid.cluster.jobs("Waiting")
+    again = grid.cluster.run(grid.cluster.submit(LINE))
+    assert again.status == 0
+    assert not list((toy / "left").iterdir())
 
 
 def test_the_dispatcher_starts_at_noon_whatever_the_time_of_the_test(grid):

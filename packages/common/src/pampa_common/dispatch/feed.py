@@ -3,6 +3,7 @@
 The work is a list of items. An item is finished once its result is collected or in an outbox, in flight while
 queued on a site or claimed by a worker, and unassigned otherwise. Each cycle:
 
+* gives up the items that crashed MAX_CRASHES workers (`worksite`)
 * collects the outboxes (`Store`)
 * gives the items of ended workers back to their site's queue
 * takes back the queued items that are finished, and those beyond `queue_depth` per running worker of the
@@ -30,6 +31,7 @@ from typing import TYPE_CHECKING, Protocol
 from pampa_common.dispatch.launcher import Move, Plan, Submission
 from pampa_common.dispatch.oar import PREPARE, Request
 from pampa_common.dispatch.policy import must_cancel, slot
+from pampa_common.dispatch.worksite import MAX_CRASHES
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
@@ -104,14 +106,16 @@ class Shelf:
     claimed: dict[str, list[str]] = field(default_factory=dict)
     outbox: list[str] = field(default_factory=list)
     stats: dict[str, int] = field(default_factory=dict)
+    crashes: dict[str, int] = field(default_factory=dict)
     ready: str | None = None
 
 
 @dataclass(frozen=True)
 class _Work:
-    """The items with a result (collected or in an outbox), those given to no site, and how many are left."""
+    """The items with a result (collected or in an outbox), given up, or on no site, and how many are left."""
 
     done: set[str]
+    given_up: set[str]
     unassigned: list[str]
     left: int
 
@@ -127,11 +131,19 @@ def _without(items: Iterable[str], excluded: set[str]) -> list[str]:
 def _work(items: Sequence[str], finished: set[str], shelves: Iterable[Shelf]) -> _Work:
     seen = list(shelves)
     done = finished | _union(shelf.outbox for shelf in seen)
-    flying = _union(shelf.queue for shelf in seen) | _union(
-        claims for shelf in seen for claims in shelf.claimed.values()
-    )
-    unassigned = _without(items, done | flying)
-    return _Work(done, unassigned, len(unassigned) + len(flying - done))
+    claimed = _union(claims for shelf in seen for claims in shelf.claimed.values())
+    given_up = _crashing(seen) - done - claimed
+    flying = (_union(shelf.queue for shelf in seen) | claimed) - given_up
+    unassigned = _without(items, done | flying | given_up)
+    return _Work(done, given_up, unassigned, len(unassigned) + len(flying - done))
+
+
+def _crashing(shelves: Iterable[Shelf]) -> set[str]:
+    """The items that crashed MAX_CRASHES workers, all sites together."""
+    crashes: Counter[str] = Counter()
+    for shelf in shelves:
+        crashes.update(shelf.crashes)
+    return {item for item, count in crashes.items() if count >= MAX_CRASHES}
 
 
 class Feeder:
@@ -187,14 +199,15 @@ class Feeder:
         """What to do now, on the sites that answered."""
         shelves = {site: views[site].seen for site in sorted(views)}
         fed = _roomy(views)
-        workers = [job for job in _workers_on(views, state) if not job.cancelled]
         work = _work(self.items, self.store.finished, shelves.values())
+        workers = [job for job in _workers_on(views, state) if not job.cancelled]
         useful = math.ceil(work.left / self.project.limits.items_per_worker)
         cancel = _spare(workers, useful, fed, now)
         if not work.left:
-            return Plan(done=set(self.items) <= self.store.finished, cancel=cancel)
+            return self._last(shelves, work, cancel)
         return Plan(
             done=False,
+            given_up=sorted(work.given_up),
             moves=self._moves(shelves, fed, state, work),
             cancel=cancel,
             submit=[
@@ -202,6 +215,20 @@ class Feeder:
                 *self._preparations(views, state, now),
             ],
         )
+
+    def _last(self, shelves: Mapping[str, Shelf], work: _Work, cancel: list[Tracked]) -> Plan:
+        """No work is left. Once every result is collected, the crashes are forgotten for the next run."""
+        done = self.store.finished.issuperset(_without(self.items, work.given_up))
+        moves = [
+            move
+            for site, shelf in shelves.items()
+            for move in self._orders(site, {"dequeue": shelf.queue, "forget-crashes": list(shelf.crashes)})
+        ]
+        return Plan(done, sorted(work.given_up), moves if done else [], cancel)
+
+    def _orders(self, site: str, items: Mapping[str, list[str]]) -> list[Move]:
+        """The commands of a site's work folder that have items to work on."""
+        return [Move(site, self.project.root, command, some) for command, some in items.items() if some]
 
     def _moves(
         self, shelves: Mapping[str, Shelf], fed: Container[str], state: State, work: _Work
@@ -214,7 +241,7 @@ class Feeder:
             running = sum(job.started for job in here) if site in fed else 0
             moves += _reclaim(site, self.project.root, shelf, here)
             keep = self.project.limits.queue_depth * running
-            moves += self._refill(site, shelf.queue, work.done, keep, left)
+            moves += self._refill(site, shelf.queue, work.done | work.given_up, keep, left)
         return moves
 
     def _refill(
@@ -224,8 +251,7 @@ class Feeder:
         useful = _without(queue, done)
         extra = _without(queue, set(useful[:keep]))
         added = list(islice(left, max(0, keep - len(useful))))
-        commands = [("dequeue", extra), ("enqueue", added)]
-        return [Move(site, self.project.root, name, items) for name, items in commands if items]
+        return self._orders(site, {"dequeue": extra, "enqueue": added})
 
     def _workers(
         self, shelves: Mapping[str, Shelf], state: State, budget: int, now: datetime

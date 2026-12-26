@@ -6,7 +6,17 @@ from dispatch_fakes import GRES, NIGHT, FakeGrid, minutes
 
 from pampa_common.dispatch import launcher as module
 from pampa_common.dispatch.grid import GridError
-from pampa_common.dispatch.launcher import DONE, FAILED, HAND_OVER, Launcher, Move, Plan, Submission, View
+from pampa_common.dispatch.launcher import (
+    DONE,
+    FAILED,
+    GAPS,
+    HAND_OVER,
+    Launcher,
+    Move,
+    Plan,
+    Submission,
+    View,
+)
 from pampa_common.dispatch.oar import Job, Request
 from pampa_common.dispatch.state import State
 
@@ -248,6 +258,15 @@ def test_a_pool_knows_its_place():
 )
 def test_a_home_keeps_a_reserve(room, size, fits):
     assert View("seen", [], room).fits(size) is fits
+
+
+def test_a_run_that_gave_up_on_some_work_ends_with_its_own_status_and_lists_it(make, tmp_path, capsys):
+    launcher = make(Plan(done=True, given_up=["a", "b"]), status_file=tmp_path / "status.json")
+    assert launcher.run(budget_s=60, poll_s=1, clock=lambda: NIGHT) == GAPS
+    assert launcher.planner.closed == 1
+    assert not launcher.state_file.exists()
+    assert json.loads((tmp_path / "status.json").read_text())["given_up"] == ["a", "b"]
+    assert "given up, tried again by the next start: a, b" in capsys.readouterr().out
 
 
 def test_a_nearly_full_site_is_reported(make, grid, tmp_path):

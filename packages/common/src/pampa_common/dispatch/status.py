@@ -52,6 +52,7 @@ def summary(
     *,
     silent: Sequence[str],
     full: Sequence[str] = (),
+    given_up: Sequence[str] = (),
 ) -> dict[str, Any]:
     """What the report shows: units done and in all, jobs, speed, end, and what needs attention."""
     done, total = (sum(pair[n] for pair in groups.values()) for n in (0, 1))
@@ -66,6 +67,7 @@ def summary(
         "left_alone": state.health.left_alone(now.timestamp()),
         "silent": list(silent),
         "full": list(full),
+        "given_up": list(given_up),
         "rate_per_hour": rate,
         "end": _minute(now + timedelta(hours=(total - done) / rate)) if rate else None,
     }
@@ -103,6 +105,7 @@ def notes(data: Mapping[str, Any]) -> list[str]:
         "left alone after failures": data["left_alone"],
         "no answer from": data["silent"],
         "nothing new there, storage nearly full": data["full"],
+        "given up, tried again by the next start": data["given_up"],
     }
     return [f"{what}: {', '.join(names)}" for what, names in notes.items() if names]
 

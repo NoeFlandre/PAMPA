@@ -17,12 +17,19 @@ def need_gpu() -> None:
         raise RuntimeError("no CUDA GPU is available")
 
 
-def compute() -> None:
-    """Die here, with the whole job, when the test asked for it (`Cluster.lose_next_gpu_job`)."""
-    fate = Path(os.environ["REHEARSAL_ROOT"]) / "lose-gpu-job"
-    if fate.exists():
-        fate.unlink()
+def compute(said: object = "") -> None:
+    """End here when the test asked for it: the job is killed, or the engine fails on what it was `said`.
+
+    See `Cluster.lose_next_gpu_job` and `Cluster.crash_gpu_jobs`.
+    """
+    root = Path(os.environ["REHEARSAL_ROOT"])
+    if (root / "lose-gpu-job").exists():
+        (root / "lose-gpu-job").unlink()
         os.killpg(os.getpgrp(), signal.SIGKILL)
+    crashing = root / "crash-gpu-jobs"
+    bad = crashing.read_text() if crashing.exists() else ""
+    if bad and bad in str(said):
+        raise RuntimeError(f"the engine died on {bad!r}")
 
 
 def need_model(folder: str | Path) -> None:

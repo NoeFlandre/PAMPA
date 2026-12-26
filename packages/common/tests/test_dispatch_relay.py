@@ -73,9 +73,11 @@ def test_a_launcher_queues_its_successor_before_it_works(relay, grid):
     assert grid.cancelled == []
 
 
-def test_the_successor_is_cancelled_when_nothing_is_left(relay, grid):
-    assert relay.run(running(grid, 5), lambda: 0) == 0
+@pytest.mark.parametrize("status", [0, 4])
+def test_the_successor_is_cancelled_when_nothing_is_left_or_the_rest_was_given_up(relay, grid, status):
+    assert relay.run(running(grid, 5), lambda: status) == status
     assert grid.cancelled == [("nancy", [100])]
+    assert not relay.failures.exists()
 
 
 def test_a_launcher_leaves_when_an_older_one_runs(relay, grid):

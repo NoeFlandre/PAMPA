@@ -16,7 +16,9 @@ def job(number, role, *, started):
 def test_the_report_counts_units_jobs_speed_and_end():
     jobs = [job(1, "gruss", started=False), job(2, "gres", started=True), job(3, "gres", started=False)]
     state = State(jobs, Health(blocked={"nancy/grat": NOW + 1}), [(NOW - 1800, 2)])
-    report = status.summary("p", {"a": (3, 5), "b": (2, 4)}, state, NIGHT, silent=["sophia"], full=["nancy"])
+    report = status.summary(
+        "p", {"a": (3, 5), "b": (2, 4)}, state, NIGHT, silent=["sophia"], full=["nancy"], given_up=["a/1"]
+    )
     assert report == {
         "name": "p",
         "updated": "2026-11-17 22:00",
@@ -27,6 +29,7 @@ def test_the_report_counts_units_jobs_speed_and_end():
         "left_alone": ["nancy/grat"],
         "silent": ["sophia"],
         "full": ["nancy"],
+        "given_up": ["a/1"],
         "rate_per_hour": 6.0,
         "end": "2026-11-17 22:40",
     }
@@ -55,6 +58,7 @@ def test_the_report_is_printed_for_a_person(tmp_path, capsys):
         NIGHT,
         silent=["sophia"],
         full=["nancy"],
+        given_up=["a/1", "a/2"],
     )
     path = tmp_path / "status.json"
     path.write_text(json.dumps(report), encoding="utf-8")
@@ -71,6 +75,7 @@ def test_the_report_is_printed_for_a_person(tmp_path, capsys):
         "left alone after failures: nancy/grat",
         "no answer from: sophia",
         "nothing new there, storage nearly full: nancy",
+        "given up, tried again by the next start: a/1, a/2",
     ]
 
 

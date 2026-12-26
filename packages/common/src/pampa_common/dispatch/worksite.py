@@ -6,10 +6,12 @@ An item is a file name, or `<group>/<file name>`, the same for the work and for 
   claimed/<job>/<item>       taken by the worker of OAR job <job> (one atomic rename from the queue)
   outbox/<item>              its result, ready to collect (written aside, then renamed)
   stats/<job>                how many items the worker of <job> finished
+  crashes/<item>             when it crashed a worker: one time per line
   READY                      the version of the environment the site is prepared for, if the project has one
 
 The launcher fills the queue, gives the items of ended jobs back to it, and collects the outbox. An item has
-one worker at a time: a rename succeeds once.
+one worker at a time: a rename succeeds once. An item that crashed MAX_CRASHES workers is given up: nobody
+takes it again until the launcher forgets its crashes, at the end of the run.
 
 Standard library only: the launcher runs this file on the frontends with their own Python (`Grid.folder`).
 """
@@ -18,13 +20,16 @@ from __future__ import annotations
 
 import json  # noqa: F401 (the line `Grid.folder` adds prints JSON)
 import random
+import time
+from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Iterator
 
 MAX_PARTS = 2  # <group>/<file name>
+MAX_CRASHES = 3
 CLAIM_WINDOW = 32  # a worker picks at random among this many queued items, so workers rarely collide
 
 
@@ -75,6 +80,14 @@ class WorkSite:
         """The outbox path of an item."""
         return self.root / "outbox" / check(item)
 
+    def _crash_file(self, item: str) -> Path:
+        return self.root / "crashes" / check(item)
+
+    def _crashes(self, item: str) -> int:
+        """How many workers an item crashed on this site."""
+        path = self._crash_file(item)
+        return len(path.read_text(encoding="utf-8").splitlines()) if path.exists() else 0
+
     def enqueue(self, items: Iterable[str]) -> None:
         """Add items to the queue."""
         for item in items:
@@ -87,14 +100,23 @@ class WorkSite:
         for item in items:
             self._queued(item).unlink(missing_ok=True)
 
-    def _oldest(self) -> list[str]:
-        """The CLAIM_WINDOW items queued first (the launcher queues them in the order they should run)."""
+    def _line(self) -> list[str]:
+        """The queued items, the first queued first."""
         dated = ((_queued_at(self._queued(item)), item) for item in _items(self.root / "queue"))
-        return [item for _, item in sorted(pair for pair in dated if pair[0] is not None)[:CLAIM_WINDOW]]
+        return [item for _, item in sorted(pair for pair in dated if pair[0] is not None)]
 
-    def claim(self, job: str, rng: random.Random | None = None) -> str | None:
-        """One queued item for the worker of `job`, or None when the queue is empty."""
-        candidates = self._oldest()
+    def _oldest(self, crashes: int) -> list[str]:
+        """The CLAIM_WINDOW items queued first (the launcher queues them in the order they should run).
+
+        Those with more than this many crashes are left out.
+        """
+        return list(islice((item for item in self._line() if self._crashes(item) <= crashes), CLAIM_WINDOW))
+
+    def claim(
+        self, job: str, rng: random.Random | None = None, *, crashes: int = MAX_CRASHES - 1
+    ) -> str | None:
+        """One queued item with at most this many `crashes` for the worker of `job`, or None without any."""
+        candidates = self._oldest(crashes)
         (rng or random.Random()).shuffle(candidates)  # noqa: S311 (spreads workers, no secret)
         for item in candidates:
             target = self._claim_path(job, item)
@@ -105,6 +127,16 @@ class WorkSite:
                 continue
             return item
         return None
+
+    def claims(self, job: str) -> Iterator[str]:
+        """Claim items one after the other, for a worker that does several at once.
+
+        An item that crashed a worker before comes alone. If it crashes this one too, no other item is blamed.
+        """
+        item = self.claim(job)
+        while item is not None:
+            yield item
+            item = None if self._crashes(item) else self.claim(job, crashes=0)
 
     def release(self, job: str, item: str) -> None:
         """Give a claimed item back to the queue."""
@@ -143,6 +175,20 @@ class WorkSite:
                 self.release(job, item)
         _remove_tree(self.root / "claimed" / job)
 
+    def crashed(self, job: str) -> None:
+        """Note that the worker of `job` crashed on the items it still holds, and queue them again."""
+        for item in _items(self.root / "claimed" / job):
+            path = self._crash_file(item)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as crashes:
+                crashes.write(f"{time.time():.0f}\n")
+        self.give_back(job)
+
+    def forget_crashes(self, items: Iterable[str]) -> None:
+        """Forget the crashes of items, so that they are tried again."""
+        for item in items:
+            self._crash_file(item).unlink(missing_ok=True)
+
     def reclaim(self, live: Iterable[str]) -> None:
         """Give the items claimed by jobs not in `live` back to the queue."""
         for job in _folders(self.root / "claimed"):
@@ -159,14 +205,14 @@ class WorkSite:
         return ready.read_text(encoding="utf-8").strip() if ready.exists() else None
 
     def snapshot(self) -> dict[str, Any]:
-        """The queue, the claims, the outbox and the counts of the workers, as JSON-ready data."""
-        claims = {job.name: _items(job) for job in _folders(self.root / "claimed")}
+        """The queue, the claims, the outbox, the workers' counts and the crashes, as JSON-ready data."""
         stats = self.root / "stats"
         return {
             "queue": _items(self.root / "queue"),
-            "claimed": {job: items for job, items in claims.items() if items},
+            "claimed": {job.name: items for job in _folders(self.root / "claimed") if (items := _items(job))},
             "outbox": _items(self.root / "outbox"),
             "stats": {name: _count(stats / name) for name in _items(stats)},
+            "crashes": {item: self._crashes(item) for item in _items(self.root / "crashes")},
             "ready": self._ready(),
         }
 
@@ -189,6 +235,7 @@ def run(root: str, command: str, items: list[str]) -> dict[str, Any]:
         "dequeue": site.dequeue,
         "reclaim": site.reclaim,
         "remove-outbox": site.remove_outbox,
+        "forget-crashes": site.forget_crashes,
     }
     moves[command](items)
     return {}
