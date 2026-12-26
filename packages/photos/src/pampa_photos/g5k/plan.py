@@ -63,7 +63,6 @@ class SiteView:
     def claims(self) -> dict[str, list[str]]:
         """The items each job has claimed."""
         claims = (self.snapshot or {}).get("claimed") or {}
-        claims = (self.snapshot or {}).get("claimed") or {}
         return cast("dict[str, list[str]]", claims)  # pragma: no mutate (types only)
 
     def claimed(self) -> set[str]:

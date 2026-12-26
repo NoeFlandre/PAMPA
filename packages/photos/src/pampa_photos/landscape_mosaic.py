@@ -214,7 +214,6 @@ def _new_images(
         key = (platform, photo_id)
         if key in keep and key not in tiles and image is not None:
             tile = (key, image["bytes"])
-            tile = (key, image["bytes"])
             yield cast("tuple[tuple[str, str], bytes]", tile)  # pragma: no mutate (types only)
 
 
