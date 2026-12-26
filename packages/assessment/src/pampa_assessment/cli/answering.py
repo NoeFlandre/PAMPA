@@ -46,7 +46,7 @@ def _work(
     walltime_minutes: Workers,
     memory_mib: Workers,
     gpu: Annotated[str, typer.Option()],
-) -> None:  # pragma: no cover
+) -> None:
     from pampa_assessment.engine import VllmEngine
 
     started = time.monotonic()
@@ -78,11 +78,11 @@ def _work(
     say(f"finished items: {finished}")
 
 
-def _now() -> str:  # pragma: no cover
+def _now() -> str:
     return datetime.now(tz=UTC).isoformat()
 
 
-def _run(command: list[str]) -> str:  # pragma: no cover
+def _run(command: list[str]) -> str:
     try:
         result = subprocess.run(  # noqa: S603
             command, capture_output=True, text=True, check=True, timeout=300
@@ -99,7 +99,7 @@ def _control(
     publish: Annotated[
         bool, typer.Option(help="Publish when every item is in, else only score (COLLECTED)")
     ] = True,
-) -> None:  # pragma: no cover
+) -> None:
     setup = Setup(
         items=settings.LIMIT // settings.ITEM_SIZE,
         item_size=settings.ITEM_SIZE,

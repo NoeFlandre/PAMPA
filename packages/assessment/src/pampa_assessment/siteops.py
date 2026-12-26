@@ -83,7 +83,7 @@ HANDLERS: dict[str, Callable[[Path, str], dict[str, object]]] = {
 }
 
 
-def _oarstat() -> str:  # pragma: no cover
+def _oarstat() -> str:
     result = subprocess.run(
         ["oarstat", "-u", "-J"],  # noqa: S607
         capture_output=True,

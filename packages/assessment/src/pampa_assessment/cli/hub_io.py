@@ -91,7 +91,7 @@ def polygon_shapes(wanted: pl.Series, revision: str, *, complete: bool = False) 
     return found.select("polygon_id", "geometry")
 
 
-def eunis_legend(folder: Path) -> pl.DataFrame:  # pragma: no cover
+def eunis_legend(folder: Path) -> pl.DataFrame:
     """Download the pinned detailed EUNIS legend and return its hierarchy table."""
     legend_csv = pinned.fetch(settings.LEGEND_URL, settings.LEGEND_SHA256, folder)
     table = legend_table_from_csv(legend_csv)
@@ -114,7 +114,7 @@ def snapshot_head(snapshot: Path, patterns: list[str], pr: str | None = None) ->
     return head
 
 
-def load_legends(snapshot: Path) -> dict[str, Legend]:  # pragma: no cover
+def load_legends(snapshot: Path) -> dict[str, Legend]:
     """Return the EUNIS and WorldCover legends, by task."""
     return {
         "eunis": load_legend(eunis_legend(snapshot)),
