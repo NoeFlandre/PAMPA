@@ -20,9 +20,9 @@ packages_of() {
     # and its `engines` jobs run engines/.
     docs/* | figures/* | engines/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
       .github/workflows/audit.yml | .github/workflows/card.yml | .github/workflows/docs.yml | \
-      .github/workflows/mutation.yml | .github/workflows/readers.yml | .github/workflows/release.yml | \
-      Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | CONTRIBUTING.md | PROVENANCE.md | README.md | \
-      SECURITY.md) PACKAGES_OF=() ;;
+      .github/workflows/inputs.yml | .github/workflows/mutation.yml | .github/workflows/readers.yml | \
+      .github/workflows/release.yml | inputs.csv | Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | \
+      CONTRIBUTING.md | PROVENANCE.md | README.md | SECURITY.md) PACKAGES_OF=() ;;
     .github/workflows/image.yml) PACKAGES_OF=(corpus) ;;  # tests/test_image.py reads it
     *) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
   esac

@@ -52,6 +52,11 @@ the system packages are those of that day, so every build of a commit installs t
 versions of the starting images, which are locked by digest. An image is published only after everything its jobs need
 has loaded in it (the `test` stage of its `Dockerfile`). A library that only a job imports goes in that stage.
 
+[`inputs.csv`](inputs.csv) lists each model, map and file that PAMPA reads from outside, with its version or checksum,
+its size, its licence and where we hold a copy. Code that reads a new one, or another version, needs its row there:
+`make workflows` fails when the list and the code differ. Every week the Inputs workflow checks that each input is still
+online and unchanged. To run it by hand, use `make inputs` at the root.
+
 ## Making a change
 
 1. Branch from `main` with a short-lived branch.
