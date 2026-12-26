@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urldefrag
 
-from huggingface_hub import HfApi
+from pampa_common.hub import Hub
 
 CODE = "https://github.com/NoeFlandre/PAMPA"
 SITE = "https://noeflandre.github.io/PAMPA/"
@@ -89,14 +89,14 @@ def _address(file: str) -> str:
 
 def hub(repo: str, kind: str) -> Source:
     """The Hub repository ``repo`` of type ``kind`` (``dataset`` or ``space``) as it is on ``main`` now."""
-    api = HfApi()
-    info = {"dataset": api.dataset_info, "space": api.space_info}[kind](repo)
-    files = [file.rfilename for file in info.siblings or []]
+    door = Hub()
+    commit = door.revision(repo, repo_type=kind)
+    files = door.list_repo_files(repo, repo_type=kind, revision=commit)
     url = f"{HUB}/{kind}s/{repo}"
 
     def page(file: str) -> Page:
-        path = api.hf_hub_download(repo, file, repo_type=kind, revision=info.sha)
-        return Page(f"{url}/blob/main/{file}", Path(path).read_text(encoding="utf-8"))
+        path = door.download(repo, file, repo_type=kind, revision=commit)
+        return Page(f"{url}/blob/main/{file}", path.read_text(encoding="utf-8"))
 
     return Source(url, frozenset(files), tuple(page(file) for file in files if file.endswith(".md")))
 

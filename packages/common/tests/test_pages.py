@@ -1,32 +1,13 @@
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
+
+from fake_hub import serve
 
 from pampa_common import pages
 from pampa_common.pages import Page, Source, hub, repository, sources
 
 CODE = "https://github.com/NoeFlandre/PAMPA"
 CARD = "https://huggingface.co/datasets/me/data"
-
-
-class Hub:
-    """A Hub with one repository, whose files hold their own name."""
-
-    def __init__(self, folder: Path) -> None:
-        self.folder = folder
-
-    space_info = None
-
-    def dataset_info(self, repo: str) -> SimpleNamespace:
-        assert repo == "me/data"
-        names = ["README.md", "data/a.parquet", "texts/README.md"]
-        return SimpleNamespace(sha="abc", siblings=[SimpleNamespace(rfilename=name) for name in names])
-
-    def hf_hub_download(self, repo: str, file: str, repo_type: str, revision: str) -> str:
-        assert (repo, repo_type, revision) == ("me/data", "dataset", "abc")
-        path = self.folder / file.replace("/", "-")
-        path.write_text(f"é {file}", encoding="utf-8")
-        return str(path)
 
 
 def checkout(root: Path) -> None:
@@ -66,9 +47,13 @@ def test_the_repository_gives_the_pages_readers_open_and_not_the_templates(tmp_p
     )
 
 
-def test_a_hub_repository_gives_its_card_and_the_readme_of_its_folders(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(pages, "HfApi", lambda: Hub(tmp_path))
-    source = hub("me/data", "dataset")
+def test_a_hub_repository_gives_its_card_and_the_readme_of_its_folders(monkeypatch) -> None:
+    with serve(monkeypatch) as fake:
+        fake.publish(
+            "me/data",
+            {file: f"é {file}".encode() for file in ["README.md", "data/a.parquet", "texts/README.md"]},
+        )
+        source = hub("me/data", "dataset")
     assert source.url == CARD
     assert source.files == {"README.md", "data/a.parquet", "texts/README.md"}
     assert source.pages == (
