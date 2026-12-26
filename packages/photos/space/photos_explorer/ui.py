@@ -288,7 +288,7 @@ class Explorer:
         return map_value(self.corpus, platforms, resolution=resolution), HINT, {}, None, "", ""
 
 
-NO_SIMILAR_PLACES = '<p class="gx-empty">This cell has too few photos to compare.</p>'
+NO_SIMILAR_PLACES = "This cell has too few photos to compare."
 
 
 def _about(corpus: Corpus) -> str:

@@ -73,6 +73,11 @@ def test_places_like_this_lists_the_alike_places_with_a_photo_each(explorer):
     assert '"similar"' in world
 
 
+def test_places_like_this_says_in_plain_text_when_a_cell_has_too_few_photos(explorer):
+    _, panel = explorer.similar("8000000ffffffff", [])
+    assert '<p class="gx-empty">This cell has too few photos to compare.</p>' in panel
+
+
 @pytest.mark.parametrize("resolution", [3, 4, 5, 6])
 def test_places_like_this_lights_up_the_alike_places_at_every_detail_size(explorer, resolution):
     cell = cell_of(LATS[0], LONS[0], resolution)
