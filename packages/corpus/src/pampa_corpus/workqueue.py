@@ -68,7 +68,7 @@ def drain[T](
 
 
 def pending(bucket: Bucket, key: str, memory_gb: int, *, fp16_ok: bool = True) -> str:
-    """The GPU dispatcher's work item of a job: the work shards left and the results done.
+    """The launcher's work item of a job: the work shards left and the results done.
 
     Results only grow, so they measure progress; planning may still add work shards. ``fp16_ok`` False keeps
     the job on GPUs with bfloat16, the dtype of the stored vectors.

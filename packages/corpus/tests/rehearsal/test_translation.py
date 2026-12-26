@@ -38,6 +38,16 @@ def test_the_new_rows_are_translated_then_embedded(planned):
         assert kept == {"embeddings": 168, "embeddings_en": 84}[folder] + new
 
 
+def test_the_translation_goes_on_after_its_launcher_and_a_gpu_job_died(planned):
+    (planned.cluster.root / "oarnodes-nancy").write_text(FREE_GPUS)
+    planned.cluster.run(planned.cluster.submit(gpu("translate_job.sh")), kill_after=1)
+    planned.cluster.sleep(2 * 3600)  # what the dead job had claimed is free again
+    launcher = planned.cluster.run(planned.cluster.submit(dispatch("translate.toml")), kill_at="pampa-corpus")
+    assert launcher.status == -9
+    planned.cluster.run_queue()
+    assert planned.hub.bucket_files(TRANSLATION, "work/") == []
+
+
 def test_a_planning_job_can_die_at_any_write(corpus):
     corpus.survives(cpu("PR=1 WORKERS=1", "plan_job.sh"))
 

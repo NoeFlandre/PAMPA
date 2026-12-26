@@ -10,7 +10,7 @@ packages_of() {
     # The other packages install common, inherit its files and link to them (shared/, docs/abaca.md), but none
     # reads these.
     packages/common/docs/abaca.md) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
-    packages/common/scripts/*) PACKAGES_OF=(common corpus) ;;  # corpus rehearses its jobs with the dispatcher
+    packages/common/scripts/*) PACKAGES_OF=(common corpus) ;;  # corpus rehearses its jobs with the launcher
     packages/common/tools/visitors/*) PACKAGES_OF=(common corpus photos) ;;  # the explorers' tests send its crowd
     packages/common/docs/* | packages/common/tests/* | packages/common/tools/* | packages/common/uv.lock)
       PACKAGES_OF=(common) ;;

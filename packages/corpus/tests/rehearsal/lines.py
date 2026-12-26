@@ -21,6 +21,5 @@ def gpu(*command: str) -> str:
 
 
 def dispatch(config: str) -> str:
-    """The dispatcher with one of the package's configurations, as its header gives it."""
-    command = f"bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh ~/pampa-src/configs/{config}"
-    return f"oarsub -q abaca -p 'gpu_count=0' -l nodes=1,walltime=1:00 \"{command}\""
+    """The launcher with one of the package's configurations, as its header gives it."""
+    return f"bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start ~/pampa-src/configs/{config}"
