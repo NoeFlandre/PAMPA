@@ -81,7 +81,8 @@ def map_value(
     """The map's state.
 
     The cells at ``resolution`` the filters keep, with their PCA; the matching cells of matches; the selected
-    cell and whether to fly to it; the places that read like it; and a comparison.
+    cell; the places that read like it; and a comparison.
+    ``focus`` moves the map to the selected cell, or without one to the matches when none is in view.
     """
     resolution = corpus.resolution if resolution is None else resolution
     state = _state(corpus, platforms, scores, selected, focus, similar, resolution)
@@ -109,7 +110,7 @@ def _state(
         "pca_label": pca_label(platforms),
         "matches": _matches(corpus, scores, resolution),
         "selected": selected,
-        "focus": selected if focus else None,
+        "focus": focus,
         "similar": similar or [],
     }
 
@@ -158,7 +159,7 @@ class Explorer:
         hits = self.corpus.search(self.encode(query), int(k), platforms)
         scores = dict(zip(hits["row"].to_list(), hits["score"].to_list(), strict=True))
         head = views.results_header(query, hits.height, self.corpus.per_cell(hits, resolution).height)
-        world = map_value(self.corpus, platforms, scores, resolution=resolution)
+        world = map_value(self.corpus, platforms, scores, focus=True, resolution=resolution)
         return world, head + self._cards(hits), scores
 
     def run(
@@ -191,7 +192,7 @@ class Explorer:
         best = [self._cards(self.corpus.search(v, SHOWN, platforms)) for v in (a, b)]
         panel = views.compare_header(first.strip(), second.strip(), lean.height) + views.columns(*best)
         compare = lean.select("cell", "lean").rows()
-        return map_value(self.corpus, platforms, compare=compare), panel, {}
+        return map_value(self.corpus, platforms, focus=True, compare=compare), panel, {}
 
     def similar(self, cell: Cell, platforms: Sequence[str], resolution: int | None = None) -> tuple[str, str]:
         """The map with the places that read like ``cell`` glowing, and one photo of each.
