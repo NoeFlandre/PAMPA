@@ -383,3 +383,10 @@ def test_header_reads_the_file_it_is_given_and_fails_when_osmium_fails(monkeypat
     with pytest.raises(subprocess.CalledProcessError):
         geofabrik.header(Path("x.osm.pbf"))
     assert asked == [Path("x.osm.pbf")]
+
+
+def test_parse_leaves_out_a_polygon_without_a_shape():
+    empty = shapely.to_wkb(shapely.Polygon(), hex=True)
+    broken = "".join(f"{wkb}\tway\t{i}\t{{}}\n" for i, wkb in enumerate([empty, "", "0103", "zz"], start=2))
+    frame = geofabrik.parse(_rows(("way", 1, PARIS)) + broken.encode())
+    assert frame.rows() == [("way", 1, _cell(*PARIS))]

@@ -159,10 +159,12 @@ def rows(chunk: bytes) -> pl.DataFrame:
 
 
 def parse(chunk: bytes) -> pl.DataFrame:
-    """The OSM type, id and centroid cell of each polygon in COPY rows (see ``rows``)."""
+    """The OSM type, id and centroid cell of each polygon in COPY rows (see ``rows``) that has a shape."""
     polygons = rows(chunk)
-    lon, lat = shapely.get_coordinates(shapely.centroid(shapely.from_wkb(polygons["wkb"].to_numpy()))).T
-    return polygons.select(
+    centres = shapely.centroid(shapely.from_wkb(polygons["wkb"].to_numpy(), on_invalid="ignore"))
+    placed = ~(shapely.is_missing(centres) | shapely.is_empty(centres))
+    lon, lat = shapely.get_coordinates(centres[placed]).T
+    return polygons.filter(placed).select(
         "osm_type", "osm_id", cell=pl.Series(geo.h3_cells(lon, lat, geo.CELL_RESOLUTION), dtype=pl.UInt64)
     )
 

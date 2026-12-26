@@ -93,14 +93,21 @@ def place(geometry: shapely.Geometry) -> tuple[float, float, float]:
     """(lat, lon, area in m²) of a polygon: its centroid and area on an equal-area plane centred on it.
 
     A polygon split at the antimeridian is first made whole (``_unwrapped``), so the plane is centred on it.
+    One that crosses itself is taken as the parts it encloses, and one that encloses nothing is an error.
     """
-    whole = _unwrapped(geometry)
+    solid = extract.repaired(geometry)
+    whole = _unwrapped(solid)
+    if extract.across_antimeridian(whole):  # its corners alone are too far apart to draw it on the plane
+        whole = shapely.segmentize(whole, 1.0)
     west, south, east, north = shapely.bounds(whole)
     lon0, lat0 = (west + east) / 2, (south + north) / 2
     plane = shapely.transform(whole, lambda xy: np.column_stack(_laea(xy[:, 0], xy[:, 1], lon0, lat0)))
+    area = float(shapely.area(plane))
+    if not area > 0:
+        raise ValueError(f"no area, so no place: {geometry.wkt[:200]}")
     centre = shapely.centroid(plane)
     lon, lat = _inverse(shapely.get_x(centre), shapely.get_y(centre), lon0, lat0)
-    return lat, (lon + FULL_TURN / 2) % FULL_TURN - FULL_TURN / 2, float(shapely.area(plane))
+    return lat, (lon + FULL_TURN / 2) % FULL_TURN - FULL_TURN / 2, area
 
 
 def measured(polygons: pl.DataFrame) -> pl.DataFrame:

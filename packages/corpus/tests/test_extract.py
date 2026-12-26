@@ -8,6 +8,8 @@ from pathlib import Path
 import polars as pl
 import pytest
 import shapely
+from hypothesis import given
+from hypothesis import strategies as st
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, extract, geofabrik
@@ -102,6 +104,8 @@ def test_the_website_rule(tags, kept):
         ({"wikipedia": "https://en.wikipedia.org/w/index.php?title=Paris"}, False),
         ({"wikipedia_1": "en:Paris", "wikimedia_commons": "Category:Paris"}, False),
         ({"name": "Paris"}, False),
+        ({"wikipedia": "https://[en.wikipedia.org/wiki/Paris"}, False),  # not a URL Python can read
+        ({"wikipedia:fr": "//["}, True),  # read as a title
     ],
 )
 def test_the_wiki_rule(tags, kept):
@@ -132,15 +136,17 @@ def test_the_description_shape(geometry, kept):
         ("way", BOW_TIE, True),  # repaired, as upstream did
         ("way", SLIVER, False),
         ("way", shapely.Polygon(), False),
-        ("way", ACROSS, False),
-        ("way", HOLE_ACROSS, False),
-        ("way", shapely.box(-90, 0, 90, 1), True),  # exactly half a turn wide
         ("way", shapely.MultiPolygon([SQUARE, shapely.box(179.5, 0, 179.6, 1)]), True),
         ("relation", SQUARE, False),
     ],
 )
 def test_the_website_shape(osm_type, geometry, kept):
     assert extract.website_shape(osm_type, geometry) is kept
+
+
+def test_a_ring_of_exactly_half_a_turn_is_not_across_the_antimeridian():
+    assert not extract.across_antimeridian(shapely.box(-90, 0, 90, 1))
+    assert extract.across_antimeridian(shapely.box(-90, 0, 91, 1))
 
 
 @pytest.mark.parametrize(
@@ -257,13 +263,10 @@ def test_the_extract_command(tmp_path, monkeypatch):
     ("source", "kept"),
     [
         # Open way 2, way 3 of two distinct nodes, area=no way 4, bow-tie way 5, route relation 3 and
-        # unclosed relation 4 never leave osmium.
-        (
-            extract.Source.DESCRIPTION,
-            [("way", 1), ("way", 6), ("relation", 1), ("relation", 2), ("relation", 5)],
-        ),
-        (extract.Source.WEBSITE, [("way", 1)]),  # no relation; way 6 crosses the antimeridian
-        (extract.Source.WIKI, [("way", 1), ("way", 6), ("relation", 5)]),  # relation 5 has two outer rings
+        # unclosed relation 4 never leave osmium. Way 6 crosses the antimeridian: no source keeps it.
+        (extract.Source.DESCRIPTION, [("way", 1), ("relation", 1), ("relation", 2), ("relation", 5)]),
+        (extract.Source.WEBSITE, [("way", 1)]),  # no relation
+        (extract.Source.WIKI, [("way", 1), ("relation", 5)]),  # relation 5 has two outer rings
     ],
 )
 def test_extract_reads_a_real_extract(tmp_path, source, kept):
@@ -286,3 +289,28 @@ def test_select_keeps_the_schema_whatever_it_keeps(polygons):
     # Each chunk's columns keep their types even when every value is missing, so chunks concatenate.
     selected = extract.select(geofabrik.rows(_rows(*polygons)), extract.RULES[extract.Source.DESCRIPTION])
     assert selected.schema == pl.Schema(extract.SCHEMA)
+
+
+# --- broken input ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("source", list(extract.Source))
+@pytest.mark.parametrize(
+    "geometry", [shapely.Polygon(), shapely.MultiPolygon(), SLIVER, ACROSS, HOLE_ACROSS, None]
+)
+def test_no_source_keeps_a_polygon_without_an_area_or_wrapped_around_the_globe(source, geometry):
+    tags = {"description": "x", "website": "https://x.org", "wikidata": "Q1"}
+    assert not extract.RULES[source].keeps("way", tags, geometry)
+
+
+@given(
+    st.dictionaries(
+        st.sampled_from(["description", "website", "wikidata", "wikipedia", "wikipedia:fr", "name"]),
+        st.text(max_size=15) | st.text('\\"\n\t:/[]QfrW ;%', max_size=10),
+    )
+)
+def test_any_tags_survive_the_trip_through_osmiums_rows(tags):
+    polygons = geofabrik.rows(_rows(("way", 7, tags, _hex(SQUARE))))
+    assert [json.loads(text) for text in polygons["tags"]] == [tags]
+    for rule in extract.RULES.values():
+        assert extract.select(polygons, rule).height <= 1

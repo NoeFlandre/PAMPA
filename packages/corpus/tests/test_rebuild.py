@@ -7,6 +7,8 @@ import numpy as np
 import polars as pl
 import pytest
 import shapely
+from hypothesis import example, given
+from hypothesis import strategies as st
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, rebuild
@@ -134,6 +136,53 @@ def test_a_polygon_wider_than_half_the_globe_without_crossing_keeps_its_longitud
 def test_parts_are_moved_only_from_the_west_and_only_to_narrow_the_polygon(parts):
     polygon = shapely.MultiPolygon([shapely.box(west, 0, east, 1) for west, east in parts])
     assert rebuild._unwrapped(polygon).equals(polygon)
+
+
+def test_a_polygon_that_crosses_itself_has_the_area_of_its_parts():
+    bow_tie = shapely.Polygon([(0, 0), (0.02, 0.02), (0.02, 0), (0, 0.02)])
+    lat, lon, area = rebuild.place(bow_tie)
+    assert (lat, lon) == pytest.approx((0.01, 0.01), abs=1e-6)
+    assert area == pytest.approx(_box_area(0, 0, 0.02, 0.02) / 2, rel=1e-4)
+
+
+def test_the_cap_around_a_pole_has_its_area():
+    # Its corners alone would draw a line: the sides of a ring this wide are followed degree by degree.
+    lat, _, area = rebuild.place(shapely.box(-180, 80, 180, 90))
+    assert area == pytest.approx(_box_area(-180, 80, 180, 90), rel=1e-3)
+    assert 80 <= lat <= 90
+
+
+@pytest.mark.parametrize(
+    "geometry", [shapely.Polygon(), shapely.MultiPolygon(), shapely.Polygon([(0, 0), (1, 1), (2, 2)])]
+)
+def test_a_polygon_without_an_area_has_no_place(geometry):
+    with pytest.raises(ValueError, match="no area"):
+        rebuild.place(geometry)
+
+
+def _osm_degrees(limit: float) -> st.SearchStrategy[float]:
+    """Degrees between plus and minus ``limit`` as OpenStreetMap stores them, with 7 decimals."""
+    return st.integers(-round(limit * 10**7), round(limit * 10**7)).map(lambda n: n / 10**7)
+
+
+@given(
+    st.tuples(_osm_degrees(179.9), _osm_degrees(89)),
+    st.lists(st.tuples(_osm_degrees(0.01), _osm_degrees(0.01)), min_size=3, max_size=8),
+)
+@example(
+    (0.0, 0.0), [(0.0, 0.0078125), (0.0078125, 0.0), (0.0078125, 1.4e-161)]
+)  # valid, too thin to measure
+def test_any_small_ring_has_a_place_in_its_box_or_no_area(centre, offsets):
+    ring = shapely.Polygon([(centre[0] + dx, centre[1] + dy) for dx, dy in offsets])
+    try:
+        lat, lon, area = rebuild.place(ring)
+    except ValueError:
+        assert shapely.make_valid(ring).area < 1e-12
+        return
+    west, south, east, north = ring.bounds
+    assert south - 1e-5 <= lat <= north + 1e-5
+    assert west - 1e-5 <= lon <= east + 1e-5
+    assert area > 0
 
 
 def test_no_polygon_stages_to_an_empty_table():
