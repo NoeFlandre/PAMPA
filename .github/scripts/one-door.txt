@@ -3,6 +3,7 @@
 
 packages/common/src/pampa_common/hub.py       the door itself
 packages/common/shared/fake_hub.py            the fake Hub of the tests
+packages/common/shared/rehearsal              the fake Hub of the job rehearsals
 packages/common/src/pampa_common/examples.py  replaces a function of huggingface_hub, so that the code examples of the cards run
 packages/common/tools/inat-maps/maps.py       reads three columns of a 10 GB dataset of someone else, in place
 figures/caption-example/build.py              reads the rows of one photo with DuckDB, at a fixed revision

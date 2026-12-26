@@ -81,6 +81,8 @@ extend = "../ruff.toml"
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
 "shared/fake_hub.py" = ["SLF001", "ANN401"]  # its routes name its own methods; it passes requests through
+# The rehearsals' stand-ins, for the tests only: they copy the untyped calls of the libraries they stand for.
+"shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
 "tools/**/*.py" = ["INP001"]  # stand-alone scripts, not part of the package
 
 [tool.ty.environment]
@@ -123,6 +125,7 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/pampa_common/"]
 pytest_add_cli_args_test_selection = ["tests/"]
+pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
 also_copy = ["scripts/", "shared/"]  # read by test_dispatch_job_sh.py, test_image_sh.py
 mutate_only_covered_lines = true
 # Drawing only, as in the assessment: its mutants are matplotlib arguments no test can tell apart.
