@@ -79,3 +79,42 @@ def test_the_boundary_set_is_pinned_by_version_and_hash():
     assert "/v5.1.2/" in countries.URL
     assert countries.URL.endswith("ne_10m_admin_0_countries.geojson")
     assert len(countries.SHA256) == 64
+
+
+def test_names_are_kept_whole_as_python_objects(borders):
+    assert borders.country.dtype == object
+    assert borders.continent.dtype == object
+
+
+def test_a_point_with_only_one_coordinate_stays_empty(borders):
+    country, continent = countries.locate(np.array([np.nan, 0.5]), np.array([0.5, np.nan]), borders)
+    assert country.tolist() == [None, None]
+    assert continent.tolist() == [None, None]
+
+
+def test_the_polygon_decides_and_not_the_box_around_it():
+    """The point is in the box of the triangle, far from the triangle itself."""
+    triangle = {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [0, 10], [0, 0]]]}
+    borders = countries.borders_from([{**FEATURES[0], "geometry": triangle}])
+    country, _ = countries.locate(np.array([9.0, 1.0]), np.array([9.0, 1.0]), borders)
+    assert country.tolist() == [None, "Aland"]
+
+
+def test_a_point_as_near_to_two_countries_takes_one_of_them():
+    squares = [
+        {
+            **FEATURES[n],
+            "geometry": {"type": "Polygon", "coordinates": [[[a, 0], [b, 0], [b, 1], [a, 1], [a, 0]]]},
+        }
+        for n, (a, b) in enumerate([(-1.0, -0.0625), (0.0625, 1.0)])
+    ]
+    borders = countries.borders_from(squares)
+    country, continent = countries.locate(np.array([0.5, 0.5]), np.array([0.0, 0.5]), borders)
+    assert (country[0], continent[0]) in {("Aland", "Europe"), ("Bland", "Africa")}
+    assert country[1] == "Bland"
+
+
+def test_the_columns_are_text_even_when_no_point_has_a_country(borders):
+    out = countries.place(pl.DataFrame({"lat": [50.0], "lon": [50.0]}), borders)
+    assert out.schema["country"] == pl.String
+    assert out.schema["continent"] == pl.String

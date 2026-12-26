@@ -80,7 +80,9 @@ def test_the_website_rule(tags, kept):
         ({"wikipedia": "  ; en:Douglas_Adams"}, True),  # one valid part is enough
         ({"wikipedia": "zh-min-nan:Tâi-oân"}, True),
         ({"wikipedia": "pt_BR:Brasil"}, True),
+        ({"wikipedia": "en:Category:Forests"}, True),  # only the first colon ends the language
         ({"wikipedia": "Douglas Adams"}, False),  # no language
+        ({"wikipedia": "see en:Paris"}, False),  # parts are cut at semicolons, not at spaces
         ({"wikipedia": "english:Douglas Adams"}, False),  # not a language code
         ({"wikipedia": "en:"}, False),
         ({"wikipedia": "en:%20_"}, False),  # a blank title once decoded
@@ -132,6 +134,7 @@ def test_the_description_shape(geometry, kept):
         ("way", shapely.Polygon(), False),
         ("way", ACROSS, False),
         ("way", HOLE_ACROSS, False),
+        ("way", shapely.box(-90, 0, 90, 1), True),  # exactly half a turn wide
         ("way", shapely.MultiPolygon([SQUARE, shapely.box(179.5, 0, 179.6, 1)]), True),
         ("relation", SQUARE, False),
     ],

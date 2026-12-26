@@ -9,6 +9,7 @@ import polars as pl
 import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 
+from pampa_assessment import publish
 from pampa_assessment.contracts import ContractError
 from pampa_assessment.publish import (
     HERO,
@@ -190,3 +191,42 @@ def test_sample_places_are_the_polygons_of_each_sentence_sample(tmp_path: Path) 
         "worldcover/sentences/matched/gemma4": (["c"], "abc"),
         "worldcover/sentences/yes/lfm25": (["a", "b"], "abc"),
     }
+
+
+def test_the_split_map_gets_the_neighbour_and_the_test_regions_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drawn: list[object] = []
+    monkeypatch.setattr(publish, "draw", lambda _rows, path, unit: drawn.append(unit) or path)
+    monkeypatch.setattr(publish, "draw_split", lambda train, test, path: drawn.append((train, test)) or path)
+    regions = pl.DataFrame({"parent": ["a", "b", "c"], "test": [False, True, False]})
+
+    paths = publish.draw_maps(pl.DataFrame(), tmp_path, publish.Maps("photo", regions))
+
+    assert drawn == ["photo", (["a", "c"], ["b"])]
+    assert paths == [tmp_path / "assets/worldmap.png", tmp_path / "assets/knn_split.png"]
+
+
+def test_a_redrawn_map_speaks_of_the_unit_of_its_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    maps: dict[str, publish.Maps] = {}
+    monkeypatch.setattr(
+        publish, "draw_maps", lambda _rows, folder, asked: maps.update({folder.name: asked}) or []
+    )
+    _published_folder(tmp_path, "eunis/photos/gemma4", "photo")
+    old = _published_folder(tmp_path, "eunis/sentences/yes/lfm25", "sentence")
+    (old / "summary.json").write_text("{}", encoding="utf-8")
+
+    assert redraw_operations(tmp_path, {}) == []
+    assert maps == {"gemma4": publish.Maps("photo"), "lfm25": publish.Maps("sentence")}
+
+
+def test_every_broken_rule_of_the_root_card_is_on_its_own_line() -> None:
+    card = _card_of_the_skeleton().replace("## Limitations\n", "## Limitations\n## Roadmap\n## Later\n")
+    with pytest.raises(CardStructureError, match=r"(?m)^\+## Roadmap\n\+## Later$"):
+        locked(comparison_operations(card))
+
+
+def test_a_round_without_a_folder_name_keeps_its_own() -> None:
+    assert publish.variant_prefix("yes", "some-round") == "eunis/sentences/yes/some-round/"

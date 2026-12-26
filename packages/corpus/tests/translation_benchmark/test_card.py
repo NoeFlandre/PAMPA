@@ -50,9 +50,12 @@ def test_numbers_quote_nllbs_place_and_gap():
 
 def test_the_card_draws_its_figure_with_nllb_ringed(tmp_path, monkeypatch):
     drawn = []
-    monkeypatch.setattr(
-        card.figures, "translation_pareto", lambda points, *rest: drawn.append(points) or rest[-1]
-    )
+    monkeypatch.setattr(card.figures, "translation_pareto", lambda *given: drawn.append(given) or given[-1])
     scores, models = _scores()
-    card.write(scores, models, tmp_path)
-    assert drawn[0].filter("chosen")["model"].to_list() == [config.NLLB]
+    assert card.write(scores, models, tmp_path) == tmp_path / "README.md"
+    ((points, frontiers, metrics, path),) = drawn
+    assert points.filter("chosen")["model"].to_list() == [config.NLLB]
+    assert {name: line["model"].to_list() for name, line in frontiers.items()} == {
+        name: results.frontier(points, name)["model"].to_list() for name in results.METRICS
+    }
+    assert (metrics, path) == (results.METRICS, tmp_path / card.FIGURE)

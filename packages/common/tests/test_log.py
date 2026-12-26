@@ -69,9 +69,10 @@ def test_main_defaults_to_the_home_log_root_and_thirty_days(
 
 
 @pytest.mark.parametrize("argv", [[], ["clean"]])
-def test_main_needs_the_prune_command(argv: list[str]) -> None:
+def test_main_needs_the_prune_command(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         log.main(argv)
+    assert re.search(r"error: .*\bcommand\b", capsys.readouterr().err)
 
 
 def test_say_tells_utc_time_whatever_the_local_zone(monkeypatch: pytest.MonkeyPatch) -> None:

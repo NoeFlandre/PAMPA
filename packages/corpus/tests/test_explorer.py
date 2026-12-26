@@ -571,3 +571,60 @@ def test_publish_app_sends_the_app_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(hub, "publish_space", lambda *args: sent.append(args) or "url")
     assert explorer.publish_app(tmp_path) == "url"
     assert sent == [(tmp_path, explorer.SPACE, explorer.APP)]
+
+
+def _without_lyon(release: Path) -> None:
+    """The release before Lyon's texts were embedded."""
+    path = release / "embeddings" / "train-00000.parquet"
+    lyon = [sha256_text(TEXTS[key]) for key in ("c1", "c2")]
+    table = pq.read_table(path)
+    kept = [key not in lyon for key in table.column("text_sha256").to_pylist()]
+    pq.write_table(table.filter(pa.array(kept)), path)
+
+
+def test_build_counts_zero_where_no_text_has_a_vector(release, tmp_path):
+    _without_lyon(release)
+    out = tmp_path / "space-data"
+    explorer.build(release, out, revision=Revision("abc123"), target=10, factory="IVF1,Flat")
+    cells = pl.read_parquet(out / "cells.parquet")
+    assert dict(cells.select("cell", "sampled").iter_rows()) == {_cell(PARIS): 4, _cell(LYON): 0}
+    breakdown = pl.read_parquet(out / "breakdown.parquet")
+    lyon = breakdown["cell"] == _cell(LYON)
+    assert breakdown.filter(lyon)["embedded"].to_list() == [0, 0]
+    assert not np.load(out / "breakdown.npy")[lyon.to_numpy()].any()
+
+
+def test_build_numbers_the_places_of_every_resolution_in_one_run(release, tmp_path, monkeypatch):
+    monkeypatch.setattr(explorer, "PLACE_MIN", 1)
+    fitted = []
+    principal_axes = explorer.principal_axes
+    monkeypatch.setattr(explorer, "principal_axes", lambda v: fitted.append(v) or principal_axes(v))
+    out = tmp_path / "space-data"
+    explorer.build(release, out, revision=Revision("abc123"), target=10, factory="IVF1,Flat")
+    places = pl.read_parquet(out / "places.parquet")
+    assert places["at"].to_list() == list(range(2 * len(explorer.RESOLUTIONS)))  # Paris and Lyon in each
+    assert places["resolution"].to_list() == [r for r in explorer.RESOLUTIONS for _ in range(2)]
+    assert len(np.load(out / "places.npy")) == places.height
+    # The axes are those of the sample's texts, not of their translations.
+    sampled = pl.read_parquet(out / "sentences.parquet")["id"]
+    np.testing.assert_allclose(fitted[0], [_vector(key, explorer.TEXT) for key in sampled], atol=1e-3)
+
+
+def test_breakdown_places_each_row_at_its_own_resolution(release):
+    rows = explorer.breakdown(explorer.relevant(release))
+    assert [h3.get_resolution(cell) for cell in rows["cell"]] == rows["resolution"].to_list()
+    assert rows["resolution"].unique().sort().to_list() == list(explorer.RESOLUTIONS)
+
+
+def test_the_index_compares_vectors_by_inner_product():
+    ids = np.arange(2)
+    index = explorer.index(np.array([[1.0, 0.0], [3.0, 3.0]], np.float32), ids, "IVF1,Flat")
+    scores, found = index.search(np.array([[1.0, 0.0]], np.float32), 2)
+    assert found.tolist() == [[1, 0]]  # the longer vector first, though the other is the nearest
+    assert scores.tolist() == [[3.0, 1.0]]
+
+
+def test_place_pca_tells_apart_places_that_differ_very_little():
+    means = np.array([[1.0, 0.0, 0.0], [1.0, 1e-4, 0.0], [1.0, 0.0, 2e-4]])
+    _, alike = explorer._pca_places(list("abc"), means)
+    assert alike.shape == (3, 2)

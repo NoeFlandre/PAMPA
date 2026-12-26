@@ -18,6 +18,7 @@ def test_letterless_text_is_decided_without_the_model():
     (result,) = asyncio.run(worker.label(engine, [item("k", "12 ?!", [7])]))
     assert engine.calls == []
     assert (result.finish_reason, result.raw_output) == (RULE_NO_LETTERS, "</think>no")
+    assert result.prompt_tokens == 1
 
 
 def test_context_overflow_becomes_a_recorded_failure():
@@ -25,6 +26,9 @@ def test_context_overflow_becomes_a_recorded_failure():
     (result,) = asyncio.run(worker.label(engine, [item("k", "Forest.", [1, 2])]))
     assert result == input_too_long_failure("k", 10, 8)
     assert result.raw_output == "luf_failure:input_too_long:10>8"
+    engine = FakeEngine({(1, 2): ContextLengthExceededError(6, 8, 4)})
+    (result,) = asyncio.run(worker.label(engine, [item("k", "Forest.", [1, 2])]))
+    assert result.raw_output == "luf_failure:input_too_long:6+4>8"  # the prompt fits, its answer does not
 
 
 def test_model_output_is_recorded_as_sglang_reports_it():
@@ -51,3 +55,9 @@ def test_in_flight_requests_never_exceed_the_window(window):
     items = [item(f"k{i}", f"Forest {i}.", key) for i, key in enumerate(keys)]
     asyncio.run(worker.label(engine, items, window=window))
     assert engine.peak == window
+
+
+def test_a_sampling_given_reaches_the_engine_in_place_of_its_own():
+    engine = FakeEngine({(1,): completion("</think>no")})
+    asyncio.run(worker.label(engine, [item("k", "Forest.", [1])], sampling={"temperature": 0.5}))
+    assert engine.samplings == [{"temperature": 0.5}]

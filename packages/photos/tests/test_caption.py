@@ -1,5 +1,7 @@
+import hashlib
 import io
 import sys
+import time
 import types
 from typing import Any
 
@@ -74,6 +76,8 @@ def test_seed_depends_on_the_photo_only():
     assert seed != caption.seed_for("flickr", "2")
     assert seed != caption.seed_for("mapillary", "1")
     assert 0 <= seed < 2**31
+    # Pinned: another seed would give a photo another caption.
+    assert seed == int(hashlib.sha256(b"flickr\x1f1").hexdigest()[:8], 16) % 2**31
 
 
 def test_no_photo_means_no_call():
@@ -86,6 +90,7 @@ def test_a_caption_that_stops_keeps_the_first_budget():
     captioner = FakeCaptioner()
     (row,) = caption.caption_images(captioner, _decoded([("flickr", "1", _jpeg())]), SETTINGS)
     assert captioner.calls == [(2, [caption.seed_for("flickr", "1")])]
+    assert (row["platform"], row["photo_id"]) == ("flickr", "1")
     assert row["caption"] == "a photo of 8x6"
     assert row["max_new_tokens"] == 2
     assert row["n_new_tokens"] == 2
@@ -134,7 +139,7 @@ def test_caption_batch_has_one_row_per_photo_with_an_image():
 
 @pytest.mark.parametrize(
     ("memory_gb", "seqs"),
-    [(40, 256), (44, 256), (80, 512), (94, 512), (140, 768)],
+    [(40, 256), (44, 256), (64, 512), (94, 512), (120, 768), (140, 768)],
 )
 def test_tuning_grows_with_the_memory_of_the_gpu(memory_gb, seqs):
     tuning = caption.tuning(memory_gb)
@@ -153,11 +158,11 @@ def test_caption_batch_makes_one_call_for_all_its_shards_and_splits_the_rows_bac
     batch = [
         ("flickr/shard-00000.parquet", caption.prepare(photo_table([("flickr", "1", "ok", _jpeg())]))),
         ("flickr/shard-00001.parquet", caption.prepare(photo_table([("flickr", "2", "ok", _jpeg())] * 2))),
+        ("flickr/shard-00002.parquet", caption.prepare(photo_table([("flickr", "3", "ok", _jpeg())]))),
     ]
     tables = caption.caption_batch(captioner, batch, SETTINGS)
     assert len(captioner.calls) == 1
-    assert [t.num_rows for t in tables] == [1, 2]
-    assert tables[1].column("photo_id").to_pylist() == ["2", "2"]
+    assert [t.column("photo_id").to_pylist() for t in tables] == [["1"], ["2", "2"], ["3"]]
 
 
 def _hub_with_shards(tmp_path, count, photos=1):
@@ -234,10 +239,11 @@ def test_work_gives_a_prefetched_batch_back_when_the_budget_ends(tmp_path, monke
     hub = _hub_with_shards(tmp_path, 3)
     site = WorkSite(tmp_path / "work")
     site.enqueue(_items(3))
-    ticks = iter([True, True, False])
-    monkeypatch.setattr(shards, "budget_left", lambda deadline: next(ticks, False))
+    ticks, asked = iter([True, True, False]), []
+    monkeypatch.setattr(shards, "budget_left", lambda deadline: asked.append(deadline) or next(ticks, False))
     assert caption.work(site, "7", FakeCaptioner(), hub, SETTINGS, deadline=1.0, sleep=lambda s: None) == 1
     snap = site.snapshot()
+    assert set(asked) == {1.0}
     assert len(snap["outbox"]) == 1
     assert len(snap["queue"]) == 2
     assert snap["claimed"] == {}
@@ -323,8 +329,11 @@ def test_work_claims_nothing_ahead_once_the_budget_ends_during_a_batch(tmp_path,
     site.enqueue(_items(3))
     ticks = iter([True, False])
     monkeypatch.setattr(shards, "budget_left", lambda deadline: next(ticks, False))
+    claims, claim = [], WorkSite.claim
+    monkeypatch.setattr(WorkSite, "claim", lambda self, job: claims.append(job) or claim(self, job))
     assert caption.work(site, "7", FakeCaptioner(), hub, SETTINGS, deadline=1.0, sleep=lambda s: None) == 1
     assert len(site.snapshot()["queue"]) == 2
+    assert claims == ["7"]
 
 
 def test_generate_completions_sends_one_sampling_setting_per_seed_and_reads_each_output(monkeypatch):
@@ -372,6 +381,9 @@ def test_fit_to_budget_caps_a_photo_at_the_visual_tokens_of_its_block_size():
 def test_fit_to_budget_leaves_a_photo_within_budget_as_it_is():
     photo = Image.new("RGB", (256, 256))
     assert caption.fit_to_budget(photo, tokens=280, pixels_per_token=32) is photo
+    # 9 x 9 whole blocks, and a part of one more on each side that is not a token.
+    just = Image.new("RGB", (300, 300))
+    assert caption.fit_to_budget(just, tokens=81, pixels_per_token=32) is just
 
 
 def test_settings_for_lfm_name_the_lfm_model():
@@ -417,3 +429,71 @@ def test_gemma_rows_record_the_gemma_sampling_they_ran_with():
 def test_lfm_rows_record_the_lfm_sampling_they_ran_with():
     row = _row_of("lfm")
     assert (row["temperature"], row["top_p"], row["top_k"]) == (0.1, 1.0, 50)
+
+
+def test_work_waits_the_whole_idle_time(tmp_path):
+    sleeps = []
+    site, hub = WorkSite(tmp_path / "work"), _hub_with_shards(tmp_path, 0)
+    caption.work(site, "7", FakeCaptioner(), hub, SETTINGS, idle_s=1, poll_s=1, sleep=sleeps.append)
+    assert sleeps == [1]
+
+
+def test_a_read_gives_up_after_its_attempts(tmp_path, monkeypatch):
+    calls = []
+
+    def broken(fs, path, columns):
+        calls.append(columns)
+        raise OSError("reset")
+
+    monkeypatch.setattr(caption.hub, "read_columns", broken)
+    monkeypatch.setattr(caption.time, "sleep", lambda _seconds: None)
+    with pytest.raises(OSError, match="reset"):
+        caption.read_shard(FakeHub(tmp_path), "flickr/shard-00000.parquet")
+    assert calls == [caption.IMAGE_COLUMNS] * caption.READ_ATTEMPTS
+
+
+def test_a_finished_batch_reports_its_photos_a_second(tmp_path, monkeypatch, capsys):
+    batch = [
+        (item, _decoded([("flickr", str(k), _jpeg()) for k in range(photos)]))
+        for item, photos in zip(_items(2), (1, 2), strict=True)
+    ]
+    site = WorkSite(tmp_path / "work")
+    site.enqueue(_items(2))
+    for _ in batch:
+        site.claim("7")
+    ticks = iter([100.0, 104.0])
+    monkeypatch.setattr(caption.time, "monotonic", lambda: next(ticks))
+    assert caption._finish(site, "7", FakeCaptioner(), batch, SETTINGS) == 2
+    assert "2 shards, 3 photos in 4 s (0.8/s)" in capsys.readouterr().out
+
+
+def test_main_gives_the_worker_its_settings_its_batch_size_and_its_deadline(tmp_path, monkeypatch, capsys):
+    ran, made = [], []
+    monkeypatch.setattr(caption.hub, "connect", lambda: (None, "fs"))
+    monkeypatch.setattr(caption, "captioner_for", lambda *args: made.append(args) or "captioner")
+    monkeypatch.setattr(caption, "work", lambda *args, **options: ran.append((args, options)) or 5)
+    caption.main(
+        work_dir=tmp_path,
+        job="9",
+        model_dir=tmp_path / "model",
+        gpu_memory_gb=48,
+        budget_minutes=30,
+        max_new_tokens=99,
+    )
+    [((_, job, captioner, fs, settings), options)] = ran
+    assert (job, captioner, fs) == ("9", "captioner", "fs")
+    assert settings == caption.settings_for("gemma", caption.PROMPT_VERSION, "unknown", 99)
+    assert settings.max_new_tokens == 99
+    assert options["photos_per_batch"] == 512
+    assert options["deadline"] == pytest.approx(time.monotonic() + 30 * 60, abs=10)
+    assert made == [("gemma", settings.prompt, tmp_path / "model", caption.tuning(48))]
+    out = capsys.readouterr().out
+    assert "GPU 48 GB: Tuning(max_num_seqs=256" in out
+    assert "job 9: 5 shards captioned" in out
+
+
+def test_a_completion_without_a_reason_has_an_empty_one(monkeypatch):
+    output = types.SimpleNamespace(text="a", token_ids=[1], finish_reason=None)
+    llm: Any = types.SimpleNamespace(generate=lambda *_, **__: [types.SimpleNamespace(outputs=[output])])
+    monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(SamplingParams=dict))
+    assert caption.generate_completions(llm, ["in"], [3], 8) == [Completion("a", 1, "")]

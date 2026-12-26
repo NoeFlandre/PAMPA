@@ -58,3 +58,22 @@ def test_read_takes_each_rounds_decisions_from_its_folder(tmp_path):
         table.write_parquet(tmp_path / name / "decisions.parquet")
 
     assert read(tmp_path, "labels/lfm25", "labels/gemma4") == agreement(LFM.lazy(), GEMMA.lazy())
+
+
+def test_a_sentence_only_one_round_holds_counts_as_a_row_that_round_alone_decided():
+    result = agreement(LFM.head(3).lazy(), GEMMA.tail(4).lazy())  # a to c, and c to f
+    assert result == Agreement(
+        rows=6,
+        lfm_yes=1,
+        gemma_yes=1,
+        lfm_failed=1,
+        lfm_unlabelled=0,
+        gemma_failed=1,
+        both_decided=0,
+        agree=0,
+    )
+
+
+def test_json_is_indented_by_two_and_ends_with_a_line_break():
+    text = agreement(LFM.lazy(), GEMMA.lazy()).json()
+    assert text == json.dumps(json.loads(text), indent=2) + "\n"

@@ -1,4 +1,5 @@
 import polars as pl
+from pampa_common.digest import sha256_text
 
 from pampa_corpus.label import jobs
 from pampa_corpus.label.records import Generation
@@ -54,6 +55,19 @@ def test_unparsed_answers_are_counted_as_failed(tmp_path, bucket):
     summary = jobs.report(bucket, tmp_path / "report")
     assert summary["failed"] == 1
     assert summary["mismatches"] == [{"id": "3", "decision": "failed", "landuse": False}]
+
+
+def test_a_sampled_row_without_a_result_does_not_match(tmp_path, bucket):
+    jobs.plan(sample(), bucket, tmp_path / "plan", encode)
+    engine = FakeEngine({(0,): completion("</think>yes"), (1,): completion("</think>no")})
+    jobs.work(bucket, tmp_path / "work", engine)
+    path = tmp_path / "results.parquet"
+    results = pl.read_parquet(bucket.data[jobs.RESULTS])
+    results.filter(pl.col("text_sha256") != sha256_text("Forest.")).write_parquet(path)
+    bucket.put([(path, jobs.RESULTS)])
+    summary = jobs.report(bucket, tmp_path / "report")
+    assert (summary["rows"], summary["matches"], summary["failed"]) == (4, 2, 0)
+    assert [row["id"] for row in summary["mismatches"]] == ["1", "2"]
 
 
 def test_remove_deletes_the_whole_bucket(bucket):

@@ -50,6 +50,7 @@ def test_stored_outputs_are_read_again_with_the_round_s_markers():
         ("c", "failed", "unclosed_think", None),
         ("d", "failed", "truncated", None),
     ]
+    assert repair.reread(raw.clear(), GEMMA).schema == repair.REREAD
 
 
 def test_failed_texts_are_the_distinct_texts_lfm_could_not_label():
@@ -57,14 +58,13 @@ def test_failed_texts_are_the_distinct_texts_lfm_could_not_label():
         {
             "text": ["Forest.", "Forest.", "Page.", "Lake."],
             "status": ["failed", "failed", "unsplit", "failed"],
-            "failure_reason": ["truncated", "truncated", None, "no_label"],
+            "failure_reason": ["truncated", "no_label", None, "no_label"],
         }
     )
     texts = repair.failed_texts(unlabelled).collect().sort("text")
-    assert texts.rows() == [
-        ("Forest.", "truncated", sha256_text("Forest.")),
-        ("Lake.", "no_label", sha256_text("Lake.")),
-    ]
+    assert texts["text"].to_list() == ["Forest.", "Lake."]  # once, even when it failed in two ways
+    assert texts["text_sha256"].to_list() == [sha256_text("Forest."), sha256_text("Lake.")]
+    assert texts["failure_reason"][1] == "no_label"
 
 
 def test_todo_is_each_text_and_its_hash():
@@ -79,6 +79,8 @@ def test_shares_split_the_texts_by_hash_without_overlap():
     assert set.union(*parts) == set(frame.collect()["text_sha256"])
     assert sum(len(p) for p in parts) == 50
     assert all(parts)
+    # Every job must cut the texts the same way: by the number their first eight hex digits write.
+    assert parts[1] == {key for key in frame.collect()["text_sha256"] if int(key[:8], 16) % 3 == 1}
 
 
 def test_gemma_answers_directly_and_its_output_is_kept_whole():
@@ -167,15 +169,14 @@ def test_rounds_are_the_published_folders():
 
 def test_work_writes_the_results_and_counts_what_is_still_failed(tmp_path):
     encode = Encoder()
-    pl.DataFrame([row("Forest."), row("Lake.")], schema=repair.TODO).write_parquet(tmp_path / "todo.parquet")
-    engine = FakeEngine(
-        {encode.key("Forest."): completion("x</think>yes"), encode.key("Lake."): completion("x</think>?")}
-    )
+    answers = {"Forest.": "yes", "Lake.": "?", "Field.": "no"}
+    pl.DataFrame([row(text) for text in answers], schema=repair.TODO).write_parquet(tmp_path / "todo.parquet")
+    engine = FakeEngine({encode.key(text): completion(f"x</think>{said}") for text, said in answers.items()})
     failed = repair.work(
         tmp_path / "todo.parquet", tmp_path / "out" / "r.parquet", engine, repair.ROUNDS["lfm25"], encode
     )
     assert failed == 1
-    assert pl.read_parquet(tmp_path / "out" / "r.parquet")["decision"].to_list() == ["yes", "failed"]
+    assert pl.read_parquet(tmp_path / "out" / "r.parquet")["decision"].to_list() == ["yes", "failed", "no"]
 
 
 def test_each_shard_stages_one_file_per_kind_and_takes_every_count_th_file():
@@ -243,10 +244,10 @@ def test_gemma_can_also_be_scored_without_thinking():
 def test_best_prefers_a_decided_verdict_then_the_latest_failure():
     results = pl.LazyFrame(
         {
-            "text_sha256": ["a", "a", "b", "b", "c"],
-            "decision": ["failed", "yes", "failed", "failed", "no"],
-            "failure": ["truncated", None, "truncated", "no_label", None],
-            "answer": [None, "reasoned", None, None, "direct"],
+            "text_sha256": ["a", "a", "b", "b", "c", "c"],
+            "decision": ["failed", "yes", "failed", "failed", "no", "failed"],
+            "failure": ["truncated", None, "truncated", "no_label", None, "truncated"],
+            "answer": [None, "reasoned", None, None, "direct", None],
         }
     )
     assert repair.best(results).collect().sort("text_sha256").rows() == [
@@ -257,9 +258,10 @@ def test_best_prefers_a_decided_verdict_then_the_latest_failure():
 
 
 def test_undecided_texts_are_those_no_verdict_decides(tmp_path):
-    texts = pl.LazyFrame({"text_sha256": ["a", "b", "c", "c"], "text": ["A", "B", "C", "C"]})
+    texts = pl.LazyFrame({"text_sha256": ["a", "b", "c", "c"], "text": ["A", "B", "C", "C again"]})
     verdicts = pl.LazyFrame({"text_sha256": ["a", "b"], "decision": ["yes", "failed"]})
-    assert repair.undecided(texts, verdicts).collect().sort("text_sha256").rows() == [("b", "B"), ("c", "C")]
+    left = repair.undecided(texts, verdicts).collect().sort("text_sha256")
+    assert left["text_sha256"].to_list() == ["b", "c"]  # each hash once
 
 
 def test_staged_verdicts_are_read_kind_by_kind_and_reduced_to_the_best(tmp_path):

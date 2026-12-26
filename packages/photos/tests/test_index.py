@@ -64,6 +64,20 @@ def test_read_attempts_without_shards_is_empty(hub_root):
     out = index.read_attempts(FakeHub(hub_root), [])
     assert out.height == 0
     assert out.columns == ["platform", "photo_id", "status", "bytes", "shard"]
+    assert out.schema["platform"] == out.schema["photo_id"] == out.schema["status"] == pl.String
+    assert out.schema["bytes"] == pl.Int64
+
+
+def test_read_attempts_joins_shards_with_other_columns_and_number_types(hub_root, write_table):
+    row = {"platform": ["f"], "photo_id": ["1"], "status": ["ok"]}
+    write_table(hub_root / "data/f/shard-00000.parquet", row | {"bytes": pa.array([5], pa.int64())})
+    write_table(
+        hub_root / "data/f/shard-00001.parquet", row | {"bytes": pa.array([6], pa.int32()), "extra": ["x"]}
+    )
+    paths = [f"data/f/shard-0000{n}.parquet" for n in range(2)]
+    out = index.read_attempts(FakeHub(hub_root), paths)
+    assert out.select("bytes", "shard").rows() == [(5, "f/shard-00000.parquet"), (6, "f/shard-00001.parquet")]
+    assert out.columns == [*index.ATTEMPT_COLUMNS, "shard"]
 
 
 RAW_TABLE = pa.table(
@@ -117,8 +131,9 @@ def test_build_index_lists_every_photo_once_with_its_status():
 
 def test_write_parts_splits_the_index_into_bounded_parts(tmp_path, monkeypatch):
     monkeypatch.setattr(index, "INDEX_ROWS_PER_PART", 2)
-    table = pl.DataFrame({"n": [1, 2, 3, 4, 5]})
-    parts = index.write_parts(table, tmp_path)
+    table = pl.DataFrame({"n": [1, 2, 3, 4, 5], "license": pl.Series(["CC0"] * 5, dtype=pl.Categorical)})
+    parts = index.write_parts(table, tmp_path / "new" / "index")
+    assert pl.read_parquet(parts[0]).schema["license"] == pl.String
     assert [p.name for p in parts] == ["part-00000.parquet", "part-00001.parquet", "part-00002.parquet"]
     assert [pl.read_parquet(p).height for p in parts] == [2, 2, 1]
 

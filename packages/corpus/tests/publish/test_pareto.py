@@ -23,8 +23,8 @@ def test_points_keep_the_models_with_a_size():
 
 
 def test_a_run_that_missed_a_language_is_refused():
-    aggregates = _aggregates(("a", 85, 0.6), ("partial", 15, 0.9))
-    with pytest.raises(ValueError, match="partial"):
+    aggregates = _aggregates(("a", 85, 0.6), ("partial", 15, 0.9), ("other", 84, 0.9))
+    with pytest.raises(ValueError, match=r"^runs missing languages: partial, other$"):
         pareto.points(aggregates, _models(("a", 100, True), ("partial", 50, False)))
 
 
@@ -45,6 +45,7 @@ def test_the_frontier_breaks_a_tie_in_size_by_accuracy_then_name():
         _aggregates(("b", 85, 0.6), ("a", 85, 0.6), ("c", 85, 0.7)),
         _models(("b", 1, True), ("a", 1, True), ("c", 1, True)),
     )
+    assert points["model_id"].to_list() == ["c", "a", "b"]
     assert pareto.frontier(points)["model_id"].to_list() == ["c"]
 
 

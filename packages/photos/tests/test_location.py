@@ -41,7 +41,15 @@ def _one(lat, lon, captured_at="2020-05-01T10:00:00Z", platform="flickr"):
 
 @pytest.mark.parametrize(
     ("lat", "lon", "bad"),
-    [(0.004, -0.003, True), (0.0, 5.123456, True), (5.123456, 0.0, True), (5.123456, 5.654321, False)],
+    [
+        (0.004, -0.003, True),
+        (0.0, 5.123456, True),
+        (5.123456, 0.0, True),
+        (0.004, 5.654321, False),
+        (0.01, 0.004, False),
+        (0.004, 0.01, False),
+        (5.123456, 5.654321, False),
+    ],
 )
 def test_null_island_and_a_zero_coordinate_are_bad_locations(lat, lon, bad):
     assert _one(lat, lon)["bad_location"] is bad
@@ -55,6 +63,7 @@ def test_null_island_and_a_zero_coordinate_are_bad_locations(lat, lon, bad):
         (5.5, 5.25, True),
         (5 + 7 / 60, 5 + 31 / 60, True),  # whole arcminutes on both axes
         (5.0, 5.654321, True),  # a whole degree on one axis
+        (5.123456, 5.0, True),
         (5.123456, 5.654321, False),
     ],
 )
@@ -169,6 +178,8 @@ def test_a_photo_without_a_caption_has_no_caption_flags():
         ("1989-05-29T06:01:00Z", True),
         ("2019-06-01T12:00:00Z", False),
         ("2019-06-01", False),
+        ("2026-12-08T00:00:00Z", False),  # today
+        ("2026-12-09T00:00:00Z", True),
     ],
 )
 def test_bad_timestamps(captured_at, bad):
@@ -245,7 +256,9 @@ def test_stored_photos_and_caption_flags_read_local_copies(tmp_path):
             "model": ["m", "m"],
         }
     ).write_parquet(folder / "shard-00000.parquet")
-    assert location.stored_photos(tmp_path / "index")["photo_id"].to_list() == ["a"]
+    assert location.stored_photos(tmp_path / "index").to_dicts() == [
+        {"platform": "flickr", "photo_id": "a", "lat": 1.0, "lon": 1.0, "captured_at": "x"}
+    ]
     assert location.read_caption_flags(tmp_path / "captions").to_dicts() == [
         {"platform": "flickr", "photo_id": "a", "aircraft_view": False, "not_photo": True}
     ]
@@ -259,3 +272,60 @@ def test_load_land_reads_every_polygon_of_geojson_files(tmp_path):
     ]
     path.write_text(json.dumps({"type": "FeatureCollection", "features": features}))
     assert len(shapely.get_parts(location.load_land([path]))) == 2
+
+
+def test_jumps_are_judged_strictly_beyond_each_limit():
+    five_seconds = np.array([0, location.JUMP_SECONDS])
+    same, jump = location.SAME_DEGREES, location.JUMP_DEGREES
+    near, far = np.array([0.0, 0.0]), np.array([0.0, 1.0])
+    assert location.jumps(five_seconds, near, far).all()
+    assert not location.jumps(five_seconds + np.array([0, 1]), near, far).any()
+    for kept, moved in (([0.0, same], far), (near, [0.0, jump])):
+        assert not location.jumps(five_seconds, np.array(kept), np.array(moved)).any()
+        assert not location.jumps(five_seconds, np.array(moved), np.array(kept)).any()
+
+
+def test_a_track_is_read_in_the_order_of_its_times_not_of_its_rows():
+    rows = [
+        ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
+        ("mapillary", "z", 5.1001, 9.4, "2025-05-05T08:00:00Z"),  # hours later
+        ("mapillary", "b", 5.1002, 8.4, "2025-05-05T04:46:23Z"),
+    ]
+    assert {key: row["bad_location"] for key, row in _flags(rows).items()} == {
+        "a": True,
+        "z": False,
+        "b": True,
+    }
+
+
+def test_a_pile_is_one_point_to_the_sixth_decimal():
+    time = "2020-05-01T10:00:00Z"
+    rows = [
+        ("flickr", "a", 5.1234561, 5.6543211, time),
+        ("flickr", "b", 5.1234564, 5.6543214, time),
+        ("flickr", "same-lat", 5.1234561, 7.654321, time),
+        ("flickr", "same-lon", 7.123456, 5.6543211, time),
+    ]
+    assert {key: row["pile"] for key, row in _flags(rows).items()} == {
+        "a": 2,
+        "b": 2,
+        "same-lat": 1,
+        "same-lon": 1,
+    }
+
+
+def test_sea_distance_goes_to_the_nearest_land_on_both_axes():
+    islands = shapely.MultiPolygon([shapely.box(0, 0, 10, 10), shapely.box(14, 0, 20, 10)])
+    # Off a corner, then as near to both islands, then on land.
+    km = location.sea_km(np.array([12.0, 5.0, 5.0]), np.array([9.5, 12.0, 5.0]), islands)
+    assert km[0] == pytest.approx(2 * location.KM_PER_DEGREE)
+    assert km[1] == pytest.approx(2 * location.KM_PER_DEGREE * np.cos(np.radians(5.0)))
+    assert km[2] == 0.0
+    corner = location.sea_km(np.array([12.0]), np.array([21.0]), islands)
+    assert corner[0] == pytest.approx(location.KM_PER_DEGREE * np.hypot(2, np.cos(np.radians(12.0))))
+
+
+def test_a_photo_captioned_twice_has_one_row_of_flags(tmp_path):
+    captions = [("flickr", "a", "This image is a map."), ("flickr", "a", "A street in the rain.")]
+    _captions(captions).write_parquet(tmp_path / "shard.parquet")
+    assert location.read_caption_flags(tmp_path).height == 1

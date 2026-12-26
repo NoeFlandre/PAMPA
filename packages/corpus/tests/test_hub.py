@@ -258,6 +258,19 @@ def test_labels_upload_keeps_the_rounds_already_on_the_hub(tmp_path, monkeypatch
     assert uploads[0][2]["delete_patterns"] is None
 
 
+def test_an_upload_says_how_far_it_is(tmp_path, monkeypatch):
+    said = []
+    monkeypatch.setattr(hub, "HfApi", _FakeApi)
+    monkeypatch.setattr(hub, "say", said.append)
+    out = _out(tmp_path)
+    units = hub.upload_units(out)
+    hub.propose(out, "me/d", "Add")
+    assert said[: len(units) + 1] == [
+        *(f"committed {unit} to me/d ({i}/{len(units)})" for i, unit in enumerate(units, start=1)),
+        "committed the card and its citation to me/d",
+    ]
+
+
 class _RefusedError(Exception):
     """A Hub error: the server's answer, with its status, is ``response``."""
 
@@ -321,7 +334,8 @@ def test_a_release_that_breaks_its_contracts_is_never_pushed(tmp_path, monkeypat
 def test_open_pull_request_returns_its_number(monkeypatch):
     class Api:
         def create_pull_request(self, repo, title, repo_type):
-            return SimpleNamespace(num=12, args=(repo, title, repo_type))
+            assert (repo, title, repo_type) == ("me/d", "staging", "dataset")
+            return SimpleNamespace(num=12)
 
     monkeypatch.setattr(hub, "HfApi", Api)
     assert hub.open_pull_request("me/d", "staging") == 12

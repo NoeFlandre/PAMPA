@@ -110,3 +110,32 @@ def test_main_reads_the_frozen_list(
     monkeypatch.setattr(module, "functions", lambda _: [Function("a.py", "bad", 1, 9, 1.0)])
 
     assert module.main([str(cov_file), "6", str(frozen)]) == 0
+
+
+def test_a_function_ends_at_its_last_line(tmp_path: Path) -> None:
+    source = tmp_path / "m.py"
+    source.write_text("def f():\n    return 1\nprint()\n")
+
+    (out,) = functions(coverage_of(source, executed=[1, 2], missing=[3]))
+
+    assert out.coverage == 1.0
+
+
+def test_report_lists_the_worst_first_from_the_threshold_on() -> None:
+    fns = [Function("a.py", f"f{cc}", cc, cc, 1.0) for cc in (5, 6, 9, 7, 8)]
+
+    lines, _ = report(fns, threshold=6)
+
+    assert [line.split()[-1] for line in lines] == ["f9", "f8", "f7", "f6"]
+
+
+def test_main_prints_a_line_per_failure_then_the_worst_score(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cov_file, frozen = tmp_path / "coverage.json", tmp_path / "crap-frozen.txt"
+    cov_file.write_text(json.dumps({"files": {}}))
+    frozen.write_text("  # an indented comment\n")
+    monkeypatch.setattr(module, "functions", lambda _: [Function("a.py", "bad", 1, 9, 1.0)])
+
+    assert module.main([str(cov_file), "6", str(frozen)]) == 1
+    assert capsys.readouterr().out == "CRAP   9.0  a.py:1 bad\nmax CRAP 9.0 (threshold 6)\n"

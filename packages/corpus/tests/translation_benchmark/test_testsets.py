@@ -115,8 +115,9 @@ def test_tatoeba_without_an_english_pair_is_an_error(tmp_path):
 def test_download_fetches_each_test_set_once_at_its_commit(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(
-        testsets.hub, "snapshot", lambda repo, rev, dest, patterns: calls.append((repo, rev, dest))
+        testsets.hub, "snapshot", lambda repo, rev, dest, patterns: calls.append((repo, rev, dest, patterns))
     )
     testsets.download(tmp_path)
-    assert [(repo, rev) for repo, rev, _ in calls] == list(testsets.REPOS.values())
+    assert [(repo, rev) for repo, rev, *_ in calls] == list(testsets.REPOS.values())
     assert calls[0][2] == tmp_path / "flores_plus_devtest"
+    assert all(patterns for *_, patterns in calls)  # only the files it needs, never the whole repo

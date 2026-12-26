@@ -95,3 +95,8 @@ def test_gemma_failures(raw, failure):
 def test_lfm_answers_are_always_reasoned_since_its_template_opens_the_thinking():
     assert parse_generation("x</think>yes", truncated=False).answer is Answer.REASONED
     assert parse_generation("no", truncated=False, markers=LFM).failure is Failure.UNCLOSED_THINK
+
+
+def test_blank_space_before_the_opening_marker_is_still_unclosed_thinking():
+    verdict = parse_generation("\n<|channel>thought\nyes", truncated=False, markers=GEMMA)
+    assert (verdict.decision, verdict.failure) == (Decision.FAILED, Failure.UNCLOSED_THINK)

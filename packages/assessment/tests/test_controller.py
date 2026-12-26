@@ -1,7 +1,9 @@
+import json
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from pampa_assessment.controller import (
+    DEPTH_PER_WORKER,
     MAX_JOBS,
     Job,
     Memory,
@@ -167,3 +169,47 @@ def test_memory_round_trips() -> None:
     restored = load_memory(dump_memory(memory))
     assert restored == memory
     assert load_memory(" ") == Memory()
+
+
+def test_a_running_site_is_topped_up_to_its_depth_not_beyond() -> None:
+    sites = {"a": view(queue={0, 1}, jobs=(running(1),))}
+    enqueue = plan(100, set(), sites, {"a": ()}, []).enqueue["a"]
+    assert len(enqueue) == DEPTH_PER_WORKER - 2
+    assert not {0, 1} & set(enqueue)
+
+
+def test_a_job_remembers_its_site_and_every_item_it_ever_held() -> None:
+    memory = Memory()
+    for item in (3, 4):
+        held = {"1": frozenset({item})}
+        observe(memory, {"nancy": view(claimed=held, jobs=(running(1),))}, set(), NOW)
+    assert memory.jobs[1].site == "nancy"
+    assert memory.jobs[1].claimed == {3, 4}
+
+
+def test_a_sample_at_the_edge_of_a_window_still_counts() -> None:
+    memory = Memory()
+    observe(memory, {}, set(), NOW - timedelta(hours=3))
+    observe(memory, {}, {1}, NOW - timedelta(hours=1))
+    observe(memory, {}, {1, 2, 3}, NOW)
+    assert len(memory.history) == 3
+    assert rate_per_hour(memory, NOW) == 2.0
+
+
+def test_the_rate_goes_from_the_first_to_the_last_sample() -> None:
+    history = [((NOW - timedelta(minutes=m)).isoformat(), done) for m, done in ((30, 0), (20, 9), (0, 10))]
+    assert rate_per_hour(Memory(history=history), NOW) == 20.0
+
+
+def test_a_block_ends_at_its_time() -> None:
+    memory = Memory(blocked={"c": NOW.isoformat()})
+    observe(memory, {}, set(), NOW)
+    assert memory.blocked == {}
+
+
+def test_memory_keeps_whether_a_job_saw_a_queue_and_sorts_its_keys() -> None:
+    memory = Memory()
+    observe(memory, {"s": view(queue={1}, jobs=(running(1),))}, set(), NOW)
+    text = dump_memory(memory)
+    assert load_memory(text).jobs[1].saw_queue
+    assert list(json.loads(text)) == ["blocked", "history", "jobs", "strikes"]

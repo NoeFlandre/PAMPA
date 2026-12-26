@@ -122,6 +122,20 @@ def test_a_polygon_wider_than_half_the_globe_without_crossing_keeps_its_longitud
     assert lon == pytest.approx(0.0, abs=1e-6)
 
 
+@pytest.mark.parametrize(
+    "parts",
+    [
+        [(-100, -90), (0, 90)],  # wider once its western part is moved
+        [(-100, -80), (80, 100)],  # just as wide once moved
+        [(-10, 0), (175, 181)],  # narrower once moved, but its western part reaches 0°
+        [(-10, 0.5), (174, 180)],
+    ],
+)
+def test_parts_are_moved_only_from_the_west_and_only_to_narrow_the_polygon(parts):
+    polygon = shapely.MultiPolygon([shapely.box(west, 0, east, 1) for west, east in parts])
+    assert rebuild._unwrapped(polygon).equals(polygon)
+
+
 def test_no_polygon_stages_to_an_empty_table():
     assert rebuild.polygons(EXTRACTED.head(0)).height == 0
 
@@ -373,14 +387,15 @@ def test_summed_adds_counts_and_keeps_the_farthest_moves():
 def test_an_unplaced_problem_names_its_biggest_documents():
     unplaced = pl.DataFrame(
         {
-            "url": ["https://b", "https://a", "https://a"],
-            "region": ["x", "y", "y"],
-            "polygon_ids": [["way/2"], ["way/1"], ["way/1"]],
+            "url": ["https://c", "https://b", "https://a", "https://a"],
+            "region": ["x", "x", "y", "y"],
+            "polygon_ids": [["way/3"], ["way/2"], ["way/1"], ["way/1"]],
         }
     )
     assert rebuild.unplaced_problem("data/website/eng_Latn", unplaced) == (
-        "data/website/eng_Latn: 3 rows without places, in 2 documents, "
-        "e.g. https://a (2 rows, y, ['way/1']); https://b (1 rows, x, ['way/2'])"
+        "data/website/eng_Latn: 4 rows without places, in 3 documents, "
+        "e.g. https://a (2 rows, y, ['way/1']); https://b (1 rows, x, ['way/2']); "
+        "https://c (1 rows, x, ['way/3'])"
     )
 
 
@@ -416,6 +431,10 @@ def test_rebuild_report_gathers_changes_and_problems():
     assert report["polygons"]["gone"] == 0
     assert report["problems"] == ["data/website/en: 1 rows without places"]
     assert report["carried"] == {"rows": 2, "documents": 1, "polygons": 1, "by_source": {"website": 2}}
+    names = [f"source {i:02d}" for i in range(30, 0, -1)]
+    many = pl.DataFrame({"source": names, "url": names, "polygon_ids": [["way/9"]] * 30})
+    report = rebuild.rebuild_report(31, done, pl.Series(["way/1"]), pl.Series(["way/1"]), many)
+    assert list(report["carried"]["by_source"]) == sorted(names)
 
 
 def test_the_rebuild_command_prints_the_report(monkeypatch):
@@ -432,14 +451,16 @@ def test_the_rebuild_command_prints_the_report(monkeypatch):
 def test_a_permalink_two_documents_share_goes_to_the_one_whose_row_it_is():
     url = "https://en.wikipedia.org/w/index.php?oldid=7"
     wiki = pl.DataFrame({"url": [url, url], "doc_key": ["Q1:doc", "Q2:doc"]})
-    mine = _row_id("wikipedia", "Q2:doc", 3)
-    rows = pl.DataFrame({"id": [mine, "lost"], "source": ["wikipedia", "wikipedia"], "url": [url, url]})
+    mine, first = _row_id("wikipedia", "Q2:doc", 3), _row_id("wikipedia", "Q1:doc", 0)
+    rows = pl.DataFrame({"id": [mine, first, "lost"], "source": ["wikipedia"] * 3, "url": [url] * 3})
     keyed = rebuild.doc_keys(
         rows,
         wiki,
         pl.DataFrame({"id": [], "doc_key": []}, schema={"id": pl.String, "doc_key": pl.String}),
     )
-    assert keyed.sort("id").select("id", "doc_key").rows() == sorted([("lost", None), (mine, "Q2:doc")])
+    assert keyed.sort("id").select("id", "doc_key").rows() == sorted(
+        [("lost", None), (mine, "Q2:doc"), (first, "Q1:doc")]
+    )
 
 
 def test_a_shared_permalink_row_no_document_holds_has_none():
