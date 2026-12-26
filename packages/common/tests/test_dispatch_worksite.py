@@ -26,7 +26,14 @@ def _finish(site, job):
 
 
 def test_an_empty_site_has_an_empty_snapshot(site):
-    assert site.snapshot() == {"queue": [], "claimed": {}, "outbox": [], "stats": {}, "ready": None}
+    assert site.snapshot() == {
+        "queue": [],
+        "claimed": {},
+        "outbox": [],
+        "stats": {},
+        "crashes": {},
+        "ready": None,
+    }
 
 
 def test_enqueued_shards_are_listed_in_the_queue(site):
@@ -215,3 +222,59 @@ def test_claim_takes_the_shards_queued_first(site, monkeypatch):
     os.utime(site.root / "queue" / C, ns=(1, 1))
     os.utime(site.root / "queue" / A, ns=(2, 2))
     assert site.claim("7") == C
+
+
+def _crash(site, job, *items):
+    """The worker `job` crashes on the items it claims, which are the only ones in the queue."""
+    site.dequeue(site.snapshot()["queue"])
+    site.enqueue(items)
+    list(site.claims(job))
+    site.crashed(job)
+
+
+def test_a_crash_is_noted_on_every_item_the_worker_held_and_they_are_queued_again(site):
+    site.enqueue([A, B])
+    site.claim("8")
+    site.claim("7")
+    site.crashed("7")
+    seen = site.snapshot()
+    (held,) = seen["claimed"]["8"]
+    (crashed,) = seen["queue"]
+    assert {held, crashed} == {A, B}
+    assert seen["crashes"] == {crashed: 1}
+
+
+def test_an_item_that_crashed_a_worker_is_claimed_alone(site):
+    _crash(site, "1", A)
+    site.enqueue([B, C])
+    batches = []
+    while batch := list(site.claims("2")):
+        batches.append(batch)
+        for item in batch:
+            site.complete("2", item, _write("x"))
+    assert sorted(map(sorted, batches)) in ([[A], [B, C]], [[A], [B], [C]])
+    assert [A] in batches
+
+
+def test_items_without_a_crash_are_claimed_together(site):
+    site.enqueue([A, B, C])
+    assert sorted(site.claims("1")) == [A, B, C]
+
+
+def test_an_item_that_crashed_three_workers_is_not_claimed_until_its_crashes_are_forgotten(site):
+    for job in "123":
+        assert site.snapshot()["crashes"].get(A, 0) == int(job) - 1
+        _crash(site, job, A)
+    assert site.claim("4") is None
+    site.forget_crashes([A, B])
+    assert site.snapshot()["crashes"] == {}
+    assert site.claim("4") == A
+
+
+def test_items_given_up_do_not_hide_the_others(site, monkeypatch):
+    monkeypatch.setattr(worksite, "CLAIM_WINDOW", 1)
+    for job in "123":
+        _crash(site, job, A)
+    os.utime(site.root / "queue" / A, (1, 1))
+    site.enqueue([B])
+    assert site.claim("4") == B

@@ -18,6 +18,8 @@ submits it. It makes the same promises to every project:
 * **A home is never filled.** Each cycle reads the storage quota of every site. A site with less than 1 GB left under
   its soft limit gets no new job and no new work, and the other sites take over what it had not started. Its running
   jobs finish. It is used again as soon as there is room.
+* **Work that always crashes is given up**, after three crashes. The rest of the run goes on, and what was given up
+  is listed (see [below](#work-that-is-given-up)).
 * **A launcher that cannot work stops.** After five failures in a row no other is queued.
 * **The policy holds.** No job in the default queue crosses 09:00 or 19:00 Paris time. By day, those clusters are
   used through the besteffort queue or not at all.
@@ -39,6 +41,27 @@ They share everything else: `launcher` (the cycle), `relay` (the chain of launch
 `worksite` is the folder of work: an item moves from `queue/` to `claimed/<job id>/` to `outbox/` by renames, so two
 workers never take the same one, and the items of a dead worker go back to the queue. A worker imports it to
 claim and finish its items.
+
+## Work that is given up
+
+A work item that crashes three jobs is left out, so that it cannot keep a run going forever.
+
+**What counts as a crash.** The job says so itself, when its program ends with an error while it holds the item. A
+job that the site kills (besteffort, end of the walltime, a dead node) says nothing, and nothing is held against its
+items. A program killed for using too much memory cannot be told from one the site killed, so it does not count.
+
+**Who is blamed.** A worker may hold several items when it crashes, and each gets a crash. From then on each of them
+runs alone, so only the one at fault gets to three.
+
+**Where it shows.** Every progress report and every line of the log since then list the items. A run that ends
+without them ends with status 4, not 0, and the projects then publish nothing as if it were complete.
+
+**How to try again.** Fix the cause, then start the launcher as usual once the run has ended. The crashes are
+forgotten at the end of a run, so the next one tries everything that is missing. To try again during a run, delete
+the item's file in the folder of crashes: `crashes/` beside `queue/` on the site, or in the bucket for Corpus.
+
+With `feed`, the worker runs under `pampa_common.dispatch.guard`, which notes the crashes. With `free`, the project's
+jobs note them, and its `pending` command reports them.
 
 ## A project in a TOML file
 
@@ -79,9 +102,13 @@ The `pending` command prints the work items as JSON, in priority order:
 [{"key": "translate", "memory_gb": 16, "remaining": 412, "done": 88, "fp16_ok": true}]
 ```
 
+It may add two fields: `claimed`, how many of the remaining units a job holds, and `given_up`, the names of the units
+that crashed too often, which are not in `remaining`. A run that ends with some calls the command once more with
+`--try-again`, to forget their crashes.
+
 Every job gets `DTYPE`, which is `float16` on GPUs without bfloat16. The limits count every job of the user, those
 submitted by hand included, and launchers excepted. A job that still waits after 9 minutes is cancelled. An item
-whose jobs end three times in a row without progress is given up.
+whose jobs end three times in a row without any progress is given up as a whole, besteffort jobs not counted.
 
 ## Running it
 

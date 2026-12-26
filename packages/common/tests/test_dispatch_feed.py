@@ -313,6 +313,51 @@ def test_a_silent_site_gets_nothing_and_its_items_go_elsewhere(make, grid):
     assert grid.site("nancy").snapshot()["queue"] == ITEMS[:2]
 
 
+def crash(grid, site, item, times):
+    """`item` crashes this many workers of a site, and goes back to its queue."""
+    path = grid.site(site).root / "crashes" / item
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("0\n" * times)
+
+
+def test_an_item_that_crashed_three_workers_is_given_up_and_the_run_ends_without_it(make, grid):
+    store = Store(finished=ITEMS[1:])
+    launcher = make(store=store)
+    grid.site("nancy").enqueue([ITEMS[0]])
+    crash(grid, "nancy", ITEMS[0], 2)
+    assert not launcher.cycle(NIGHT)
+    assert launcher.given_up == []
+    crash(grid, "sophia", ITEMS[0], 1)
+    assert launcher.cycle(NIGHT)
+    assert launcher.given_up == [ITEMS[0]]
+    for site in ("nancy", "sophia"):  # the next run starts afresh
+        assert (grid.site(site).snapshot()["queue"], grid.site(site).snapshot()["crashes"]) == ([], {})
+
+
+def test_an_item_given_up_leaves_the_queue_while_the_others_go_on(make, grid):
+    launcher = make(ITEMS[:3], pools=(GRES,))
+    launcher.cycle(NIGHT)
+    grid.start("nancy")
+    grid.site("nancy").enqueue([ITEMS[0]])
+    crash(grid, "nancy", ITEMS[0], 3)
+    assert not launcher.cycle(NIGHT)
+    assert launcher.given_up == [ITEMS[0]]
+    seen = grid.site("nancy").snapshot()
+    assert (seen["queue"], seen["crashes"]) == (ITEMS[1:3], {ITEMS[0]: 3})
+
+
+def test_an_item_is_not_given_up_while_a_worker_tries_it_nor_once_it_is_done(make, grid):
+    launcher = make(ITEMS[:2], pools=(GRES,), store=Store(finished=ITEMS[1:2]))
+    launcher.cycle(NIGHT)
+    grid.start("nancy")
+    grid.site("nancy").enqueue([ITEMS[0]])
+    grid.site("nancy").claim("100")
+    for item in ITEMS[:2]:
+        crash(grid, "nancy", item, 3)
+    assert not launcher.cycle(NIGHT)
+    assert launcher.given_up == []
+
+
 def test_a_nearly_full_site_gets_nothing_new_and_its_queue_goes_to_the_others(make, grid):
     launcher = make(ITEMS[:4], pools=(GRES, MUSA), limits=Limits(items_per_worker=1, queue_depth=2))
     launcher.cycle(NIGHT)

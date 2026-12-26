@@ -31,14 +31,15 @@ class LLM:
 
     def generate(self, inputs: list[dict[str, Any]], params: list[SamplingParams], **_: Any) -> list[Any]:
         assert len(inputs) == len(params)
-        standins.compute()
+        standins.compute([one.get("prompt") for one in inputs])
         return [standins.completion(f"A forest of {n} trees, seen from above.") for n in range(len(inputs))]
 
     def chat(self, prompts: list[Any], _params: SamplingParams, **_: Any) -> list[Any]:
-        standins.compute()
+        standins.compute(prompts)
         return [standins.completion(ANSWER) for _ in prompts]
 
     def embed(self, inputs: list[dict[str, list[int]]], **_: Any) -> list[Any]:
-        standins.compute()
-        vectors = [standins.vector(standins.text(one["prompt_token_ids"]), 1024) for one in inputs]
+        texts = [standins.text(one["prompt_token_ids"]) for one in inputs]
+        standins.compute(texts)
+        vectors = [standins.vector(text, 1024) for text in texts]
         return [SimpleNamespace(outputs=SimpleNamespace(embedding=vector)) for vector in vectors]

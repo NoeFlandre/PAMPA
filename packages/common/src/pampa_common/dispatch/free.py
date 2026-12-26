@@ -8,8 +8,12 @@ their work by themselves. Each cycle:
 * submits jobs onto free GPUs, up to one per `items_per_job` units left and the caps, which count every job
   of the user, whichever tool submitted it. Between 09:00 and 19:00 boundaries only besteffort pools are used.
 
-A job of one hour that starts at once is exempt from the daytime quota (`policy`). A work item is given up
-after MAX_NO_PROGRESS jobs in a row ended without progress.
+A job of one hour that starts at once is exempt from the daytime quota (`policy`).
+
+Two things are given up. The `pending` command names the units that crash their jobs again and again. And a
+work item is given up as a whole after MAX_NO_PROGRESS jobs in a row ended without progress, besteffort jobs
+excepted: their site may stop them at any time. When a run ends with units given up, `pending --try-again`
+tells the project to forget their crashes.
 """
 
 from __future__ import annotations
@@ -56,9 +60,10 @@ class Limits:
     per_item: int = 6
     items_per_job: int = 4
 
-    def jobs_for(self, remaining: int) -> int:
-        """Parallel jobs for an item with this many units left."""
-        return min(self.per_item, math.ceil(remaining / self.items_per_job))
+    def jobs_for(self, item: Item, busy: int) -> int:
+        """How many jobs an item needs on top of the `busy` ones. A claimed unit needs no other job."""
+        parallel = min(self.per_item, math.ceil(item.remaining / self.items_per_job))
+        return min(parallel - busy, math.ceil((item.remaining - item.claimed) / self.items_per_job))
 
 
 @dataclass(frozen=True)
@@ -80,13 +85,19 @@ class Project:
 
 @dataclass(frozen=True)
 class Item:
-    """Work of one kind, as the `pending` command reports it: `remaining` units left, `done` finished."""
+    """Work of one kind, as the `pending` command reports it: `remaining` units left, `done` finished.
+
+    Of those left, `claimed` belong to a job already, which may have died since: no other job can take them
+    yet. The units `given_up` are not among those left.
+    """
 
     key: str
     memory_gb: int
     remaining: int
     done: int
     fp16_ok: bool = False
+    claimed: int = 0
+    given_up: Sequence[str] = ()
 
 
 def _pool(entry: dict[str, Any]) -> Pool:
@@ -133,6 +144,7 @@ class Filler:
     def __init__(self, project: Project, read: Callable[[str], list[Item]] = pending) -> None:
         self.project, self._read = project, read
         self.items: list[Item] = []
+        self._over = False
 
     def look(self, grid: Grid, site: str) -> Counter[str]:
         """The free GPUs of a site per ``cluster|gpu_model``, none when it cannot run the jobs."""
@@ -153,44 +165,49 @@ class Filler:
             progressed = done.get(job.key, math.inf) > job.progress
             if job.started or progressed:  # a short job starts and ends between two looks
                 health.succeed(job.place)
-                self._judge(job.key, health, now, progressed=progressed)
+                self._judge(job, health, now, progressed=progressed)
             else:
                 health.fail(job.place, now)
 
     @staticmethod
-    def _judge(key: str, health: Health, now: float, *, progressed: bool) -> None:
+    def _judge(job: Tracked, health: Health, now: float, *, progressed: bool) -> None:
         """A job made progress when its item's count grew since it was submitted, or when the item is gone."""
         if progressed:
-            health.succeed(_name(key))
-        else:
-            health.fail(_name(key), now, strikes=MAX_NO_PROGRESS, pause_s=FOREVER)
+            health.succeed(_name(job.key))
+        elif job.queue != "besteffort":
+            health.fail(_name(job.key), now, strikes=MAX_NO_PROGRESS, pause_s=FOREVER)
 
     def progress(self) -> dict[str, tuple[int, int]]:
         """Units done and in all, per item."""
-        return {item.key: (item.done, item.done + item.remaining) for item in self.items}
+        return {item.key: (item.done, item.done + item.remaining + len(item.given_up)) for item in self.items}
 
     def close(self) -> None:
-        """Nothing to do: the jobs bring their results home themselves."""
+        """Forget the crashes when the run is over. The jobs bring their results home themselves."""
+        if self._over and any(item.given_up for item in self.items):
+            self._read(f"{self.project.pending} --try-again")
 
     def plan(self, views: Mapping[str, View[Counter[str]]], state: State, now: datetime) -> Plan:
         """Cancel the jobs that did not start at once, and fill the free GPUs."""
         clock = now.timestamp()
-        items = self._open(state.health, clock)
+        items, stuck = self._left(state.health, clock)
+        self._over = not items
         return Plan(
-            done=not items,
+            done=self._over,
+            given_up=[unit for item in self.items for unit in item.given_up] + stuck,
             cancel=[job for job in state.jobs if _stale(job, clock)],
             submit=self._fill(items, views, state, now),
         )
 
-    def _open(self, health: Health, now: float) -> list[Item]:
-        """The items with work left that were not given up."""
-        items = []
+    def _left(self, health: Health, now: float) -> tuple[list[Item], list[str]]:
+        """The items with work left, and a line for each of those given up as a whole."""
+        items: list[Item] = []
+        stuck: list[str] = []
         for item in (item for item in self.items if item.remaining > 0):
             if health.ok(_name(item.key), now):
                 items.append(item)
             else:
-                say(f"gave up on {item.key}: {MAX_NO_PROGRESS} jobs in a row ended without progress")
-        return items
+                stuck.append(f"all of {item.key} ({MAX_NO_PROGRESS} jobs in a row without progress)")
+        return items, stuck
 
     def _fill(
         self, items: list[Item], views: Mapping[str, View[Counter[str]]], state: State, now: datetime
@@ -204,7 +221,7 @@ class Filler:
     def _jobs_for(self, item: Item, pools: list[Pool], room: _Room, state: State) -> list[Submission]:
         """The new jobs of an item: as many as it still wants, on the pools that suit it."""
         fitting = [pool for pool in pools if _fits(pool, item)]
-        wanted = self.project.limits.jobs_for(item.remaining) - state.busy_on(item.key)
+        wanted = self.project.limits.jobs_for(item, state.busy_on(item.key))
         return [self._submission(item, pool) for pool in room.fill(fitting, wanted)]
 
     @staticmethod

@@ -9,6 +9,7 @@ which steps aside for an older launcher, queues its successor (it starts when th
 reason), and runs COMMAND. The exit status of COMMAND decides what follows:
 
   0       done: the successor is cancelled
+  4       done, except the work given up after its crashes: the successor is cancelled. `start` tries it again
   3       the time is spent: the successor takes over
   other   a failure: the successor tries again, MAX_FAILURES times in a row at most
 
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
 from pampa_common.dispatch.grid import Grid, GridError
-from pampa_common.dispatch.launcher import DONE, HAND_OVER
+from pampa_common.dispatch.launcher import DONE, GAPS, HAND_OVER
 from pampa_common.dispatch.oar import LAUNCHER, Request
 from pampa_common.files import save_text
 from pampa_common.log import say
@@ -128,7 +129,7 @@ class Relay:
 
     def _ends(self, status: int) -> bool:
         """Whether the chain ends here: nothing is left to do, or too many launchers failed in a row."""
-        if status == DONE:
+        if status in (DONE, GAPS):
             return True
         if status == HAND_OVER:
             self.failures.unlink(missing_ok=True)

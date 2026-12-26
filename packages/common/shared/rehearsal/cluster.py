@@ -354,6 +354,10 @@ class Cluster:
         """What `quota` says the user keeps in a site's home, of the 25 GB allowed."""
         (self.root / f"quota-{site}").write_text(str(round(used_gb * 1e6)))
 
+    def crash_gpu_jobs(self, text: str) -> None:
+        """Every job that asks a model about this text stops with an error there. An empty text: none does."""
+        (self.root / "crash-gpu-jobs").write_text(text)
+
     def lose_next_gpu_job(self) -> None:
         """The next job that asks a model for something dies there, as when its node does."""
         (self.root / "lose-gpu-job").touch()
