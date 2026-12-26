@@ -3,13 +3,15 @@
 A failure is transient when no answer came back (an ``OSError`` such as a reset connection, a timeout or
 an unknown host, as ``requests`` and ``urllib`` raise, or the ``TransportError`` of ``httpx``), when the
 server asks to slow down (429 Too Many Requests) or when it failed (5xx). Any other answer is final and raised
-at once: a missing file stays missing, a refused token stays refused. The server's ``Retry-After`` sets the
-wait; otherwise it doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a
-job's log shows it. ``Pacer`` keeps a process under a request rate, so that it rarely needs a retry at all.
+at once: a missing file stays missing, a refused token stays refused. The server's ``Retry-After`` or
+``RateLimit`` header sets the wait. Otherwise it doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is
+logged to standard error, so a job's log shows it. ``Pacer`` keeps a process under a request rate, so that it
+rarely needs a retry at all.
 """
 
 from __future__ import annotations
 
+import re
 import sys
 import threading
 import time
@@ -20,6 +22,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 MAX_WAIT_S = 300.0
+# Errors of huggingface_hub that are an OSError although trying again changes nothing: matched by name, so
+# that the library is not a dependency.
+_FINAL = {"OfflineModeIsEnabled", "LocalTokenNotFoundError"}
+# In `RateLimit: "resolvers";r=0;t=55`, no request is left (r) and the limit resets in 55 seconds (t).
+_RESET = re.compile(r";\s*r=0;\s*t=(\d+)")
 
 
 def status(error: BaseException) -> int | None:
@@ -29,31 +36,57 @@ def status(error: BaseException) -> int | None:
     return cast("int | None", code)  # pragma: no mutate (types only)
 
 
+def _named(error: BaseException, names: set[str]) -> bool:
+    """True when a class of ``error`` has one of the ``names``."""
+    return any(kind.__name__ in names for kind in type(error).__mro__)
+
+
+def _failure(error: BaseException) -> BaseException:
+    """The failure itself, when ``error`` only reports it.
+
+    ``huggingface_hub`` reports a download that the Hub did not answer as a file missing from its cache, and
+    an upload that failed as a ``RuntimeError``. Both name the failure as their cause.
+    """
+    while isinstance(error, (FileNotFoundError, RuntimeError)) and error.__cause__ is not None:
+        error = error.__cause__
+    return error
+
+
 def _no_answer(error: BaseException) -> bool:
     """A dropped connection or a timeout: an ``OSError`` or an ``httpx`` ``TransportError``.
 
     ``requests`` and ``urllib`` raise the first; ``httpx`` (and the ``httpx2`` of ``huggingface_hub``) the
     second, matched by its name so that neither library is a dependency.
     """
-    if isinstance(error, FileNotFoundError):
+    if isinstance(error, FileNotFoundError) or _named(error, _FINAL):
         return False
-    return isinstance(error, OSError) or any(
-        kind.__name__ == "TransportError" for kind in type(error).__mro__
-    )
+    return isinstance(error, OSError) or _named(error, {"TransportError"})
 
 
 def transient(error: BaseException) -> bool:
     """True when no answer came back, or the server answered 429 or 5xx; a missing local file is final."""
+    error = _failure(error)
     code = status(error)
     if code is None:
         return _no_answer(error)
     return code == HTTPStatus.TOO_MANY_REQUESTS or code >= HTTPStatus.INTERNAL_SERVER_ERROR
 
 
+def _asked_s(error: BaseException) -> float | None:
+    """The wait the server asks for: its ``Retry-After`` in seconds, else the reset of its ``RateLimit``."""
+    headers = getattr(getattr(error, "response", None), "headers", {})
+    after = str(headers.get("Retry-After", ""))
+    if after.isdigit():
+        return float(after)
+    reset = _RESET.search(headers.get("RateLimit", ""))
+    is_limit = status(error) == HTTPStatus.TOO_MANY_REQUESTS
+    return float(reset.group(1)) + 1 if reset and is_limit else None
+
+
 def _wait_s(error: BaseException, first_s: float, attempt: int) -> float:
-    """The server's ``Retry-After``, else ``first_s`` doubled ``attempt`` times; never above the cap."""
-    after = getattr(getattr(error, "response", None), "headers", {}).get("Retry-After")
-    return min(MAX_WAIT_S, float(after) if after else first_s * 2**attempt)
+    """What the server asks for, else ``first_s`` doubled ``attempt`` times; never above the cap."""
+    asked = _asked_s(_failure(error))
+    return min(MAX_WAIT_S, first_s * 2**attempt if asked is None else asked)
 
 
 T = TypeVar("T")  # what the retried call returns
