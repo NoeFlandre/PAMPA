@@ -33,7 +33,6 @@ RESOLUTION = 4  # the sample's own cells, and the map's default
 MIN_CELL_PHOTOS = 5  # cells with fewer photos are left off the map: too sparse to read
 CHUNK = 16_384  # rows of mean vectors added at once when pooling, to bound the memory of a pool
 PCA_FIT = 50_000  # places whose covariance gives the PCA axes, at most
-CANDIDATES = 2_000  # vector scores kept per search, before the best per photo
 ZOOM_TO_RESOLUTION = ((2.5, 2), (3.5, 3), (4.5, 4), (5.5, 5))  # map zoom below which each Detail size shows
 PLACES_KEPT = 3  # pools of place vectors kept for similar places: the last platform filters and Detail sizes
 SHOWN_PER_CELL = 24  # photos listed for a cell, drawn at random when it has more
@@ -237,16 +236,15 @@ class Corpus(Sample):
         return pl.DataFrame({"cell": cells[order].tolist(), "similarity": scores[order]}, schema=_SIMILAR)
 
     def search(self, vector: np.ndarray, k: int = 50, *filters: Filter) -> pl.DataFrame:
-        """The ``k`` photos closest to ``vector`` (unit length), best first, each photo once.
+        """The ``k`` photos closest to ``vector`` (unit length) that the filters keep, best first.
 
-        A photo scores with its better caption.
+        Each photo comes once, with the score of its better caption.
         """
-        scores = self.index @ np.asarray(vector, np.float32)
-        top = np.argpartition(-scores, min(CANDIDATES, scores.size - 1))[:CANDIDATES]
-        found = pl.DataFrame({"row": top // 2, "score": scores[top]})
-        best = found.group_by("row").agg(pl.col("score").max())
-        hits = self.sentences.join(best, on="row").sort(["score", "row"], descending=[True, False])
-        return keep(hits, self.FILTERS, filters).head(k)
+        scores = (self.index @ np.asarray(vector, np.float32)).reshape(-1, len(MODELS)).max(axis=1)
+        photos = self.sentences.select("row", *self.FILTERS).with_columns(score=pl.Series(scores))
+        kept = keep(photos, self.FILTERS, filters)
+        best = kept.lazy().sort(["score", "row"], descending=[True, False]).head(k).collect()
+        return self.sentences[best["row"]].with_columns(best["score"])
 
     def has_cell(self, cell: Cell, resolution: int | None = None) -> bool:
         """Whether ``cell`` holds any photo at ``resolution``."""

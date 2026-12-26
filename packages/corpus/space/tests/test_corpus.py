@@ -1,3 +1,5 @@
+from itertools import product
+
 import numpy as np
 import polars as pl
 import pytest
@@ -38,10 +40,22 @@ def test_search_returns_each_sentence_once_with_its_best_score(corpus):
 
 
 def test_search_filters_by_source_and_language(corpus):
-    query = (vector(0, 0) + vector(1, 0) + vector(3, 0)) / np.sqrt(3)
+    query = (2 * vector(0, 0) + vector(1, 0) + vector(3, 0)) / np.sqrt(6)
     assert corpus.search(query, 10, ["website"])["id"].to_list() == ["a1", "b1"]
     assert corpus.search(query, 10, [], ["eng_Latn"])["id"].to_list() == ["a2"]
     assert corpus.search(query, k=1)["id"].len() == 1
+
+
+def test_a_filtered_search_visits_the_whole_index(corpus, monkeypatch):
+    """A search of everything visits the closest lists only, which may hold no sentence the filters keep."""
+    monkeypatch.setattr(corpus_module, "NPROBE", 1)
+    for source, texts in {"website": {"a1", "b1"}, "wikipedia": {"a2"}, "osm_description": {"a3"}}.items():
+        for row, kind in product(range(4), range(2)):
+            assert set(corpus.search(vector(row, kind), 10, [source])["id"]) == texts, (source, row, kind)
+
+
+def test_a_search_among_no_sentence_finds_none(corpus):
+    assert corpus.search(vector(0, 0), 10, ["website"], ["eng_Latn"]).height == 0
 
 
 def test_matches_per_cell_count_hits_and_keep_the_best_score(corpus):

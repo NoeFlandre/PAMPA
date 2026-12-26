@@ -147,7 +147,7 @@ def data(tmp_path: Path) -> Path:
     ).with_columns(pl.col("relevant").cast(pl.UInt32)).write_parquet(tmp_path / "breakdown.parquet")
     np.save(tmp_path / "places.npy", np.array([[1, 0], [0.6, 0.8], [1, 0], [0.6, 0.8]], np.float16))
     ids = [2 * r + k for r in range(len(SENTENCES)) for k in (0, 1) if not (r == 1 and k == 1)]
-    index = faiss.index_factory(DIM, "IVF1,Flat", faiss.METRIC_INNER_PRODUCT)
+    index = faiss.index_factory(DIM, f"RR{DIM},IVF2,Flat", faiss.METRIC_INNER_PRODUCT)
     matrix = np.stack([vector(i // 2, i % 2) for i in ids])
     index.train(matrix)
     index.add_with_ids(matrix, np.array(ids, np.int64))
@@ -160,7 +160,7 @@ def data(tmp_path: Path) -> Path:
         "sentences": len(SENTENCES),
         "vectors": len(ids),
         "places": len(places["cell"]),
-        "factory": "IVF1,Flat",
+        "factory": f"RR{DIM},IVF2,Flat",
         "model": "microsoft/harrier-oss-v1-0.6b",
         "prompt": "Instruct: Identify the land use or land cover described\nQuery: ",
         "max_tokens": 512,
