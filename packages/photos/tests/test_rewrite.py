@@ -2,7 +2,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import layout, rewrite
+from pampa_photos import rewrite
 
 
 def _table(rows, metadata=None):
@@ -10,17 +10,15 @@ def _table(rows, metadata=None):
     return table.replace_schema_metadata(metadata) if metadata else table
 
 
-def test_shard_paths_lists_the_shard_in_every_folder_that_holds_it():
-    paths = rewrite.shard_paths("mapillary/shard-00001.parquet")
-    assert paths == [
-        "data/mapillary/shard-00001.parquet",
-        f"captions/{layout.GEMMA}/mapillary/shard-00001.parquet",
-        f"captions/{layout.LFM}/mapillary/shard-00001.parquet",
-        f"caption_embeddings/{layout.GEMMA}/mapillary/shard-00001.parquet",
-        f"caption_embeddings/{layout.LFM}/mapillary/shard-00001.parquet",
-        "embeddings/mapillary/shard-00001.parquet",
-        "scores/mapillary/shard-00001.parquet",
+def test_a_dropped_shard_is_looked_for_in_its_file_its_pack_and_the_table_of_its_source():
+    files = [
+        "flickr/shard-00001.parquet",
+        "flickr/shard-00002.parquet",
+        "flickr/shards-00000-00001.parquet",
+        "flickr/shards-00002-00009.parquet",
+        "flickr/train-00000-of-00001.parquet",
     ]
+    assert rewrite.holding(files, {"flickr/shard-00001.parquet"}) == [files[0], files[2], files[4]]
 
 
 def test_keep_rows_removes_only_the_dropped_photos_and_keeps_the_metadata():
@@ -64,7 +62,6 @@ def test_rewrite_drops_the_rows_of_a_shard_and_deletes_a_shard_left_empty(tmp_pa
             "data/mapillary/shard-00001.parquet",
             "data/mapillary/shard-00002.parquet",
             "data/mapillary/shard-00003.parquet",
-            "data/mapillary/shard-00004.parquet",
         ],
         dropped,
         tmp_path / "work",
@@ -75,7 +72,7 @@ def test_rewrite_drops_the_rows_of_a_shard_and_deletes_a_shard_left_empty(tmp_pa
     ]
     assert not (hub_root / "data/mapillary/shard-00002.parquet").exists()
     assert pq.read_table(hub_root / "data/mapillary/shard-00003.parquet")["photo_id"].to_pylist() == ["5"]
-    assert report == {"rewritten": 1, "deleted": 1, "unchanged": 1, "missing": 1, "rows_dropped": 2}
+    assert report == {"rewritten": 1, "deleted": 1, "unchanged": 1, "rows_dropped": 2}
 
 
 def test_rewrite_commits_each_file_when_the_commit_limit_is_one(tmp_path, hub_root, monkeypatch):
@@ -97,10 +94,16 @@ def test_rewrite_commits_each_file_when_the_commit_limit_is_one(tmp_path, hub_ro
     assert len(hub.uploads) == 2
 
 
-def test_part_shards_keeps_the_dropped_shards_that_belong_to_the_part():
-    drops = [
-        ("flickr", "1", "data/flickr/shard-00001.parquet"),
-        ("flickr", "2", "data/flickr/shard-00002.parquet"),
+def test_each_file_of_a_dropped_shard_belongs_to_one_part(tmp_path, hub_root):
+    table = tmp_path / "table.parquet"
+    pq.write_table(_table([("flickr", "1")]), table)
+    paths = [
+        "data/flickr/shard-00001.parquet",
+        "data/flickr/shard-00002.parquet",
+        "embeddings/flickr/shards-00001-00002.parquet",
+        "scores/flickr/train-00000-of-00001.parquet",
     ]
-    assert rewrite._part_shards(drops, (1, 2)) == ["data/flickr/shard-00001.parquet"]
-    assert rewrite._part_shards(drops, (0, 2)) == ["data/flickr/shard-00002.parquet"]
+    hub = FakeHub(hub_root, dict.fromkeys(paths, table))
+    drops = [("flickr", "1", "flickr/shard-00001.parquet"), ("flickr", "2", "flickr/shard-00002.parquet")]
+    parts = [rewrite._targets(hub, drops, part=(number, 2), only_index=False) for number in range(2)]
+    assert parts == [[paths[1], paths[2]], [paths[0], paths[3]]]

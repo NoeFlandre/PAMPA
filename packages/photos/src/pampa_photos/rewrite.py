@@ -1,7 +1,7 @@
 """Remove photos from the dataset: each file that holds them is rewritten without their rows.
 
 A file left with no rows is deleted, and a file without any dropped row is not touched. The cap drop uses it
-for the shards of the photos above the cap, the flags and the index parts.
+for every file with photos above the cap (shards, packs, scores), the flags and the index parts.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common.log import say
 
-from pampa_photos import cap, hub, layout, shards
+from pampa_photos import cap, hub, layout, packs, shards
 from pampa_photos.config import job_work
 from pampa_photos.index import INDEX_PREFIX
 from pampa_photos.schema import FLAGS_DIR
@@ -35,14 +35,21 @@ FOLDERS: tuple[str, ...] = (
 )
 
 
-def shard_paths(shard: str) -> list[str]:
-    """The repo paths of one shard (`<source>/shard-NNNNN.parquet`) in every folder that holds it."""
-    return [f"{folder}/{shard}" for folder in FOLDERS]
-
-
 def dropped_shards(dropped: Iterable[tuple[str, str, str]]) -> list[str]:
     """The shards that hold a dropped photo, from (platform, photo id, shard) rows, each once, in order."""
     return sorted({shard for _, _, shard in dropped})
+
+
+def holding(files: Iterable[str], wanted: set[str]) -> list[str]:
+    """The `files` (`<source>/<name>`) that may hold rows of the `wanted` shards.
+
+    A shard's own file, a pack that covers one, or a file named after no shard (the scores: one per source).
+    """
+    return [
+        file
+        for file in files
+        if packs.parse(file.rpartition("/")[2]) is None or not wanted.isdisjoint(packs.expand([file]))
+    ]
 
 
 def keep_rows(table: pa.Table, dropped: set[tuple[str, str]]) -> pa.Table:
@@ -91,20 +98,15 @@ def rewrite(
 ) -> dict[str, int]:
     """Rewrite each file that holds a dropped photo without its rows, and delete the files left empty.
 
-    Files are committed COMMIT_FILES at a time. Returns how many files were rewritten, deleted, left alone or
-    missing, and how many rows were dropped.
+    Files are committed COMMIT_FILES at a time. Returns how many files were rewritten, deleted or left alone,
+    and how many rows were dropped.
     """
-    counts = {"rewritten": 0, "deleted": 0, "unchanged": 0, "missing": 0, "rows_dropped": 0}
+    counts = {"rewritten": 0, "deleted": 0, "unchanged": 0, "rows_dropped": 0}
     adds: list[tuple[Path, str]] = []
     deletes: list[str] = []
 
     for path in paths:
-        try:
-            table = hub.read_table(fs, path)
-        except FileNotFoundError:
-            counts["missing"] += 1
-            continue
-        _apply(path, table, dropped, work, adds=adds, deletes=deletes, counts=counts)
+        _apply(path, hub.read_table(fs, path), dropped, work, adds=adds, deletes=deletes, counts=counts)
         if len(adds) + len(deletes) >= COMMIT_FILES:
             _flush(api, adds, deletes, message)
     _flush(api, adds, deletes, message)
@@ -122,31 +124,39 @@ def _flush(api: HubApi, adds: list[tuple[Path, str]], deletes: list[str], messag
 
 def _targets(
     api: HubApi, drops: Iterable[tuple[str, str, str]], *, part: tuple[int, int], only_index: bool
-) -> tuple[list[str], list[str]]:  # pragma: no cover
-    """The shards of this part with their repo paths, or with --only-index the index parts and the flags.
+) -> list[str]:
+    """The files of this part that may hold a dropped photo, or with --only-index the index and the flags.
 
-    The index is rewritten last, by its own run: until then every part selects the same photos.
+    A file belongs to one part, so two parts never rewrite the same pack. The index is rewritten last, by its
+    own run: until then every part selects the same photos.
     """
     if only_index:
-        return [], [*hub.list_files(api, INDEX_PREFIX), *hub.list_files(api, f"{FLAGS_DIR}/")]
-    mine = _part_shards(drops, part)
-    return mine, [path for shard in mine for path in shard_paths(shard)]
+        return [*hub.list_files(api, INDEX_PREFIX), *hub.list_files(api, f"{FLAGS_DIR}/")]
+    wanted = set(dropped_shards(drops))
+    return [
+        path for folder in FOLDERS for path in _holding(api, folder, wanted) if shards.in_part(path, part)
+    ]
 
 
-def _part_shards(drops: Iterable[tuple[str, str, str]], part: tuple[int, int]) -> list[str]:
-    """The shards of the dropped photos that fall in `part`."""
-    return [s for s in dropped_shards(drops) if shards.in_part(s.rsplit("/", 1)[1], part)]
+def _holding(api: HubApi, folder: str, wanted: set[str]) -> list[str]:
+    """The files of a folder of the dataset that may hold rows of the `wanted` shards."""
+    found: list[str] = []
+    for source in sorted({shard.partition("/")[0] for shard in wanted}):
+        paths = hub.list_files(api, f"{folder}/{source}/")
+        names = holding((path.removeprefix(f"{folder}/") for path in paths), wanted)
+        found += [f"{folder}/{name}" for name in names]
+    return found
 
 
-def main(*, part: tuple[int, int] = (0, 1), only_index: bool = False) -> None:  # pragma: no cover
-    """Drop the photos above the cap: the shards of one part, or with --only-index the index and flags.
+def main(*, part: tuple[int, int] = (0, 1), only_index: bool = False) -> None:
+    """Drop the photos above the cap: the files of one part, or with --only-index the index and flags.
 
     Run as `pampa-photos rewrite-cap --part K/N` for each part, then `--only-index` last.
     """
     api, fs = hub.connect()
     drops = cap.dropped_photos(api, fs)
     dropped = {(p, i) for p, i, _ in drops}
-    mine, paths = _targets(api, drops, part=part, only_index=only_index)
+    paths = _targets(api, drops, part=part, only_index=only_index)
     work = job_work("rewrite")
-    say({"shards": len(mine), "paths": len(paths)})
+    say({"files": len(paths)})
     say(rewrite(api, fs, paths, dropped, work))
