@@ -29,7 +29,7 @@ make card      # the dataset card on the Hub against the Hub files
 | Data | `contracts.py`, at run time | before any commit, and before the explorer sample is sent: photos named and unique, licensed, stored photos on the globe, landscape scores in [0, 1] |
 | Version | `pampa-photos crosscheck`, before each new version | the tables of a version agree with each other and with the card: same photos and files everywhere, countries, captions, flags, Explorer counts ([CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases)) |
 | Mutation | mutmut, nightly on what changed and on Sundays on everything (`.github/workflows/mutation.yml`) | the share of mutants the tests catch stays at or above `MUTATION_FLOOR` (Makefile), which only goes up. A mutant whose tests hang runs a second time before it counts as caught (`pampa_common.mutation`) |
-| Dataset card | nightly (`.github/workflows/card.yml`) | every config of the card matches files on the Hub, every column its field tables name is in a Parquet file, and its headings and table columns match `dataset/card.skeleton`; `pampa_common.card_check` |
+| Dataset card | nightly (`.github/workflows/card.yml`) | every config of the card matches files on the Hub, the files hold the columns and types that `tables.py` describes, the card's column table is the one made from it, and its headings and table columns match `dataset/card.skeleton`; `pampa_common.card_check` |
 | Card structure | `make test` and `card.main` | the template renders the frozen structure of `dataset/card.skeleton`, and `card.main` refuses to upload a card that leaves it, or whose tables and figures lack a legend (an intro paragraph before, an italic `*Table: …*` or `*Figure: …*` caption after; `pampa_common.skeleton.missing_legends`). Only generated numbers change between releases: a new section, heading or column rewrites the skeleton in the same pull request, with the reason (`python -m pampa_common.skeleton write dataset/README.md dataset/card.skeleton`) |
 
 Run them on a Grid'5000 node too, for example in an Abaca CPU job.
@@ -42,6 +42,7 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 |---|---|
 | `src/pampa_photos/cli.py` | the command line: `pampa-photos <command>` |
 | `src/pampa_photos/config.py` | input and work folders and the token, from the environment |
+| `src/pampa_photos/tables.py` | The one description of every published table, read by the card check, the card's column table and the [Tables](tables.md) page. Edit it first to add a column, then run `make tables` |
 | `src/pampa_photos/schema.py` | Parquet columns, Hugging Face features (`Image` for the photo bytes), size limits |
 | `src/pampa_photos/hub.py` | every read and write on the dataset repo; batched commits |
 | `src/pampa_photos/contracts.py` | data contracts every Parquet file keeps before a commit sends it |

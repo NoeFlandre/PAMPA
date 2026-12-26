@@ -28,6 +28,7 @@ from pampa_photos import (
     location,
     packs,
     stac,
+    tables,
 )
 from pampa_photos.config import work_root
 from pampa_photos.landscape_score import SCORE, load_thresholds
@@ -474,6 +475,7 @@ def render(
         coverage=coverage(
             stored=counts["stored"], embedded=embedded, gemma=lengths.height, lfm=lfm_lengths.height
         ),
+        columns_table=tables.DATASET.card_tables[0],
         code=code_reference(CODE),
     )
 

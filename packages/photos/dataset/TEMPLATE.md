@@ -361,25 +361,7 @@ for any region.
 
 The columns of the configs:
 
-| column | meaning |
-|---|---|
-| `platform`, `photo_id` | the photo on its platform; joins every config |
-| `image` | the photo (Hugging Face `Image`); empty when its license does not allow sharing it |
-| `lat`, `lon` | as in the source table |
-| `country`, `continent` | from `lat` and `lon`, Natural Earth v5.1.2 (see [Photos](#photos)); empty at sea |
-| `captured_at` | when the photo was taken, as its platform gives it, in text: iNaturalist gives the date only, and Flickr the camera's local time (its `Z` is not a real time zone) |
-| `license` | the license of the photo |
-| `url`, `fetch_url` | public link of the photo (its page for Mapillary, empty for the camera traps), link downloaded |
-| `status` | `ok`, or why there is no photo (`http_404`, ...) |
-| `bytes` | size of the image |
-| `caption`, `finish_reason`, `n_new_tokens` | captions: the paragraph, why it stopped, its length in tokens |
-| `vector` | `embeddings`: 768 numbers; caption embeddings: 1,024 numbers |
-| `score_landscape` | `scores`: the landscape score |
-| `shard` | `index`, `flags`: the file that holds the photo |
-| `width`, `height`, `edge_score`, `is_360` | `flags`: image size, how well its edges join (filled only for the 360° candidates, photos at least 400 px wide and twice as wide as high; empty otherwise), 360° panorama |
-| `bad_location`, `coarse_location`, `stacked_location`, `at_sea`, `aircraft_view`, `not_photo`, `bad_timestamp` | `flags`: location artifacts |
-| `sea_km`, `pile` | `flags`: distance to the coast in km (0 on land), photos of the platform on the same point |
-| `caption_similarity` | `flags`: cosine of the photo's two caption embeddings |
+{columns_table}
 
 *Table: one row per column or group of columns, with what it holds.*
 
