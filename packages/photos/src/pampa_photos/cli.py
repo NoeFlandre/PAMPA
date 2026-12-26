@@ -25,6 +25,7 @@ from typing import Annotated, cast
 
 import typer
 from pampa_common.cli import one_of
+from pampa_common.dispatch.guard import ends_at_once
 
 from pampa_photos import layout, shards
 from pampa_photos.config import work_root
@@ -242,17 +243,18 @@ def caption(
     """Caption worker: the shards of the site queue (GPU, vLLM)."""
     from pampa_photos import caption as step
 
-    step.main(
-        work_dir=work_dir,
-        job=job,
-        model_dir=model_dir,
-        gpu_memory_gb=gpu_memory_gb,
-        budget_minutes=budget_minutes,
-        model=model,
-        prompt_version=prompt_version,
-        max_new_tokens=max_new_tokens,
-        code_commit=code_commit,
-    )
+    with ends_at_once():
+        step.main(
+            work_dir=work_dir,
+            job=job,
+            model_dir=model_dir,
+            gpu_memory_gb=gpu_memory_gb,
+            budget_minutes=budget_minutes,
+            model=model,
+            prompt_version=prompt_version,
+            max_new_tokens=max_new_tokens,
+            code_commit=code_commit,
+        )
 
 
 @app.command()
@@ -306,9 +308,10 @@ def caption_embed_queue(
     """Harrier embeddings of the caption shards of a site queue (GPU)."""
     from pampa_photos import caption_embed as step
 
-    step.queue_main(
-        work_dir=work_dir, job=job, model=model, model_dir=model_dir, budget_minutes=budget_minutes
-    )
+    with ends_at_once():
+        step.queue_main(
+            work_dir=work_dir, job=job, model=model, model_dir=model_dir, budget_minutes=budget_minutes
+        )
 
 
 @app.command("caption-similarity")

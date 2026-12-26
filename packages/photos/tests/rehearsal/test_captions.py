@@ -5,7 +5,8 @@ import signal
 
 import photos
 import pytest
-from pampa_common.dispatch.worksite import WorkSite
+from pampa_common.dispatch.launcher import GAPS
+from pampa_common.dispatch.worksite import MAX_CRASHES, WorkSite
 
 from pampa_photos import caption, layout
 from pampa_photos.g5k import models
@@ -84,6 +85,30 @@ def test_the_run_survives_a_lost_worker_and_the_end_of_the_walltime(dataset):
     dataset.cluster.run_queue()
     assert_complete(dataset)
     assert -signal.SIGKILL in {job.status for job in workers(dataset)}
+
+
+def test_a_shard_that_crashes_its_workers_is_given_up_until_the_next_start(dataset):
+    dataset.cluster.crash_gpu_jobs("photo m2.")
+    first = dataset.cluster.run(launcher(dataset))
+    assert first.status == GAPS, first.output()
+    assert "given up, tried again by the next start: mapillary/shard-00000.parquet\n" in first.output()
+    assert sum(job.status != 0 for job in workers(dataset) if job.state == "Terminated") == MAX_CRASHES
+    files = dataset.hub.files(REPO, "refs/pr/1")
+    assert len([path for path in files if path.startswith(VECTORS)]) == len(photos.PHOTOS) - 1
+    assert not [job for job in dataset.cluster.jobs() if job.name == "pampa-photos-card"]
+
+    dataset.cluster.crash_gpu_jobs("")
+    launcher(dataset)
+    dataset.cluster.run_queue()
+    assert_complete(dataset)
+
+
+def test_a_site_without_room_for_the_environment_is_left_alone(dataset):
+    dataset.cluster.fill_home("rennes", 5)
+    launcher(dataset)
+    dataset.cluster.run_queue()
+    assert_complete(dataset)
+    assert not [job for job in dataset.cluster.jobs() if job.site == "rennes"]
 
 
 def prepare(dataset, name, **options):

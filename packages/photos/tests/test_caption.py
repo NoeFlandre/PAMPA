@@ -249,12 +249,40 @@ def test_work_gives_a_prefetched_batch_back_when_the_budget_ends(tmp_path, monke
     assert snap["claimed"] == {}
 
 
-def test_a_shard_that_cannot_be_read_goes_back_to_the_queue(tmp_path, monkeypatch):
+def test_a_shard_that_cannot_be_read_is_the_only_one_its_worker_still_holds(tmp_path, monkeypatch):
+    hub = _hub_with_shards(tmp_path, 3)
     site = WorkSite(tmp_path / "work")
-    site.enqueue(_items(1))
+    site.enqueue(_items(3))
+    read, seen = caption.read_shard, []
+
+    def fail_on_the_second(fs, item):
+        seen.append(item)
+        return read(fs, item if len(seen) == 1 else "flickr/gone.parquet")
+
+    monkeypatch.setattr(caption, "read_shard", fail_on_the_second)
     with pytest.raises(FileNotFoundError):
-        caption.work(site, "7", FakeCaptioner(), FakeHub(tmp_path / "empty"), SETTINGS, sleep=lambda s: None)
-    assert site.snapshot()["queue"] == _items(1)
+        caption.work(site, "7", FakeCaptioner(), hub, SETTINGS, photos_per_batch=9, sleep=lambda s: None)
+    snap = site.snapshot()
+    assert snap["claimed"] == {"7": [seen[1]]}
+    assert len(snap["queue"]) == 2
+
+
+@pytest.mark.parametrize("ticks", [[True, True], [True, False]], ids=["next batch claimed", "budget over"])
+def test_a_captioner_that_fails_holds_its_own_batch_and_not_the_next_one(tmp_path, monkeypatch, ticks):
+    def fail(*_):
+        raise MemoryError
+
+    left = iter(ticks)
+    monkeypatch.setattr(shards, "budget_left", lambda _: next(left))
+    monkeypatch.setattr(caption, "caption_batch", fail)
+    hub = _hub_with_shards(tmp_path, 3)
+    site = WorkSite(tmp_path / "work")
+    site.enqueue(_items(3))
+    with pytest.raises(MemoryError):
+        caption.work(site, "7", FakeCaptioner(), hub, SETTINGS, sleep=lambda s: None)
+    snap = site.snapshot()
+    assert len(snap["claimed"]["7"]) == 1
+    assert len(snap["queue"]) == 2
 
 
 def test_a_read_that_fails_once_is_tried_again(tmp_path, monkeypatch):
