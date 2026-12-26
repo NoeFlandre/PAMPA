@@ -37,8 +37,10 @@ IMAGE_MEDIA_TYPES+=",application/vnd.docker.distribution.manifest.v2+json"
 # cache (~/.cache/huggingface/token). Job scripts export it as HF_TOKEN for the commands they run.
 hub_token() {
   local file="${HF_TOKEN_PATH:-$HOME/.hf_token}"
+  if [ -n "${HF_TOKEN:-}" ]; then echo "$HF_TOKEN"; return; fi
   [ -r "$file" ] || file="$HOME/.cache/huggingface/token"
-  echo "${HF_TOKEN:-$(cat "$file")}"
+  [ -s "$file" ] || { echo "no Hub token: put one in ${HF_TOKEN_PATH:-$HOME/.hf_token}" >&2; return 1; }
+  cat "$file"
 }
 
 # image_digest NAME TAG: print the sha256:<hex> digest that TAG of NAME (<owner>/<repo>) points to.
