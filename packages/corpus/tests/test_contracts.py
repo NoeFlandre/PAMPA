@@ -144,3 +144,14 @@ def test_a_folder_of_separate_files_can_be_checked_one_table_per_file(tmp_path):
         "sentences.parquet: lat: 1 outside [-90, 90]",
         "sentences.parquet: id: 1 repeated",
     ]
+
+
+def test_every_shard_is_compared_with_the_types_the_earlier_ones_settled(tmp_path):
+    folder = tmp_path / "polygons" / "eunis"
+    _shard(folder, "train-00000-of-00004.parquet", code=[None, None])  # any type yet
+    _shard(folder, "train-00001-of-00004.parquet", id=["c", "d"], code=[[1], [2]])
+    _shard(folder, "train-00002-of-00004.parquet", id=["e", "f"], code=["3", "4"])
+    _shard(folder, "train-00003-of-00004.parquet", id=["g", "h"], code=[[5], None])
+    assert contracts.problems(tmp_path) == [
+        "polygons/eunis: train-00002-of-00004.parquet has another schema than train-00000-of-00004.parquet"
+    ]

@@ -228,6 +228,7 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(bucket,
         assert bucket.data[f"plan/{folder}.json"] == json.dumps(summary[folder], indent=2).encode()
     assert not scratch.exists()
     assert embedding.plan(4, scratch, bucket) == summary
+    assert len(calls) == 1  # the plans in the bucket are read, not made again
 
 
 def test_plan_of_one_folder_reads_and_queues_only_that_folder(bucket, tmp_path, monkeypatch):
@@ -238,6 +239,8 @@ def test_plan_of_one_folder_reads_and_queues_only_that_folder(bucket, tmp_path, 
     assert list(embedding.plan(4, scratch, bucket, ["embeddings_en"])) == ["embeddings_en"]
     assert [patterns[-1] for patterns in calls] == ["embeddings/*", "embeddings_en/*"]
     assert {"plan/embeddings.json", "plan/embeddings_en.json"} <= bucket.data.keys()
+    del bucket.data["plan/embeddings_en.json"]
+    assert list(embedding.plan(4, scratch, bucket)) == ["embeddings", "embeddings_en"]  # one read, one made
 
 
 def _plan_files(bucket, tmp_path, summary, dropped, results):
@@ -274,7 +277,9 @@ def test_fill_of_one_folder_leaves_the_other_alone(bucket, tmp_path, monkeypatch
     embedding.fill(1, tmp_path / "scratch", bucket, ["embeddings"])
 
 
-def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(bucket, tmp_path, monkeypatch):
+def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
+    bucket, tmp_path, monkeypatch, capsys
+):
     old = ["embeddings/train-00000-of-00002.parquet", "embeddings/train-00001-of-00002.parquet"]
     hub_files = {
         old[0]: _vectors(tmp_path / "hub" / old[0], ["a", "b"]),
@@ -314,6 +319,7 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(bucket,
     monkeypatch.setattr(embedding.hub, "download", download)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", commit)
     embedding.fill(9, tmp_path / "scratch", bucket)
+    assert "embeddings: 2 vectors in, 1 out" in capsys.readouterr().out
     assert commits == [
         (
             9,
@@ -353,6 +359,8 @@ def test_fill_refuses_results_that_miss_texts(bucket, tmp_path):
 def test_keyed_texts_are_distinct_in_order_and_typed_even_when_none():
     texts = pl.LazyFrame({"text": ["b", None, "a", "b"]})
     assert embedding._keyed(texts).rows() == [(sha256_text("b"), "b"), (sha256_text("a"), "a")]
+    many = [str(i) for i in range(500, 0, -1)]
+    assert embedding._keyed(pl.LazyFrame({"text": many * 2}))["text"].to_list() == many
     none = embedding._keyed(pl.LazyFrame({"text": [None]}, schema={"text": pl.String}))
     assert none.schema == pl.Schema({"key": pl.String, "text": pl.String})
 
@@ -398,3 +406,23 @@ def test_work_shards_hold_a_shard_size_each_and_name_their_folder(tmp_path, monk
     shards = [pl.read_parquet(local) for local, _ in pairs]
     assert [shard.columns for shard in shards] == [["folder", "key", "text"]] * 2
     assert [shard["key"].to_list() for shard in shards] == [["a", "b"], ["c"]]
+
+
+def test_new_vectors_alone_fill_files_the_size_of_the_old_ones(tmp_path, monkeypatch):
+    old = [f"embeddings/train-{i:05d}-of-00002.parquet" for i in range(2)]
+    for name in old:
+        _vectors(tmp_path / "hub" / name, ["k"])
+    committed = []
+    monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision("head"))
+    monkeypatch.setattr(embedding.hub, "download", lambda repo, path, rev, dest: tmp_path / "hub" / path)
+    monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda repo, pr, ops, message: committed.extend(ops))
+    keys = ["a", "b", "c", "d"]
+    new = pa.table({"key": keys, "vector": embedding.vector_column(np.ones((4, 2), np.float32))})
+    dropped = pl.DataFrame(schema={"file": pl.String, "key": pl.String})
+    (tmp_path / "scratch").mkdir()
+    embedding.fill_folder(
+        1, "embeddings", tmp_path / "scratch", summary=_summary(4, 0, 6, old), dropped=dropped, new=new
+    )
+    # Two files of one vector each, and four new vectors: four files more.
+    added = [op.path_in_repo for op in committed if type(op).__name__ == "CommitOperationAdd"]
+    assert added == [f"embeddings/train-{i:05d}-of-00006.parquet" for i in range(2, 6)]

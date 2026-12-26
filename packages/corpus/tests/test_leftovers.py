@@ -78,6 +78,8 @@ def test_a_page_becomes_its_sentences_each_with_a_stable_id_of_its_own():
     assert rows["id"].to_list() == leftovers.sentences(pages, split)["id"].to_list()
     assert "p" not in rows["id"].to_list()
     assert rows["page"].to_list() == ["p", "p", "q"]
+    keys = ["p\x1f0", "p\x1f1", "q\x1f0"]  # the ids v4.0 gave these rows
+    assert rows["id"].to_list() == leftovers.hashed(pl.Series(keys)).to_list()
 
 
 def test_sentences_drop_pieces_without_two_letters_and_trim_whitespace():
@@ -159,6 +161,7 @@ def test_rows_are_the_descriptions_whole_and_the_readable_websites_split_the_res
     ]
     assert rows.filter(pl.col("source") == "osm_description")["id"].to_list() == ["d1", "d2"]
     assert rows.select(pl.col(leftovers.TRANSLATION).is_null().all()).row(0) == (True,) * 4
+    assert rows.schema == _unsplit().schema
 
 
 def test_rows_refuse_a_source_they_do_not_know():
@@ -180,6 +183,8 @@ def test_known_languages_are_the_data_folders_of_the_release():
         "data/wikipedia/fra_Latn/train-0.parquet",
         "data/website/eng_Latn/train-0.parquet",
         "unlabelled/x.parquet",
+        "labels/round/raw/x.parquet",  # as deep, elsewhere
+        "data/README.md",
     ]
     assert leftovers.known_languages(files) == {"fra_Latn", "eng_Latn"}
 
@@ -194,3 +199,24 @@ def test_an_identifier_that_loses_a_probability_is_an_error():
     rows = pl.DataFrame({"text": ["a", "b"], "page": ["p", "p"]})
     with pytest.raises(ValueError, match="shorter"):
         leftovers.languages(rows, lambda texts: (["eng_Latn", "eng_Latn"], [0.99]), known={"eng_Latn"})
+
+
+def test_a_page_at_the_limit_of_unreadable_characters_is_kept():
+    size = 100
+    lost = round(leftovers.MOJIBAKE * size)
+    texts = ["\N{REPLACEMENT CHARACTER}" * n + "a" * (size - n) for n in (lost, lost + 1)]
+    pages = pl.DataFrame({"text": texts, "language": "eng_Latn"})
+    assert leftovers.readable(pages)["text"].to_list() == texts[:1]
+
+
+def test_many_pages_keep_their_order_and_each_tie_goes_to_the_first_language_by_name():
+    pages = [f"p{i:03d}" for i in range(200, 0, -1)]
+    said = {"ab": ("fra_Latn", 0.99), "cd": ("eng_Latn", 0.99), "x": ("nld_Latn", 0.1)}
+    rows = pl.DataFrame({"text": list(said) * len(pages), "page": [p for p in pages for _ in said]})
+
+    def identify(texts):
+        return [said[t][0] for t in texts], [said[t][1] for t in texts]
+
+    labelled = leftovers.languages(rows, identify, known={"eng_Latn", "fra_Latn", "nld_Latn"})
+    assert labelled.select("text", "page").equals(rows)
+    assert labelled["language"].to_list() == ["fra_Latn", "eng_Latn", "eng_Latn"] * len(pages)

@@ -64,3 +64,16 @@ def test_totals_add_up_the_files():
         "files": 1,
     }
     assert recheck.totals([]) == dict.fromkeys(recheck.COUNTS, 0)
+
+
+def test_a_missing_translation_is_read_as_empty_and_one_changed_row_rewrites_the_file(tmp_path):
+    path = tmp_path / "train-00000-of-00001.parquet"
+    table = _table()
+    column = pa.array([None, "Hallo", "Bonjour", "Hi"], pa.large_string())
+    pq.write_table(table.set_column(1, "text_en", column), path)
+    asked = []
+    counts = recheck.recheck_file(
+        path, lambda texts: asked.extend(texts) or ["deu_Latn", "eng_Latn", "eng_Latn"]
+    )
+    assert asked == ["", "Hallo", "Bonjour"]
+    assert (counts["changed"], counts["files"]) == (1, 1)
