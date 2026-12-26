@@ -9,6 +9,7 @@ from huggingface_hub import DatasetCard
 from pampa_common.skeleton import changes, missing_legends
 
 from pampa_corpus import pca
+from pampa_corpus.contracts import LICENSES
 from pampa_corpus.publish import card, themes
 
 
@@ -33,11 +34,20 @@ def test_configs_give_one_config_per_kind_of_table():
     ]
     assert configs[0]["default"] is True
     assert [c["data_files"][0]["path"] for c in configs] == [
-        "data/*/*/*.parquet",
+        [
+            "data/wikipedia/*/*.parquet",
+            "data/wikivoyage/*/*.parquet",
+            "data/website/*/*.parquet",
+            "data/osm_description/*/*.parquet",
+        ],
         "labels/lfm25/decisions.parquet",
         "labels/gemma4/decisions.parquet",
         "polygons/shapes/*.parquet",
     ]
+
+
+def test_the_sentences_config_lists_every_source_once():
+    assert sorted(card.SOURCES) == sorted(LICENSES)
 
 
 def test_folder_configs():
