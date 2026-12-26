@@ -27,10 +27,9 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from huggingface_hub import DatasetCard, HfApi
-from huggingface_hub.hf_api import RepoFile
 
 from pampa_common import retry
+from pampa_common.hub import DatasetCard, Hub
 from pampa_common.skeleton import changes
 
 _FIELD_HEADER = re.compile(r"\|\s*(field|column)\s*\|", re.IGNORECASE)
@@ -203,29 +202,18 @@ def restructured(card: str, snapshot: str) -> list[str]:
     return [f"the card's structure changed: {line}" for line in diff if line[:1] in "+-"]
 
 
-def read_card(repo: str) -> str:  # pragma: no cover (reads the Hub)
-    """The README of a dataset repository."""
-    return str(DatasetCard.load(repo, repo_type="dataset").content)
-
-
-def list_files(repo: str) -> list[str]:  # pragma: no cover (reads the Hub)
-    """Every file of a dataset repository, in one paginated listing."""
-    tree = HfApi().list_repo_tree(repo, repo_type="dataset", recursive=True)
-    return [item.path for item in tree if isinstance(item, RepoFile)]
-
-
-def parquet_columns(repo: str) -> Callable[[str], list[str]]:  # pragma: no cover (reads the Hub)
+def parquet_columns(repo: str) -> Callable[[str], list[str]]:
     """A reader of the columns of one Parquet file of ``repo``, from its footer only, with a few retries."""
 
     def columns(file: str) -> list[str]:
-        return retry.retry(
-            lambda: pl.scan_parquet(f"hf://datasets/{repo}/{file}").collect_schema().names(),
-            attempts=4,
-            first_s=15,  # then 30 and 60 s: the Hub throttles bursts
-            again=lambda error: isinstance(error, pl.exceptions.ComputeError),
-        )
+        return retry.retry(lambda: _columns(f"datasets/{repo}/{file}"))
 
     return columns
+
+
+def _columns(path: str) -> list[str]:
+    with Hub().open(path) as file:
+        return list(pl.read_parquet_schema(file))
 
 
 def main(argv: list[str]) -> int:
@@ -234,8 +222,8 @@ def main(argv: list[str]) -> int:
     With ``--skeleton``, the card's structure must also match the snapshot (``pampa_common.skeleton``).
     """
     repo, *options = argv
-    card = read_card(repo)
-    found = problems(card, list_files(repo), parquet_columns(repo), repo=repo)
+    card = Hub().read(repo, "README.md").decode("utf-8")
+    found = problems(card, Hub().list_repo_files(repo), parquet_columns(repo), repo=repo)
     if options:
         found += restructured(card, Path(options[1]).read_text(encoding="utf-8"))
     for line in found or ["the card matches its files"]:

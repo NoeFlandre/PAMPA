@@ -1,3 +1,9 @@
+import io
+
+import polars as pl
+import pytest
+from fake_hub import CUT, serve
+
 from pampa_common import card_check as module
 from pampa_common.card_check import named_columns, patterns, problems, snippets, table_files, unmatched
 from pampa_common.skeleton import skeleton
@@ -146,29 +152,39 @@ def test_a_config_without_files_is_a_problem() -> None:
     ]
 
 
-def test_main_reports_each_problem_and_fails(monkeypatch, capsys) -> None:
+@pytest.fixture
+def publish(monkeypatch):
+    """Publish a card on a fake Hub, beside the files that it describes."""
+
+    def files(name: str) -> bytes:
+        rows = io.BytesIO()
+        pl.DataFrame(schema=COLUMNS.get(name, [])).write_parquet(rows)
+        return rows.getvalue()
+
+    with serve(monkeypatch) as fake:
+        fake.fail("file", 503, CUT)
+        yield lambda card: fake.publish(
+            REPO, {name: files(name) for name in FILES} | {"README.md": card.encode()}
+        )
+
+
+def test_main_reports_each_problem_and_fails(publish, capsys) -> None:
     card = CARD.replace("| `decision` |", "| `landuse` |")
-    monkeypatch.setattr(module, "read_card", lambda repo: card)
-    monkeypatch.setattr(module, "list_files", lambda repo: FILES)
-    monkeypatch.setattr(module, "parquet_columns", lambda repo: COLUMNS.__getitem__)
+    publish(card)
 
     assert module.main([REPO]) == 1
     assert capsys.readouterr().out == "me/data: the card documents `landuse`, which no Parquet file holds\n"
 
 
-def test_main_passes_a_matching_card(monkeypatch, capsys) -> None:
-    monkeypatch.setattr(module, "read_card", lambda repo: CARD)
-    monkeypatch.setattr(module, "list_files", lambda repo: FILES)
-    monkeypatch.setattr(module, "parquet_columns", lambda repo: COLUMNS.__getitem__)
+def test_main_passes_a_matching_card(publish, capsys) -> None:
+    publish(CARD)
 
     assert module.main([REPO]) == 0
     assert capsys.readouterr().out == "me/data: the card matches its files\n"
 
 
-def test_main_compares_the_card_with_its_skeleton_snapshot(monkeypatch, capsys, tmp_path) -> None:
-    monkeypatch.setattr(module, "read_card", lambda repo: CARD.replace("### Fields", "### Columns"))
-    monkeypatch.setattr(module, "list_files", lambda repo: FILES)
-    monkeypatch.setattr(module, "parquet_columns", lambda repo: COLUMNS.__getitem__)
+def test_main_compares_the_card_with_its_skeleton_snapshot(publish, capsys, tmp_path) -> None:
+    publish(CARD.replace("### Fields", "### Columns"))
     snapshot = tmp_path / "card.skeleton"
     snapshot.write_text(skeleton(CARD), encoding="utf-8")
 
@@ -272,25 +288,8 @@ def test_a_card_without_configs_or_snippets_has_no_problem() -> None:
     assert problems("# A dataset\n", FILES, COLUMNS.__getitem__, repo=REPO) == []
 
 
-def test_main_reads_the_repository_it_is_given(monkeypatch) -> None:
-    asked: list[tuple[str, str]] = []
-
-    def answer(name: str, value: object):
-        return lambda repo: asked.append((name, repo)) or value
-
-    monkeypatch.setattr(module, "read_card", answer("card", CARD))
-    monkeypatch.setattr(module, "list_files", answer("files", FILES))
-    monkeypatch.setattr(module, "parquet_columns", answer("columns", COLUMNS.__getitem__))
-
-    assert module.main([REPO]) == 0
-    assert asked == [("card", REPO), ("files", REPO), ("columns", REPO)]
-
-
-def test_main_reports_file_and_structure_problems_together(monkeypatch, capsys, tmp_path) -> None:
-    card = CARD.replace("| `decision` |", "| `landuse` |")
-    monkeypatch.setattr(module, "read_card", lambda repo: card.replace("# A dataset", "# A corpus"))
-    monkeypatch.setattr(module, "list_files", lambda repo: FILES)
-    monkeypatch.setattr(module, "parquet_columns", lambda repo: COLUMNS.__getitem__)
+def test_main_reports_file_and_structure_problems_together(publish, capsys, tmp_path) -> None:
+    publish(CARD.replace("| `decision` |", "| `landuse` |").replace("# A dataset", "# A corpus"))
     snapshot = tmp_path / "card.skeleton"
     snapshot.write_text(skeleton(CARD), encoding="utf-8")
 
