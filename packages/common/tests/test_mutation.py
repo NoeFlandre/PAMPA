@@ -42,11 +42,31 @@ def test_verdict_asks_to_raise_a_floor_left_behind() -> None:
     assert line.endswith("raise MUTATION_FLOOR to 0.99 in the Makefile")
 
 
-def test_verdict_fails_an_interrupted_run() -> None:
-    ok, line = verdict(stats(killed=1, check_was_interrupted_by_user=1), floor=0.0)
+def test_verdict_says_how_many_breaks_were_caught_only_by_a_hang() -> None:
+    ok, line = verdict(stats(killed=7, timeout=1, segfault=1, survived=1), floor=0.9)
+
+    assert ok
+    assert line == "mutation score 90.0% (2 caught only because the tests hung or crashed) (floor 90.0%)"
+
+
+def test_verdict_fails_when_some_mutants_never_ran() -> None:
+    ok, line = verdict(stats(killed=9, survived=1, skipped=2, total=15), floor=0.0)
 
     assert not ok
-    assert line == "the mutation run was interrupted: its score is not a result"
+    assert line == "3 mutants without a result: the score is not a result"
+
+
+def test_verdict_passes_when_every_mutant_has_a_result() -> None:
+    ok, _ = verdict(stats(killed=9, survived=1, skipped=2, total=12), floor=0.9)
+
+    assert ok
+
+
+def test_verdict_fails_an_interrupted_run() -> None:
+    ok, line = verdict(stats(killed=1, check_was_interrupted_by_user=1, total=2), floor=0.0)
+
+    assert not ok
+    assert line == "1 mutants without a result: the score is not a result"
 
 
 @pytest.mark.parametrize(("killed", "code"), [(9, 0), (1, 1)])

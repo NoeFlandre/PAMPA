@@ -67,9 +67,15 @@ rehearse:  ## Every Grid'5000 job script, on a fake Grid'5000 with a fake Hub (c
 crap: test
 	uv run python -m pampa_common.crap coverage.json 6
 
-# Mutation testing: too slow for every pull request, so the Mutation workflow runs it every night.
+# Mutation testing: too slow for every pull request, so the Mutation workflow runs it every night. It keeps the
+# results in mutants/ and tests only what changed since. Delete that folder for a full run.
+# One thread per process: four test processes with a pool of maths threads each fight over the cores until the
+# tests run out of time. A timeout or a crash then looks like a caught mutant, so those run again, two at a time.
+mutate: export OPENBLAS_NUM_THREADS := 1
+mutate: export OMP_NUM_THREADS := 1
 mutate:
 	OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES uv run mutmut run --max-children 4  # macOS: forked children may touch Objective-C
+	uv run mutmut results | sed -nE 's/^ *(.*): (timeout|segfault)$$/\1/p' | xargs -r uv run mutmut run --max-children 2
 	uv run mutmut results
 	uv run mutmut export-cicd-stats
 	uv run python -m pampa_common.mutation mutants/mutmut-cicd-stats.json $(MUTATION_FLOOR)
