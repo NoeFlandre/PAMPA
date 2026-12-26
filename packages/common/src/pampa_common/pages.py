@@ -2,7 +2,7 @@
 
 A page comes from one of two places: this repository (its READMEs, the website's landing page and the
 packages' documentation) or a Hugging Face repository (a dataset or Space card, and the README of each of its
-folders). ``pampa_common.links`` opens their links.
+folders). ``pampa_common.links`` opens their links, ``pampa_common.examples`` runs their examples.
 """
 
 import re
