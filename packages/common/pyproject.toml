@@ -24,6 +24,8 @@ dependencies = []
 [project.optional-dependencies]
 # The development checks: CRAP (radon) and the dataset-card check (polars, huggingface_hub).
 tools = ["huggingface-hub>=1.5.0", "polars>=2.0.0", "radon>=6.0.1"]
+# The weekly check of the code examples a reader runs (pampa_common.examples).
+examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.5.0"]
 # The world maps of the dataset cards: geometry (pampa_common.world) and style (pampa_common.worldmap).
 maps = ["h3>=4.1.0", "matplotlib>=3.10.0", "numpy>=2.0.0"]
 # The country and continent of a point (pampa_common.countries).
@@ -45,7 +47,7 @@ ignore-until-fixed = [
 
 [dependency-groups]
 dev = [
-    "pampa-common[maps,places,tools]",
+    "pampa-common[examples,maps,places,tools]",
     "deptry>=0.25.1",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",

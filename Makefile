@@ -2,7 +2,7 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links workflows figures docs $(PACKAGES)
+.PHONY: check audit links examples workflows figures docs $(PACKAGES)
 
 check: workflows figures $(PACKAGES)  ## Everything CI runs, for every package
 
@@ -15,6 +15,9 @@ audit:  ## Known security flaws in every package's locked libraries (needs the n
 # Not part of `check`: a site that is down must not fail a pull request.
 links:  ## Open every link of the website, the READMEs and the dataset cards (needs the network)
 	cd packages/common && uv run python -m pampa_common.links ../..
+
+examples:  ## Run the code examples of the same pages, reading only first rows (needs the network)
+	cd packages/common && uv run python -m pampa_common.examples ../..
 
 workflows:  ## The CI scripts' tests; the packages' versions and job scripts agree; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
