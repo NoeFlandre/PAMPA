@@ -88,7 +88,7 @@ def platform_table(index: pl.DataFrame) -> str:
             photos=pl.len(),
             median_kb=pl.col("bytes").filter(pl.col("status") == "ok").median() / 1000,
         )
-        .sort("photos", descending=True)
+        .sort(["photos", "platform"], descending=[True, False])
     )
     rows = [
         [r["platform"], "n/a" if r["median_kb"] is None else f"{r['median_kb']:.0f} KB"]
@@ -164,7 +164,7 @@ def coverage(*, stored: int, embedded: int, gemma: int, lfm: int) -> str:
 
 def status_table(index: pl.DataFrame) -> str:
     """Every status and the number of photos with it."""
-    counts = index.group_by("status").len().sort("len", descending=True)
+    counts = index.group_by("status").len().sort(["len", "status"], descending=[True, False])
     rows = [[r["status"], f"{r['len']:,}"] for r in counts.iter_rows(named=True)]
     return markdown.table(["status", "photos"], rows)
 
@@ -294,7 +294,7 @@ def shape_table(shape: pl.DataFrame) -> str:
             candidates=pl.col("edge_score").is_not_null().sum(),
             flagged=pl.col("is_360").sum(),
         )
-        .sort("checked", descending=True)
+        .sort(["checked", "platform"], descending=[True, False])
     )
     rows = [
         [r["platform"], f"{r['candidates']:,}", f"{r['flagged'] / r['checked']:.2%}"]
@@ -336,7 +336,7 @@ def caption_stats(index: pl.DataFrame, captioned: set[str]) -> dict[str, str]:
     per = (
         stored.group_by("platform")
         .agg(stored=pl.len(), captioned=pl.col("captioned").sum())
-        .sort("stored", descending=True)
+        .sort(["stored", "platform"], descending=[True, False])
     )
     rows = [
         [r["platform"], f"{r['stored']:,}", f"{r['captioned']:,}", f"{r['captioned'] / r['stored']:.1%}"]
