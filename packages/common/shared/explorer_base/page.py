@@ -1,4 +1,4 @@
-"""The page both explorers share: its libraries, dark theme and style."""
+"""The page both explorers share: its libraries, map script, dark theme and style."""
 
 from importlib.resources import files
 
@@ -30,6 +30,11 @@ THEME = gr.themes.Base(
 
 
 DARK = "() => document.body.classList.add('dark')"  # the explorers are dark whatever the system theme
+
+
+def script(own: str) -> str:
+    """The map's script: the shared one, then the app's ``own``, which starts it."""
+    return ASSETS.joinpath("base.js").read_text() + own
 
 
 def launch(demo: gr.Blocks, style: str) -> None:

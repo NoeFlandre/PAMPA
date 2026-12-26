@@ -385,7 +385,7 @@ def blocks(explorer: Explorer) -> gr.Blocks:  # pragma: no cover - page wiring; 
             world = gr.HTML(
                 opening_map(corpus),
                 html_template=MAP,
-                js_on_load=ASSETS.joinpath("map.js").read_text(),
+                js_on_load=page.script(ASSETS.joinpath("map.js").read_text()),
                 head=page.LIBRARIES,
                 elem_id="gx-world",
                 scale=3,

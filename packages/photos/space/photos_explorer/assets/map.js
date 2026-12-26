@@ -1,212 +1,29 @@
-// Adapted from the PAMPA Corpus Explorer's assets/map.js (GeoReSeT-Corpus main, 4851216): the same map,
-// layers, search, comparison and similar places, for photos. The shared package is the planned next step.
-// The world map: a MapLibre dark basemap with deck.gl H3 hexagons on top. Runs as the `js_on_load` of a
-// gr.HTML component (`element`, `props`, `trigger` and `watch` come from Gradio). `props.value` (JSON) carries the
-// `props.value` (JSON) carries the cells of the layers the platform filter keeps,
-// one row per cell: [cell, photos, PCA colour or null, main platform]; the PCA
-// label; and the search, selection and comparison.
-//
-// The layer buttons colour the cells by sentence density (log scale, additive blending: dense places glow),
-// by PCA or by platform. On top, from `props.value` (JSON): a search's matches, the places that
-// read like the selected one, or a comparison of two queries, each with a dot per cell so they show at world
-// zoom; and the selected cell. Clicking a cell triggers `pick`; "Places like this" triggers `similar`; a zoom
-// triggers `zoom`, from which the server picks the Detail size.
-const { MapboxOverlay, H3HexagonLayer, ScatterplotLayer } = deck;
-const RAMP = [[14, 30, 18], [28, 62, 30], [52, 98, 40], [94, 146, 56], [156, 207, 106], [238, 244, 196]];
-const MATCH = [232, 194, 90];
-const ALIKE = [243, 235, 181];
-const FIRST = [156, 207, 106];
-const SECOND = [232, 194, 90];
-const SOURCES = {
-  flickr: ["Flickr", [255, 176, 0]],
-  mapillary: ["Mapillary", [126, 231, 135]],
-  inaturalist: ["iNaturalist", [121, 192, 255]],
-  wikimedia: ["Wikimedia", [210, 168, 255]],
-  snapshotusa: ["Snapshot USA", [255, 217, 61]],
-  wildobs: ["WildObs", [46, 196, 182]],
-  iwildcam: ["iWildCam", [241, 91, 181]],
-  wildlife_insights: ["Wildlife Insights", [160, 196, 255]],
-};
-const GLOW = { blend: true, blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" };
-
-const box = element.querySelector(".gx-map");
-const OPENING_ZOOM = Number(box.dataset.zoom);
-const map = new maplibregl.Map({
-  container: box,
-  style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  center: [10, 28], zoom: OPENING_ZOOM, minZoom: 1, maxZoom: 9,
-  attributionControl: { compact: true }, renderWorldCopies: false,
+// The Photos Explorer's map, after explorer_base/assets/base.js: its platforms, its clicks and its detail.
+// A cell is [cell, photos, PCA colour or null, main platform].
+start({
+  sources: {
+    flickr: ["Flickr", [255, 176, 0]],
+    mapillary: ["Mapillary", [126, 231, 135]],
+    inaturalist: ["iNaturalist", [121, 192, 255]],
+    wikimedia: ["Wikimedia", [210, 168, 255]],
+    snapshotusa: ["Snapshot USA", [255, 217, 61]],
+    wildobs: ["WildObs", [46, 196, 182]],
+    iwildcam: ["iWildCam", [241, 91, 181]],
+    wildlife_insights: ["Wildlife Insights", [160, 196, 255]],
+  },
+  unit: "photo",
+  density: "photos",
+  pca: (label) => `PCA of each place's mean caption vector, for ${label}: similar colours, similar photos`,
+  tooFew: "Too few places for a PCA of these platforms",
 });
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
-map.addControl(overlay);
 
-let layer = "density";
-let labels;
-let top = 1;
-let cells = [];
-let drawn = new Set();  // the ids of `cells`, for clicks
-let size = null;  // their H3 resolution
-
-const share = (n) => Math.min(1, Math.log1p(n) / Math.log1p(top));
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const center = (cell) => h3.cellToLatLng(cell).reverse();
-
-function ramp(n) {
-  const x = share(n) * (RAMP.length - 1);
-  const i = Math.min(RAMP.length - 2, Math.floor(x));
-  return RAMP[i].map((a, j) => Math.round(a + (RAMP[i + 1][j] - a) * (x - i)));
-}
-
-function colour(d) {
-  const alpha = Math.round(110 + 145 * share(d[1]));
-  if (layer === "pca") return d[2] ? [...rgb(d[2]), 235] : [0, 0, 0, 0];
-  if (layer === "source") return [...SOURCES[d[3]][1], alpha];
-  return [...ramp(d[1]), alpha];
-}
-
-// The state, parsed once per value: at the finest Detail it is megabytes of cells.
-let parsed = { value: null, state: {} };
-function state() {
-  if (parsed.value !== props.value) {
-    let next = {};
-    try { next = JSON.parse(props.value || "{}"); } catch { /* an unreadable value shows an empty map */ }
-    parsed = { value: props.value, state: next };
-  }
-  return parsed.state;
-}
-
-// The cells of the layers the filters keep, and the colour scale's top (the 99th percentile of their counts).
-function refreshLayers() {
-  cells = state().cells || [];
-  drawn = new Set(cells.map((d) => d[0]));
-  size = cells.length ? h3.getResolution(cells[0][0]) : null;
-  const sorted = cells.map((d) => d[1]).sort((a, b) => a - b);
-  top = sorted[Math.floor(sorted.length * 0.99)] || 1;
-}
-
-function tooltip({ object, layer: shown }) {
-  if (!object || !shown) return null;
-  const n = (v, unit) => `${v.toLocaleString()} ${unit}${v === 1 ? "" : "s"}`;
-  if (shown.id === "cells") {
-    const extra = layer === "source" ? ` · mostly ${SOURCES[object[3]][0]}` : "";
-    return { text: n(object[1], "photo") + extra, className: "gx-tooltip" };
-  }
-  if (shown.id.startsWith("matches")) return { text: n(object[1], "match"), className: "gx-tooltip" };
-  return null;
-}
-
-// One overlay: hexagons, and a glowing dot on each so they show at world zoom.
-function overlayLayers(id, data, fill, radius) {
-  return [
-    new H3HexagonLayer({
-      id, data, beforeId: labels, getHexagon: (d) => d[0], getFillColor: fill, stroked: true,
-      getLineColor: [255, 255, 255, 120], lineWidthMinPixels: 1, extruded: false, pickable: true, parameters: GLOW,
-    }),
-    new ScatterplotLayer({
-      id: `${id}-dots`, data, getPosition: (d) => center(d[0]), getRadius: radius, radiusUnits: "pixels",
-      getFillColor: fill, stroked: true, getLineColor: [255, 255, 255, 200], lineWidthMinPixels: 1,
-      pickable: true, parameters: GLOW,
-    }),
-  ];
-}
-
-// PCA is offered when the filter keeps two places to colour; otherwise its button is off and the map shows density.
-function offerPca() {
-  const off = !state().cells.some((d) => d[2]);
-  const button = element.querySelector('.gx-layers button[data-layer="pca"]');
-  button.disabled = off;
-  button.title = off ? "Too few places for a PCA of these platforms" : "";
-  if (off && layer === "pca") switchLayer("density");
-}
-
-function switchLayer(name) {
-  layer = name;
-  element.querySelectorAll(".gx-layers button").forEach((b) => b.classList.toggle("on", b.dataset.layer === name));
-}
-
-function render() {
-  refreshLayers();
-  offerPca();
-  const { matches = [], similar = [], compare = [], selected } = state();
-  const busy = matches.length + similar.length + compare.length > 0;
-  const most = matches.reduce((m, d) => Math.max(m, d[1]), 1);
-  const widest = compare.reduce((m, d) => Math.max(m, Math.abs(d[1])), 1e-6);
-  const lean = (d) => [...(d[1] >= 0 ? FIRST : SECOND), Math.round(80 + 175 * Math.abs(d[1]) / widest)];
-  overlay.setProps({
-    getTooltip: tooltip,
-    layers: [
-      new H3HexagonLayer({
-        id: "cells", data: cells, beforeId: labels, getHexagon: (d) => d[0], getFillColor: colour,
-        stroked: false, extruded: false, pickable: true, opacity: busy ? 0.25 : 0.9,
-        parameters: layer === "density" ? GLOW : {}, updateTriggers: { getFillColor: layer },
-      }),
-      ...overlayLayers("matches", matches, (d) => [...MATCH, Math.round(110 + 145 * Math.sqrt(d[1] / most))],
-        (d) => 3 + 7 * Math.sqrt(d[1] / most)),
-      ...overlayLayers("similar", similar, (d) => [...ALIKE, Math.round(60 + 195 * Math.max(0, d[1]))], 5),
-      ...overlayLayers("compare", compare, lean, (d) => 3 + 6 * Math.abs(d[1]) / widest),
-      new H3HexagonLayer({
-        id: "selected", data: selected ? [[selected]] : [], getHexagon: (d) => d[0], filled: false, stroked: true,
-        extruded: false, getLineColor: [255, 255, 255, 255], lineWidthMinPixels: 2.5,
-      }),
-    ],
-  });
-  element.querySelector(".gx-alike").hidden = !selected || compare.length > 0;
-  legend(matches.length > 0, similar.length > 0, compare.length > 0, state().pca_label);
-}
-
-function swatch(colour, text, round) {
-  return `<span class="gx-swatch${round ? " gx-round" : ""}" style="background: rgb(${colour.join(",")})"></span>` +
-    `<span>${text}</span>`;
-}
-
-function legend(matches, similar, compare, pcaLabel) {
-  const parts = {
-    density: '<span class="gx-ramp"></span><span>fewer → more photos</span>',
-    pca: `<span>PCA of each place's mean caption vector, for ${pcaLabel}: similar colours, similar photos</span>`,
-    source: Object.values(SOURCES).map(([text, colour]) => swatch(colour, text)).join(""),
-  };
-  let html = parts[layer];
-  if (matches) html += swatch(MATCH, "search matches", true);
-  if (similar) html += swatch(ALIKE, "places alike", true);
-  if (compare) html += swatch(FIRST, "first query", true) + swatch(SECOND, "second query", true);
-  element.querySelector(".gx-legend").innerHTML = html;
-}
-
-// Moves to a surprise place, or to the matches of a new search when the visitor would see none of them.
-function focus() {
-  const { focus: move, selected, matches = [], compare = [] } = state();
-  if (!move) return;
-  if (selected) map.flyTo({ center: center(selected), zoom: Math.max(map.getZoom(), 5), speed: 1.4 });
-  else showMatches([...matches, ...compare].map((d) => center(d[0])));
-}
-
-// Zooms out over the first match, unless a match is in view already.
-function showMatches(places) {
-  const view = map.getBounds();
-  if (!places.length || places.some((place) => view.contains(place))) return;
-  map.flyTo({ center: places[0], zoom: Math.min(map.getZoom(), OPENING_ZOOM), speed: 1.4 });
-}
-
-element.querySelectorAll(".gx-layers button").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (button.disabled) return;
-    switchLayer(button.dataset.layer);
-    render();
-  });
-});
-element.querySelector(".gx-alike").addEventListener("click", () => trigger("similar", { cell: state().selected }));
+// The server picks the Detail size of a zoom.
 map.on("zoomend", () => trigger("zoom", { zoom: map.getZoom() }));
+
 // A click picks the cell under it from its coordinates, not from deck.gl: deck.gl picks on the press and drops
 // the click when that takes longer than a tap, as it does over the few hundred thousand cells of the finest Detail.
 map.on("click", ({ lngLat }) => {
-  const cell = size === null ? null : h3.latLngToCell(lngLat.lat, lngLat.lng, size);
-  if (drawn.has(cell)) trigger("pick", { cell });
+  if (!cells.length) return;
+  const cell = h3.latLngToCell(lngLat.lat, lngLat.lng, h3.getResolution(cells[0][0]));
+  if (cells.some((d) => d[0] === cell)) trigger("pick", { cell });
 });
-
-map.on("load", () => {
-  labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-  render();
-  focus();
-});
-watch("value", () => { render(); focus(); });

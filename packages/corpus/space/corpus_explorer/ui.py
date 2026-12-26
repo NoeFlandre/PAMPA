@@ -352,7 +352,7 @@ def _filters(corpus: Corpus) -> tuple[gr.CheckboxGroup, gr.Dropdown, gr.Dropdown
     return sources, languages, detail, k
 
 
-MAP = """<div class="gx-wrap"><div class="gx-map"></div>
+MAP = """<div class="gx-wrap"><div class="gx-map" data-zoom="1.4"></div>
 <div class="gx-layers" role="group" aria-label="Map colours">
 <button data-layer="density" class="on">Density</button><button data-layer="pca">PCA</button>
 <button data-layer="language">Language</button><button data-layer="source">Source</button></div>
@@ -417,7 +417,7 @@ def blocks(explorer: Explorer) -> gr.Blocks:
             world = gr.HTML(
                 map_value(corpus),
                 html_template=MAP,
-                js_on_load=ASSETS.joinpath("map.js").read_text(),
+                js_on_load=page.script(ASSETS.joinpath("map.js").read_text()),
                 head=page.LIBRARIES,
                 names={code: views.language_name(code) for code in corpus.languages[:LEGEND_LANGUAGES]},
                 elem_id="gx-world",
