@@ -7,8 +7,9 @@ and ``2 * row + 1``), so a search returns each sentence once, with the better of
 """
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import faiss
 import numpy as np
@@ -18,10 +19,9 @@ from scipy import sparse
 from explorer_base.cache import Kept
 from explorer_base.sample import Cell, Filter, Sample, keep
 
-CANDIDATES = 2_000  # vectors fetched per search, before merging and filtering
 MIN_CELL_SENTENCES = 5  # cells with fewer relevant sentences are left off the map: too sparse to read
 MIN_PLACES = 2  # a PCA of the places needs at least two
-NPROBE = 48  # inverted lists visited per search
+NPROBE = 48  # inverted lists visited per search with no filter
 PLACE_MIN = 5  # texts with a vector a place needs for a colour in the PCA of a filter
 SOURCES = ("website", "osm_description", "wikipedia", "wikivoyage")
 
@@ -73,7 +73,6 @@ class Corpus(Sample):
         self.cells = pl.read_parquet(folder / "cells.parquet").sort("relevant", descending=True)
         self.sentences = pl.read_parquet(folder / "sentences.parquet").with_row_index("row")
         self.index = faiss.read_index(str(folder / "index.faiss"))
-        faiss.extract_index_ivf(self.index).nprobe = NPROBE
         counts = self.sentences.group_by("language").len().sort(["len", "language"], descending=[True, False])
         self.languages: list[str] = counts["language"].to_list()
         self.relevant = int(self.cells["relevant"].sum())
@@ -193,9 +192,32 @@ class Corpus(Sample):
         return info
 
     def search(self, vector: np.ndarray, k: int = 50, *filters: Filter) -> pl.DataFrame:
-        """The ``k`` sentences closest to ``vector`` (unit length), best first, with their ``score``."""
-        scores, ids = self.index.search(np.asarray(vector, np.float32)[None], CANDIDATES)
+        """The ``k`` sentences the filters keep closest to ``vector`` (unit length), best first.
+
+        Each comes once, with its better ``score``. A sentence has at most two vectors, so the
+        best ``2 * k`` vectors hold the best ``k`` sentences.
+        """
+        scores, ids = self.index.search(
+            np.asarray(vector, np.float32)[None], 2 * k, params=self._among(filters)
+        )
         found = pl.DataFrame({"row": ids[0] // 2, "score": scores[0]}).filter(pl.col("row") >= 0)
         best = found.group_by("row").agg(pl.col("score").max()).cast({"row": pl.UInt32})
-        hits = self.sentences.join(best, on="row").sort(["score", "row"], descending=[True, False])
-        return keep(hits, self.FILTERS, filters).head(k)
+        best = best.sort(["score", "row"], descending=[True, False]).head(k)
+        return self.sentences[best["row"]].with_columns(best["score"])
+
+    def _among(self, filters: Sequence[Filter]) -> faiss.SearchParametersPreTransform:
+        """How the index searches: its closest lists, or with a filter the kept sentences of every list.
+
+        The closest lists may hold few sentences of a rare source or language, or none. The index compares the
+        query with the kept sentences alone, so visiting every list stays quick.
+        """
+        lists: dict[str, Any] = {"nprobe": NPROBE}
+        if any(filters):
+            rows = keep(self.sentences.select("row", *self.FILTERS), self.FILTERS, filters)["row"].to_numpy()
+            kept = np.zeros((self.sentences.height, 2), dtype=bool)  # by vector id: the text, its translation
+            kept[rows] = True
+            bits = np.packbits(kept, bitorder="little")
+            every = faiss.extract_index_ivf(self.index).nlist
+            lists = {"nprobe": every, "sel": faiss.IDSelectorBitmap(bits)}  # ty: ignore[missing-argument, invalid-argument-type]
+        # faiss takes these as its documentation says, but its type stubs do not know them.
+        return faiss.SearchParametersPreTransform(index_params=faiss.SearchParametersIVF(**lists))  # ty: ignore[unknown-argument]

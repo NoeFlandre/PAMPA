@@ -111,6 +111,20 @@ def test_search_respects_the_filters(corpus):
     assert corpus.search(query, 10, ["mapillary"])["platform"].to_list() == ["mapillary"]
 
 
+def test_a_filtered_search_finds_photos_that_thousands_of_others_beat(corpus):
+    """The best photo of a small platform is found however many photos of the others are closer."""
+    others = 1_500
+    platforms = ["flickr"] * others + ["mapillary"]
+    corpus.sentences = pl.DataFrame({"platform": platforms}).with_row_index("row")
+    corpus.index = np.repeat(np.array([[1, 0, 0, 0]] * others + [[0.5, 0, 0, 0]], np.float32), 2, axis=0)
+    hits = corpus.search(np.array([1, 0, 0, 0], np.float32), 10, ["mapillary"])
+    assert hits.select("row", "score").rows() == [(others, 0.5)]
+
+
+def test_a_search_among_no_photo_finds_none(corpus):
+    assert corpus.search(np.array([1, 0, 0, 0], np.float32), 10, ["wildobs"]).height == 0
+
+
 def test_similar_places_are_the_other_cells_that_read_alike(corpus):
     alike = corpus.similar(CELL_A, k=5)
     assert CELL_A not in alike["cell"].to_list()
