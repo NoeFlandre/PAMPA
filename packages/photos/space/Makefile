@@ -10,10 +10,10 @@ dead-code:
 	uv run vulture
 
 duplicates:
-	uv run pylint --disable=all --enable=duplicate-code photos_explorer tests app.py
+	uv run pylint --disable=all --enable=duplicate-code photos_explorer explorer_base tests app.py
 
 type:
-	uv run ty check photos_explorer tests
+	uv run ty check photos_explorer explorer_base tests
 
 test:
 	uv run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json --cov-fail-under=100

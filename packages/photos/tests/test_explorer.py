@@ -12,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from fakes import FakeHub
+from huggingface_hub.utils import filter_repo_objects
 from photos_explorer.catalog import Catalog
 from PIL import Image
 from typer.testing import CliRunner
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
     from huggingface_hub import HfApi
 
     from pampa_photos.hub import HubFs
+
+SPACE_APP = Path(__file__).parents[1] / "space"
 
 
 @pytest.fixture(autouse=True)
@@ -345,6 +348,22 @@ def test_publish_leaves_python_bytecode_out_of_the_space(tmp_path):
     api = FakeSpaceApi()
     explorer.publish(cast("HfApi", api), tmp_path / "code", None, "me/space", REV)
     assert api.uploads[0]["ignore_patterns"] == ["**/__pycache__/**", "*.pyc"]
+
+
+def test_publish_sends_the_files_shared_by_both_explorers():
+    # A Space is complete on its own. The upload follows a link to a file, not a link to a folder, so each
+    # shared file has its own link.
+    sent = filter_repo_objects(
+        [path.relative_to(SPACE_APP).as_posix() for path in SPACE_APP.glob("**/*") if path.is_file()],
+        allow_patterns=explorer.SPACE_FILES,
+        ignore_patterns=explorer.BYTECODE,
+    )
+    shared = (SPACE_APP / "explorer_base" / "page.py").resolve().parent
+    files = {
+        f"explorer_base/{p.relative_to(shared).as_posix()}" for p in shared.rglob("*.*") if p.suffix != ".pyc"
+    }
+    assert files
+    assert files <= set(sent)
 
 
 def test_publish_gives_the_sample_a_card_naming_its_revision_and_files(tmp_path):

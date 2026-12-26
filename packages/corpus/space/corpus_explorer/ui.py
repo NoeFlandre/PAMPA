@@ -14,6 +14,7 @@ import polars as pl
 
 from corpus_explorer import views
 from corpus_explorer.corpus import Cell, Corpus
+from explorer_base import page
 
 DATASET = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus"
 ASSESSMENT = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
@@ -40,12 +41,6 @@ NO_SURPRISE = (
 )
 SHOWN = 8  # closest sentences listed per query in a comparison
 ASSETS = files("corpus_explorer").joinpath("assets")
-LIBRARIES = (
-    '<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">'
-    '<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>'
-    '<script src="https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js"></script>'
-    '<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"></script>'
-)
 CITATION = """```bibtex
 @misc{flandre2026pampa,
   title  = {PAMPA Corpus},
@@ -423,7 +418,7 @@ def blocks(explorer: Explorer) -> gr.Blocks:
                 map_value(corpus),
                 html_template=MAP,
                 js_on_load=ASSETS.joinpath("map.js").read_text(),
-                head=LIBRARIES,
+                head=page.LIBRARIES,
                 names={code: views.language_name(code) for code in corpus.languages[:LEGEND_LANGUAGES]},
                 elem_id="gx-world",
                 scale=3,
@@ -484,26 +479,6 @@ def blocks(explorer: Explorer) -> gr.Blocks:
     return demo
 
 
-THEME = gr.themes.Base(
-    primary_hue="lime",
-    neutral_hue="zinc",
-    font=[gr.themes.GoogleFont("Inter"), "system-ui", "sans-serif"],
-    font_mono=[gr.themes.GoogleFont("JetBrains Mono"), "monospace"],
-).set(
-    body_background_fill_dark="#0b0e14",
-    block_background_fill_dark="#131821",
-    background_fill_secondary_dark="#131821",
-    border_color_primary_dark="#232a36",
-    body_text_color_dark="#e6e8ee",
-    body_text_color_subdued_dark="#8b93a4",
-    button_primary_background_fill_dark="#9ccf6a",
-    button_primary_text_color_dark="#0b0e14",
-)
-
-
-DARK = "() => document.body.classList.add('dark')"  # the explorers are dark whatever the system theme
-
-
 def launch(demo: gr.Blocks) -> None:
     """Serve ``demo`` with the explorers' dark theme and style."""
-    demo.launch(theme=THEME, css=ASSETS.joinpath("style.css").read_text(), js=DARK)
+    page.launch(demo, ASSETS.joinpath("style.css").read_text())

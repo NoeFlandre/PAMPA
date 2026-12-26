@@ -54,7 +54,7 @@ extend = "../pyproject.toml"
 "tests/**" = ["S101"]
 
 [tool.vulture]
-paths = ["photos_explorer", "tests", "app.py"]
+paths = ["photos_explorer", "explorer_base", "tests", "app.py"]
 min_confidence = 60
 
 [tool.pylint.similarities]
@@ -70,6 +70,5 @@ testpaths = ["tests"]
 
 [tool.coverage.run]
 branch = true
-source = ["photos_explorer"]
-# encoder.py is a link to packages/common/shared/encoder.py: measured under its link, not twice.
-omit = ["*/common/shared/*"]
+# explorer_base/ holds links to the second folder: Coverage measures a link where it leads.
+source = ["photos_explorer", "../../common/shared/explorer_base"]
