@@ -8,6 +8,7 @@ Shared by the corpus and photos Spaces, whose tests cover it.
 """
 
 import logging
+import threading
 from collections.abc import Callable
 
 import gradio as gr
@@ -22,6 +23,7 @@ def with_fallback(
 ) -> Encode:
     """``fast``, or, when it fails, the encoder ``load_slow`` returns (loaded once), with a ``warn``ing."""
     slow: list[Encode] = []
+    loading = threading.Lock()  # many visitors may need it at once: it must not fill the memory twice
 
     def encode(query: str) -> np.ndarray:
         try:
@@ -29,8 +31,9 @@ def with_fallback(
         except Exception:
             logging.getLogger(__name__).warning("GPU encoding failed; using the CPU", exc_info=True)
             warn(SLOWER)
-            if not slow:
-                slow.append(load_slow())
+            with loading:
+                if not slow:
+                    slow.append(load_slow())
             return slow[0](query)
 
     return encode

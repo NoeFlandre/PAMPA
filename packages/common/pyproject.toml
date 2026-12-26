@@ -73,8 +73,11 @@ grat = "grat"  # a Grid'5000 cluster
 [tool.ruff]
 extend = "../ruff.toml"
 
+[tool.ruff.per-file-target-version]
+"shared/explorer_base/*.py" = "py312"  # the Spaces' Python
+
 [tool.ruff.lint.per-file-ignores]
-"{tests/**,shared/test_*.py,tools/**/test_*.py}" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
+"{tests/**,shared/{test_*,serving}.py,tools/**/test_*.py}" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
 "tests/test_pages.py" = ["S607"]  # runs git to make a repository
 "tests/test_image_sh.py" = ["S106", "S603", "S607"]  # runs the script's shell with fake tokens
 "src/pampa_common/dispatch/oar.py" = ["S603", "S607"]  # runs ssh to the frontends on purpose
@@ -84,6 +87,10 @@ extend = "../ruff.toml"
 # The rehearsals' stand-ins, for the tests only: they copy the untyped calls of the libraries they stand for.
 "shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
 "tools/**/*.py" = ["INP001"]  # stand-alone scripts, not part of the package
+"tools/visitors/crowd.py" = ["T201"]  # prints its table
+
+[tool.ruff.lint.isort]
+known-first-party = ["explorer_base"]  # as in the Spaces, whose tests shared/ holds
 
 [tool.ty.environment]
 python-version = "3.11"

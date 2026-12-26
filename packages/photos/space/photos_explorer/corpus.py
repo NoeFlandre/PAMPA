@@ -14,13 +14,13 @@ most.
 
 from __future__ import annotations
 
-import functools
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import h3
 import numpy as np
 import polars as pl
 
+from explorer_base.cache import Kept
 from explorer_base.sample import Cell, Filter, Sample, keep
 from photos_explorer.catalog import MODELS, Catalog
 
@@ -175,8 +175,8 @@ class Corpus(Sample):
         self.index = _unit(stacked).astype(np.float32)
         # Pools are big (about 1 GB at the finest size): only the last few, for similar places, are kept.
         # Colours are small: many are.
-        self.places = functools.lru_cache(maxsize=PLACES_KEPT)(self._places)
-        self.pca = functools.lru_cache(maxsize=32)(self._pca)
+        self.places = Kept(self._places, PLACES_KEPT)
+        self.pca = Kept(self._pca, 32)
         for resolution in self.resolutions:  # the map with no filter, at any Detail size, is ready at once
             self.pca((), resolution)
 

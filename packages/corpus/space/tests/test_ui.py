@@ -4,7 +4,7 @@ import json
 import gradio as gr
 import numpy as np
 import pytest
-from conftest import COARSE, LYON, PARIS, cell, cell_at, vector
+from conftest import COARSE, LYON, PARIS, cell, cell_at, drawn, vector
 
 from corpus_explorer import ui
 from corpus_explorer.corpus import Corpus
@@ -83,12 +83,12 @@ def test_the_page_wires_the_map_search_and_panel(explorer):
     demo = ui.blocks(explorer)
     assert isinstance(demo, gr.Blocks)
     world = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "gx-world")
-    assert json.loads(world.value)["cells"] == [list(row) for row in explorer.corpus.layers()]
+    assert json.loads(world.value)["resolution"] == COARSE  # the whole world: the biggest cells
     pick = next(d for d in demo.fns.values() if d.name == "pick")
     event = gr.EventData(world, {"cell": cell(LYON)})
-    _, panel, chosen = pick.fn(event, {}, None, [], [])
+    _, panel, *chosen = pick.fn(event, {}, [], [])
     assert "Le Rhône" in panel
-    assert chosen == cell(LYON)
+    assert chosen == [cell(LYON), 4]  # the cell and its own size
     chip = next(d for d in demo.fns.values() if d.name == "<lambda>")
     assert chip.fn() in ui.EXAMPLES
 
@@ -129,7 +129,7 @@ def test_a_filter_change_redoes_the_search_else_the_selected_cell_else_nothing(e
     assert scores == {}
     assert json.loads(world)["selected"] == cell(PARIS)
     world, panel, scores = explorer.refresh("", "", None, [], [])
-    assert json.loads(world)["cells"]
+    assert drawn(explorer, world)
     assert isinstance(panel, type(gr.skip()))
     assert isinstance(scores, type(gr.skip()))
 
@@ -164,7 +164,7 @@ def test_the_map_gets_every_cell_and_language_name(explorer):
     world = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "gx-world")
     assert world.props["names"] == {"fra_Latn": "French", "eng_Latn": "English"}
     similar = next(d for d in demo.fns.values() if d.name == "similar")
-    _, panel = similar.fn(gr.EventData(world, {"cell": cell(PARIS)}), None, [], [])
+    _, panel = similar.fn(gr.EventData(world, {"cell": cell(PARIS)}), [], [])
     assert "read alike" in panel
 
 
@@ -189,13 +189,13 @@ def test_the_page_has_a_clear_button_that_resets_the_search(explorer):
 
 
 def test_the_map_state_carries_the_filtered_layers_and_names_their_pca(explorer):
-    state = json.loads(explorer.world(["website"], []))
+    world = explorer.world(["website"], [])
     paris, lyon = (
         [cell(PARIS), 70, "#ff0000", "fra_Latn", "website"],
         [cell(LYON), 40, "#000000", "fra_Latn", "website"],
     )
-    assert state["cells"] == [paris, lyon]
-    assert state["pca_label"] == "Website"
+    assert drawn(explorer, world) == [paris, lyon]
+    assert json.loads(world)["pca_label"] == "Website"
     assert json.loads(explorer.world())["pca_label"] == "all sentences"
 
 
@@ -218,7 +218,7 @@ def test_the_pca_is_named_for_its_sources_and_languages(sources, languages, labe
 
 def test_changing_a_filter_redraws_the_map_even_without_a_search(explorer):
     world, panel, scores = explorer.refresh("", "", None, ["wikipedia"], [])
-    assert [c[0] for c in json.loads(world)["cells"]] == [cell(PARIS)]
+    assert [c[0] for c in drawn(explorer, world)] == [cell(PARIS)]
     assert panel is not None
     assert scores is not None
 
@@ -252,9 +252,9 @@ def test_surprise_with_no_place_in_the_filters_says_so(explorer):
 
 
 def test_the_map_names_its_resolution_and_counts_at_it(explorer):
-    state = json.loads(explorer.world(resolution=COARSE))
-    assert state["resolution"] == COARSE
-    assert sum(c[1] for c in state["cells"]) == 160
+    world = explorer.world(resolution=COARSE)
+    assert json.loads(world)["resolution"] == COARSE
+    assert sum(c[1] for c in drawn(explorer, world)) == 160
     assert json.loads(explorer.world())["resolution"] == 4
 
 
@@ -321,3 +321,32 @@ def test_every_event_reaches_the_explorer_through_gradio_with_its_inputs_in_orde
     assert "Wheat fields" in panel_after("refresh", "rhone", "", None, detail, 10, ["wikipedia"], [])
     assert "Wheat fields" in panel_after("surprise", detail, [], ["eng_Latn"])
     assert panel_after("clear", detail, ["website"], []) == HINT
+
+
+def test_a_selected_cell_of_another_size_is_dropped(explorer):
+    world, panel, scores = explorer.refresh("", "", cell(PARIS), [], [], resolution=COARSE)
+    assert json.loads(world)["selected"] is None
+    assert panel == HINT
+    assert scores == {}
+
+
+def test_the_map_state_has_no_cells_and_names_the_same_ones_whatever_the_order_of_the_filters(explorer):
+    states = [json.loads(explorer.world(sources)) for sources in ([], None, ["wikipedia", "website"])]
+    assert all("cells" not in state for state in states)
+    assert [state["filters"] for state in states] == [[[], []], [[], []], [["website", "wikipedia"], []]]
+    assert json.loads(explorer.world())["filters"] == [[], []]
+
+
+def test_a_query_is_encoded_once(data):
+    asked = []
+    explorer = ui.Explorer(Corpus(data), lambda query: asked.append(query) or vector(0, 0))
+    explorer.search("vines", [], [])
+    explorer.search(" vines ", ["website"], [])
+    assert asked == ["vines"]
+
+
+def test_several_visitors_are_served_at_the_same_time(explorer, monkeypatch):
+    demo = ui.blocks(explorer)
+    monkeypatch.setattr(demo, "launch", lambda **options: None)
+    ui.launch(demo)
+    assert demo._queue.default_concurrency_limit == page.TOGETHER > 1

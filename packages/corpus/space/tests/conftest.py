@@ -1,13 +1,19 @@
 """A tiny explorer data folder, shaped as ``pampa-corpus explorer-build`` writes it."""
 
+import base64
+import gzip
 import json
 from pathlib import Path
+from types import ModuleType
 
 import faiss
 import h3
 import numpy as np
 import polars as pl
 import pytest
+
+from corpus_explorer import ui
+from corpus_explorer.corpus import Corpus
 
 PARIS = (48.85, 2.35)
 LYON = (45.76, 4.84)
@@ -161,3 +167,35 @@ def data(tmp_path: Path) -> Path:
     }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
     return tmp_path
+
+
+SIZES = (2, 3, 4, 5, 6)  # the Detail sizes of the real data
+
+
+@pytest.fixture
+def everywhere(data: Path) -> tuple[ModuleType, ui.Explorer]:
+    """The page's module and its events, on data with cells of every size a zoom can ask for."""
+    for name in ("breakdown", "places"):
+        rows = pl.read_parquet(data / f"{name}.parquet").filter(pl.col("resolution") == COARSE)
+        place = pl.col("cell") == cell_at(PARIS, COARSE)
+        sizes = [
+            rows.with_columns(
+                pl.lit(size, pl.Int64).alias("resolution"),
+                pl.when(place)
+                .then(pl.lit(cell_at(PARIS, size)))
+                .otherwise(pl.lit(cell_at(LYON, size)))
+                .alias("cell"),
+            )
+            for size in SIZES
+        ]
+        pl.concat(sizes).write_parquet(data / f"{name}.parquet")
+    np.save(data / "breakdown.npy", np.tile(np.load(data / "breakdown.npy")[:4], (len(SIZES), 1)))
+    manifest = json.loads((data / "manifest.json").read_text())
+    manifest |= {"resolutions": SIZES, "areas": {str(size): f"about {size}" for size in SIZES}}
+    (data / "manifest.json").write_text(json.dumps(manifest))
+    return ui, ui.Explorer(Corpus(data), lambda query: vector(len(query) % 4, 0), np.random.default_rng(0))
+
+
+def drawn(explorer: ui.Explorer, world: str) -> list[list]:
+    """The cells the page draws for the map's state ``world``, asked for and unpacked as its script does."""
+    return json.loads(gzip.decompress(base64.b64decode(explorer.cells(json.loads(world)))))

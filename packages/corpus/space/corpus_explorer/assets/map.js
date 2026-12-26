@@ -32,8 +32,8 @@ start({
 
 overlay.setProps({ onClick: ({ object }) => object && trigger("pick", { cell: object[0] }) });
 
-// The detail follows the zoom: each band of zoom asks Python for its resolution, once when it changes.
-let zoomed = null;
+// The detail follows the zoom: each band of zoom asks Python for its resolution when the map shows another. A
+// comparison has one size of its own, so it stays as it is.
 function resolutionFor(zoom) {
   if (zoom < 3) return 2;
   if (zoom < 4.5) return 3;
@@ -43,10 +43,6 @@ function resolutionFor(zoom) {
 }
 function followZoom() {
   const next = resolutionFor(map.getZoom());
-  if (next !== zoomed) {
-    zoomed = next;
-    trigger("zoom", { resolution: next });
-  }
+  if (next !== shown.resolution && !shown.compare?.length) trigger("zoom", { resolution: next });
 }
 map.on("moveend", followZoom);
-map.on("load", followZoom);

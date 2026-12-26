@@ -5,7 +5,7 @@ import gradio as gr
 import h3
 import numpy as np
 import pytest
-from conftest import LATS, LONS, cell_of
+from conftest import LATS, LONS, cell_of, drawn
 
 from explorer_base import page
 from explorer_base.encoder import with_fallback
@@ -212,9 +212,9 @@ def test_the_pca_is_named_for_its_platforms(platforms, label):
 
 
 def test_the_map_state_names_the_pca_of_the_filters(explorer):
-    state = json.loads(explorer.world(["flickr", "inaturalist"]))
-    assert state["pca_label"] == "Flickr and iNaturalist photos"
-    assert sorted(c[2] for c in state["cells"]) == ["#000000", "#ff0000"]
+    world = explorer.world(["flickr", "inaturalist"])
+    assert json.loads(world)["pca_label"] == "Flickr and iNaturalist photos"
+    assert sorted(c[2] for c in drawn(explorer, world)) == ["#000000", "#ff0000"]
 
 
 def test_the_page_offers_only_the_search_as_an_api(explorer):
@@ -274,7 +274,7 @@ def test_every_event_reaches_the_explorer_through_gradio_with_its_inputs_in_orde
     assert "Mapillary 10" in panel_after("surprise", ui.START, ["mapillary"])
     assert panel_after("clear", ui.START, ["mapillary"]) == HINT
     coarse = cell_of(LATS[0], LONS[0], ui.START)
-    assert "2 places that read alike" in panel_after("similar", ui.START, [], cell=coarse)
+    assert "2 places that read alike" in panel_after("similar", [], cell=coarse)
 
 
 def test_an_explorer_draws_at_random_without_a_seed(sample):
