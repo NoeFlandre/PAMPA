@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson"
 SHA256 = "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255"
 MAX_DEGREES = 0.1
+FULL_TURN = 360  # degrees of longitude
 COUNTRY, CONTINENT = "ADMIN", "CONTINENT"
 
 
@@ -55,6 +56,20 @@ def natural_earth() -> Borders:  # pragma: no cover
     return borders_from(json.loads(path.read_text(encoding="utf-8"))["features"])
 
 
+def _nearest(borders: Borders, lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The points within `MAX_DEGREES` of a polygon, and the nearest one of each.
+
+    A point close to ±180° with none on its side is tried a full turn away, on the other side.
+    """
+    near, nearest = borders.tree.query_nearest(
+        shapely.points(lon, lat), max_distance=MAX_DEGREES, all_matches=False
+    )
+    edge = np.setdiff1d(np.flatnonzero(np.abs(lon) > FULL_TURN / 2 - MAX_DEGREES), near)
+    across = shapely.points(lon[edge] - np.copysign(FULL_TURN, lon[edge]), lat[edge])
+    found, other = borders.tree.query_nearest(across, max_distance=MAX_DEGREES, all_matches=False)
+    return np.concatenate([near, edge[found]]), np.concatenate([nearest, other])
+
+
 def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarray, np.ndarray]:
     """The country and continent of each point (None where there is none), as two object arrays."""
     country = np.full(len(lat), None, dtype=object)
@@ -65,7 +80,7 @@ def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarr
     first = np.unique(inside, return_index=True)[1]  # a point on a shared border takes the first polygon
     inside, polygon = inside[first], polygon[first]
     outside = np.setdiff1d(np.arange(len(known)), inside)
-    near, nearest = borders.tree.query_nearest(points[outside], max_distance=MAX_DEGREES, all_matches=False)
+    near, nearest = _nearest(borders, lon[known[outside]], lat[known[outside]])
     rows = np.concatenate([known[inside], known[outside[near]]])
     found = np.concatenate([polygon, nearest])
     country[rows], continent[rows] = borders.country[found], borders.continent[found]
