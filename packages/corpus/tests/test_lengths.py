@@ -27,6 +27,8 @@ def test_summary_gives_the_percentiles_of_characters_and_words():
     assert found["words_p90"] == pytest.approx(31.6)
     assert found["share_chars_le_50"] == pytest.approx(0.8)
     assert found["share_words_le_10"] == pytest.approx(0.8)
+    limit = lengths.summary(pl.DataFrame({"chars": [50, 51], "words": [10, 11]}))
+    assert (limit["share_chars_le_50"], limit["share_words_le_10"]) == (0.5, 0.5)
 
 
 def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
@@ -47,7 +49,7 @@ def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
             {
                 "url": ["u", "u", "v"],
                 "field": ["website", "contact_website", "website"],
-                "text": ["one page", "the same page", None],
+                "text": ["one page", "the same page", "404 not found"],
                 "text_status": ["success", "success", "failed"],
             }
         ),

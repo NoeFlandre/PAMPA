@@ -126,3 +126,22 @@ def test_originals_key_each_relevant_text_by_the_hash_of_its_text():
     places = pca.originals(rows)
     assert places["id"].to_list() == [hash_text("x"), hash_text("y")]
     assert places["lat"].to_list() == [1.0, 3.0]
+
+
+def test_translations_without_flags_pass_and_come_once_in_the_order_of_their_ids():
+    ids = [f"{i:03d}" for i in range(200, 0, -1)]
+    rows = pl.LazyFrame(
+        {
+            "id": ids,
+            "lat": [float(i) for i in ids],
+            "text_en": [f"text {int(i) % 100}" for i in ids],  # each text on two rows
+            "lon": 0.0,
+            "landuse": True,
+            "translation": "nllb",
+            "translation_flags": None,
+        },
+        schema_overrides={"translation_flags": pl.List(pl.String)},
+    )
+    places = pca.translations(rows)
+    assert places["lat"].to_list() == [float(i) for i in range(1, 101)]  # at its smallest id
+    assert places["id"].to_list() == [sha256_text(f"text {i % 100}") for i in range(1, 101)]

@@ -51,3 +51,17 @@ def test_corpus_adds_the_gemma_decision_when_the_release_has_that_round(tmp_path
 def test_corpus_has_no_gemma_column_without_that_round(tmp_path):
     out = _data(_round_folder(tmp_path), pl.DataFrame({"id": ["a"]}))
     assert "gemma" not in attach.corpus(out).collect_schema().names()
+
+
+def test_corpus_keeps_the_rows_a_round_has_no_decision_for_and_says_which_it_failed(tmp_path):
+    out = _data(tmp_path, pl.DataFrame({"id": ["a", "b", "c", "d"]}))
+    for name, rows in (
+        (attach.CURRENT, {"id": ["a", "b", "c"], "decision": ["yes", "no", "failed"]}),
+        (attach.GEMMA, {"id": ["a"], "decision": ["no"]}),
+    ):
+        (out / attach.folder(name)).mkdir(parents=True)
+        pl.DataFrame(rows).write_parquet(out / attach.folder(name) / "decisions.parquet")
+    rows = attach.corpus(out).sort("id").collect()
+    assert rows["lfm_failed"].to_list() == [False, False, True, None]
+    assert rows["landuse"].to_list() == [True, False, False, None]
+    assert rows["gemma"].to_list() == ["no", None, None, None]

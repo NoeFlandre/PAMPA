@@ -64,7 +64,7 @@ def test_parse_gives_each_polygon_its_centroid_cell():
 
 def _fake_osmium(monkeypatch, output: bytes, code: int = 0) -> None:
     script = f"import sys; sys.stdout.buffer.write({output!r}); sys.exit({code})"
-    monkeypatch.setattr(geofabrik, "export_command", lambda pbf: [sys.executable, "-c", script])
+    monkeypatch.setattr(geofabrik, "export_command", lambda pbf: [sys.executable, "-c", script, str(pbf)])
 
 
 def test_count_writes_every_polygon(tmp_path, monkeypatch):
@@ -83,8 +83,9 @@ def test_count_writes_an_extract_without_polygons(tmp_path, monkeypatch):
 
 def test_count_fails_when_osmium_fails(tmp_path, monkeypatch):
     _fake_osmium(monkeypatch, b"", code=3)
-    with pytest.raises(subprocess.CalledProcessError):
+    with pytest.raises(subprocess.CalledProcessError) as failure:
         geofabrik.count(Path("x.osm.pbf"), tmp_path / "x.parquet")
+    assert (failure.value.returncode, failure.value.cmd[-1]) == (3, "x.osm.pbf")
     assert not (tmp_path / "x.parquet").exists()
 
 
@@ -113,11 +114,13 @@ def test_count_regions_downloads_counts_and_deletes_each_extract(tmp_path, monke
         return target
 
     monkeypatch.setattr(hub, "download", download)
-    monkeypatch.setattr(geofabrik, "count", lambda pbf, target: target.touch() or 0)
+    counted = []
+    monkeypatch.setattr(geofabrik, "count", lambda pbf, target: counted.append(pbf) or target.touch() or 0)
     out.mkdir()
     (out / "done-latest.parquet").touch()
     geofabrik.count_regions(["done-latest", "new-latest"], out, work)
     assert downloaded == ["extracts.csv", "new-latest.osm.pbf"]
+    assert counted == [work / "new-latest.osm.pbf"]
     assert (out / "new-latest.parquet").exists()
     assert not list(work.glob("*.osm.pbf"))
 
@@ -333,3 +336,36 @@ def test_the_index_command_writes_the_csv(tmp_path, monkeypatch):
     lines = out.read_text().splitlines()
     assert lines[0] == ",".join(geofabrik.INDEX_SCHEMA)
     assert lines[1].endswith(",2026-06-25T20:21:15Z,4827,1.412368,42.4276,1.787481,42.65717,15043")
+
+
+def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_path):
+    places = [(float(lon), 10.0) for lon in range(-60, 60, 3)]
+    rows = [("way", i, at) for i, at in enumerate(places)]
+    a = _cells_file(tmp_path / "a.parquet", *rows)
+    b = _cells_file(tmp_path / "b.parquet", ("way", 0, CAPE_TOWN))  # cut at a border: another centroid
+    cells, counts = geofabrik.cell_counts([a, b])
+    assert counts.sum() == len(places)
+    assert cells.tolist() == sorted(cells.tolist())
+
+
+def test_every_file_that_differs_is_named(tmp_path, monkeypatch):
+    _fake_fileinfo(monkeypatch)
+    pbfs = [tmp_path / "a-latest.osm.pbf", tmp_path / "b-latest.osm.pbf"]
+    for pbf in pbfs:
+        pbf.write_bytes(b"changed")
+        _manifest(tmp_path / "manifests", pbf.name, b"pbf", 1)
+    (tmp_path / "extracts.csv").write_bytes(_index(**{pbf.name: b"pbf" for pbf in pbfs}))
+    names = r"a-latest\.osm\.pbf, b-latest\.osm\.pbf$"
+    with pytest.raises(ValueError, match=names):
+        geofabrik.check(pbfs, tmp_path / "extracts.csv")
+    with pytest.raises(ValueError, match=names):
+        geofabrik.index(pbfs, tmp_path / "manifests")
+
+
+def test_header_reads_the_file_it_is_given_and_fails_when_osmium_fails(monkeypatch):
+    asked = []
+    failing = [sys.executable, "-c", f"print({json.dumps(ANDORRA_INFO)!r}); raise SystemExit(2)"]
+    monkeypatch.setattr(geofabrik, "fileinfo_command", lambda pbf: asked.append(pbf) or failing)
+    with pytest.raises(subprocess.CalledProcessError):
+        geofabrik.header(Path("x.osm.pbf"))
+    assert asked == [Path("x.osm.pbf")]
