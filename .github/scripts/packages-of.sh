@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# packages-of.sh, to be sourced: `packages_of FILE` sets PACKAGES_OF to the packages whose checks depend on FILE.
+# changed-packages.sh and package-key.sh share it, so both follow the same rules. A file that no rule names runs
+# every package.
+ALL_PACKAGES=(assessment common corpus photos)
+
+# shellcheck disable=SC2034  # read by the scripts that source this one
+packages_of() {
+  case "$1" in
+    # The other packages install common, inherit its files and link to them (shared/, docs/abaca.md), but none
+    # reads these.
+    packages/common/docs/abaca.md) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
+    packages/common/docs/* | packages/common/scripts/* | packages/common/tests/* | packages/common/tools/* | \
+      packages/common/uv.lock) PACKAGES_OF=(common) ;;
+    packages/common/*) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
+    packages/*/*) PACKAGES_OF=("${1#packages/}"); PACKAGES_OF=("${PACKAGES_OF[0]%%/*}") ;;
+    # No package reads these: the `repository` job of ci.yml checks them on every change.
+    docs/* | figures/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
+      .github/workflows/audit.yml | .github/workflows/card.yml | .github/workflows/docs.yml | \
+      .github/workflows/mutation.yml | .github/workflows/readers.yml | .github/workflows/release.yml | \
+      Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | CONTRIBUTING.md | PROVENANCE.md | README.md | \
+      SECURITY.md) PACKAGES_OF=() ;;
+    .github/workflows/image.yml) PACKAGES_OF=(corpus) ;;  # tests/test_image.py reads it
+    *) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
+  esac
+}

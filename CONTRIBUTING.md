@@ -25,8 +25,10 @@ make check
 Each package under `packages/` has its own `pyproject.toml`, `uv.lock` and `Makefile`, and depends on
 `packages/common` by path, so a change to common lands in the same pull request as its users. `make check` in a
 package runs everything CI runs for it; `make check` at the root runs every package and the workflow checks.
-CI runs the packages a change touches (a change to common or to the root runs all of them), and its `check`
-job must pass before a pull request is merged.
+On a pull request, CI runs the packages that the change can affect (a change to the code of common runs all of them).
+After each merge, it runs everything on `main`. Its `check` job
+must pass before a pull request is merged. When a package starts to read a file outside its folder, add that file to
+`.github/scripts/packages-of.sh`.
 
 There is one exception. The two caption environments of Photos (`packages/photos/scripts/g5k/*-env`) use a fixed
 commit of `packages/common`. When a caption worker needs something new from common, `make pinned-common` fails until
