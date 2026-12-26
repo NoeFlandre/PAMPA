@@ -74,7 +74,8 @@ def map_value(
     """The map's state, as the page's script reads it.
 
     The cells at ``resolution`` the filters keep, with their PCA; the search's cells of matches; the selected
-    cell and whether to fly to it; the places that read like it; and a comparison.
+    cell; the places that read like it; and a comparison.
+    ``focus`` moves the map to the selected cell, or without one to the matches when none is in view.
     """
     resolution = corpus.resolution if resolution is None else resolution
     state = {
@@ -83,7 +84,7 @@ def map_value(
         "pca_label": pca_label(sources, languages),
         "matches": _matches(corpus, scores, resolution),
         "selected": selected,
-        "focus": selected if focus else None,
+        "focus": focus,
         "similar": similar or [],
     }
     return json.dumps({**state, "compare": compare or []})
@@ -154,7 +155,7 @@ class Explorer:
         hits = self.corpus.search(self.encode(query), int(k), sources, languages)
         scores = dict(zip(hits["row"].to_list(), hits["score"].to_list(), strict=True))
         head = views.results_header(query, hits.height, self.corpus.per_cell(hits, resolution).height)
-        world = map_value(self.corpus, sources, languages, scores, resolution=resolution)
+        world = map_value(self.corpus, sources, languages, scores, focus=True, resolution=resolution)
         return world, head + views.cards(hits), scores
 
     def run(
@@ -189,7 +190,7 @@ class Explorer:
         best = [views.cards(self.corpus.search(v, SHOWN, sources, languages)) for v in (a, b)]
         panel = views.compare_header(first.strip(), second.strip(), lean.height) + views.columns(*best)
         compare = lean.select("cell", "lean").rows()
-        return map_value(self.corpus, sources, languages, compare=compare), panel, {}
+        return map_value(self.corpus, sources, languages, focus=True, compare=compare), panel, {}
 
     def similar(
         self, cell: Cell, sources: Sequence[str], languages: Sequence[str], resolution: int | None = None

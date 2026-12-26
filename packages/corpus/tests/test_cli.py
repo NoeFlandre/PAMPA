@@ -91,20 +91,29 @@ def test_pca_commands_call_their_jobs(monkeypatch):
     calls = []
     monkeypatch.setattr(cli, "Bucket", lambda bucket_id: f"bucket {bucket_id}")
     monkeypatch.setattr(cli.pca, "compute", lambda n, s, w, b: calls.append(("compute", n, s, w, b)))
-    monkeypatch.setattr(cli.pca, "propose", lambda o, w, b: calls.append(("propose", o, w, b)) or "pr")
+    monkeypatch.setattr(cli.pca, "propose", lambda r, o, w, b: calls.append(("propose", r, o, w, b)) or "pr")
     monkeypatch.setattr(cli.pca, "render", lambda n, o, w, b: calls.append(("render", n, o, w, b)))
     runner = CliRunner()
     bucket = f"bucket {cli.pca.BUCKET}"
     assert (
         runner.invoke(cli.app, ["pca-compute", "--pr", "31", "--scratch", "s", "--work", "w"]).exit_code == 0
     )
-    assert runner.invoke(cli.app, ["pca-propose", "--out", "o", "--work", "w"]).output == "pr\n"
+    args = ["pca-propose", "--release", "v5.3", "--out", "o", "--work", "w"]
+    assert runner.invoke(cli.app, args).output == "pr\n"
     assert runner.invoke(cli.app, ["card-render", "--pr", "27", "--out", "o", "--work", "w"]).exit_code == 0
     assert calls == [
         ("compute", 31, Path("s"), Path("w"), bucket),
-        ("propose", Path("o"), Path("w"), bucket),
+        ("propose", "v5.3", Path("o"), Path("w"), bucket),
         ("render", 27, Path("o"), Path("w"), bucket),
     ]
+
+
+def test_pca_propose_asks_for_the_release(monkeypatch):
+    # A default would go out of date at the next release and propose the card of an old one without a word.
+    monkeypatch.setattr(cli.pca, "propose", lambda *args: "pr")
+    result = runner.invoke(cli.app, ["pca-propose"])
+    assert result.exit_code == 2
+    assert "Missing option" in result.output
 
 
 def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):

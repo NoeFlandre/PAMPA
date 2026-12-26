@@ -30,7 +30,7 @@ From a text to the EUNIS habitat and the WorldCover land cover at its place:
 
 *Figure: the evaluation, step by step; [How the evaluation works](#how-the-evaluation-works) gives each step.*
 
-- **Texts:** 18 corpus sentences and photo captions in 6 pools, from Corpus `v2.2` and photos `v2.0`. The scores are not recomputed for later releases: later Corpus releases repair labels and add sentences, while the photos and captions scored here are unchanged.
+- **Texts:** 18 corpus sentences and photo captions in 6 pools, from Corpus `v2.2` (`eunis/sentences/yes/lfm25/` uses `v1.3` and `eunis/sentences/no/lfm25/` uses `v2.1`) and photos `v2.0`. The scores are not recomputed for later releases: later Corpus releases repair labels and add sentences, while the photos and captions scored here are unchanged.
 - **Predictors:** nearest neighbours over [`microsoft/harrier-oss-v1-0.6b`](https://huggingface.co/microsoft/harrier-oss-v1-0.6b) embeddings, and [`Qwen/Qwen3.5-9B`](https://huggingface.co/Qwen/Qwen3.5-9B) zero-shot.
 - **Baselines:** the majority class, and nearest neighbours by location alone, which never read the text.
 - **Scores:** micro and macro F1 with 95% bootstrap intervals, in the `results` config; every answer is in the dataset.
@@ -122,7 +122,7 @@ The columns of the `llm_predictions` config:
 
 ## How the evaluation works
 
-- **Texts.** English corpus sentences from [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) at tag `v2.2` (revision `2d89d7c`, unless the folder table names another), linked to one OpenStreetMap polygon and split by a labelling model (LFM2.5-2.6B or Gemma 4 E4B-it) into those that describe land use (`yes`) and the others (`no`); the same sentences machine-translated from other languages; and captions by Gemma 4 E4B-it and LFM3-VL-2B of the same photos, from [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) at tag `v2.0` (revision `f5e6790`). The photo results were computed at revision `67fb36d`, which the folder table names; the history rewrite of `v2.0` removed that revision, and its captions are the ones at `v2.0`.
+- **Texts.** English corpus sentences from [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) at tag `v2.2` (revision `2d89d7c`), linked to one OpenStreetMap polygon and split by a labelling model (LFM2.5-2.6B or Gemma 4 E4B-it) into those that describe land use (`yes`) and the others (`no`); the same sentences machine-translated from other languages; and captions by Gemma 4 E4B-it and LFM3-VL-2B of the same photos, from [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) at tag `v2.0` (revision `f5e6790`). The photo results were computed at revision `67fb36d`, which each pool's `summary.json` names; the history rewrite of `v2.0` removed that revision, and its captions are the ones at `v2.0`. `eunis/sentences/yes/lfm25/` uses Corpus `v1.3` (revision `a631910`) and `eunis/sentences/no/lfm25/` uses Corpus `v2.1` (revision `890a7cc`), not `v2.2`.
 - **Truth.** A sentence's truth is every class covering at least 10% of its place's polygon; a photo's is the class of the pixel under it.
 - **Sample.** 100,000 texts per pool, spread over the map: H3 cells (resolution 5) take turns in a fixed random order (seed 42).
 - **Nearest neighbours.** Each test text takes the classes of its k most similar texts from other regions (H3 resolution 2, 20% of regions held out), by [`microsoft/harrier-oss-v1-0.6b`](https://huggingface.co/microsoft/harrier-oss-v1-0.6b) embeddings; a class wins with 50% of the votes. k in 1, 5, 10, 25, 50; this card shows k = 25 for every method and eval, fixed in advance and not tuned on the test texts, and the tables keep every k. Per place, a polygon's texts are pooled into one vector.
@@ -138,7 +138,7 @@ The columns of the `llm_predictions` config:
 - **Two probes of the signal.** One language model with one prompt, zero-shot, and one embedding model; other predictors may find more, so the scores are a lower bound on what a text says.
 - **English text, uneven coverage.** Places with few texts stay thin; translated runs cover the other languages.
 - **Nearest-neighbour k** is chosen on the test set; every k is in the `results` config.
-- **Pinned inputs.** The scores describe Corpus `v2.2` and photos `v2.0`, not later releases.
+- **Pinned inputs.** The scores describe Corpus `v2.2` (`eunis/sentences/yes/lfm25/` uses `v1.3` and `eunis/sentences/no/lfm25/` uses `v2.1`) and photos `v2.0`, not later releases.
 
 ## License
 

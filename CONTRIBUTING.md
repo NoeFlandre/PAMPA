@@ -37,6 +37,10 @@ every night, and on pull requests that change a lock. Update the library it name
 `uv lock --upgrade-package <name>`. If that is not possible, list the flaw under `[tool.uv.audit]` in the package's
 `pyproject.toml` with the reason.
 
+Every week, the Readers workflow opens the links and runs the code examples of the website, the READMEs and the
+dataset cards. When it fails, its summary names the broken link or example and its page. To run it by hand, use
+`make links` or `make examples` at the root. Sites that refuse robots are listed as not checked.
+
 ## Making a change
 
 1. Branch from `main` with a short-lived branch.

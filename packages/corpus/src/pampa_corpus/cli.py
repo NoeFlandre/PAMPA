@@ -171,11 +171,12 @@ def pca_compute(
 
 @app.command("pca-propose")
 def pca_propose(
+    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to add the maps to.")],
     out: Out = Path("/tmp/pampa-pca-out"),
     work: Work = Path("/tmp/pampa-pca-work"),
 ) -> None:
     """The card with the two maps, and a pull request with only the figures and the card (CPU job)."""
-    typer.echo(pca.propose(out, work, Bucket(pca.BUCKET)))
+    typer.echo(pca.propose(release, out, work, Bucket(pca.BUCKET)))
 
 
 @app.command("card-render")
@@ -360,7 +361,7 @@ def repair_residual(
 
 @app.command("explorer-build")
 def explorer_build(
-    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")] = "v2.3",
+    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")],
     scratch: Scratch = Path("/tmp/pampa-explorer"),
     out: Out = Path("space/data"),
     target: Annotated[int, typer.Option(help="Sentences in the sample.")] = explorer.SAMPLE,

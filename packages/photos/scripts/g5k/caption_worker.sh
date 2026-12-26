@@ -21,7 +21,7 @@ trap 'rm -rf "$LOCAL" "$MODEL"' EXIT
 mkdir -p "$LOCAL" "$MODEL"
 
 zstd -q -d -c "$ENV/venv.tar.zst" | tar -C "$LOCAL" -xf -
-cp -r "$HOME/$MODEL_FOLDER/." "$MODEL/"
+cp -R "$HOME/$MODEL_FOLDER/." "$MODEL/"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 GPU_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{printf "%d", $1 / 1024}')
 

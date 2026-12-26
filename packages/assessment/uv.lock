@@ -3230,7 +3230,10 @@ tools = [
 
 [package.metadata]
 requires-dist = [
+    { name = "datasets", marker = "extra == 'examples'", specifier = ">=5.2.0" },
+    { name = "duckdb", marker = "extra == 'examples'", specifier = ">=1.4.0" },
     { name = "h3", marker = "extra == 'maps'", specifier = ">=4.1.0" },
+    { name = "huggingface-hub", marker = "extra == 'examples'", specifier = ">=1.5.0" },
     { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.5.0" },
     { name = "matplotlib", marker = "extra == 'maps'", specifier = ">=3.10.0" },
     { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.0.0" },
@@ -3240,7 +3243,7 @@ requires-dist = [
     { name = "radon", marker = "extra == 'tools'", specifier = ">=6.0.1" },
     { name = "shapely", marker = "extra == 'places'", specifier = ">=2.2.0" },
 ]
-provides-extras = ["tools", "maps", "places"]
+provides-extras = ["tools", "examples", "maps", "places"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3250,7 +3253,7 @@ dev = [
     { name = "mkdocs-material", specifier = ">=9.8.1" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mutmut", specifier = ">=3.10.0" },
-    { name = "pampa-common", extras = ["maps", "places", "tools"] },
+    { name = "pampa-common", extras = ["examples", "maps", "places", "tools"] },
     { name = "pylint", specifier = ">=4.1.4" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },

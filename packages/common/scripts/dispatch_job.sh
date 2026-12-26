@@ -28,7 +28,7 @@ fi
 SITE="$(hostname -f | cut -d. -f2)"
 for _ in $(seq 1 15); do
   out=$(ssh -o BatchMode=yes -o ConnectTimeout=20 "$SITE" "oarsub -q abaca -n dispatch -p 'gpu_count=0' -l nodes=1,walltime=1:00 -O '$LOGS/%jobid%.out' -E '$LOGS/%jobid%.err' 'bash $COMMON/scripts/dispatch_job.sh $CONFIG'" 2>&1)
-  if echo "$out" | grep -q OAR_JOB_ID; then
+  if grep -q OAR_JOB_ID <<<"$out"; then
     echo "resubmitted: $(echo "$out" | grep OAR_JOB_ID)" >> "$LOG"
     exit 0
   fi

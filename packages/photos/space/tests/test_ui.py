@@ -34,6 +34,14 @@ def test_a_search_shows_the_matching_photos_as_cards_and_glows_their_cells(explo
     assert '"matches"' in world
 
 
+def test_a_new_search_or_comparison_asks_the_map_to_show_its_matches(explorer):
+    world, _, scores = explorer.search("a", [])
+    assert json.loads(world)["focus"] is True
+    assert json.loads(explorer.run("a", "d", [])[0])["focus"] is True
+    assert json.loads(explorer.search("  ", [])[0])["focus"] is False
+    assert json.loads(explorer.pick(CELL_A, scores, [])[0])["focus"] is False
+
+
 def test_an_empty_search_asks_for_a_description(explorer):
     _, panel, scores = explorer.search("   ", [])
     assert "Type what a place looks like" in panel
@@ -79,7 +87,7 @@ def test_places_like_this_lights_up_the_alike_places_at_every_detail_size(explor
 def test_surprise_flies_to_a_place_and_selects_it(explorer):
     world, _panel, scores, cell = explorer.surprise([])
     assert cell is not None
-    assert f'"focus": "{cell}"' in world
+    assert f'"selected": "{cell}", "focus": true' in world
     assert scores == {}
 
 
