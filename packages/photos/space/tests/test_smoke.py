@@ -30,7 +30,7 @@ def test_the_page_is_served_and_a_click_on_a_cell_shows_its_photos(sample):
         pick = next(fn for fn in demo.fns.values() if fn.name == "pick")
         click = gr.EventData(world, {"cell": PARIS})
         out = asyncio.run(
-            demo.process_api(block_fn=pick, inputs=[{}, [], ui.START], state=None, event_data=click)
+            demo.process_api(block_fn=pick, inputs=[{}, ui.START, []], state=None, event_data=click)
         )
         # The search scores and the Detail are the visitor's session state: the page has just opened.
         world_state, panel, _ = out["data"]

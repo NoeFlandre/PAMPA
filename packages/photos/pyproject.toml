@@ -137,7 +137,7 @@ extend = "../ruff.toml"
 # the libraries of its own steps.
 "src/pampa_photos/cli.py" = ["FBT001", "FBT002", "PLC0415", "PLR0917"]
 # Gradio calls each event function with the event's inputs, by position.
-"space/photos_explorer/ui.py" = ["PLR0917", "FBT001", "FBT002", "ARG002"]
+"space/photos_explorer/ui.py" = ["FBT001"]
 
 [tool.ty.environment]
 extra-paths = ["space"]  # the Space reads what `pampa_photos explorer` writes; tests check both ends

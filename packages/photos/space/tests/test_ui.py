@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import gradio as gr
@@ -8,6 +9,7 @@ from conftest import LATS, LONS, cell_of
 
 from explorer_base import page
 from explorer_base.encoder import with_fallback
+from explorer_base.explorer import AUTO, HINT, K
 from photos_explorer import ui
 from photos_explorer.corpus import Corpus
 
@@ -105,7 +107,7 @@ def test_surprise_with_nothing_to_show_says_so(explorer):
 
 def test_clear_drops_the_search_selection_and_boxes(explorer):
     _world, panel, scores, selected, query, other = explorer.clear([])
-    assert panel == ui.HINT
+    assert panel == HINT
     assert scores == {}
     assert selected is None
     assert query == ""
@@ -155,7 +157,7 @@ def test_refresh_of_a_selected_place_keeps_it(explorer):
 def test_a_new_detail_size_drops_the_selected_place_of_the_old_size(explorer):
     # The cell is of size 4: at size 5 it is no place, not a place without photos.
     world, panel, _ = explorer.refresh("", "", CELL_A, [], resolution=5)
-    assert panel == ui.HINT
+    assert panel == HINT
     assert json.loads(world)["selected"] is None
 
 
@@ -175,19 +177,21 @@ def test_the_about_text_is_in_short_plain_sentences(explorer):
 
 
 def test_the_filter_controls_offer_the_platforms_and_the_detail(explorer):
-    sources, detail, k = ui._filters(explorer.corpus)
+    controls = ui._controls(explorer.corpus)
+    [sources], detail, k = controls.filters, controls.detail, controls.k
     assert [value for _, value in sources.choices] == list(ui.views.PLATFORMS)
-    assert [value for _, value in detail.choices] == [ui.AUTO, "2", "3", "4", "5", "6"]
-    assert k.value == ui.K
-    assert detail.value == ui.AUTO
+    assert [value for _, value in detail.choices] == [AUTO, "2", "3", "4", "5", "6"]
+    assert k.value == K
+    assert detail.value == AUTO
     assert detail.interactive is not False
 
 
 def test_the_page_opens_at_the_detail_of_the_world_view(explorer):
-    assert ui.START_ZOOM < 2.5
+    assert page.START_ZOOM < 2.5
     assert ui.START == 2
-    assert f'data-zoom="{ui.START_ZOOM}"' in ui.MAP
-    assert json.loads(ui.opening_map(explorer.corpus))["resolution"] == 2
+    world = _world(ui.blocks(explorer))
+    assert f'data-zoom="{page.START_ZOOM}"' in world.html_template
+    assert json.loads(world.value)["resolution"] == 2
 
 
 def test_a_search_at_the_coarse_detail_lists_its_cells(explorer):
@@ -208,7 +212,7 @@ def test_the_pca_is_named_for_its_platforms(platforms, label):
 
 
 def test_the_map_state_names_the_pca_of_the_filters(explorer):
-    state = json.loads(ui.map_value(explorer.corpus, ["flickr", "inaturalist"]))
+    state = json.loads(explorer.world(["flickr", "inaturalist"]))
     assert state["pca_label"] == "Flickr and iNaturalist photos"
     assert sorted(c[2] for c in state["cells"]) == ["#000000", "#ff0000"]
 
@@ -216,6 +220,8 @@ def test_the_map_state_names_the_pca_of_the_filters(explorer):
 def test_the_page_offers_only_the_search_as_an_api(explorer):
     api = ui.blocks(explorer).get_api_info()
     assert list(api["named_endpoints"]) == ["/search"]
+    inputs = [p["parameter_name"] for p in api["named_endpoints"]["/search"]["parameters"]]
+    assert inputs == ["query", "other", "platforms", "k"]
     assert api["unnamed_endpoints"] == {}
 
 
@@ -242,7 +248,7 @@ def test_the_zoom_sets_the_detail_when_it_is_automatic(explorer):
 def test_the_detail_choice_pins_a_size_or_leaves_it_to_the_zoom(explorer):
     set_detail = _event(ui.blocks(explorer), "set_detail")
     assert set_detail.fn("3") == (3, False)
-    assert set_detail.fn(ui.AUTO)[1] is True
+    assert set_detail.fn(AUTO)[1] is True
 
 
 def test_launch_serves_the_page_dark_with_the_shared_style_then_its_own(explorer, monkeypatch):
@@ -253,3 +259,23 @@ def test_launch_serves_the_page_dark_with_the_shared_style_then_its_own(explorer
     assert seen["theme"] is page.THEME
     assert "dark" in seen["js"]
     assert 0 < seen["css"].index(".gx-card {") < seen["css"].index(".gx-thumb {")
+
+
+def test_every_event_reaches_the_explorer_through_gradio_with_its_inputs_in_order(explorer):
+    demo = ui.blocks(explorer)
+
+    def panel_after(name: str, *inputs, **event) -> str:
+        data = gr.EventData(_world(demo), event) if event else None
+        run = demo.process_api(block_fn=_event(demo, name), inputs=list(inputs), state=None, event_data=data)
+        return asyncio.run(run)["data"][1]
+
+    assert "1 closest photo in 1 place" in panel_after("search", "a", "", ["flickr"], ui.START, 10)
+    assert "Mapillary" in panel_after("refresh", "a", "", None, ui.START, 10, ["mapillary"])
+    assert "Mapillary 10" in panel_after("surprise", ui.START, ["mapillary"])
+    assert panel_after("clear", ui.START, ["mapillary"]) == HINT
+    coarse = cell_of(LATS[0], LONS[0], ui.START)
+    assert "2 places that read alike" in panel_after("similar", ui.START, [], cell=coarse)
+
+
+def test_an_explorer_draws_at_random_without_a_seed(sample):
+    assert ui.Explorer(Corpus(sample), fake_encode).surprise([])[-1]
