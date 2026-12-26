@@ -2,7 +2,8 @@
 
 The model reads one text, a corpus sentence or a photo caption, and names the land classes of the place it
 describes. Two maps give the truth: the EUNIS habitat map, whose finest-level answers roll up to coarser levels,
-and ESA WorldCover 2021 (one level). The heavy steps run on Grid'5000, and so can the checks (`scripts/g5k/check.sh`).
+and ESA WorldCover 2021 (one level). The published runs were made on Grid'5000. Only two steps need a GPU, the
+language model's answers and the embeddings: the others run [on a normal computer](#on-a-normal-computer).
 
 Every command and its options are on the [Commands](commands.md) page.
 
@@ -158,8 +159,8 @@ has a resolution-2 parent (about 87,000 km²); a seeded 20% of those parents
 are test regions. Test sentences are the 100,000 LLM-eval sentences inside
 test regions; neighbours are the other sample sentences, outside them, minus any
 sentence whose text also appears in test. Every method learns from the sample
-alone, the texts the language model reads. Vectors are the corpus's own
-`harrier-oss-v1-0.6b` embeddings, so nothing is embedded again. A test
+alone, the texts the language model reads. Vectors are `harrier-oss-v1-0.6b`
+embeddings, the model of the corpus's `embeddings/`. A test
 sentence takes every class held by at least half of its k nearest neighbours
 (cosine), or the most held class, for k in 1, 5, 10, 25 and 50; scoring is the
 same as for the LLM.
@@ -174,6 +175,8 @@ bash <code>/scripts/g5k/run.sh knn
 
 `knn` refuses to run while any test sentence has no vector, so a skipped
 `knn-embed` cannot shrink the test set unnoticed.
+
+The search runs on one GPU by default. `--device cpu` runs it on the processor.
 
 ## Nearest neighbours per place
 
@@ -223,6 +226,42 @@ GR_ROOT=<root> oarsub -q abaca \
   -O pampa-logs/PAMPA-Assessment/%jobid%.out -E pampa-logs/PAMPA-Assessment/%jobid%.err \
   "bash <code>/scripts/g5k/knn_geo.sh --pool eunis/sentences/yes/lfm25"
 ```
+## On a normal computer
+
+Every step that runs no model fits in 16 GB of memory. The largest ones, measured in December 2026 on 4 cores,
+on tables with the row counts of the full datasets and no download:
+
+| Step | Reads | Time | Memory |
+|---|---|---|---|
+| `prepare --landuse no` | 108.6 million sentences | 2 min 38 s | 5.4 GB |
+| `prepare-worldcover --landuse no` | 108.6 million sentences | 1 min 52 s | 4.9 GB |
+| `prepare-translated --task worldcover` | 108.6 million sentences | 2 min 30 s | 6.7 GB |
+| `prepare-photos` | 9.0 million captions of each model | 31 s | 3.6 GB |
+| `prepare-photos-worldcover` | 9.0 million captions of each model | 29 s | 3.8 GB |
+| `knn --device cpu` | 18,552 test texts, 78,326 others | 15 s | 1.3 GB |
+| `knn-places --device cpu` | the same | 7 s | 1.3 GB |
+| `finalize` | 100,000 answers | 25 s | 1.3 GB |
+
+The times leave the maps out: reading a photo's or a polygon's classes on them comes on top.
+
+A published pool's nearest neighbours can be checked without its run root:
+
+```bash
+pool=worldcover/sentences/yes/lfm25
+pampa-assessment knn-root --root check --pool $pool     # the sample and its true classes, from the published answers
+pampa-assessment knn-vectors --root check --files 1     # the texts whose vector is in the corpus's first file
+pampa-assessment knn-compare --root check --pool $pool  # the processor's neighbours beside the published ones
+```
+
+This takes under a minute and one download of 0.4 GB. Without `--files`, `knn-vectors` reads all 47 GB, 3 GB at a
+time, and `knn --device cpu` then gives the scores, which `knn-compare` sets beside the published ones too.
+
+The neighbours are not all the same, for two reasons. The GPU rounds each similarity to half precision. And the
+published runs embedded their texts again with the same model instead of reading the corpus's vectors, so each
+similarity differs by about 0.001. Those vectors were not kept, so no exact comparison is possible. With the
+commands above, the processor finds 99.6% of the published neighbours.
+
+The `yes` pools' vectors are in the corpus. The `no` and photo pools' are not, so their texts must be embedded first.
 
 ## Translated sentences
 
@@ -254,7 +293,7 @@ same model. Neighbours train on the sample alone, so `scripts/g5k/knn.sh` runs t
 node-local storage on one GPU.
 
 ```bash
-# A whole abaca CPU node with a few hundred GB of memory: one local copy of the
+# A CPU node with the disk for one local copy of the
 # corpus (snapshot of data/, labels/<round>/decisions.parquet and polygons/), then
 # both roots of one round and task
 pampa-assessment prepare-translated --source <copy> --round <round> --task eunis \
