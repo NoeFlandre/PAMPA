@@ -1,0 +1,15 @@
+# What the nightly scan of the container images leaves out (the Audit workflow).
+ignore:
+  # Programs that no system package installed: Python and uv, which Dependabot updates with the starting images, and
+  # the tools of the CUDA toolkit, which NVIDIA updates.
+  - package:
+      type: binary
+  - package:
+      type: go-module
+  - package:
+      type: python
+  - package:
+      type: java-archive
+  # The headers of the Linux kernel. An image has no kernel: its flaws are those of the machine that runs it.
+  - package:
+      name: linux-libc-dev

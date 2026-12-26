@@ -41,6 +41,12 @@ Every week, the Readers workflow opens the links and runs the code examples of t
 dataset cards. When it fails, its summary names the broken link or example and its page. To run it by hand, use
 `make links` or `make examples` at the root. Sites that refuse robots are listed as not checked.
 
+The Audit workflow also scans the system packages of the container images that the jobs run in. It fails on a serious
+flaw that has a fix. To install the fix, move `APT_DAY` to a later day in the `Dockerfile` of the image it names:
+the system packages are those of that day, so every build of a commit installs the same ones. Dependabot proposes new
+versions of the starting images, which are locked by digest. An image is published only after everything its jobs need
+has loaded in it (the `test` stage of its `Dockerfile`). A library that only a job imports goes in that stage.
+
 ## Making a change
 
 1. Branch from `main` with a short-lived branch.
@@ -71,9 +77,10 @@ date in the root `CITATION.cff`.
 1. In a pull request, set the package's new version in its `pyproject.toml`, in `__version__` in its
    `__init__.py` and in its `CITATION.cff` (a test keeps the three equal), then run `uv lock` in the package.
 2. Once it is merged, run the Release workflow on `main` from the Actions tab and pick the package. It tags the
-   commit `<package>-vX.Y.Z`,
-   builds the sdist and the wheel, and publishes a GitHub release with notes generated from the merged pull
-   requests. It fails if that version is already released.
+   commit `<package>-vX.Y.Z`, builds the sdist and the wheel, and publishes a GitHub release with notes generated
+   from the merged pull requests. It fails if that version is already released. The workflow then gives the
+   container images of that commit the release's tag. It does the same for a release of the whole repository,
+   published by hand.
 3. Edit the release notes: add a few lines of highlights, and name the dataset revision on the Hub that this
    code produced (for example `NoeFlandre/<dataset>@v2.5`).
 
