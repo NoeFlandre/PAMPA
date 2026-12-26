@@ -293,7 +293,7 @@ Each check reads only `lat`, `lon`, `captured_at` and the Gemma caption, never t
 | `at_sea` | more than 20 km from the Natural Earth 1:10m coast (`sea_km`) |
 | `aircraft_view` | the caption says the photo was taken from an aircraft or above the clouds |
 | `not_photo` | the caption says the image is a map, drawing, scan or other non-photograph |
-| `bad_timestamp` | `captured_at` missing, unreadable, in the future, or a camera default date |
+| `bad_timestamp` | `captured_at` missing, unreadable, in the future, before the first photograph (1826), or a camera default date |
 
 *Table: one row per location flag, with the rule that sets it.*
 

@@ -37,12 +37,13 @@ maps                  two maps (counts, PCA) of each subset, landscape and platf
 card                  dataset card, statistics computed from the index            -> README.md and stac/collection.json of the dataset
 explorer              the sample of the explorer Space (plan, thumbs, assemble, publish) -> the Space and its data repository
 verify                every file under 50 MB, one file per shard number, each photo once -> report, exit status 1 on failure
+crosscheck            the tables, card and STAC file of a version agree with each other -> report, exit status 1 on failure
 private               the images whose license does not allow sharing them, to the private repo -> the private dataset
 ```
 
 Every step is a command of one command line: `pampa-photos <command>` (or `python -m pampa_photos <command>`).
 `pampa-photos --help` lists them, and `pampa-photos <command> --help` shows the options of one. The exit status
-is 0 when the step finished, 1 when it failed (or `verify` found a problem), 2 on a usage error (an unknown command
+is 0 when the step finished, 1 when it failed (or `verify` or `crosscheck` found a problem), 2 on a usage error (an unknown command
 or option, a bad value), and for `dispatch` 3 when its time budget is spent and 4 when an older dispatcher runs.
 Inputs and work files come from the environment:
 `PHOTOS_PR` (see below), `PHOTOS_INPUTS` (folder with `raw/`, `ananthu/`, `data/photos/`), `PHOTOS_WORK` (work folder), `HF_TOKEN` (write

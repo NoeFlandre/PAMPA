@@ -101,15 +101,20 @@ def _rate_limited(error: BaseException) -> bool:
     return retry.status(error) == HTTPStatus.TOO_MANY_REQUESTS
 
 
-def download_folders(
-    folders: Sequence[str],
+def download_folders(folders: Sequence[str], local_dir: Path, revision: Revision) -> Path:
+    """Download every file under `folders` of the dataset, once (see `download_files`)."""
+    return download_files([f"{folder}/*" for folder in folders], local_dir, revision)
+
+
+def download_files(
+    patterns: Sequence[str],
     local_dir: Path,
     revision: Revision,
     *,
     attempts: int = DOWNLOAD_ATTEMPTS,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Path:
-    """Download every file under `folders` of the dataset at `revision` into `local_dir`, once; return it.
+    """Download the files of the dataset at `revision` that match `patterns` into `local_dir`; return it.
 
     Read the files from `local_dir` afterwards: a step that reads a whole folder makes one request per file
     once, instead of a GET per read that a slow answer of the Hub can kill. A failed download backs off and
@@ -122,7 +127,7 @@ def download_folders(
             repo_type="dataset",
             revision=revision,
             local_dir=local_dir,
-            allow_patterns=[f"{folder}/*" for folder in folders],
+            allow_patterns=list(patterns),
             max_workers=READ_WORKERS,
             token=hf_token(),
         )
