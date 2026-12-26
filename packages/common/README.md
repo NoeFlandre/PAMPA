@@ -19,6 +19,7 @@ It supports Python 3.11 and later.
 | `pampa_common.crap` | Fail when a function's CRAP score reaches a threshold, except the functions frozen when a package adopted the gate | `[tools]` extra |
 | `pampa_common.mutation` | Fail when the mutation score falls below a floor that only goes up | `[tools]` extra |
 | `pampa_common.card_check` | Check that a dataset card on the Hub, its code snippets included, matches the dataset's files and, with `--skeleton`, its frozen structure | `[tools]` extra |
+| `pampa_common.crosscheck` | Download a version of a dataset, check that its tables and its card agree with each other, and show the rows that do not | `[tools]` extra |
 | `pampa_common.links` | Open every link of the website, the READMEs and the dataset cards, and name the broken ones (`make links` at the root) | `[tools]` extra |
 | `pampa_common.examples` | Run the Python and SQL examples of the same pages, reading only first rows, and name those that fail (`make examples` at the root) | `[examples]` extra |
 | `pampa_common.pages` | The pages that `links` and `examples` read: those of this repository and of the Hugging Face repositories | `[tools]` extra |

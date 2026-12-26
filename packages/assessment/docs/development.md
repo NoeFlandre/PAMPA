@@ -32,6 +32,10 @@ folder and its experiment folders. Every Parquet file must keep the rules of the
 globe; every share and F1 score between 0 and 1, with the ends of its bootstrap interval in order. Broken
 results raise `ContractError` and nothing is pushed.
 
+The contracts read one table at a time. `pampa-assessment crosscheck` compares the tables of a whole version with
+each other and with the root card: answers, true classes, test regions, scores and results
+(`pampa_assessment.crosscheck`). Run it before each new version, as [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) says.
+
 ## Tests beyond examples
 
 - **Property tests** (`tests/test_properties.py`, Hypothesis) state rules that must hold for any input: the

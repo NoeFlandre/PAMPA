@@ -8,6 +8,7 @@
 ::: pampa_assessment.contracts
 ::: pampa_assessment.control
 ::: pampa_assessment.controller
+::: pampa_assessment.crosscheck
 ::: pampa_assessment.embedding
 ::: pampa_assessment.engine
 ::: pampa_assessment.folder_readme

@@ -84,6 +84,20 @@ date in the root `CITATION.cff`.
 3. Edit the release notes: add a few lines of highlights, and name the dataset revision on the Hub that this
    code produced (for example `NoeFlandre/<dataset>@v2.5`).
 
+### A new version of a dataset
+
+A dataset changes in a pull request on the Hub (`refs/pr/N`). Before it is merged and tagged, check that its
+tables agree with each other and with its card, from the package's folder:
+
+```bash
+uv run pampa-corpus crosscheck --folder <empty folder> --revision refs/pr/N  # or pampa-photos, pampa-assessment
+```
+
+It downloads the tables of that revision (no image and no vector), reports each check with a few of the rows
+at fault, and exits with status 1 if one fails. Allow 16 GB of memory and an hour. When the vectors
+change, add `--embeddings` (Corpus and Photos), on Grid'5000: they are large. Name any check that still fails
+in the pull request, with the reason.
+
 ## Code of conduct
 
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
