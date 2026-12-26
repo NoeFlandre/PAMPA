@@ -439,7 +439,8 @@ def publish(
 ) -> list[str]:
     """Open a pull request for the sample with a README, if given, and one for the code of the Space.
 
-    Returns their URLs, in the order to merge them: the code reads the merged sample.
+    Returns their URLs, in the order to merge them. The Space reads the sample at the commit
+    ``SAMPLE_REVISION`` of its app.py, so it shows a new sample only once that commit is updated.
 
     The sample is too big for a Space (1 GB), so it goes to SAMPLE_FOLDER of SAMPLE_REPO (this dataset), and
     the Space downloads that folder at startup. An older sample's tables that this one lacks are deleted.
@@ -655,6 +656,11 @@ def _publish(api: HfApi, _fs: HubFs, options: Options, _part: tuple[int, int]) -
         sample_repo=options.sample_repo,
     )
     say(f"Pull requests to merge, in this order: {', '.join(urls)}")
+    if not options.code_only:
+        say(
+            "To show the new sample, set SAMPLE_REVISION in space/app.py to the commit of the merged sample, "
+            "then run publish --code-only."
+        )
 
 
 STEPS = {
