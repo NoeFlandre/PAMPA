@@ -4,8 +4,9 @@
 # `commit` releases an earlier commit of main instead, such as the one that built a dataset's Hub tag, and
 # `dataset` names the release after that Hub tag (photos-v4.0) instead of the package's version: the dataset
 # cards' changelogs link each Hub tag to the release <package>-v<Hub tag>.
-# The package's container images of that commit (built by the Image workflow) get the release's tag too
-# (`label-<tag>` for the corpus's label image), so the release names the exact image that ran it.
+# The container images of the release's commit (built by the Image workflow) then get the release's tag too, each
+# with its prefix (`label-<tag>`, `vllm-<tag>`), so the release names the exact images that ran it. That also runs
+# for a release of the whole repository (vX.Y.Z), when it is published by hand.
 name: Release
 
 on:
@@ -24,16 +25,21 @@ on:
         description: The dataset's Hub tag this commit built (e.g. 4.0, no v); empty for the package's version
         type: string
         default: ""
+  release:
+    types: [published]  # by hand: a release that this workflow publishes starts no other run
 
 permissions:
-  contents: write
-  id-token: write  # the OIDC token that the Hub exchanges for a push token, to tag the images
+  contents: read
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,6 +62,7 @@ jobs:
           uv build --out-dir "$GITHUB_WORKSPACE/dist"
           echo "VERSION=$(uv version --short)" >> "$GITHUB_ENV"
       - name: Tag the commit and publish the release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGE: ${{ inputs.package }}
@@ -63,37 +70,33 @@ jobs:
         run: |
           tag="$PACKAGE-v${DATASET:-$VERSION}"
           gh release create "$tag" dist/* --title "$tag" --target "$(git rev-parse HEAD)" --generate-notes
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-      - name: Tag the package's images of the commit with the release's tag
-        if: inputs.package != 'common'
-        env:
-          PACKAGE: ${{ inputs.package }}
-        # The Image workflow tags each image with the last commit that touched its package or common (before
-        # the monorepo, with the commit it built, when its files changed): the newest such commit with an image.
-        run: |
-          if [ -d "packages/$PACKAGE" ]; then
-            candidates="$(git rev-list -n 50 HEAD -- "packages/$PACKAGE" packages/common)"
-          else
-            candidates="$(git rev-list -n 50 HEAD)"
-          fi
-          case "$PACKAGE" in
-            corpus) images="pampa-corpus: pampa-corpus:label-" ;;
-            assessment) images="pampa-assessment:" ;;
-            photos) images="pampa-photos:" ;;
-          esac
-          for entry in $images; do
-            name="${entry%%:*}" prefix="${entry#*:}"
-            image="cr.hf.co/noeflandre/$name"
-            HF_OIDC_RESOURCE="containers/NoeFlandre/$name" uvx --from huggingface-hub hf auth token \
-              | docker login cr.hf.co -u oauth2 --password-stdin
-            built=""
-            for commit in $candidates; do
-              if docker buildx imagetools inspect "$image:$prefix$commit" > /dev/null 2>&1; then
-                built="$commit"
-                break
-              fi
-            done
-            [ -n "$built" ] || { echo "no image of $name for $(git rev-parse HEAD)" >&2; exit 1; }
-            docker buildx imagetools create --tag "$image:$prefix$TAG" "$image:$prefix$built"
-            echo "Tagged \`$image:$prefix$built\` as \`$prefix$TAG\`" >> "$GITHUB_STEP_SUMMARY"
-          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  images:
+    name: name the images
+    needs: release
+    if: ${{ !cancelled() && (github.event_name == 'release' || needs.release.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write  # the OIDC token that the Hub exchanges for a push token
+    env:
+      TAG: ${{ github.event.release.tag_name || needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools  # the script of today, also for a release of an earlier commit
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - name: Give the commit's images the release's name
+        working-directory: code
+        run: bash ../tools/.github/scripts/name-images.sh "$TAG"

@@ -22,6 +22,7 @@ examples:  ## Run the code examples of the same pages, reading only first rows (
 workflows:  ## The CI scripts' tests; the packages' versions and job scripts agree; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-package-files.sh
+	bash .github/scripts/test-name-images.sh
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
 	git ls-files -z '*.sh' | xargs -0 uv run --project packages/common shellcheck
 
