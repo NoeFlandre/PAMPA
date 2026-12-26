@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common import pinned
 
 from pampa_assessment.chunks import map_chunks, parts
 from pampa_assessment.labelling import Label, label_polygon, label_table, point_codes
@@ -37,6 +38,8 @@ CLASSES = (
     (100, "MOSS_LICHEN", "Moss and lichen"),
 )
 BUCKET = "https://esa-worldcover.s3.eu-central-1.amazonaws.com"
+TILES = "v200/2021/map/"
+TILES_SHA256 = "7fd7489222ab8815b2d2885dbc79149aeaa3b08def2b09afef46ad86c185b202"  # of the list of tiles
 TILE_DEGREES = 3
 TILE_PIXELS = 36_000
 NORTH, WEST, SOUTH, EAST = 84, -180, -60, 180
@@ -185,23 +188,6 @@ def _label_chunk(chunk: tuple[list[bytes], str]) -> list[Label]:
     return label_polygons(list(shapely.from_wkb(wkbs)), path)
 
 
-def tile_keys() -> list[str]:  # pragma: no cover
-    """Return the keys of every map tile in ESA's public bucket (paged listing)."""
-    import re
-    import urllib.parse
-    import urllib.request
-
-    keys: list[str] = []
-    token = None
-    while True:
-        query = {"list-type": "2", "prefix": "v200/2021/map/"}
-        if token:
-            query["continuation-token"] = token
-        url = f"{BUCKET}/?{urllib.parse.urlencode(query)}"
-        with urllib.request.urlopen(url, timeout=120) as response:  # noqa: S310
-            body = response.read().decode()
-        keys += re.findall(r"<Key>([^<]+_Map\.tif)</Key>", body)
-        found = re.search(r"<NextContinuationToken>([^<]+)<", body)
-        if not found:
-            return keys
-        token = found.group(1)
+def tile_keys() -> list[str]:  # pragma: no cover (reads ESA's bucket)
+    """Return the keys of every map tile in ESA's public bucket, refused if a tile changed."""
+    return pinned.objects(BUCKET, TILES, TILES_SHA256)

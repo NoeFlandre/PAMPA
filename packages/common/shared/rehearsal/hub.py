@@ -527,10 +527,10 @@ def _no_land(module: Any) -> None:
 def _web(module: Any) -> None:
     """Downloads come from the test's own files (`Cluster.serve`)."""
 
-    def urlretrieve(url: str, filename: str | Path) -> None:
-        shutil.copyfile(Cluster.current().serve(url.rpartition("/")[2]), filename)
+    def get(url: str, path: Path) -> None:
+        shutil.copyfile(Cluster.current().serve(url.rpartition("/")[2]), path)
 
-    module.urlretrieve = urlretrieve
+    module._get = get  # noqa: SLF001
 
 
 def _local_tiles(module: Any) -> None:
@@ -563,8 +563,8 @@ PATCHES: dict[str, Callable[[Any], None]] = {
     "huggingface_hub._snapshot_download": lambda module: setattr(module, "snapshot_download", _snapshot),
     "huggingface_hub.hf_file_system": lambda module: setattr(module, "HfFileSystem", _FileSystem),
     "pampa_common.countries": _no_downloads,
+    "pampa_common.pinned": _web,
     "pampa_common.worldmap": _no_land,
     "pampa_assessment.worldcover": _local_tiles,
     "pampa_photos.g5k.dispatch": _fake_dates,
-    "urllib.request": _web,
 }

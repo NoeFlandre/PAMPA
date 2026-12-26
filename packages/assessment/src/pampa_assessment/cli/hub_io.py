@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -14,7 +13,7 @@ from huggingface_hub import (
     CommitOperationAdd,
     HfApi,
 )
-from pampa_common import retry
+from pampa_common import pinned
 
 from pampa_assessment import hub, settings
 from pampa_assessment.configs import tagged_operations
@@ -89,10 +88,8 @@ def polygon_shapes(wanted: pl.Series, revision: str, *, complete: bool = False) 
 
 
 def eunis_legend(folder: Path) -> pl.DataFrame:  # pragma: no cover
-    """Download the detailed EUNIS legend and return its hierarchy table."""
-    folder.mkdir(parents=True, exist_ok=True)
-    legend_csv = folder / "eunis_legend_detailed.csv"
-    retry.retry(lambda: urllib.request.urlretrieve(settings.LEGEND_URL, legend_csv))  # noqa: S310
+    """Download the pinned detailed EUNIS legend and return its hierarchy table."""
+    legend_csv = pinned.fetch(settings.LEGEND_URL, settings.LEGEND_SHA256, folder)
     table = legend_table_from_csv(legend_csv)
     legend_csv.unlink()
     return table
