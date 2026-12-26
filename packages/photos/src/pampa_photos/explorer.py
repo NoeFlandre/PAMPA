@@ -12,7 +12,7 @@ Grid'5000 CPU jobs:
     plan      the photos of the sample, one per platform of each shown cell -> <out>/plan.parquet
     thumbs    the thumbnails of the planned photos of a part of the shards  -> <out>/thumbs/part-NNNNN.parquet
     captions  both captions and both caption embeddings of the planned photos
-              -> <out>/captions/part-NNNNN.parquet, one part per job
+              -> <out>/captions/<model>/ and <out>/caption_embeddings/<model>/, part-NNNNN.parquet per job
     assemble  the files the Space reads                                     -> <out>/space/
     publish   the sample, with a README, to explorer/ of the dataset, and the code of space/ to the Space,
               each as a pull request
@@ -25,6 +25,9 @@ order), `counts.parquet` (from `counts`) and `meta.json` (the revision and the c
 Only the image shards are read by name (`data/<platform>/shard-NNNNN.parquet`, from the `shard` column of
 the index): the derived tables are read by folder and joined on platform and photo_id, whatever their files
 are called.
+
+Every step fits a computer with 16 GB of memory: what is too big to hold (the sums of the caption vectors, the
+thumbnails) is computed and written a piece at a time (MEANS_GROUPS, THUMB_SHARDS, THUMB_ROWS).
 
 `all` runs every step in one job, in this order (`--parts` thumbnail processes at once, and the captions
 beside them). On Grid'5000:
@@ -42,6 +45,7 @@ import os
 import shutil
 from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -76,6 +80,8 @@ INDEX_COLUMNS = ["platform", "photo_id", "lat", "lon", "license", "status", "sha
 MODELS = layout.CAPTION_MODELS  # each model's files and columns are named by its alias
 KEYS = ["platform", "photo_id"]
 MEANS_GROUPS = 300_000  # sums of caption vectors in memory at once: 2.5 GB
+THUMB_SHARDS = 64  # image shards whose thumbnails are written together
+THUMB_ROWS = 100_000  # thumbnails put in the order of the sample at once: about 1.5 GB
 ROW_GROUP = 80_000  # rows of a row group of a table written in pieces
 
 
@@ -204,6 +210,12 @@ def read(path: str, columns: list[str], revision: hub.Revision) -> pl.DataFrame:
     return pl.DataFrame(pq.read_table(io.BytesIO(data), columns=columns))
 
 
+def _matching(rows: pl.DataFrame, keys: pl.DataFrame) -> pl.DataFrame:
+    """The `rows` of the `keys` photos, copied: a filter alone still holds the texts of every row."""
+    kept = rows.join(keys, on=KEYS, how="semi", maintain_order="left")
+    return pl.DataFrame(kept.to_arrow(compat_level=pl.CompatLevel.oldest()))
+
+
 def read_matching(
     paths: list[str],
     columns: list[str],
@@ -217,7 +229,7 @@ def read_matching(
     """
 
     def one(path: str) -> pl.DataFrame:
-        return read(path, [*KEYS, *columns], revision).join(keys, on=KEYS, how="semi")
+        return _matching(read(path, [*KEYS, *columns], revision), keys)
 
     return pl.concat(hub.each(paths, one, workers), how="vertical_relaxed")
 
@@ -275,30 +287,27 @@ def _every(paths: list[str], part: tuple[int, int]) -> list[str]:
     return [p for k, p in enumerate(sorted(paths)) if k % parts == number]
 
 
-def merge_captions(frames: list[pl.DataFrame]) -> pl.DataFrame:
-    """One row per photo from the parts of the captions: the first value that is not null, of each column."""
-    return pl.concat(frames, how="diagonal").group_by(KEYS).agg(pl.all().drop_nulls().first())
+def caption_folders() -> list[tuple[str, str]]:
+    """The folders of the captions and of their embeddings of each model, with the column each holds."""
+    return [
+        (f"{folder}/{model}", column)
+        for model in MODELS
+        for folder, column in (("captions", "caption"), ("caption_embeddings", VECTOR))
+    ]
 
 
-def read_captions(
-    files: list[str],
-    keys: pl.DataFrame,
-    revision: hub.Revision,
-    part: tuple[int, int] = (0, 1),
-    workers: int = hub.READ_WORKERS,
-) -> pl.DataFrame:
-    """The captions and caption embeddings of the `keys` photos held by the files of `part`, one row a photo.
+def run_captions(files: list[str], keys: pl.DataFrame, part: tuple[int, int], options: Options) -> None:
+    """The captions and caption embeddings of the `keys` photos held by the files of `part`.
 
-    Each caption folder is split between the parts, so `merge_captions` of all the parts is the whole set.
+    Each folder of `caption_folders` is split between the parts, and has a file of its own per part in
+    the work folder, so only one is in memory at a time. A part without files writes nothing, and a file
+    already written is not read again.
     """
-    found = []
-    for model in MODELS:
-        for folder, column in (("captions", "caption"), ("caption_embeddings", VECTOR)):
-            paths = _every(_under(files, f"{folder}/{model}/"), part)
-            if paths:
-                table = read_matching(paths, [column], keys, revision, workers)
-                found.append(table.rename({column: f"{column}_{model}"}))
-    return merge_captions(found) if found else keys.head(0).select(KEYS)
+    for folder, column in caption_folders():
+        target = options.out / folder / f"part-{part[0]:05d}.parquet"
+        paths = _every(_under(files, f"{folder}/"), part)
+        if paths and not target.exists():
+            _write(read_matching(paths, [column], keys, options.revision, options.workers), target)
 
 
 def _write(frame: pl.DataFrame, path: Path) -> Path:
@@ -321,6 +330,12 @@ def _write_pieces(frames: Iterable[pl.DataFrame], path: Path) -> Path:
     return path
 
 
+def _part_shards(plan_frame: pl.DataFrame, part: tuple[int, int]) -> list[str]:
+    """The image shards of `part` that hold a planned photo, in order."""
+    names = sorted(plan_frame["shard"].unique().to_list())
+    return [name for name in names if shards.in_part(name.rsplit("/", 1)[-1], part)]
+
+
 def run_thumbs(
     plan_frame: pl.DataFrame,
     part: tuple[int, int],
@@ -336,11 +351,7 @@ def run_thumbs(
     target = out / "thumbs" / f"part-{part[0]:05d}.parquet"
     if target.exists():
         return target
-    todo = [
-        s
-        for s in sorted(plan_frame["shard"].unique().to_list())
-        if shards.in_part(s.rsplit("/", 1)[-1], part)
-    ]
+    todo = _part_shards(plan_frame, part)
     if not todo:
         return None
 
@@ -348,7 +359,8 @@ def run_thumbs(
         wanted = plan_frame.filter(pl.col("shard") == shard)
         return shard_thumbs(shard, wanted, revision)
 
-    return _write(pl.concat(hub.each(todo, one, workers)), target)
+    batches = map(list, batched(todo, THUMB_SHARDS, strict=False))
+    return _write_pieces((pl.concat(hub.each(batch, one, workers)) for batch in batches), target)
 
 
 def uncovered(
@@ -367,37 +379,51 @@ def uncovered(
     return missing
 
 
-def assemble(
-    plan_frame: pl.DataFrame,
-    thumbs: pl.DataFrame,
-    captions: pl.DataFrame,
-    counts: pl.DataFrame,
-    *,
-    revision: hub.Revision,
-    out: Path,
-) -> dict[str, int]:
-    """The files of the Space: photos.parquet, thumbs.parquet, vectors-<model>.npy and meta.json.
+def _parts(folder: Path, column: str) -> Iterator[pl.DataFrame]:
+    """KEYS and `column` of the photos that have a value, one part of `folder` at a time."""
+    for path in sorted(folder.glob("*.parquet")):
+        yield pl.read_parquet(path, columns=[*KEYS, column]).drop_nulls(column)
+
+
+def _values(keys: pl.DataFrame, folder: Path, column: str) -> pl.DataFrame:
+    """KEYS and `column` of each of `keys`, in that order, from the parts of `folder`."""
+    found = pl.concat(_matching(part, keys) for part in _parts(folder, column))
+    first = found.unique(KEYS, keep="first", maintain_order=True)
+    return keys.join(first, on=KEYS, how="left", maintain_order="left")
+
+
+def _complete(photos: pl.DataFrame, work: Path) -> pl.DataFrame:
+    """The planned `photos` with a thumbnail, and both captions with their embeddings, in order."""
+    for folder, column in [("thumbs", "thumb"), *caption_folders()]:
+        found = pl.concat(part.select(KEYS) for part in _parts(work / folder, column))
+        photos = photos.join(found, on=KEYS, how="semi", maintain_order="left")
+    return photos
+
+
+def assemble(work: Path, revision: hub.Revision) -> dict[str, int]:
+    """The files of the Space, in `work`/space, from what the steps before left in `work`.
 
     A planned photo without its thumbnail, a caption or a caption embedding is left out; ``uncovered`` counts
     the platforms of shown cells it leaves without a photo.
     """
-    extras = thumbs.join(captions, on=KEYS, how="inner")
-    photos = plan_frame.join(extras, on=KEYS, how="inner", maintain_order="left")
-    complete = pl.all_horizontal(pl.col(c).is_not_null() for c in extras.columns if c not in KEYS)
-    photos = photos.filter(complete)
-    _write(photos.select(*KEYS, "thumb"), out / "thumbs.parquet")
+    out = work / "space"
+    plan_frame, counts = (pl.read_parquet(work / f"{name}.parquet") for name in ("plan", "counts"))
+    photos = _complete(plan_frame, work)
+    keys = photos.select(KEYS)
+    thumbs = (_values(some, work / "thumbs", "thumb") for some in keys.iter_slices(THUMB_ROWS))
+    _write_pieces(thumbs, out / "thumbs.parquet")
     _write(counts, out / "counts.parquet")
     for model in MODELS:
-        np.save(
-            out / f"vectors-{model}.npy",
-            vectors(photos.select(KEYS), photos.rename({f"{VECTOR}_{model}": VECTOR})),
-        )
-    embeddings = [f"{VECTOR}_{model}" for model in MODELS]
-    _write(photos.drop("thumb", "shard", *embeddings), out / "photos.parquet")
+        embeddings = _values(keys, work / "caption_embeddings" / model, VECTOR)
+        np.save(out / f"vectors-{model}.npy", vectors(keys, embeddings))
+        captions = _values(keys, work / "captions" / model, "caption")["caption"]
+        photos = photos.with_columns(captions.alias(f"caption_{model}"))
+    _write(photos.drop("shard"), out / "photos.parquet")
     totals = {"planned": plan_frame.height, "photos": photos.height, "uncovered": uncovered(photos, counts)}
     platforms = dict(photos.group_by("platform").len().sort("platform").iter_rows())
     meta = {"dataset": hub.REPO, "revision": revision, **totals, "platforms": platforms}
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    shutil.copyfile(work / "means.parquet", out / "means.parquet")
     return totals
 
 
@@ -652,27 +678,12 @@ def _thumbs(_api: HfApi, _fs: HubFs, options: Options, part: tuple[int, int]) ->
 
 
 def _captions(api: HfApi, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
-    target = options.out / "captions" / f"part-{part[0]:05d}.parquet"
-    if target.exists():  # done by an earlier run of the job
-        return
     keys = pl.read_parquet(options.out / "plan.parquet").select(KEYS)
-    _write(read_captions(_files(api, options), keys, options.revision, part, options.workers), target)
+    run_captions(_files(api, options), keys, part, options)
 
 
 def _assemble(_api: HfApi, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
-    plan_frame = pl.read_parquet(options.out / "plan.parquet")
-    thumbs = pl.read_parquet(options.out / "thumbs" / "*.parquet")
-    parts = sorted((options.out / "captions").glob("part-*.parquet"))
-    captions = merge_captions([pl.read_parquet(p) for p in parts])
-    counts = pl.read_parquet(options.out / "counts.parquet")
-    say(
-        json.dumps(
-            assemble(
-                plan_frame, thumbs, captions, counts, revision=options.revision, out=options.out / "space"
-            )
-        )
-    )
-    shutil.copyfile(options.out / "means.parquet", options.out / "space" / "means.parquet")
+    say(json.dumps(assemble(options.out, options.revision)))
 
 
 def _publish(api: HfApi, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
