@@ -34,6 +34,9 @@ uv run pampa-assessment --help
 Every step is one command (`pampa-assessment <command> --help` lists its options). Exit
 codes: 0 done, 1 failed (traceback in the log), 2 usage error.
 
+Only the language model and the embeddings need a GPU. Every other step runs
+[on a computer with 16 GB of memory](docs/evaluation.md#on-a-normal-computer).
+
 The model runs on GPU nodes of Grid'5000, from the container image that CI pushes to
 [`cr.hf.co/noeflandre/pampa-assessment`](https://huggingface.co/containers/NoeFlandre/pampa-assessment)
 on every merge to main (`docker pull cr.hf.co/noeflandre/pampa-assessment:<commit>`); see
