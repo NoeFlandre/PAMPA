@@ -22,6 +22,4 @@ packages/photos/scripts/g5k/prepare.sh
 
 # These move to pampa_common.hub next (issue 577).
 packages/assessment/src
-packages/corpus/scripts/g5k/geofabrik_map_job.sh
-packages/corpus/src
 packages/photos/src

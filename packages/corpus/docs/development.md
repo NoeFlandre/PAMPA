@@ -11,7 +11,7 @@ What `make check` enforces, and where each rule is set (`pyproject.toml` unless 
 | Check | Tool | Rule |
 | --- | --- | --- |
 | Format and lint | ruff | every rule (`select = ["ALL"]`); the few ignored ones are listed with their reason |
-| Hub downloads | ruff `banned-api` | `hf_hub_download`, `snapshot_download` and `HfFileSystem` only in `pampa_corpus/hub.py` |
+| Hub access | ruff `banned-api`, `.github/scripts/one-door.sh` | `huggingface_hub` only in `pampa_common.hub`: every write goes to a pull request |
 | Complexity | ruff `C901` | at most 5 per function, so CRAP stays under 6 even where tests cannot reach (GPU code) |
 | Types | ty | `--error-on-warning`, tests included, with no rule turned off |
 | Import boundaries | import-linter | layers from `cli` down to `hub`/`bucket`, no cycle between sibling modules, no GPU library outside the workers |

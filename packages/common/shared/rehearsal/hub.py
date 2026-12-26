@@ -312,6 +312,43 @@ class _Api:
         url = f"https://huggingface.co/{TYPES[repo_type]}/{repo_id}/discussions/{number}"
         return SimpleNamespace(num=number, git_reference=f"refs/pr/{number}", url=url, title=title)
 
+    def get_repo_discussions(self, repo_id: str, *, repo_type: str | None = None, **_: Any) -> list[Any]:
+        """The pull requests, the newest first."""
+        numbers = range(len(_hub().pull_requests(repo_id, repo_type)), 0, -1)
+        return [SimpleNamespace(num=number, title="") for number in numbers]
+
+    def get_discussion_details(
+        self, repo_id: str, discussion_num: int, *, repo_type: str | None = None, **_: Any
+    ) -> Any:
+        """A pull request, always a draft: the fake Hub does not keep whether it was made ready."""
+        _hub().sha(repo_id, repo_type, f"refs/pr/{discussion_num}")
+        return SimpleNamespace(num=discussion_num, status="draft")
+
+    def change_discussion_status(
+        self, repo_id: str, discussion_num: int, new_status: str, *, repo_type: str | None = None, **_: Any
+    ) -> None:
+        _allowed(self.token)
+        _hub().sha(repo_id, repo_type, f"refs/pr/{discussion_num}")
+        if new_status != "open":
+            raise RefusedError(f"a job may only make a pull request ready, not {new_status}")
+        _count_write()
+
+    def get_paths_info(
+        self,
+        repo_id: str,
+        paths: list[str],
+        *,
+        revision: str | None = None,
+        repo_type: str | None = None,
+        **_: Any,
+    ) -> list[Any]:
+        held = _hub().files(repo_id, revision, repo_type)
+        return [
+            SimpleNamespace(path=path, lfs=SimpleNamespace(sha256=held[path]))
+            for path in paths
+            if path in held
+        ]
+
     def upload_file(self, *, path_or_fileobj: Any, path_in_repo: str, repo_id: str, **options: Any) -> Any:
         from huggingface_hub import CommitOperationAdd
 

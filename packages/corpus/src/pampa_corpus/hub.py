@@ -1,60 +1,50 @@
-"""The Hugging Face Hub I/O layer: every read and write of the code goes through it.
+"""What the Corpus reads from the Hugging Face Hub and proposes to it, through ``pampa_common.hub``.
 
-Every write goes to a pull request, for the repo's owner to merge, and never to main.
-Reads pin a revision and download each file once; reads and writes are retried while the Hub's failure
-is transient (``pampa_common.retry``).
+Every write goes to a pull request, for the repo's owner to merge, and what a release holds is checked against
+its data contracts before anything is sent. Reads pin a revision and download each file once.
 """
 
 import shutil
 from collections.abc import Iterable, Mapping, Sequence
-from http import HTTPStatus
 from pathlib import Path
-from typing import NewType
 
 import pyarrow.parquet as pq
-from huggingface_hub import (
+from pampa_common import retry
+from pampa_common.hub import (
     CommitOperation,
     CommitOperationAdd,
     CommitOperationCopy,
     CommitOperationDelete,
-    HfApi,
-    HfFileSystem,
-    SpaceHardware,
-    hf_hub_download,
-    snapshot_download,
+    Hub,
+    Revision,
 )
-from pampa_common import retry
 from pampa_common.log import say
-from pampa_common.retry import Pacer
 
 from pampa_corpus import contracts
-
-# The Hub allows 12,000 resolver requests per 5 minutes for the whole account, shared by every job. A download
-# makes two requests (a HEAD and a GET), so 2.5 downloads a second keeps a process at 5 requests a second.
-DOWNLOADS_PER_SECOND = 2.5
-FOOTER_BYTES = 1 << 20  # read at a time from the end of a remote Parquet file: a vectors file's whole footer
-# A commit of a Hub repo (40 hex digits), pinned for a whole run: never a branch or a tag, which move.
-Revision = NewType("Revision", str)
 
 
 def revision(repo: str) -> Revision:
     """Current commit of a dataset repo, pinned for the whole run."""
-    return Revision(str(HfApi().dataset_info(repo).sha))
+    return Hub().revision(repo)
 
 
 def revision_of(repo: str, ref: str) -> Revision:
     """The commit a tag or branch of a dataset repo points to."""
-    return Revision(str(HfApi().dataset_info(repo, revision=ref).sha))
+    return Hub().revision(repo, ref)
 
 
 def pull_request_revision(repo: str, pr: int) -> Revision:
     """The head commit of pull request ``pr`` of the dataset ``repo``."""
-    return revision_of(repo, f"refs/pr/{pr}")
+    return revision_of(repo, _ref(pr))
+
+
+def _ref(pr: int) -> str:
+    return f"refs/pr/{pr}"
 
 
 def list_files(repo: str, rev: Revision) -> frozenset[str]:
     """Every file path of the dataset ``repo`` at ``rev``."""
-    return frozenset(HfApi().list_repo_files(repo, repo_type="dataset", revision=rev))
+    return frozenset(Hub().list_repo_files(repo, revision=rev))
 
 
 def download(
@@ -64,16 +54,14 @@ def download(
 
     The file goes to ``dest``, or to the Hub cache, where a second call finds it without downloading.
     """
-    return Path(hf_hub_download(repo, path, repo_type=repo_type, revision=rev, local_dir=dest))
+    return Hub().download(repo, path, revision=rev, dest=dest, repo_type=repo_type)
 
 
 def snapshot(
     repo: str, rev: Revision, dest: Path | None, patterns: list[str], repo_type: str = "dataset"
 ) -> Path:
     """Download the files of ``repo`` at ``rev`` matching ``patterns`` into ``dest``, or to the Hub cache."""
-    return Path(
-        snapshot_download(repo, repo_type=repo_type, revision=rev, local_dir=dest, allow_patterns=patterns)
-    )
+    return Hub().snapshot(repo, patterns, revision=rev, dest=dest, repo_type=repo_type)
 
 
 def count_rows(repo: str, rev: Revision, folder: str) -> int:
@@ -89,8 +77,7 @@ def _rows_of(path: str) -> int:
     """The rows of one remote Parquet file, from its footer."""
 
     def read() -> int:
-        PACER.wait()
-        with HfFileSystem().open(path, block_size=FOOTER_BYTES) as file:
+        with Hub().open(path) as file:
             return int(pq.read_metadata(file).num_rows)
 
     return retry.retry(read)
@@ -110,58 +97,9 @@ def upload_units(folder: Path) -> list[str]:
     return [str(d.relative_to(folder)) for d in dirs if d.is_dir()]
 
 
-def _upload(api: HfApi, folder: Path, repo_id: str, revision: str) -> None:
-    """One commit per unit of ``folder``, then the card and its citation, on the pull request ``revision``.
-
-    A unit replaces what the Hub holds under its name, except ``labels``: each labelling round is kept, so
-    publishing a release never removes a round that is already there.
-    """
-    units = upload_units(folder)
-    for done, unit in enumerate(units, start=1):
-        api.upload_folder(
-            repo_id=repo_id,
-            repo_type="dataset",
-            folder_path=folder / unit,
-            path_in_repo=unit,
-            delete_patterns=None if unit == "labels" else "*",
-            commit_message=f"Upload {unit}",
-            revision=revision,
-        )
-        say(f"committed {unit} to {repo_id} ({done}/{len(units)})")
-    api.create_commit(
-        repo_id=repo_id,
-        repo_type="dataset",
-        operations=[CommitOperationAdd(name, folder / name) for name in ROOT_FILES],
-        commit_message="Update dataset card and citation",
-        revision=revision,
-    )
-    say(f"committed the card and its citation to {repo_id}")
-
-
-BYTECODE = ["**/__pycache__/**", "*.pyc"]  # left by a Space's tests, never uploaded
-
-
 def publish_space(app: Path, space: str, files: Sequence[str]) -> str:
-    """Open a pull request with the ``files`` (glob patterns) of ``app`` on the Gradio Space ``space``.
-
-    A file of an earlier upload that matches ``files`` and is no longer in ``app`` is deleted, and bytecode is
-    never sent. The Space is made, on ZeroGPU, if it is missing. Returns the pull request's URL.
-    """
-    api = HfApi()
-    api.create_repo(
-        space, repo_type="space", space_sdk="gradio", space_hardware=SpaceHardware.ZERO_A10G, exist_ok=True
-    )
-    info = api.upload_folder(
-        folder_path=app,
-        repo_id=space,
-        repo_type="space",
-        allow_patterns=list(files),
-        delete_patterns=list(files),
-        ignore_patterns=BYTECODE,
-        commit_message="App",
-        create_pr=True,
-    )
-    return str(info.pr_url)
+    """Open a pull request with the ``files`` (glob patterns) of ``app`` on ``space``; returns its URL."""
+    return Hub().publish_space(app, space, files, "App")
 
 
 def publish_snapshot(
@@ -175,28 +113,25 @@ def publish_snapshot(
 ) -> str:
     """Upload ``folder`` to the dataset ``repo_id``, created if missing, as a pull request; returns its URL.
 
-    One commit costs a few requests, not one per file. ``path_in_repo`` puts the files in that folder of the
-    repo. Files of that folder that match ``replaces`` and are not in ``folder`` are deleted. A folder that
-    breaks its data contracts (each file a table of its own with ``per_file``) raises
-    ``contracts.ContractError`` before anything is sent.
+    ``path_in_repo`` puts the files in that folder of the repo. Files of that folder that match ``replaces``
+    and are not in ``folder`` are deleted. A folder that breaks its data contracts (each file a table of its
+    own with ``per_file``) raises ``contracts.ContractError`` before anything is sent.
     """
     contracts.enforce(folder, per_file=per_file)
-    api = HfApi()
-    api.create_repo(repo_id, repo_type="dataset", exist_ok=True)
-    info = api.upload_folder(
-        folder_path=folder,
-        path_in_repo=path_in_repo,
-        repo_id=repo_id,
-        repo_type="dataset",
-        commit_message=message,
-        delete_patterns=list(replaces),
-        create_pr=True,
+    hub = Hub()
+    hub.create_dataset(repo_id)
+    info = hub.upload_folder(
+        folder, repo_id, commit_message=message, path_in_repo=path_in_repo, delete_patterns=replaces
     )
-    return str(info.pr_url)
+    return info.pr_url or info.commit_url
 
 
 def propose(folder: Path, repo_id: str, title: str, drop: Iterable[str] = ()) -> str:
     """Upload ``folder`` to a new pull request of the dataset repo, for review; returns its URL.
+
+    One commit per unit, then one for the card and its citation. The pull request is a draft, which cannot be
+    merged, until the last one. A unit replaces what the Hub holds under its name, except ``labels``: each
+    labelling round is kept, so publishing a release never removes a round that is already there.
 
     ``drop``: names in ``folder`` deleted first, so the pull request leaves them out (the release's own). What
     is left must keep its data contracts (``contracts.enforce``), or no pull request is opened.
@@ -204,10 +139,23 @@ def propose(folder: Path, repo_id: str, title: str, drop: Iterable[str] = ()) ->
     for name in drop:
         _delete(folder / name)
     contracts.enforce(folder)
-    api = HfApi()
-    pr = api.create_pull_request(repo_id, title=title, repo_type="dataset")
-    _upload(api, folder, repo_id, str(pr.git_reference))
-    return str(pr.url)
+    hub = Hub()
+    pull = hub.open_pull_request(repo_id, title)
+    units = upload_units(folder)
+    for done, unit in enumerate(units, start=1):
+        hub.upload_folder(
+            folder / unit,
+            repo_id,
+            commit_message=f"Upload {unit}",
+            path_in_repo=unit,
+            delete_patterns=[] if unit == "labels" else ["*"],
+            revision=pull,
+        )
+        say(f"committed {unit} to {repo_id} ({done}/{len(units)})")
+    card = [CommitOperationAdd(name, folder / name) for name in ROOT_FILES]
+    hub.create_commit(repo_id, card, commit_message="Update dataset card and citation", revision=pull)
+    say(f"committed the card and its citation to {repo_id}")
+    return hub.ready(repo_id, pull)
 
 
 def _delete(path: Path) -> None:
@@ -217,44 +165,15 @@ def _delete(path: Path) -> None:
         path.unlink()
 
 
-def release(repo_id: str, number: int, tag_name: str) -> None:
-    """Merge pull request ``number`` and tag the merged commit ``tag_name``, a release.
-
-    Tags are never moved, so a name already taken stops the release before anything is merged. The Hub opens
-    pull requests as drafts, which cannot be merged: a draft is opened first; an open one is merged as it is.
-    """
-    api = HfApi()
-    if tag_name in {tag.name for tag in api.list_repo_refs(repo_id, repo_type="dataset").tags}:
-        raise ValueError(f"{repo_id} already has the tag {tag_name}; nothing was merged")
-    if api.get_discussion_details(repo_id, number, repo_type="dataset").status == "draft":
-        api.change_discussion_status(repo_id, number, "open", repo_type="dataset")
-    api.merge_pull_request(repo_id, number, repo_type="dataset")
-    api.create_tag(repo_id, tag=tag_name, repo_type="dataset")
-
-
-PACER = Pacer(DOWNLOADS_PER_SECOND)
+def open_pull_request(repo: str, title: str) -> int:
+    """Open an empty pull request, a draft, on the dataset ``repo``; returns its number."""
+    return int(Hub().open_pull_request(repo, title).rpartition("/")[2])
 
 
 def commit_to_pr(repo: str, pr: int, operations: Sequence[CommitOperation], message: str) -> None:
-    """One commit of ``operations`` to pull request ``pr`` of the dataset ``repo``.
-
-    Retried, a minute apart and more, on a transient failure or when the Hub refuses a commit that races
-    another (409 or 412).
-    """
-    api = HfApi()
-    retry.retry(
-        lambda: api.create_commit(
-            repo, operations=operations, repo_type="dataset", revision=f"refs/pr/{pr}", commit_message=message
-        ),
-        first_s=60,
-        again=_commit_again,
-    )
+    """One commit of ``operations`` to pull request ``pr`` of the dataset ``repo``."""
+    Hub().create_commit(repo, operations, commit_message=message, revision=_ref(pr))
     say(f"committed {message!r} to {repo} pull request {pr}")
-
-
-def open_pull_request(repo: str, title: str) -> int:
-    """Open an empty pull request on the dataset ``repo``; returns its number."""
-    return int(HfApi().create_pull_request(repo, title=title, repo_type="dataset").num)
 
 
 def operations(
@@ -273,12 +192,10 @@ def operations(
 
 def add_to_pr(repo: str, pr: int, files: Mapping[str, Path], message: str) -> None:
     """One commit of ``files`` (path in the repo -> local file) to pull request ``pr`` of the dataset."""
-    commit_to_pr(repo, pr, [CommitOperationAdd(name, path) for name, path in files.items()], message)
+    commit_to_pr(repo, pr, operations(files, []), message)
 
 
-def _commit_again(error: BaseException) -> bool:
-    """True for a transient failure, or a commit refused because another one raced it."""
-    return retry.transient(error) or retry.status(error) in {
-        HTTPStatus.CONFLICT,
-        HTTPStatus.PRECONDITION_FAILED,
-    }
+def publish_file(repo: str, path: str, file: Path, message: str) -> str:
+    """Open a pull request that puts ``file`` at ``path`` of the dataset ``repo``; returns its URL."""
+    info = Hub().create_commit(repo, [CommitOperationAdd(path, file)], commit_message=message)
+    return info.pr_url or info.commit_url

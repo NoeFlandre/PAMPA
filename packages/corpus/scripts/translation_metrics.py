@@ -38,7 +38,7 @@ import pyarrow.parquet as pq
 import torch
 import transformers
 from comet.models import RegressionMetric
-from huggingface_hub import snapshot_download  # noqa: TID251 (its own environment, without pampa_corpus)
+from huggingface_hub import snapshot_download  # its own environment, without pampa_corpus
 from torch import nn
 from transformers.models.mt5 import modeling_mt5
 

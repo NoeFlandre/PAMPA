@@ -7,6 +7,4 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 CELLS="${CELLS:-$HOME/geofabrik-cells}"
 [ "$(ls "$CELLS"/*.parquet | wc -l)" -eq 386 ] || { echo "expected 386 extracts in $CELLS" >&2; exit 1; }
-pampa-corpus geofabrik-map --cells "$CELLS" --out "$WORK/polygons_map.png"
-in_image hf upload NoeFlandre/osm-geofabrik-raw-pbf-extracts "$WORK/polygons_map.png" assets/polygons_map.png \
-  --repo-type dataset --create-pr --commit-message "Map of the polygons per H3 cell"
+pampa-corpus geofabrik-map --cells "$CELLS" --out "$WORK/polygons_map.png" --publish

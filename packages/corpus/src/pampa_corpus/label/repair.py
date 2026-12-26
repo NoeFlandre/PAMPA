@@ -27,6 +27,7 @@ from typing import Any
 
 import polars as pl
 from pampa_common.digest import sha256_text
+from pampa_common.retry import Pacer
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import REPO
@@ -44,6 +45,9 @@ from pampa_corpus.label.records import Generation
 from pampa_corpus.label.tokenizer import Encoder
 from pampa_corpus.label.worker import AsyncEngine, Item, label
 
+# The shards of a round read the raw outputs file by file, all at once: 2.5 files a second each, well below
+# what pampa_common.hub allows one process, keeps them together under the Hub's limit.
+PACER = Pacer(2.5)
 DECIDED = pl.col("decision").is_in([str(Decision.YES), str(Decision.NO)])
 # The kinds of results of the texts v4.0 adds to ``data/`` (``pampa_corpus.leftovers``), by round.
 LEFTOVER_KINDS = {"lfm25": "lfm25-leftovers", "gemma4": "gemma4-leftovers"}
@@ -331,7 +335,7 @@ def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path)
     files = parquet_files(REPO, corpus, f"{attach.folder(ROUNDS['gemma4'].name)}/raw/")
     parts = [pl.DataFrame(schema=REREAD)]
     for name in mine(files, index, count):
-        hub.PACER.wait()
+        PACER.wait()
         path = hub.download(REPO, name, corpus, scratch / "raw")
         raw = pl.read_parquet(path, columns=["text_sha256", "raw_output", "truncated"])
         parts.append(reread(raw, GEMMA).filter(pl.col("answer").ne_missing("reasoned")))

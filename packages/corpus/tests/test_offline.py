@@ -1,6 +1,7 @@
 """The test suite never reaches the Hub, whatever the environment it runs in holds."""
 
 from huggingface_hub import constants, get_token
+from pampa_common import hub
 
 
 def test_the_tests_run_offline_and_without_a_token():
@@ -8,3 +9,4 @@ def test_the_tests_run_offline_and_without_a_token():
     # a fixture once emptied the Corpus Explorer Space and its data.
     assert constants.HF_HUB_OFFLINE
     assert get_token() is None
+    assert not hub.token()
