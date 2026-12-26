@@ -1,6 +1,6 @@
 # 0004. Frontend tools use the standard library only
 
-Status: Accepted (2026-12-08)
+Status: Accepted (2026-12-08, launcher moved to `pampa_common` 2026-12-27)
 
 ## Context
 
@@ -9,11 +9,12 @@ Python and no project environment. Everything else runs as a `python -m pampa_ph
 
 ## Decision
 
-- `g5k.oar` (the `oarsub` lines), `g5k.models` (the captioner settings), `g5k.worksite` and `g5k.status` (the
-  progress report) import the standard library only, with the package's own small modules. They run as
-  `PYTHONPATH=<code>/src python3 -m pampa_photos.g5k.<module>`.
+- `g5k.models` (the captioner settings) and `pampa_common.dispatch` (the launcher's job chain, the site work
+  folder and the progress report) import the standard library only, with their package's own small modules. They
+  run as `PYTHONPATH=<package>/src python3 -m <module>`.
 - They stay out of the main command line, which needs third-party packages.
-- An import contract keeps third-party packages out of these modules and what they import.
+- An import contract keeps third-party packages out of `g5k.models` and what it imports. The tests of
+  `pampa_common` run its launcher with the system Python.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One caption worker: a one-GPU job the dispatcher submits. Unpacks the caption environment of the model on the
+# One caption worker: a one-GPU job the launcher submits. Unpacks the caption environment of the model on the
 # node, copies the model into memory, and captions shards of the site's queue until the queue stays empty or
 # BUDGET_MINUTES pass (python -m pampa_photos caption). Everything it writes on the node is deleted at the end.
 #   bash pampa/scripts/g5k/caption_worker.sh BUDGET_MINUTES CODE_COMMIT MODEL
@@ -29,7 +29,7 @@ HF_TOKEN="${HF_TOKEN:-$(cat "${HF_TOKEN_PATH:-$HOME/.hf_token}")}"
 export HF_TOKEN CODE_COMMIT="$COMMIT"  # the tables name it in their footers
 export HF_HOME="$LOCAL/hf" HF_HUB_DISABLE_PROGRESS_BARS=1 HF_XET_HIGH_PERFORMANCE=1
 export VLLM_CACHE_ROOT="$LOCAL/vllm" TORCHINDUCTOR_CACHE_DIR="$LOCAL/inductor" TRITON_CACHE_DIR="$LOCAL/triton"
-export XDG_CACHE_HOME="$LOCAL/xdg" PYTHONPATH="$CODE/src"
+export XDG_CACHE_HOME="$LOCAL/xdg" PYTHONPATH="$CODE/src${PYTHONPATH:+:$PYTHONPATH}"
 # The FlashInfer sampler compiles its kernels with nvcc, which the nodes lack; vLLM falls back to torch.
 export VLLM_USE_FLASHINFER_SAMPLER=0
 "$LOCAL/venv/bin/python" -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8 else 1)" \

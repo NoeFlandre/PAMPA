@@ -12,8 +12,8 @@ Each photo shard data/<source>/shard-NNNNN.parquet gets a caption shard captions
 with one row per photo that has an image.
 
 This module is the GPU worker of Grid'5000 (scripts/g5k/caption_worker.sh). It takes shards from the work
-queue of its site (pampa_photos.g5k.worksite), reads them from the Hub, and writes their captions to the
-site's outbox; the dispatcher (pampa_photos.g5k.dispatch) commits them. The next batch is claimed and
+queue of its site (pampa_common.dispatch.worksite), reads them from the Hub, and writes their captions to the
+site's outbox; the launcher (pampa_photos.g5k.dispatch) commits them. The next batch is claimed and
 decoded while the GPU works on the current one. vLLM is sized to the GPU's memory (`tuning`): bigger GPUs run
 more sequences at once, and each call gets whole shards up to a number of photos that keeps every sequence
 slot busy.
@@ -37,12 +37,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import retry
 from pampa_common.digest import sha256_text
+from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 from PIL import Image
 
 from pampa_photos import embed, hub, shards
 from pampa_photos.g5k.models import MAX_NEW_TOKENS, PROMPT_VERSION
-from pampa_photos.g5k.worksite import WorkSite
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

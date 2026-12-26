@@ -14,6 +14,7 @@ import polars as pl
 import pytest
 from fakes import TESTLAND
 from pampa_common import countries, hub, worldmap
+from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.hub import CommitOperationAdd
 from pampa_common.retry import Pacer
 from rehearsal.cluster import TOKEN
@@ -28,7 +29,6 @@ from pampa_photos import (
     mapillary_fetch,
 )
 from pampa_photos.cli import app
-from pampa_photos.g5k.worksite import WorkSite
 from pampa_photos.hub import PRIVATE_REPO, REPO
 from pampa_photos.schema import EXTRA_SOURCES, LANDSCAPE
 
@@ -122,7 +122,7 @@ def under(fake, folder: str) -> list[str]:
 
 
 def work_queue(folder: Path, fake, items: list[str], out: str, *command: object) -> None:
-    """Run a GPU worker on a site's queue, then publish what it left, as the dispatcher does."""
+    """Run a GPU worker on a site's queue, then publish what it left, as the launcher does."""
     site = WorkSite(folder)
     site.enqueue(items)
     model = folder / "model"
