@@ -49,9 +49,13 @@ def polygon_shares(
     overviews), so very large polygons stay cheap to read.
     """
     from affine import Affine
+    from rasterio.errors import WindowError
     from rasterio.features import geometry_mask, geometry_window
 
-    window = geometry_window(src, [geometry])
+    try:
+        window = geometry_window(src, [geometry])
+    except WindowError:  # thinner than a pixel's rounding
+        return Label(reason="no_pixel_centre")
     height, width = read_shape(int(window.height), int(window.width), max_pixels)
     pixels = src.read(1, window=window, out_shape=(height, width))
     transform = src.window_transform(window) @ Affine.scale(window.width / width, window.height / height)
@@ -101,6 +105,8 @@ def centroid_label(point: Point, src: DatasetReader, nodata: int = NODATA) -> La
     if not _inside(point.x, point.y, src.bounds):
         return Label(reason="centroid_outside_raster")
     row, col = src.index(point.x, point.y)
+    if row >= src.height or col >= src.width:  # so close to the edge that its pixel rounds past it
+        return Label(reason="centroid_outside_raster")
     code = int(src.read(1, window=((row, row + 1), (col, col + 1)))[0, 0])
     if code == nodata:
         return Label(reason="nodata")
