@@ -20,6 +20,7 @@ project requirements.
 | Workflows | [zizmor](https://docs.zizmor.sh) (`make workflows` at the root) | Least-privilege permissions, no persisted checkout credentials, pinned actions |
 | Shell scripts | [ShellCheck](https://www.shellcheck.net) (`make workflows` at the root) | Every `.sh` of the repository, following the files it sources |
 | Test coverage | Coverage.py, branch coverage | 100% |
+| Job scripts | `make rehearse` | Every script of `scripts/g5k/` runs on a [fake Grid'5000](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#rehearsing-the-grid5000-jobs), and a killed job loses nothing |
 | Function risk (CRAP) | `pampa_common.crap` ([`packages/common`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/common)) | Every function CRAP < 6 |
 | Test strength | [mutmut](https://mutmut.readthedocs.io/) | Run and review surviving mutants |
 | Documentation builds | MkDocs Material | `mkdocs build --strict` passes |
@@ -68,9 +69,10 @@ make lint        # ruff format/check, vulture, duplicate-code
 make type        # ty
 make test        # pytest with coverage (fails under 100%)
 make crap        # CRAP gate, depends on test
+make rehearse    # every job script on a fake Grid'5000
 make docs        # strict MkDocs build
 make mutate      # mutation testing and its floor (slow: nightly, not in make check)
-make check       # lint, type, test, crap, docs
+make check       # lint, type, test, crap, rehearse, docs
 ```
 
 ## Mutation testing

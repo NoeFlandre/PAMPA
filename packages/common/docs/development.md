@@ -8,10 +8,32 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Format and lint | `make lint` | ruff clean; no typo (typos); no dead code (vulture), no duplicates (pylint), every import declared (deptry) |
 | Types | `make type` | ty, warnings as errors |
 | Tests | `make test` | 100 % line and branch coverage |
+| Job scripts | `make rehearse` | `dispatch_job.sh` runs on a fake Grid'5000, and a killed job loses nothing (below) |
 | Function risk | `make crap` | every function CRAP < 6 |
 | Mutation | `make mutate`, nightly | score at or above `MUTATION_FLOOR` (Makefile), which only goes up |
 | Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
 | Docs | `make docs` | `mkdocs build --strict` |
+
+## Rehearsing the Grid'5000 jobs
+
+`make rehearse` runs every script of `scripts/g5k/`, unchanged, from the `oarsub` line that the documentation gives
+to the last write on the Hub. It needs no GPU and no network, and takes one to three minutes per package. The fake
+Grid'5000 is in `packages/common/shared/rehearsal/`, linked from each package's `tests/rehearsal/`:
+
+| File | What it stands for |
+|---|---|
+| `cluster.py` | the sites and their homes, the queue of OAR, and a clock that jumps to the next event instead of waiting |
+| `commands.py` | the commands a script calls: `oarsub`, `ssh`, `rsync`, `apptainer`, `curl`, `nvidia-smi` and others |
+| `hub.py` | the Hugging Face Hub, behind the real `huggingface_hub`. It refuses a commit to `main` |
+| `inside/` | the GPU libraries. One text always gives one answer |
+| `fixtures.py` | the pytest fixtures, and what a test calls |
+
+`survives(line)` kills the job after each of its writes to the Hub, submits it again, and checks that the Hub ends as
+after a job that was not killed. `run(job, kill_at=...)` kills it just before a command of its script.
+
+A new job script needs a rehearsal, or `test_every_script.py` fails. Add its tiny data and a test to
+`tests/rehearsal/` of its package. A rehearsal says nothing about GPU memory, speed or the quality of a model's
+answers: these still need a short real job.
 
 ## Releasing
 

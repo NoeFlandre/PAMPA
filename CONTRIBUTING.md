@@ -65,6 +65,9 @@ Pull requests are merged by rebase, so each commit lands on `main` as you wrote 
 can be reviewed one by one, and say in simple words what each one does and why. The pull request's title becomes the
 line in the release notes. Write it in the imperative, as a sentence: "Retry the legend download on server errors".
 
+Before a script of `scripts/g5k/` runs on Grid'5000, `make rehearse` runs it on a fake one, with a fake Hub and tiny
+data. A new script needs a rehearsal: `packages/common/docs/development.md` says how to write one.
+
 Heavy jobs (GPU inference, large downloads, publishing to the Hub) run on Grid'5000, never in CI
 and never on a laptop.
 
