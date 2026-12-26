@@ -1,6 +1,9 @@
 import numpy as np
 import polars as pl
 import pytest
+import shapely
+from hypothesis import given
+from hypothesis import strategies as st
 
 from pampa_common import countries
 
@@ -118,3 +121,28 @@ def test_the_columns_are_text_even_when_no_point_has_a_country(borders):
     out = countries.place(pl.DataFrame({"lat": [50.0], "lon": [50.0]}), borders)
     assert out.schema["country"] == pl.String
     assert out.schema["continent"] == pl.String
+
+
+def test_a_point_just_across_the_antimeridian_takes_the_nearest_country():
+    # A country that ends at 180 degrees east, and one that starts at 180 degrees west.
+    squares = [("East", 179, 0), ("West", -180, 5)]
+    borders = countries.borders_from(
+        [
+            {
+                "properties": {"ADMIN": name, "CONTINENT": "Oceania"},
+                "geometry": shapely.geometry.mapping(shapely.box(west, south, west + 1, south + 1)),
+            }
+            for name, west, south in squares
+        ]
+    )
+    lat, lon = np.array([0.5, 5.5, 0.5]), np.array([-179.95, 179.95, -179.85])
+    country, _ = countries.locate(lat, lon, borders)
+    assert country.tolist() == ["East", "West", None]
+
+
+@given(st.lists(st.tuples(*[st.none() | st.floats()] * 2), max_size=6))
+def test_any_coordinates_give_one_row_each(points):
+    frame = pl.DataFrame(points, schema={"lat": pl.Float64, "lon": pl.Float64}, orient="row")
+    out = countries.place(frame, countries.borders_from(FEATURES))
+    assert out.height == len(points)
+    assert (out["country"].is_null() == out["continent"].is_null()).all()
