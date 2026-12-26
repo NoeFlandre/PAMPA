@@ -167,6 +167,10 @@ REV = Revision("abc123")
 COUNTS = pl.DataFrame({"resolution": [3], "cell": ["x"], "platform": ["flickr"], "photos": [1]})
 
 
+def options(out: Path, **changed) -> explorer.Options:
+    return explorer.Options(revision=REV, out=out, **changed)
+
+
 def image_struct(data: bytes) -> dict[str, Any]:
     return {"bytes": data, "path": None}
 
@@ -219,14 +223,21 @@ def test_build_plan_reads_the_index_and_the_scores_at_the_revision(repo):
     assert set(repo.revisions) == {REV}
 
 
+def _write_steps(work: Path, plan: pl.DataFrame) -> None:
+    """The tables that `assemble` reads beside the thumbnails and the captions."""
+    plan.write_parquet(work / "plan.parquet")
+    for name in ("counts", "means"):
+        COUNTS.write_parquet(work / f"{name}.parquet")
+
+
 def test_the_three_steps_build_the_files_of_the_space(repo, tmp_path):
-    plan = explorer.build_plan(repo, repo.list_repo_files(REPO, repo_type="dataset"), REV)
+    files = repo.list_repo_files(REPO, repo_type="dataset")
+    plan = explorer.build_plan(repo, files, REV)
     explorer.run_thumbs(plan, (0, 1), REV, tmp_path)
     explorer.run_thumbs(plan, (1, 2), REV, tmp_path)
-    thumbs = pl.read_parquet(tmp_path / "thumbs" / "*.parquet")
-    files = repo.list_repo_files(REPO, repo_type="dataset")
-    captions = explorer.read_captions(files, plan.select(explorer.KEYS), REV)
-    counts = explorer.assemble(plan, thumbs, captions, COUNTS, revision=REV, out=tmp_path / "space")
+    explorer.run_captions(files, plan.select(explorer.KEYS), (0, 1), options(tmp_path))
+    _write_steps(tmp_path, plan)
+    counts = explorer.assemble(tmp_path, REV)
     assert counts == {"planned": 2, "photos": 1, "uncovered": 1}
     photos = pl.read_parquet(tmp_path / "space" / "photos.parquet")
     assert photos.select("photo_id", "caption_gemma4", "caption_lfm3_vl", "score_landscape", "credit").row(
@@ -402,6 +413,61 @@ def test_a_part_already_written_is_not_read_again(repo, tmp_path, monkeypatch):
     assert pl.read_parquet(first)["photo_id"].to_list() == ["1"]
 
 
+def test_every_part_takes_its_share_of_the_files():
+    assert explorer._every(["d", "a", "c", "b"], (1, 2)) == ["b", "d"]
+    assert explorer._every(["a", "b"], (0, 3)) == ["a"]
+
+
+def test_the_parts_of_the_captions_hold_the_whole_between_them(repo, hub_root, tmp_path, write_table):
+    for model in explorer.MODELS:
+        write_table(
+            hub_root / "captions" / model / "flickr" / "shard-00001.parquet",
+            {"platform": ["flickr"] * 2, "photo_id": ["3", "4"], "caption": ["three", "not asked for"]},
+        )
+    files = repo.list_repo_files(REPO, repo_type="dataset")
+    keys = pl.DataFrame({"platform": ["flickr"] * 3, "photo_id": ["1", "2", "3"]})
+    for part in range(2):
+        explorer.run_captions(files, keys, (part, 2), options(tmp_path))
+    read = pl.read_parquet(tmp_path / "captions" / "gemma4" / "*.parquet")
+    assert read["caption"].to_list() == ["gemma4 one", "gemma4 two", "three"]
+    # One file per part that has files to read: the embeddings have one, the captions two.
+    assert len(list(tmp_path.rglob("captions/*/*.parquet"))) == 4
+    assert len(list(tmp_path.rglob("caption_embeddings/*/*.parquet"))) == 2
+
+
+def test_matching_rows_let_go_of_the_texts_of_the_others():
+    texts = pl.DataFrame({"platform": ["a"] * 1000, "photo_id": map(str, range(1000)), "caption": "x" * 1000})
+    kept = explorer._matching(texts, texts.select(explorer.KEYS).head(1))
+    assert kept.equals(texts.head(1))
+    assert kept.estimated_size() < 10_000
+
+
+@pytest.mark.parametrize("at_once", [1, 2, 100])
+def test_assemble_keeps_the_order_of_the_plan_whatever_it_holds_at_once(tmp_path, monkeypatch, at_once):
+    monkeypatch.setattr(explorer, "THUMB_ROWS", at_once)
+    ids = [str(i) for i in range(5)]
+    plan = explorer.plan(index_rows(photo_id=ids, lat=[float(10 * i) for i in range(5)]))
+    _write_steps(tmp_path, plan)
+    for part, mine in enumerate((["4", "0", "2"], ["2", "3", "1"])):  # photo 2 is in both
+        keys = {"platform": ["flickr"] * 3, "photo_id": mine}
+        tables = [("thumbs", {"thumb": [f"{i} {part}".encode() for i in mine]})]
+        for model in explorer.MODELS:
+            tables.append((f"captions/{model}", {"caption": [f"{model} {i} {part}" for i in mine]}))
+            vector = pl.Series([[float(i), part] for i in mine], dtype=pl.Array(pl.Float32, 2))
+            tables.append((f"caption_embeddings/{model}", {"vector": vector}))
+        for folder, column in tables:
+            explorer._write(pl.DataFrame({**keys, **column}), tmp_path / folder / f"part-{part:05d}.parquet")
+    explorer.assemble(tmp_path, REV)
+    space = tmp_path / "space"
+    order = plan["photo_id"].to_list()
+    first = {i: 0 if i in {"4", "0", "2"} else 1 for i in ids}  # the part a photo is taken from
+    thumbs, photos = (pl.read_parquet(space / f"{name}.parquet") for name in ("thumbs", "photos"))
+    assert thumbs.rows() == [("flickr", i, f"{i} {first[i]}".encode()) for i in order]
+    assert photos["photo_id"].to_list() == order
+    assert photos["caption_lfm3_vl"].to_list() == [f"lfm3_vl {i} {first[i]}" for i in order]
+    assert np.load(space / "vectors-gemma4.npy").tolist() == [[float(i), first[i]] for i in order]
+
+
 def test_a_table_written_in_pieces_appears_only_when_it_is_whole(tmp_path):
     def pieces():
         yield pl.DataFrame({"a": [1]})
@@ -414,28 +480,20 @@ def test_a_table_written_in_pieces_appears_only_when_it_is_whole(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_every_part_takes_its_share_of_the_files():
-    assert explorer._every(["d", "a", "c", "b"], (1, 2)) == ["b", "d"]
-    assert explorer._every(["a", "b"], (0, 3)) == ["a"]
-
-
-def test_the_parts_of_the_captions_merge_into_the_whole(repo):
-    files = repo.list_repo_files(REPO, repo_type="dataset")
-    plan = explorer.build_plan(repo, files, REV)
-    keys = plan.select(explorer.KEYS)
-    whole = explorer.read_captions(files, keys, REV)
-    parts = [explorer.read_captions(files, keys, REV, part=(i, 2)) for i in range(2)]
-    merged = explorer.merge_captions(parts).sort(explorer.KEYS)
-    assert merged.equals(whole.sort(explorer.KEYS))
-    assert merged["caption_gemma4"].to_list() == ["gemma4 one", "gemma4 two"]
-
-
-def test_a_part_without_files_of_its_own_returns_no_photos(repo):
-    files = repo.list_repo_files(REPO, repo_type="dataset")
-    keys = pl.DataFrame({"platform": ["flickr"], "photo_id": ["1"]})
-    empty = explorer.read_captions(files, keys, REV, part=(5, 8))
-    assert empty.columns == explorer.KEYS
-    assert empty.height == 0
+@pytest.mark.usefixtures("repo")
+@pytest.mark.parametrize("shards_at_once", [1, 2, 64])
+def test_the_thumbnails_are_the_same_whatever_is_read_at_once(
+    hub_root, tmp_path, monkeypatch, write_table, shards_at_once
+):
+    monkeypatch.setattr(explorer, "THUMB_SHARDS", shards_at_once)
+    shards = [f"flickr/shard-{n:05d}.parquet" for n in range(3)]
+    for n, shard in enumerate(shards):
+        row = {"platform": ["flickr"], "photo_id": [str(n)], "image": [image_struct(jpeg(40 + n, 20))]}
+        write_table(hub_root / "data" / shard, row)
+    plan = explorer.plan(index_rows(photo_id=["0", "1", "2"], shard=shards, lat=[1.0, 20.0, 40.0]))
+    written = explorer.run_thumbs(plan, (0, 1), REV, tmp_path)
+    assert written is not None
+    assert pl.read_parquet(written)["photo_id"].to_list() == ["0", "1", "2"]
 
 
 def test_a_read_is_one_request_at_the_revision(repo, monkeypatch):
@@ -693,7 +751,11 @@ def test_every_step_reads_the_revision_asked_for_with_the_workers_asked_for(
         assert set(fake.revisions) == {REV}, step
         assert set(workers) == {3}, step
     assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*.parquet")) == [
-        "captions/part-00000.parquet",
+        *(
+            f"{folder}/{m}/part-00000.parquet"
+            for folder in ("caption_embeddings", "captions")
+            for m in explorer.MODELS
+        ),
         "counts.parquet",
         "plan.parquet",
         "thumbs/part-00000.parquet",
@@ -743,17 +805,18 @@ def test_a_photo_listed_twice_with_other_values_counts_once():
 
 
 def test_a_photo_with_a_missing_caption_is_left_out_of_the_sample(tmp_path):
-    keys = {"platform": ["flickr"] * 2, "photo_id": ["0", "1"]}
-    plan = explorer.plan(index_rows(photo_id=["0", "1"], lat=[1.0, 40.0]))
-    vector = pl.Series([[1.0, 0.0]] * 2, dtype=pl.Array(pl.Float32, 2))
-    captions = pl.DataFrame(keys).with_columns(
-        **{f"caption_{model}": pl.Series(["one", None]) for model in explorer.MODELS},
-        **{f"vector_{model}": vector for model in explorer.MODELS},
-    )
-    thumbs = pl.DataFrame({**keys, "thumb": [b"a", b"b"]})
-    counts = explorer.assemble(plan, thumbs, captions, COUNTS, revision=REV, out=tmp_path)
-    assert counts["photos"] == 1
-    assert pl.read_parquet(tmp_path / "photos.parquet")["photo_id"].to_list() == ["0"]
+    keys = pl.DataFrame({"platform": ["flickr"] * 2, "photo_id": ["0", "1"]})
+    _write_steps(tmp_path, explorer.plan(index_rows(photo_id=["0", "1"], lat=[1.0, 40.0])))
+    columns = {
+        "thumb": pl.Series([b"a", b"b"]),
+        "caption": pl.Series(["one", None]),
+        "vector": pl.Series([[1.0, 0.0]] * 2, dtype=pl.Array(pl.Float32, 2)),
+    }
+    for folder, column in [("thumbs", "thumb"), *explorer.caption_folders()]:
+        table = keys.with_columns(columns[column].alias(column))
+        explorer._write(table, tmp_path / folder / "part-00000.parquet")
+    assert explorer.assemble(tmp_path, REV)["photos"] == 1
+    assert pl.read_parquet(tmp_path / "space" / "photos.parquet")["photo_id"].to_list() == ["0"]
 
 
 @pytest.mark.parametrize("at_once", [1, 2, 3])
