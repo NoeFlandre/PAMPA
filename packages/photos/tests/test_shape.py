@@ -3,6 +3,7 @@ import io
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
+import pytest
 from fakes import FakeHub
 from PIL import Image
 from tables import data_shard, put
@@ -60,6 +61,7 @@ def test_is_candidate_wants_a_wide_image_twice_as_wide_as_high():
     assert shape.is_candidate(2000, 1010)
     assert not shape.is_candidate(2000, 1100)
     assert not shape.is_candidate(300, 150)
+    assert shape.is_candidate(shape.MIN_WIDTH, shape.MIN_WIDTH // 2)
 
 
 def test_edge_score_is_low_when_the_edges_meet_and_high_when_they_do_not():
@@ -67,6 +69,18 @@ def test_edge_score_is_low_when_the_edges_meet_and_high_when_they_do_not():
     assert joined is not None
     assert cut is not None
     assert joined * 10 < cut
+
+
+def test_edge_score_is_the_step_at_the_edges_over_the_usual_step_between_columns():
+    size = (shape.SCORE_WIDTH // 2, shape.SCORE_WIDTH, 3)
+    noise = np.random.default_rng(0).integers(0, 256, size).astype(float)
+    steps = np.abs(np.diff(noise, axis=1)).mean()
+    expected = np.abs(noise[:, 0] - noise[:, -1]).mean() / steps
+    assert shape.edge_score(_png(noise)) == pytest.approx(expected, rel=1e-4)
+    halves = np.zeros(size)
+    halves[:, shape.SCORE_WIDTH // 2 :] = 255  # one step only: far less than 1 a column on average
+    assert shape.edge_score(_png(halves)) == pytest.approx(shape.SCORE_WIDTH - 1, rel=1e-4)
+    assert shape.edge_score(_png(np.full(size, 90))) == 0.0
 
 
 def test_edge_score_is_none_for_undecodable_bytes():
@@ -148,6 +162,16 @@ def test_read_flags_is_empty_before_the_first_sweep(hub_root):
     assert shape.read_flags(api, api).schema == shape.FLAGS_SCHEMA
 
 
+def test_read_flags_reads_files_written_before_a_check_was_added(hub_root):
+    full = _rows([("flickr", "a", 0, 1.0)])
+    for name, table in (("a", full), ("b", full.drop("is_360", "sea_km"))):
+        put(hub_root / FLAGS_DIR / "flickr" / f"{name}.parquet", table.to_arrow())
+    api = FakeHub(hub_root)
+    flags = shape.read_flags(api, api)
+    assert flags.height == 2
+    assert flags.schema == shape.FLAGS_SCHEMA
+
+
 def test_sweep_measures_only_the_shards_not_covered(tmp_path, hub_root, monkeypatch):
     covered = put(tmp_path / "src" / "m.parquet", data_shard([("mapillary", "1", _wrapping())]))
     new = put(tmp_path / "src" / "f.parquet", data_shard([("flickr", "2", _wrapping())]))
@@ -165,6 +189,7 @@ def test_sweep_measures_only_the_shards_not_covered(tmp_path, hub_root, monkeypa
     assert flags["photo_id"].to_list() == ["2", "1"]
     assert flags["is_360"].to_list() == [True, True]
     assert shape.read_flags(api, api).sort("platform").equals(flags)
+    assert {message for _, message in api.uploads} == {"flags"}
 
 
 def test_sweep_drops_the_flags_of_shards_no_longer_on_the_hub(tmp_path, hub_root):

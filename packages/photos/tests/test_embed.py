@@ -5,7 +5,7 @@ import numpy as np
 import pyarrow.parquet as pq
 from fakes import FakeHub
 from pampa_common.layout import read_provenance
-from PIL import Image
+from PIL import Image, ImageFile
 from tables import photo_table, put
 
 from pampa_photos import embed, shards
@@ -32,6 +32,15 @@ def test_decode_returns_an_rgb_image():
     image = embed.decode(_jpeg())
     assert image.mode == "RGB"
     assert image.size == (8, 6)
+    grey = io.BytesIO()
+    Image.new("L", (8, 6)).save(grey, format="PNG")
+    assert embed.decode(grey.getvalue()).mode == "RGB"
+
+
+def test_photos_cut_short_are_allowed_when_the_module_loads(monkeypatch):
+    monkeypatch.setattr(ImageFile, "LOAD_TRUNCATED_IMAGES", False)
+    embed._decode_truncated_photos()
+    assert ImageFile.LOAD_TRUNCATED_IMAGES is True
 
 
 def test_decode_keeps_what_a_truncated_photo_has():
@@ -44,7 +53,8 @@ def test_decode_keeps_what_a_truncated_photo_has():
 
 
 def test_normalise_gives_unit_rows_and_keeps_a_zero_row_zero():
-    out = embed.normalise(np.array([[3.0, 4.0], [0.0, 0.0]]))
+    out = embed.normalise(np.array([[3.0, 4.0], [0.0, 0.0], [0.03, 0.04]]))
+    assert np.allclose(out[2], [0.6, 0.8])
     assert np.allclose(out[0], [0.6, 0.8])
     assert np.allclose(out[1], [0.0, 0.0])
 
@@ -113,6 +123,37 @@ def test_run_embeds_only_the_shards_without_an_embedding_file(tmp_path, hub_root
     stored = pq.read_table(hub_root / "embeddings/mapillary/shard-00000.parquet")
     assert stored["photo_id"].to_pylist() == ["1"]
     assert not (tmp_path / "embeddings" / "mapillary" / "shard-00000.parquet").exists()
+
+
+def test_features_are_32_bit_floats_with_or_without_photos():
+    photos = [("flickr", "1", _jpeg())]
+    assert embed.encode_photos(FakeEncoder(), photos).dtype == np.float32
+    assert embed.encode_photos(FakeEncoder(), []).dtype == np.float32
+
+
+def test_run_takes_the_first_shard_first_and_says_what_it_embedded(tmp_path, hub_root, capsys):
+    for n in range(2):
+        table = photo_table([("flickr", str(n), "ok", _jpeg())])
+        put(hub_root / f"data/flickr/shard-{n:05d}.parquet", table)
+    fake = FakeHub(hub_root)
+    embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path)
+    assert [name for name, _ in fake.uploads] == [
+        f"embeddings/flickr/shard-{n:05d}.parquet" for n in range(2)
+    ]
+    assert "shard-00000.parquet: embedded" in capsys.readouterr().out
+
+
+def test_main_gives_the_run_its_part_its_budget_in_seconds_and_its_direction(monkeypatch):
+    ran = []
+    monkeypatch.setattr("pampa_photos.hub.connect", lambda: ("api", "fs"))
+    monkeypatch.setattr(embed, "SiglipEncoder", FakeEncoder)
+    monkeypatch.setattr(embed, "run", lambda *_, **options: ran.append(options) or 0)
+    embed.main(source="flickr")
+    embed.main(source="flickr", part=(1, 2), budget_minutes=2, reverse=True)
+    assert ran == [
+        {"part": (0, 1), "budget_s": None, "reverse": False},
+        {"part": (1, 2), "budget_s": 120, "reverse": True},
+    ]
 
 
 def test_run_twice_embeds_nothing_the_second_time(tmp_path, hub_root):

@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 from fakes import FakeHub
 
-from pampa_photos.g5k import dispatch, models, policy
+from pampa_photos.g5k import dispatch, models, oar, policy
 from pampa_photos.g5k.dispatch import Dispatcher, GridError
 from pampa_photos.g5k.oar import Job
 from pampa_photos.g5k.policy import PARIS, Limits, Pool
@@ -256,6 +256,55 @@ def test_a_worker_that_finished_shards_clears_the_failures(grid, tmp_path):
     grid.end("nancy", job_id)
     dispatcher.cycle(NOW)
     assert dispatcher.failures["nancy/gres"] == 0
+    assert dispatcher.blocked == {}
+
+
+def test_one_worker_without_a_shard_does_not_block_its_cluster(grid, tmp_path):
+    dispatcher = make(grid, tmp_path, pools=(GRES,))
+    dispatcher.cycle(NOW)
+    job_id = workers(grid, "nancy")[0]
+    grid.start("nancy", job_id)
+    dispatcher.cycle(NOW)
+    grid.end("nancy", job_id)
+    dispatcher.cycle(NOW)
+    assert dispatcher.failures["nancy/gres"] == 1
+    assert dispatcher.blocked == {}
+
+
+def test_a_blocked_cluster_starts_again_with_no_failure(grid, tmp_path):
+    dispatcher = make(grid, tmp_path, pools=(GRES,))
+    dispatcher.failures["nancy/gres"] = dispatch.MAX_FAILURES - 1
+    dispatcher.cycle(NOW)
+    job_id = workers(grid, "nancy")[0]
+    grid.start("nancy", job_id)
+    dispatcher.cycle(NOW)
+    grid.end("nancy", job_id)
+    dispatcher.cycle(NOW)
+    assert dispatcher.blocked == {"nancy/gres": NOW + dispatch.BLOCK}
+    assert dispatcher.failures["nancy/gres"] == 0
+
+
+def test_a_block_ends_at_its_time(grid, tmp_path):
+    dispatcher = make(grid, tmp_path, pools=(GRES,))
+    dispatcher.blocked["nancy/gres"] = NOW
+    dispatcher.cycle(NOW - timedelta(seconds=1))
+    assert grid.submitted == []
+    dispatcher.cycle(NOW)
+    assert len(grid.submitted) == 1
+
+
+def test_jobs_are_followed_with_their_role_until_they_end_on_any_site(grid, tmp_path):
+    (grid.site("sophia").root / "READY").unlink()
+    dispatcher = make(grid, tmp_path)
+    dispatcher.cycle(NOW)
+    nancy, sophia = (("nancy", "100"), ("sophia", "101"))
+    assert dispatcher.tracked == {
+        nancy: dispatch.Tracked("nancy/gres", "worker"),
+        sophia: dispatch.Tracked("sophia/prepare", "prepare"),
+    }
+    grid.end("sophia", "101")
+    dispatcher.cycle(NOW)
+    assert list(dispatcher.tracked) == [nancy]
 
 
 def test_a_worker_cancelled_before_it_started_is_no_failure(grid, tmp_path):
@@ -370,6 +419,7 @@ def test_ssh_grid_runs_each_operation_on_the_site_frontend(tmp_path):
     assert calls[-1][0][-2] == "rennes.grid5000.fr"
     assert ssh.worksite("rennes", "dequeue", ["a/b"]) == []
     assert calls[-1][1] == '["a/b"]'
+    assert calls[-1][0][-1] == f"python3 {dispatch.WORKSITE} pampa-work dequeue"
     assert ssh.submit("rennes", ["oarsub", "-n", "x y"]) == "12"
     assert calls[-1][0][-1] == "oarsub -n 'x y'"
     ssh.cancel("rennes", ["1", "2"])
@@ -379,6 +429,11 @@ def test_ssh_grid_runs_each_operation_on_the_site_frontend(tmp_path):
     ssh.push_code("rennes", tmp_path)
     assert calls[-2][0][-1] == "rennes.grid5000.fr:pampa/"
     assert calls[-1][0][-1] == "mkdir -p pampa-logs/PAMPA-Photos"
+    assert {argv[-2] for argv, _ in calls if argv[0] == "ssh"} == {"rennes.grid5000.fr"}
+
+
+def test_a_work_site_command_without_an_answer_gives_none():
+    assert dispatch.SshGrid(lambda _argv, _stdin: "\n").worksite("rennes", "enqueue", []) is None
 
 
 def test_ssh_grid_turns_a_failed_command_into_a_grid_error():
@@ -501,3 +556,135 @@ def test_work_items_of_an_embedding_profile_are_the_single_caption_files(hub_roo
     write_table(hub_root / f"{profile.items}/flickr/shard-00003.parquet", {"photo_id": ["3"]})
     write_table(hub_root / f"{profile.items}/flickr/shards-00000-00002.parquet", {"photo_id": ["0"]})
     assert dispatch.work_items(FakeHub(hub_root), profile) == [f"{profile.items}/flickr/shard-00003.parquet"]
+
+
+def test_a_job_asks_for_the_queue_it_was_planned_for(grid, tmp_path):
+    (grid.site("sophia").root / "READY").unlink()
+    make(grid, tmp_path).cycle(NOW)
+    (_, worker), (_, prepare) = grid.submitted
+    assert worker == oar.worker_command(GRES, "abaca", timedelta(hours=4), worker[-1])
+    assert prepare == oar.prepare_command("abaca", oar.PREPARE_WALLTIME, prepare[-1])
+
+
+def test_a_refusal_is_reported_with_the_end_of_its_message(grid, tmp_path, monkeypatch, capsys):
+    def fail(name, argv):
+        raise GridError("x" + "y" * 299 + "z\n")
+
+    monkeypatch.setattr(grid, "submit", fail)
+    make(grid, tmp_path, pools=(GRES,)).cycle(NOW)
+    assert "nancy/gres: refused: " + "y" * 299 + "z\n" in capsys.readouterr().out
+
+
+def test_a_site_that_does_not_answer_is_named_in_the_log(grid, tmp_path, capsys):
+    grid.down.add("sophia")
+    make(grid, tmp_path).cycle(NOW)
+    assert "grid: sophia is down" in capsys.readouterr().out
+
+
+def test_publishing_adds_to_what_is_finished_and_waits_for_the_next_interval(grid, tmp_path, capsys):
+    hub = FakeHub(tmp_path / "hub")
+    dispatcher = make(grid, tmp_path, hub, finished=ITEMS[2:])
+    site = grid.site("nancy")
+    due = timedelta(seconds=dispatch.PUBLISH_S)
+    for item, when in zip(ITEMS[:2], (NOW, NOW + due + timedelta(seconds=1)), strict=True):
+        site.enqueue([item])
+        site.complete("1", site.claim("1"), _captions)
+        dispatcher.cycle(when)
+        dispatcher.cycle(NOW + due)
+    assert dispatcher.finished == {ITEMS[0], ITEMS[2]}  # the second item waits for the next interval
+    assert "published 1 caption shards" in capsys.readouterr().out
+
+
+def test_the_progress_report_is_indented_json(grid, tmp_path):
+    dispatcher = make(grid, tmp_path)
+    dispatcher.status_path = tmp_path / "status.json"
+    dispatcher.cycle(NOW)
+    text = dispatcher.status_path.read_text()
+    assert text == json.dumps(json.loads(text), indent=1)
+
+
+def test_the_code_sent_to_a_site_is_the_folder_given(grid, tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(grid, "push_code", lambda *args: sent.append(args))
+    make(grid, tmp_path).push_code(Path("code"), own="nancy")
+    assert sent == [("sophia", Path("code"))]
+
+
+def test_run_stops_when_the_budget_is_just_spent(grid, tmp_path):
+    clock, slept = iter([NOW, NOW + timedelta(seconds=60)]), []
+    assert dispatch.run(make(grid, tmp_path), lambda: next(clock), slept.append, budget_s=60) == 3
+    assert slept == []
+
+
+def test_order_keeps_the_shards_of_a_source_together_in_their_own_order():
+    shards = [f"data/{item}" for item in ("b/s2", "a/s2", "b/s1", "a/s1")]
+    assert dispatch.order(shards, set()) == ["a/s2", "a/s1", "b/s2", "b/s1"]
+
+
+def test_ssh_grid_copies_files_with_rsync_over_ssh(tmp_path):
+    calls = []
+    ssh = dispatch.SshGrid(lambda argv, _stdin: calls.append(argv) or "")
+    ssh.pull_outbox("rennes", tmp_path)
+    ssh.push_code("rennes", tmp_path)
+    copy = ["rsync", "-a", "-e", " ".join(dispatch.SSH)]
+    outbox = "rennes.grid5000.fr:pampa-work/outbox/"
+    assert calls[0] == [*copy, "--exclude=.*", outbox, f"{tmp_path}/"]
+    assert calls[1] == [
+        *copy,
+        "--delete",
+        "--exclude=.git",
+        "--exclude=.venv",
+        "--exclude=__pycache__",
+        "--exclude=*.pyc",
+        f"{tmp_path}/",
+        "rennes.grid5000.fr:pampa/",
+    ]
+
+
+def test_ssh_grid_reads_the_snapshot_of_the_work_folder_and_the_jobs_of_the_user():
+    calls = []
+    ssh = dispatch.SshGrid(lambda argv, _stdin: calls.append(argv) or "{}\n@@\n{}")
+    ssh.snapshot("rennes")
+    assert calls == [
+        [
+            *dispatch.SSH,
+            "rennes.grid5000.fr",
+            f"sh -c 'python3 {dispatch.WORKSITE} pampa-work snapshot && echo @@ && oarstat -u -J'",
+        ]
+    ]
+
+
+def test_ssh_grid_names_a_failure_without_an_error_output():
+    def runner(argv, stdin):
+        raise dispatch.subprocess.TimeoutExpired(argv, 300)
+
+    with pytest.raises(GridError, match="timed out after 300 seconds"):
+        dispatch.SshGrid(runner).cancel("rennes", ["1"])
+
+
+def test_ssh_grid_names_the_site_of_a_bad_snapshot():
+    with pytest.raises(GridError, match=r"^rennes: unreadable snapshot$"):
+        dispatch.SshGrid(lambda _argv, _stdin: "garbage").snapshot("rennes")
+
+
+def test_main_gives_the_dispatcher_and_the_run_what_it_was_asked(grid, tmp_path, monkeypatch):
+    hub = _main_setup(grid, tmp_path, monkeypatch)
+    (hub.root / "data/flickr").mkdir(parents=True)
+    (hub.root / "data/flickr/shard-00000.parquet").write_text("x")
+    ran, sent = [], []
+    monkeypatch.setattr(grid, "push_code", lambda *args: sent.append(args))
+    monkeypatch.setattr(dispatch, "run", lambda *args, **options: ran.append((*args, options)) or 0)
+    args = _main_args(tmp_path, "8") | {"budget_minutes": 2, "poll_seconds": 7, "code_commit": "abc"}
+    with pytest.raises(SystemExit):
+        dispatch.main(**args)
+    [(dispatcher, clock, sleep, options)] = ran
+    profile = models.PROFILES["gemma"]
+    assert dispatcher.api is hub
+    assert dispatcher.items == ["flickr/shard-00000.parquet"]
+    assert (dispatcher.stage, dispatcher.status_path) == (args["stage"], args["status"])
+    assert dispatcher.fingerprint == dispatch.fingerprint(args["code_dir"], profile)
+    assert (dispatcher.code_commit, dispatcher.profile) == ("abc", profile)
+    assert clock().tzinfo is PARIS
+    assert sleep is dispatch.time.sleep
+    assert options == {"budget_s": 120, "poll_s": 7}
+    assert sent == [("sophia", args["code_dir"])]
