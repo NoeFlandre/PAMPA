@@ -200,8 +200,8 @@ variance, with no axis names or axis reports.
 
 ## English translations
 
-`pampa_corpus.translate` adds four columns to every row of `data/` and `unlabelled/` of a release
-(`text_en`, `translation`, `translation_language`, `translation_flags`) without changing any other column,
+`pampa_corpus.translate` fills four columns of the rows a pull request adds to `data/` (`text_en`, `translation`,
+`translation_language`, `translation_flags`) without changing any other column,
 with [`facebook/nllb-200-3.3B`](https://huggingface.co/facebook/nllb-200-3.3B) and the settings of the benchmark
 that chose it ([`benchmarks/translation/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/main/benchmarks/translation), code in
 [`provenance/code/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code): greedy,
@@ -210,14 +210,13 @@ The budget and the checks are kept in `translate/checks.py`, unchanged from the 
 Everything runs on Grid'5000; working files live in a private Hub bucket, deleted at the end.
 
 ```
-release v1.0 ──translate-plan──▶ bucket work/<unit>/<n>.parquet   distinct (language, text) to translate
+pull request ──translate-plan──▶ bucket work/<unit>/<n>.parquet   distinct (language, text) to translate
    (CPU job)                     bucket routes/<unit>.parquet       website rows GlotLID reassigns
                                  bucket plan/<unit>.json            counts
-             ──translate-work──▶ bucket results/<unit>/<n>.parquet  one GPU job per free GPU (dispatcher);
+             ──translate-work──▶ bucket results/<unit>/<n>.parquet  one GPU job per free GPU (dispatcher),
    (GPU jobs)                                                       work shards deleted once translated
-             ──translate-assemble──▶ out/ (release + 4 columns, original columns checked equal), card
+             ──translate-fill──▶ the data files with those rows, in one commit to the pull request
    (CPU job)
-             ──translate-assemble─▶ a pull request on the dataset (not polygons); once reviewed, merged and tagged on the Hub
 ```
 
 A unit is one language folder (all sources) or `unlabelled`. Routing (`translate.route`): English rows keep
@@ -225,7 +224,7 @@ their text; `website` sentences take GlotLID's label when it is another language
 (pages are labelled as a whole); Chinese is split into Simplified and Traditional by distinctive characters;
 `fas_Arab`, `ekk_Latn`, `yue_Hani` map to NLLB's codes; Serbian Latin is transliterated to Cyrillic;
 languages NLLB lacks are `unsupported`, unsplit texts `unsplit`. Each distinct text is translated once, keyed
-by `sha256(code, text)[:16]`; the assembly routes rows again with the same code and the recorded overrides.
+by `sha256(code, text)[:16]`. The fill routes rows again with the same code and the recorded overrides.
 
 ```bash
 # on a Grid'5000 frontend, once; every job is a CPU or GPU job in the abaca queue, logging to
@@ -233,13 +232,12 @@ by `sha256(code, text)[:16]`; the assembly routes rows again with the same code 
 mkdir -p ~/pampa-logs/PAMPA-Corpus && cd ~
 oarsub -n pampa-convert -p "gpu_count=0 AND memnode>=98304" -l nodes=1,walltime=1:30 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err \
   "bash <repo>/scripts/g5k/convert_model.sh"
-oarsub -n pampa-plan -p "gpu_count=0" -l nodes=1,walltime=6:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "bash <repo>/scripts/g5k/plan_job.sh"
+oarsub -n pampa-plan -p "gpu_count=0" -l nodes=1,walltime=6:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/plan_job.sh"
 # GPU jobs on every site until no work shard is left (the GPU dispatcher of packages/common)
 oarsub -q abaca -n dispatch -p "gpu_count=0" -l nodes=1,walltime=1:00 \
   "bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh <repo>/configs/translate.toml"
 # then
-oarsub -n pampa-assemble -p "gpu_count=0 AND memnode>=98304" -l nodes=1,walltime=4:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "bash <repo>/scripts/g5k/assemble_job.sh"
-# then review the pull request the assembly opened, merge it on the Hub and tag the release
+oarsub -n pampa-fill -p "gpu_count=0" -l nodes=1,walltime=4:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/translate_fill_job.sh"
 ```
 
 `<repo>` is the path of this package on the Grid'5000 site (`~/pampa-src`, a link into the clone

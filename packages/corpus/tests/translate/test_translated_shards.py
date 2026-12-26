@@ -1,6 +1,5 @@
 import polars as pl
 import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
 
 from pampa_corpus.translate import assemble, route
@@ -46,56 +45,6 @@ def test_translation_columns():
 def test_a_routed_row_without_translation_stops_everything():
     with pytest.raises(assemble.MissingTranslationError, match="2 rows"):
         assemble.translation_columns(pl.DataFrame(_table()), OVERRIDES, TRANSLATIONS.head(0))
-
-
-def test_rewrite_appends_the_columns_and_keeps_the_rest(tmp_path):
-    path = tmp_path / "train-00000-of-00001.parquet"
-    pq.write_table(_table(status=True), path, row_group_size=3, compression="zstd")
-    assemble.rewrite(path, OVERRIDES, TRANSLATIONS)
-    new = pq.read_table(path)
-    assert new.column_names == [*_table(status=True).column_names, *assemble.NEW_COLUMNS]
-    assert new.select(_table(status=True).column_names).equals(_table(status=True))
-    assert new.schema.metadata == {b"k": b"v"}
-    meta = pq.ParquetFile(path).metadata
-    assert [meta.row_group(i).num_rows for i in range(meta.num_row_groups)] == [3, 1]
-    assert meta.row_group(0).column(0).compression == "ZSTD"
-    assert new.column("text_en").to_pylist() == ["Hello", "Hello", None, "Hello"]
-    assert not path.with_name(path.name + ".tmp").exists()
-
-
-def test_rewrite_of_an_empty_shard(tmp_path):
-    path = tmp_path / "s.parquet"
-    pq.write_table(_table().slice(0, 0), path)
-    assemble.rewrite(path, OVERRIDES, TRANSLATIONS)
-    assert pq.read_table(path).num_rows == 0
-
-
-def test_rewrite_refuses_a_file_whose_originals_changed(tmp_path, monkeypatch):
-    path = tmp_path / "s.parquet"
-    pq.write_table(_table(), path)
-    before = path.read_bytes()
-    monkeypatch.setattr(assemble, "same_originals", lambda old, new: False)
-    with pytest.raises(RuntimeError, match="original columns changed"):
-        assemble.rewrite(path, OVERRIDES, TRANSLATIONS)
-    assert path.read_bytes() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["s.parquet"]
-
-
-def test_same_originals():
-    old = pa.table({"a": [1, 2]})
-    good = old.append_column("text_en", pa.array(["x", "y"]))
-    for name in assemble.NEW_COLUMNS[1:]:
-        good = good.append_column(name, pa.array(["x", "y"]))
-    assert assemble.same_originals(old, good)
-    assert not assemble.same_originals(old, good.set_column(0, "a", pa.array([1, 3])))
-    assert not assemble.same_originals(old, good.drop_columns(["translation"]))
-    assert not assemble.same_originals(pa.table({"a": [1]}), pa.table({"a": [1, 1]}).select(["a"]))
-
-
-def test_with_translations_keeps_metadata():
-    out = assemble.with_translations(_table(), pl.DataFrame({"x": [1, 2, 3, 4]}))
-    assert out.column_names[-1] == "x"
-    assert out.schema.metadata == {b"k": b"v"}
 
 
 def test_load_translations_deduplicates(tmp_path):

@@ -5,7 +5,6 @@ import polars as pl
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, hub
-from pampa_corpus.publish import report
 
 runner = CliRunner()
 
@@ -24,16 +23,11 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli.recheck, "recheck_all", lambda s, w: calls.append(("recheck", s, w)) or "url")
     monkeypatch.setattr(cli.translation, "pending", lambda bucket: f"pending {bucket}")
     monkeypatch.setattr(cli.translation, "translate", lambda s, o, b: calls.append(("work", s, o, b)) or 3)
-    monkeypatch.setattr(cli.translation, "assemble_all", lambda o, w, s: calls.append(("assemble", o, w, s)))
-    monkeypatch.setattr(
-        report, "build_card", lambda layout, repo: calls.append(("card", repo)) or "README.md"
-    )
     monkeypatch.setattr(cli.translation, "upload_model", lambda f, b: calls.append(("model", f, b)))
-    monkeypatch.setattr(cli.translation, "propose", lambda o: f"pr {o}")
     runner = CliRunner()
     assert (
         runner.invoke(
-            cli.app, ["translate-plan", "--scratch", "s", "--workers", "2", "--unit", "a"]
+            cli.app, ["translate-plan", "--scratch", "s", "--workers", "2", "--unit", "a", "--pr", "7"]
         ).exit_code
         == 0
     )
@@ -43,19 +37,13 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
     assert runner.invoke(cli.app, ["translate-pending"]).output == "pending bucket\n"
     work = runner.invoke(cli.app, ["translate-work", "--scratch", "s", "--offset", "7", "--minutes", "2"])
     assert work.output == "3 shards translated\n"
-    assert (
-        runner.invoke(cli.app, ["translate-assemble", "--work", "w", "--out", "o", "--scratch", "s"]).output
-        == "README.md\npr o\n"
-    )
     assert runner.invoke(cli.app, ["translate-upload-model", "m"]).exit_code == 0
     assert calls == [
-        ("plan", Path("s"), 2, ["a"], None),
+        ("plan", Path("s"), 2, ["a"], f"{cli.REPO}#7"),
         ("plan", Path("/tmp/pampa-plan"), 8, None, f"{cli.REPO}#8"),
         ("fill", 8, "bucket", Path("/tmp/pampa-out"), Path("/tmp/pampa-assemble")),
         ("recheck", Path("s"), 3),
         ("work", Path("s"), 7, 120.0),
-        ("assemble", Path("o"), Path("w"), Path("s")),
-        ("card", cli.REPO),
         ("model", Path("m"), "bucket"),
     ]
 
