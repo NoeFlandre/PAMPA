@@ -36,7 +36,6 @@ from pampa_assessment.scoring import (
     summarize,
     top_languages,
 )
-from pampa_assessment.workqueue import item_index
 from pampa_assessment.worldmap import draw, draw_polygons, draw_split
 
 if TYPE_CHECKING:
@@ -71,8 +70,7 @@ TOP_FOLDERS = (
 
 def result_files(results: Path) -> list[Path]:
     """Return the item result files, in item order."""
-    files = [path for path in results.iterdir() if item_index(path.name) is not None]
-    return sorted(files, key=lambda path: path.name)
+    return sorted(results.glob("item-*.parquet"))
 
 
 @dataclass(frozen=True)

@@ -26,44 +26,6 @@
     "type": "<path>"
    }
   },
-  "control": {
-   "handler": "_control",
-   "help": "Run the controller loop",
-   "hours": {
-    "default": "None",
-    "flags": [
-     "--hours"
-    ],
-    "help": null,
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<float>"
-   },
-   "publish": {
-    "default": "True",
-    "flags": [
-     "--publish",
-     "--no-publish"
-    ],
-    "help": "Publish when every item is in, else only score (COLLECTED)",
-    "metavar": null,
-    "repeated": false,
-    "required": false,
-    "type": "<bool>"
-   },
-   "root": {
-    "default": "None",
-    "flags": [
-     "--root"
-    ],
-    "help": "The run root",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<path>"
-   }
-  },
   "crosscheck": {
    "folder": {
     "default": "None",
@@ -88,6 +50,66 @@
     "repeated": false,
     "required": false,
     "type": "<str>"
+   }
+  },
+  "dispatch": {
+   "budget_minutes": {
+    "default": "None",
+    "flags": [
+     "--budget-minutes"
+    ],
+    "help": "Stop after this long",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<float>"
+   },
+   "handler": "_dispatch",
+   "help": "Run the launcher of a run, then score and publish it",
+   "name": {
+    "default": "None",
+    "flags": [
+     "--name"
+    ],
+    "help": "The launcher's name, the first part of its jobs' names",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
+   "poll_seconds": {
+    "default": "60.0",
+    "flags": [
+     "--poll-seconds"
+    ],
+    "help": "The time between two looks at the sites",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<float>"
+   },
+   "publish": {
+    "default": "True",
+    "flags": [
+     "--publish",
+     "--no-publish"
+    ],
+    "help": "Publish when every item is in, else only score (COLLECTED)",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<bool>"
+   },
+   "root": {
+    "default": "None",
+    "flags": [
+     "--root"
+    ],
+    "help": "The run root",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
    }
   },
   "fetch": {
