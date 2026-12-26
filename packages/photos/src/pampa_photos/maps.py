@@ -118,10 +118,10 @@ def _add_part(
     """Add the embeddings of one part to the sum of their cell, for the photos listed in `slot`."""
     ids = table["photo_id"].to_pylist()
     rows = [i for i, photo in enumerate(ids) if photo in slot]
-    if rows:
-        slots = np.array([slot[ids[i]] for i in rows])
-        np.add.at(sums, slots, float_rows(table[VECTOR], rows, dim))
-        np.add.at(counts, slots, 1)
+    vectors = float_rows(table[VECTOR], rows, dim)
+    for i, vector in zip(rows, vectors, strict=True):  # several times faster than np.add.at
+        sums[slot[ids[i]]] += vector
+        counts[slot[ids[i]]] += 1
 
 
 def cell_means(

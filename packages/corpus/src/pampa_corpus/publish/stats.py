@@ -154,11 +154,11 @@ def landuse_sentences(data: pl.LazyFrame) -> pl.LazyFrame:
 def group_sums(groups: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The distinct ``groups`` (negative ones dropped), each one's sum of ``values`` rows, and its size."""
     keep = groups >= 0
-    order = np.argsort(groups[keep], kind="stable")
-    present, starts, sizes = np.unique(groups[keep][order], return_index=True, return_counts=True)
-    if not present.size:
-        return present, np.zeros((0, values.shape[1])), sizes
-    return present, np.add.reduceat(values[keep][order].astype(np.float64), starts), sizes
+    present, slots, sizes = np.unique(groups[keep], return_inverse=True, return_counts=True)
+    sums = np.zeros((len(present), values.shape[1]))
+    for slot, row in zip(slots.tolist(), values[keep], strict=True):  # several times faster than reduceat
+        sums[slot] += row
+    return present, sums, sizes
 
 
 @dataclass(frozen=True)
