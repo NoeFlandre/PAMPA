@@ -4,9 +4,7 @@ from pathlib import Path
 import polars as pl
 
 from pampa_assessment import settings
-from pampa_assessment.card import COLUMNS
 from pampa_assessment.legend import Legend
-from pampa_assessment.pipeline import RESULT_SCHEMA
 from pampa_assessment.publish import (
     RunInputs,
     answers_revision,
@@ -54,11 +52,6 @@ def test_summary_counts_truncation_and_labels(legend: Legend) -> None:
     assert summary.gold_per_sentence == 1.0
     assert summary.predicted_per_sentence == 1 / 3
     assert (summary.baseline_class, summary.baseline_share) == ("MA211", 1.0)
-
-
-def test_every_result_column_is_described() -> None:
-    names = [name for group in COLUMNS for name in group.split(", ")]
-    assert names == list(RESULT_SCHEMA)
 
 
 def test_finalize_and_operations_publish_data_metrics_and_map(tmp_path: Path, legend: Legend) -> None:

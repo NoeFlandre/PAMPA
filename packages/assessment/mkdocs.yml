@@ -6,6 +6,7 @@ repo_url: https://github.com/NoeFlandre/PAMPA/tree/main/packages/assessment
 nav:
   - Home: index.md
   - How it's built: evaluation.md
+  - Tables: tables.md
   - Commands: commands.md
   - Development: development.md
   - API reference: reference.md

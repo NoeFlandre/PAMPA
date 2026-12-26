@@ -92,9 +92,14 @@ signatures only.
 ## Dataset card
 
 `make card` checks that the card on the Hub keeps its promises about the dataset's
-files: every config's `data_files` pattern matches a file, and every column a
-field table names is held by a Parquet file (one footer read per table).
+files: every config's `data_files` pattern matches a file, the files hold
+the columns and types that `tables.py` describes, no more and no less (one footer
+read per folder), and the card's column table is the one made from it.
 `pampa_common.card_check` does it. The Card workflow runs it every night.
+
+`pampa_assessment.tables` is the one description of the tables. The card check, the
+card's column table and the [Tables](tables.md) page read it. To add or change a
+column, edit it first, then run `make tables`.
 
 The card's structure is frozen too. `src/pampa_assessment/assets/card.skeleton`
 holds its headings in order and each table's header row, with digits as `N`. Every
