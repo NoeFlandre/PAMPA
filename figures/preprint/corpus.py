@@ -34,7 +34,8 @@ from pampa_corpus.translation_benchmark import results as translation_results
 from style import DEJAVU, style
 
 REPO = "NoeFlandre/PAMPA-Corpus"
-REVISION = hub.Revision("2b84dee42278cc951a083423b65cac8389f9cd71")  # tag v5.2, the release the report cites
+# The report cites v5.3. It changes the country and continent columns, and no figure here reads them.
+REVISION = hub.Revision("2b84dee42278cc951a083423b65cac8389f9cd71")  # tag v5.2
 TRANSLATION_SCORES = "benchmarks/translation/scores"
 # Its path at v5.2. Later releases hold it in benchmarks/relevance/runs.parquet (#524).
 RELEVANCE_RESULTS = "benchmarks/relevance/reports/aggregates.csv"

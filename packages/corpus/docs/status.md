@@ -1,10 +1,10 @@
 # Status
 
-What is done and what is next. Last update: 2026-12-21. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
+What is done and what is next. Last update: 2026-12-26. Open items are the [open issues](https://github.com/NoeFlandre/PAMPA/issues).
 
 ## Done
 
-Published on the Hub as [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus), tag **v5.2**:
+Published on the Hub as [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus), tag **v5.3**:
 
 - **v2.2:** relevance labels from two rounds, LFM2.5 (31.9M sentences labelled yes) and Gemma (34.7M yes; 4.65M rows failed and stay out of the yes pool).
 - **v2.3:** vectors in top-level folders keyed by text: `embeddings/` by `text_sha256`, `embeddings_en/` by `text_en_sha256`.
@@ -25,12 +25,15 @@ Published on the Hub as [`NoeFlandre/PAMPA-Corpus`](https://huggingface.co/datas
   ([#432](https://github.com/NoeFlandre/PAMPA/issues/432)); `texts/` has one folder per source; `provenance/` keeps
   only the v5.0 rebuild report; the shapes are MultiPolygons in row groups the Hub viewer reads; the translation
   benchmark is rerun and rescored ([#496](https://github.com/NoeFlandre/PAMPA/issues/496)).
+- **v5.3:** the country and continent of a place come from its coordinates and the Natural Earth borders, as in
+  PAMPA Photos, and `sentences` and `shapes` have a `country` column
+  ([#549](https://github.com/NoeFlandre/PAMPA/issues/549)).
 - **Card:** both labelling rounds side by side, the explorer Space linked, the pipeline drawing, languages counted by ISO code.
 - **Explorer:** the [PAMPA Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer) Space and its data repository.
 
 ## Next
 
-Version 0 of the preprint uses **v5.2**. New work waits until after the preprint. Issues labelled `post-v0` list it,
+Version 0 of the preprint uses **v5.3**. New work waits until after the preprint. Issues labelled `post-v0` list it,
 each with its plan.
 
 Not planned: retrying Gemma's 4,652,060 failed rows. Nearly all are unclosed thinking that stopped on its own, so a larger token budget would not recover them ([#8](https://github.com/NoeFlandre/PAMPA/issues/8)).
