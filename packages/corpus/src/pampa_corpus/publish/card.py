@@ -13,7 +13,9 @@ import polars as pl
 from pampa_common import card, front_matter
 from pampa_common.layout import glossary
 from pampa_common.skeleton import missing_legends
+from pampa_common.tables import WITH_TYPE, card_table
 
+from pampa_corpus import tables
 from pampa_corpus.build.release import EXPLORER_SPACE
 from pampa_corpus.label import attach
 from pampa_corpus.label.agreement import Agreement
@@ -22,7 +24,7 @@ from pampa_corpus.publish import geo
 
 TEMPLATE = files("pampa_corpus.publish").joinpath("templates/card.md")
 TRANSLATION_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/translation.md")
-TRANSLATION_PARTS = ("headline", "quickstart", "fields", "section", "method", "license")
+TRANSLATION_PARTS = ("headline", "quickstart", "section", "method", "license")
 PCA_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/pca.md")
 EXTRAS_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/extras.md")
 EXTRAS_PARTS = ("files", "section", "license")
@@ -647,6 +649,13 @@ def label_counts(labels: Agreement | None) -> dict[str, str]:
     }
 
 
+def _sentence_fields(ctx: Context) -> str:
+    """The table of the ``sentences`` columns, with the translation's when the release has one."""
+    return card_table(
+        (*tables.SENTENCE_FIELDS, *(tables.TRANSLATION_FIELDS if ctx.translation else ())), WITH_TYPE
+    )
+
+
 def _render(ctx: Context) -> str:
     """The dataset card, rendered from its template."""
     total = _total(ctx)
@@ -663,6 +672,8 @@ def _render(ctx: Context) -> str:
         labels_dir=attach.folder(attach.CURRENT),
         models=glossary([attach.ALIASES[r] for r in _rounds(ctx)]),
         config_names=_config_names(ctx),
+        sentence_fields=_sentence_fields(ctx),
+        decision_fields=card_table(tables.DECISION_FIELDS, WITH_TYPE),
         polygons_files=_files_cell(f"{POLYGONS_DIR}/train-*.parquet"),
         sentences=fmt(total["sentences"]),
         polygons=fmt(ctx.polygons),

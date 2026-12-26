@@ -8,12 +8,6 @@ Read the English text only, whatever the original language:
 english = load_dataset("$repo_id", split="train").select_columns(["id", "text_en", "translation"])
 ```
 
-<!-- fields -->
-
-| `text_en` | string | The sentence in English, null when not translated |
-| `translation` | string | `original` (already English), `nllb` (translated) or `unsupported` |
-| `translation_language` | string | The NLLB code of the source language, for example `fra_Latn` |
-| `translation_flags` | list[string] | The checks that the translation failed, for example `wrong_language` |
 <!-- section -->
 
 ## English translations

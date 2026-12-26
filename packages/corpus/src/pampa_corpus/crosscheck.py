@@ -24,6 +24,7 @@ from pampa_corpus import contracts, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
+from pampa_corpus.tables import LICENSES
 
 PARTS = agreement.PARTS
 TOLERANCE = 1e-6  # relative for areas, in degrees for coordinates
@@ -70,7 +71,7 @@ def folders_broken(root: Path) -> pl.DataFrame:
         right = (
             pl.col("source").eq_missing(pl.lit(source))
             & pl.col("language").eq_missing(pl.lit(language))
-            & pl.col("license").eq_missing(pl.lit(contracts.LICENSES.get(source)))
+            & pl.col("license").eq_missing(pl.lit(LICENSES.get(source)))
         )
         rows = _scan(root, f"data/{source}/{language}/*.parquet").select(columns).filter(~right)
         wrong.append(_collect(rows).with_columns(folder=pl.lit(f"{source}/{language}")))

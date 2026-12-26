@@ -117,21 +117,7 @@ $translation_quickstart
 
 Each row of `sentences` has these fields:
 
-| Field | Type | Description |
-|---|---|---|
-| `id` | string | The id of the sentence |
-| `text` | string | The sentence |
-| `language` | string | Language and script, for example `fra_Latn` |
-| `source` | string | `website`, `osm_description`, `wikipedia` or `wikivoyage` |
-| `polygon_ids` | list[string] | The polygons that the text is linked to, for example `way/123` |
-| `region` | string | The Geofabrik extract of the first polygon, for example `afghanistan` |
-| `country`, `continent` | string | The country and continent of `lat` and `lon`, from the [Natural Earth](https://www.naturalearthdata.com) v5.1.2 borders. A place outside every border takes the nearest one within 0.1°, and is empty farther out at sea |
-| `lat`, `lon` | float | The centre of the first polygon (WGS 84) |
-| `name` | string | The OSM `name` of the first polygon |
-| `osm_tag` | string | The main OSM tag of the first polygon, for example `landuse=forest` |
-| `area_m2` | float | The area of the first polygon, in m² |
-| `url` | string | The web page, the OSM object or the exact Wikipedia revision |
-| `license` | string | `ODbL-1.0`, `CC-BY-SA-4.0` or `other` |$translation_fields
+$sentence_fields
 
 *Table: the fields of `sentences`.*
 
@@ -139,13 +125,7 @@ The `shapes` config has one row per polygon, with its `geometry` ([GeoParquet](h
 
 Each labelling model has its folder in `labels/` ($models). Its `decisions.parquet` has one row per sentence:
 
-| Field | Type | Description |
-|---|---|---|
-| `id` | string | The `id` of the sentence |
-| `text_sha256` | string | The SHA-256 of `text` |
-| `decision` | string | `yes`, `no`, or `failed` when the model gave no usable answer |
-| `failure` | string | Why the answer is not usable, else null |
-| `answer` | string | `reasoned` (after thinking) or `direct`, null when `failed` |
+$decision_fields
 
 *Table: the fields of `decisions.parquet`.*
 
