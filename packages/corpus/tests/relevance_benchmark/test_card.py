@@ -28,7 +28,12 @@ def _folder(tmp_path):
 
 
 def test_the_card_fills_every_placeholder(tmp_path):
-    text = card.write(_folder(tmp_path)).read_text()
+    path = card.write(_folder(tmp_path))
+    assert path == tmp_path / "README.md"
+    text = path.read_text()
+    runs = pl.read_parquet(tmp_path / "runs.parquet")
+    assert card.results_table(runs) in text
+    assert card.thresholds_table(runs) in text
     assert set(re.findall(r"\{[a-z_]+\}", text)) == {"{base}"}  # the example's f-strings
     assert "| `runs.parquet` | run | 3 |" in text
     assert "(`thresholds`, 1,200 rows)" in text
@@ -55,3 +60,14 @@ def test_only_the_scoring_models_have_a_best_threshold(tmp_path):
     )
     assert table[:2] == [f"| Model | {best} | ROC-AUC |", "|---|---:|---:|---:|---:|---:|---:|"]
     assert table[2:] == ["| org/scorer | " + " | ".join(["0.2897 @ 1e-05"] * 5) + " | 0.7051 |"]
+
+
+def test_runs_go_from_the_best_down_and_ties_by_name(tmp_path):
+    scorer = pl.read_parquet(_folder(tmp_path) / "runs.parquet").tail(1)
+    runs = pl.concat(
+        scorer.with_columns(run=pl.lit(run), balanced_accuracy_macro=pl.lit(score), best_mcc=pl.lit(score))
+        for run, score in [("low", 0.1), ("tie-b", 0.5), ("a-worse", 0.4), ("tie-a", 0.5), ("top", 0.9)]
+    )
+    for table in (card.results_table(runs), card.thresholds_table(runs)):
+        names = [line.split(" | ")[0].removeprefix("| ") for line in table.splitlines()[2:]]
+        assert names == ["top", "tie-a", "tie-b", "a-worse", "low"]

@@ -45,6 +45,10 @@ def test_by_source_gives_the_gemma_shares_when_the_rows_have_its_decision():
     assert out.columns[-2:] == ["gemma", "gemma_failed"]
     shares = {row["source"]: (row["gemma"], row["gemma_failed"]) for row in out.iter_rows(named=True)}
     assert shares["total"] == (0.5, 0.25)
+    # A sentence Gemma has no decision for is not relevant to it, and counts as one it did not answer.
+    none = stats.by_source(_data().with_columns(gemma=pl.Series(["yes", None, "no", "no"])))
+    shares = {row["source"]: (row["gemma"], row["gemma_failed"]) for row in none.iter_rows(named=True)}
+    assert shares == {"wikipedia": (0.5, 0.5), "website": (0.0, 0.0), "total": (0.25, 0.25)}
 
 
 def test_by_source_has_no_gemma_columns_without_its_decision():
@@ -207,13 +211,17 @@ def test_dominant_language_breaks_ties_by_name():
     counts = pl.DataFrame(
         {"hexagon": [1, 1, 2, 2, 2], "language": ["b", "a", "z", "y", "x"], "n": [5, 5, 1, 3, 2]}
     )
-    assert stats.dominant_language(counts).sort("hexagon").rows() == [(1, "a"), (2, "y")]
+    assert stats.dominant_language(counts).rows() == [(1, "a"), (2, "y")]
+    many = pl.DataFrame({"hexagon": range(300, 0, -1), "language": "a", "n": 1})
+    assert stats.dominant_language(many)["hexagon"].to_list() == list(range(1, 301))
 
 
 def test_unit_scale_with_shared_limits():
     scores = np.array([[0.0], [10.0]])
     limits = np.array([[0.0], [20.0]])
     np.testing.assert_allclose(stats.unit_scale(scores, limits), [[0.0], [0.5]])
+    same = np.array([[4.0], [4.0]])  # limits without a width: the distance itself
+    np.testing.assert_allclose(stats.unit_scale(np.array([[4.5]]), same), [[0.5]])
 
 
 def test_translation_stats_without_translated_rows():
@@ -262,6 +270,9 @@ def test_by_source_counts_languages_not_their_scripts_or_the_undetermined_one():
     data = _data().with_columns(language=pl.Series(["srp_Cyrl", "srp_Latn", "und_Zzzz", "fra_Latn"]))
     languages = dict(stats.by_source(data).select("source", "languages").iter_rows())
     assert languages == {"wikipedia": 1, "website": 1, "total": 2}
+    data = _data().with_columns(language=pl.Series(["fra_Latn", "fra_Latn", "und_Zzzz", "und_Zzzz"]))
+    languages = dict(stats.by_source(data).select("source", "languages").iter_rows())
+    assert languages == {"wikipedia": 1, "website": 0, "total": 1}  # a source of none is still a row
 
 
 def test_redetected_languages_are_only_website_sentences_read_as_another_language():

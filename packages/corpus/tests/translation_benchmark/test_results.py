@@ -36,7 +36,9 @@ def test_common_keeps_only_segments_every_model_translated():
 
 def test_common_refuses_a_segment_scored_twice():
     rows = [_row("a", "fra_Latn", "1", 50), _row("a", "fra_Latn", "1", 50)]
-    with pytest.raises(ValueError, match="more than once"):
+    with pytest.raises(
+        ValueError, match=r"^1 segments scored more than once, first: \('a', 'flores', 'fra_Latn', '1', 2\)$"
+    ):
         results.common(_scores(*rows))
 
 
@@ -65,8 +67,9 @@ def test_points_count_failures_and_best_languages():
 
 
 def test_points_refuse_a_model_without_a_size():
-    with pytest.raises(ValueError, match="without a size: b"):
-        results.points(_scores(_row("b", "fra_Latn", "1", 50)), _models("a"))
+    rows = [_row("b", "fra_Latn", "1", 50), _row("c", "fra_Latn", "1", 50)]
+    with pytest.raises(ValueError, match=r"^models without a size: b, c$"):
+        results.points(_scores(*rows), _models("a"))
 
 
 def test_by_testset_has_one_column_per_test_set():
@@ -107,3 +110,34 @@ def test_read_scores_names_rows_by_their_model_folder(tmp_path):
 def test_the_figures_fixture_matches_every_model():
     points = pl.read_csv(__import__("pathlib").Path(__file__).parent / "points.csv")
     assert sorted(points["model"]) == sorted(config.read_models()["model"])
+
+
+def test_points_go_from_the_smallest_model_up_then_by_name():
+    names = ["d", "b", "a", "c"]
+    models = pl.DataFrame({"model": names, "label": names, "parameters": [1e9, 2e9, 2e9, 2e9]})
+    rows = [_row(name, "fra_Latn", "1", 50) for name in names]
+    assert results.points(_scores(*rows), models)["model"].to_list() == ["d", "a", "b", "c"]
+
+
+def test_frontier_takes_the_best_model_of_a_size_and_leaves_out_equals():
+    points = pl.DataFrame(
+        {
+            "model": ["a", "z", "b", "c", "d"],
+            "parameters": [1, 1, 1, 2, 3],
+            "chrf_pp": [40, 50, 50, 50, 60],
+            "metricx24": [5.0, 4.0, 4.0, 4.0, 3.0],
+        }
+    )
+    # a is worse at the same size, z is b's equal with a later name, c is larger and no better.
+    for metric in ("chrf_pp", "metricx24"):
+        assert results.frontier(points, metric)["model"].to_list() == ["b", "d"]
+
+
+def test_read_scores_keeps_the_columns_asked_for_or_all_of_them(tmp_path):
+    for model, extra in (("m", {"gpu": "A100"}), ("n", {})):
+        (tmp_path / model).mkdir()
+        row = {**_row(model, "fra_Latn", "1", 50), **extra}
+        pl.DataFrame([row]).drop("model").write_parquet(tmp_path / model / "flores.parquet")
+    assert results.read_scores(tmp_path).collect_schema().names() == [*results.COLUMNS, "model"]
+    every = results.read_scores(tmp_path, columns=None).collect()
+    assert every["gpu"].to_list() == ["A100", None]

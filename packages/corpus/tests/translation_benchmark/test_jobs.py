@@ -151,3 +151,39 @@ def test_shards_writes_one_file_per_test_set_and_language_unless_already_to_do_o
     pairs = jobs.shards(segments, "work/m", existing, tmp_path)
     assert pairs == [(tmp_path / "work/m/flores.fra_Latn.parquet", "work/m/flores.fra_Latn.parquet")]
     assert pl.read_parquet(pairs[0][0])["segment_id"].to_list() == ["1", "2"]
+
+
+def test_kept_gives_each_segment_once_in_the_published_order_even_when_its_rows_differ():
+    settings = ("qwen_nothink", "bfloat16", "vllm")
+    rows = [("qwen3.8-27b", "t", "fra_Latn", str(i), *settings) for i in range(100, 0, -1)]
+    published = _published(*rows, *rows).with_columns(hypothesis=pl.int_range(pl.len()))
+    kept = jobs.kept(published, config.read_models()).collect()
+    assert kept["segment_id"].to_list() == [str(i) for i in range(100, 0, -1)]
+    assert kept["hypothesis"].to_list() == list(range(100))  # the first of its two rows
+
+
+def test_shards_go_on_past_one_already_done_and_keep_the_order(tmp_path):
+    languages = [f"l{i:02d}_Latn" for i in range(40, 0, -1)]
+    segments = pl.DataFrame({"benchmark": "flores", "corpus_lang": languages, "segment_id": "1"})
+    done = {f"work/m/flores.{languages[0]}.parquet"}
+    paths = [path for _, path in jobs.shards(segments, "work/m", done, tmp_path)]
+    assert paths == [f"work/m/flores.{language}.parquet" for language in languages[1:]]
+
+
+def test_the_shards_come_from_and_go_to_the_benchmark_s_bucket(tmp_path, monkeypatch):
+    opened = []
+    monkeypatch.setattr(jobs, "Bucket", lambda name: opened.append(name) or FakeBucket())
+    jobs.put(tmp_path, "scored")
+    jobs.fetch("scored", [], tmp_path)
+    assert opened == [jobs.BUCKET] * 2
+
+
+def test_new_rows_join_shards_whose_columns_differ(tmp_path, monkeypatch):
+    lid = type("Lid", (), {"labels": lambda self, texts: ["eng_Latn"] * len(texts)})
+    monkeypatch.setattr(jobs.corpus_models, "GlotLid", lid)
+    rows = {"source": ["Salut"], "reference": ["Hi"], "hypothesis": ["Hi"], "finish_reason": ["stop"]}
+    paths = [tmp_path / "m" / "t.fra_Latn.parquet", tmp_path / "m" / "t.yor_Latn.parquet"]
+    paths[0].parent.mkdir()
+    pl.DataFrame({**rows, "comet22": [0.5]}).write_parquet(paths[0])
+    pl.DataFrame(rows).write_parquet(paths[1])  # COMET-22 does not know Yoruba
+    assert jobs.new_rows(paths)["comet22"].to_list() == [0.5, None]
