@@ -4,7 +4,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from shapely.geometry import box
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from shapely.geometry import Polygon, box
 
 from pampa_assessment.labelling import (
     NODATA,
@@ -207,3 +209,36 @@ def test_label_table_takes_the_lowest_code_of_a_tie_in_any_order() -> None:
 
     tie = Label(codes=(40, 20), shares=(0.5, 0.5), method="polygon")
     assert label_table(["way/1"], [tie], "x", {20: "a", 40: "b"})["max_x_share_code"].to_list() == [20]
+
+
+def test_a_polygon_that_only_touches_the_edge_of_the_raster_gets_a_reason(raster_path: Path) -> None:
+    import rasterio
+
+    # Thinner than the window's rounding, on the raster's bottom edge.
+    thin = Polygon([(0.0, 0.0), (0.0, 2e-132), (6.0, 0.0)])
+    with rasterio.open(raster_path) as src:
+        assert label_polygon(thin, src).reason == "centroid_outside_raster"
+
+
+def test_a_polygon_with_no_height_takes_the_pixel_under_its_centroid(raster_path: Path) -> None:
+    import rasterio
+
+    with rasterio.open(raster_path) as src:
+        label = label_polygon(Polygon([(6.0, 5.0), (7.0, 5.0), (7.0, 5.0)]), src)
+    assert (label.method, label.codes) == ("centroid", (2,))
+
+
+_AT = st.floats(-3, 13) | st.sampled_from([0.0, 5.0, 10.0])
+
+
+@settings(deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(ring=st.lists(st.tuples(_AT, _AT), min_size=3, max_size=7))
+def test_any_ring_gets_shares_that_sum_to_one_or_a_reason(
+    raster_path: Path, ring: list[tuple[float, float]]
+) -> None:
+    import rasterio
+
+    with rasterio.open(raster_path) as src:
+        label = label_polygon(Polygon(ring), src)
+    assert (label.method is None) == (label.reason is not None)
+    assert not label.shares or sum(label.shares) == pytest.approx(1.0)

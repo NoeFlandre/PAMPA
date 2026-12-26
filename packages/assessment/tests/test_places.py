@@ -86,3 +86,14 @@ def test_run_places_tests_whole_places_against_places_elsewhere(
     groups = report.metrics.filter((pl.col("k") == 1) & (pl.col("level") == 3))
     assert groups.sort("bucket")["bucket"].to_list() == ["1", "2-4", "all"]
     assert groups.filter(pl.col("bucket") == "all")["micro_f1"].to_list() == [1.0]
+
+
+def test_a_place_whose_vectors_cancel_out_has_a_zero_vector_not_nan() -> None:
+    sentences = pl.DataFrame(
+        {
+            "polygon_id": ["way/1", "way/1"],
+            "gold_identifiers": [["URBAN"], ["URBAN"]],
+            "vector": pl.Series([[1.0, 0.0], [-1.0, 0.0]], dtype=pl.Array(pl.Float32, 2)),
+        }
+    )
+    assert to_places(sentences)["vector"].to_list() == [[0.0, 0.0]]
