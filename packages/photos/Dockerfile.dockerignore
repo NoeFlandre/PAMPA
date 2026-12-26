@@ -8,4 +8,5 @@
 !common/README.md
 !common/LICENSE
 !common/src
+!common/shared/check_image.py
 **/__pycache__
