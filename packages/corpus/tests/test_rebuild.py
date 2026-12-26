@@ -243,21 +243,35 @@ def test_unknown_sources_are_listed():
 # --- places of each row -------------------------------------------------------------------------------------
 
 
-def test_reattach_changes_only_the_places_of_rows_whose_text_has_polygons():
-    meta = {c: [None, "old", None] for c in assemble.META_COLUMNS}
+def test_reattach_takes_each_place_from_the_polygons_of_the_text_or_else_of_the_row():
+    places = [c for c in assemble.META_COLUMNS if c != "polygon_ids"]
     rows = pl.DataFrame(
-        {"id": ["r1", "r2", "r3"], "text": ["A", "B", "C"], **meta, "doc_key": ["k1", None, "k1"]}
+        {
+            "id": ["r1", "r2", "r3"],
+            "text": ["A", "B", "C"],
+            "polygon_ids": [["way/9"], ["way/2", "way/3"], ["way/9"]],
+            **{c: ["old"] * 3 for c in places},
+            "doc_key": ["k1", None, "k1"],
+        }
     )
-    rows = rows.with_columns(pl.col(c).cast(pl.String) for c in assemble.META_COLUMNS)
-    docs = pl.DataFrame({"doc_key": ["k1"], **{c: ["new"] for c in assemble.META_COLUMNS}})
-    every, carried = rebuild.reattach(rows, docs)
+    docs = pl.DataFrame({"doc_key": ["k1"], "polygon_ids": [["way/1"]], **{c: ["new"] for c in places}})
+    shapes = pl.DataFrame({"polygon_id": ["way/3", "way/2"], **{c: ["third", "second"] for c in places}})
+    every, carried = rebuild.reattach(rows, docs, shapes)
     assert every.columns == ["id", "text", *assemble.META_COLUMNS]
+    kept = ("r2", "B", ["way/2", "way/3"], *["second"] * len(places))
     assert every.rows() == [
-        ("r1", "A", *["new"] * len(assemble.META_COLUMNS)),
-        ("r2", "B", *["old"] * len(assemble.META_COLUMNS)),
-        ("r3", "C", *["new"] * len(assemble.META_COLUMNS)),
+        ("r1", "A", ["way/1"], *["new"] * len(places)),
+        kept,
+        ("r3", "C", ["way/1"], *["new"] * len(places)),
     ]
-    assert carried.rows() == [("r2", "B", *["old"] * len(assemble.META_COLUMNS))]
+    assert carried.rows() == [kept]
+
+
+def test_measured_replaces_the_centre_and_area_by_those_of_the_geometry():
+    box = shapely.box(12.0, 41.0, 12.01, 41.01)
+    old = pl.DataFrame({"lat": [0.0], "area_m2": [1.0], "geometry": [box.wkb], "lon": [0.0]})
+    assert rebuild.measured(old).select("lat", "lon", "area_m2").row(0) == rebuild.place(box)
+    assert rebuild.measured(old).columns == old.columns
 
 
 def test_carried_rows_bring_their_release_polygons_the_extracts_lack():
