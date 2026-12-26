@@ -5,8 +5,10 @@ the numbers its text quotes.
 """
 
 from pathlib import Path
+from typing import Any
 
 import polars as pl
+from pampa_common.card import table
 
 from pampa_corpus.publish import figures
 from pampa_corpus.translation_benchmark import results
@@ -26,33 +28,35 @@ def _billions(parameters: int) -> str:
     return f"{parameters / 1e9:.1f}B"
 
 
+def _name(row: dict[str, Any]) -> str:
+    """The model's label, in bold for the one the corpus uses."""
+    return f"**{row['label']}**" if row["model"] == NLLB else f"{row['label']}"
+
+
 def models_table(points: pl.DataFrame) -> str:
     """One row per model, best chrF++ first."""
-    lines = [
-        "| Model | Parameters | chrF++ ↑ | COMET-22 ↑ | MetricX-24 ↓ | Failures | Best in |",
-        "|---|---:|---:|---:|---:|---:|---:|",
+    header = ["Model", "Parameters", "chrF++ ↑", "COMET-22 ↑", "MetricX-24 ↓", "Failures", "Best in"]
+    rows = [
+        [
+            _name(r),
+            _billions(r["parameters"]),
+            f"{r['chrf_pp']:.1f}",
+            f"{r['comet22']:.3f}",
+            f"{r['metricx24']:.2f}",
+            f"{r['failures']:.1%}",
+            str(r["best_languages"]),
+        ]
+        for r in points.sort("chrf_pp", descending=True).iter_rows(named=True)
     ]
-    for r in points.sort("chrf_pp", descending=True).iter_rows(named=True):
-        name = f"**{r['label']}**" if r["model"] == NLLB else r["label"]
-        lines.append(
-            f"| {name} | {_billions(r['parameters'])} | {r['chrf_pp']:.1f} | {r['comet22']:.3f} | "
-            f"{r['metricx24']:.2f} | {r['failures']:.1%} | {r['best_languages']} |"
-        )
-    return "\n".join(lines)
+    return table(header, rows)
 
 
-def testsets_table(table: pl.DataFrame, points: pl.DataFrame) -> str:
+def testsets_table(scores: pl.DataFrame, points: pl.DataFrame) -> str:
     """chrF++ of each model on each test set, in the order of the models table."""
     order = points.sort("chrf_pp", descending=True).select("model", "label")
-    rows = order.join(table, on="model", how="left", maintain_order="left")
-    lines = [
-        "| Model | " + " | ".join(TESTSET_NAMES[t] for t in TESTSETS) + " |",
-        "|---|" + "---:|" * len(TESTSETS),
-    ]
-    for r in rows.iter_rows(named=True):
-        name = f"**{r['label']}**" if r["model"] == NLLB else r["label"]
-        lines.append(f"| {name} | " + " | ".join(f"{r[t]:.1f}" for t in TESTSETS) + " |")
-    return "\n".join(lines)
+    joined = order.join(scores, on="model", how="left", maintain_order="left")
+    rows = [[_name(r), *(f"{r[t]:.1f}" for t in TESTSETS)] for r in joined.iter_rows(named=True)]
+    return table(["Model", *(TESTSET_NAMES[t] for t in TESTSETS)], rows)
 
 
 def numbers(scores: pl.LazyFrame, rows: pl.LazyFrame, points: pl.DataFrame) -> dict[str, str]:
