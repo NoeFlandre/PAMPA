@@ -60,6 +60,25 @@ def test_kept_rows_returns_the_wanted_rows_of_every_file_then_deletes_them(
     assert not any(path.exists() for path in downloads.values())
 
 
+def test_kept_rows_never_holds_more_than_a_few_files_on_the_disk(
+    downloads: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(hub_io, "FILES_AT_ONCE", 1)
+    asked: list[tuple[list[str], int]] = []
+    snapshot = hub.snapshot
+
+    def counted(repo: str, patterns: list[str], *, revision: str) -> Path:
+        asked.append((patterns, sum(path.exists() for path in downloads.values())))
+        return snapshot(repo, patterns, revision=revision)
+
+    monkeypatch.setattr(hub, "snapshot", counted)
+
+    rows = hub_io.kept_rows(list(downloads), settings.SOURCE_DATASET_REVISION, "id", pl.Series(["b1", "a1"]))
+
+    assert rows["id"].to_list() == ["a1", "b1"]
+    assert asked == [(["data/a.parquet"], 2), (["data/b.parquet"], 1)]  # the first is gone by then
+
+
 def test_summary_reader_prefers_the_uploaded_summary_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(hub, "download", pytest.fail)
     summary = {"model": "m", "model_revision": "r"}
