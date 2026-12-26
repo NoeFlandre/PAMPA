@@ -54,6 +54,7 @@ import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
 from huggingface_hub import SpaceHardware
+from pampa_common import pinned
 from pampa_common.files import replacing
 from pampa_common.log import say
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
@@ -128,9 +129,10 @@ def _licensed(rows: pl.DataFrame) -> pl.DataFrame:
 
 SOURCES_SCHEMA = {"platform": pl.String, "photo_id": pl.String, "author": pl.String, "page": pl.String}
 LANDMARKS_ATTRIBUTION = "https://s3.amazonaws.com/google-landmark/metadata/train_attribution.csv"
+LANDMARKS_ATTRIBUTION_SHA256 = "8f0ae5a36bb4123796903ba7e2defd9cae96ee3f0a183dcc3af9e7cf80712391"
 
 
-def wikimedia_sources(csv: Path | str) -> pl.DataFrame:
+def wikimedia_sources(csv: Path) -> pl.DataFrame:
     """Author and Commons page of each Wikimedia photo, from the attribution file of Google Landmarks v2."""
     rows = pl.read_csv(csv, columns=["id", "url", "author"], schema_overrides={"id": pl.String})
     return rows.select(
@@ -665,7 +667,9 @@ def _plan(api: HfApi, fs: HubFs, options: Options, _part: tuple[int, int]) -> No
         fs,
         _files(api, options),
         options.revision,
-        wikimedia_sources(LANDMARKS_ATTRIBUTION),
+        wikimedia_sources(
+            pinned.fetch(LANDMARKS_ATTRIBUTION, LANDMARKS_ATTRIBUTION_SHA256, work_root() / "gldv2")
+        ),
         options.workers,
     )
     _write(sample, options.out / "plan.parquet")
