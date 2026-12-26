@@ -82,6 +82,6 @@ def similar_header(info: dict, places: int, words: Words) -> str:
     return (
         f'<div class="gx-head"><h3>{count(places, "place")} that read alike</h3>'
         f'<p class="gx-muted">Closest to this cell ({count(info["relevant"], words.noun)}) by the mean of '
-        f"their {words.vectors}' vectors. They glow cyan on the map; "
+        f"their {words.vectors}' vectors. They glow on the map; "
         f"click one to {words.open_place}.</p></div>"
     )
