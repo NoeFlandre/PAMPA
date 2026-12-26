@@ -29,6 +29,7 @@ def test_similarity_skips_a_photo_with_only_one_caption():
         ("shards-00000-00009.parquet", ["shards-00000-00010.parquet"]),
         ("shards-00010-00019.parquet", ["shards-00000-00010.parquet", "shards-00011-00019.parquet"]),
         ("shards-00020-00029.parquet", []),
+        ("shard-00004.parquet", ["shards-00000-00010.parquet"]),
     ],
 )
 def test_overlapping_keeps_the_files_whose_shard_range_meets_this_one(name, expected):
