@@ -81,3 +81,21 @@ def test_dequeue_reports_only_items_it_removed(tmp_path: Path) -> None:
     enqueue(tmp_path, [1])
     assert dequeue(tmp_path, [1, 2]) == [1]
     assert snapshot(tmp_path).queue == frozenset()
+
+
+def test_dequeue_goes_on_after_an_item_that_is_gone(tmp_path: Path) -> None:
+    enqueue(tmp_path, [2])
+    enqueue(tmp_path, [3])  # the queue is there already
+    assert dequeue(tmp_path, [1, 2, 3]) == [2, 3]
+
+
+def test_deliver_and_release_make_the_folders_they_need(tmp_path: Path) -> None:
+    root = tmp_path / "new" / "site"
+    written = tmp_path / "result.tmp"
+    written.write_text("x")
+    assert deliver(root, "7", 4, written).read_text() == "x"  # no claim to drop
+    enqueue(root, [5])
+    claim(root, "8", 1)
+    (root / "queue").rmdir()
+    assert release(root, "8") == [5]
+    assert snapshot(root).queue == {5}

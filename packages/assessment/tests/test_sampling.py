@@ -1,3 +1,5 @@
+from hashlib import sha256
+
 import polars as pl
 
 from pampa_assessment.sampling import matched_order, round_robin, stable_key
@@ -62,3 +64,24 @@ def test_matched_order_keeps_only_the_cells_of_the_other_sample() -> None:
     order = matched_order(make_pool(), sample, seed=7)
     assert sorted(order["id"].to_list()) == ["A0", "A1", "A2", "C0", "C1"]
     assert order["position"].to_list() == [0, 1, 2, 3, 4]
+
+
+def test_stable_key_never_changes() -> None:
+    """The published sampling orders depend on it: it is the first 8 bytes of SHA-256("seed:value")."""
+    assert stable_key(42, "way/1") == int.from_bytes(sha256(b"42:way/1").digest()[:8], "big")
+
+
+def test_cells_and_their_rows_follow_their_keys_under_the_seed() -> None:
+    for seed in (1, 2, 3):
+        order = round_robin(make_pool(), seed=seed)
+        first_round = order.filter(pl.col("round") == 0)["cell"].to_list()
+        assert first_round == sorted("ABC", key=lambda cell: stable_key(seed, cell))
+        of_a = order.filter(pl.col("cell") == "A")["id"].to_list()
+        assert of_a == sorted(["A0", "A1", "A2"], key=lambda row: stable_key(seed, row))
+        assert order.columns == ["position", "id", "cell", "round"]
+
+
+def test_matched_order_uses_the_seed() -> None:
+    pool = make_pool()
+    for seed in (1, 2, 3):
+        assert matched_order(pool, pool, seed).equals(round_robin(pool, seed))

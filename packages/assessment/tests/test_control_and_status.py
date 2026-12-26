@@ -148,18 +148,26 @@ def test_status_renders_progress_sites_and_notes() -> None:
         "eta_hours": 1.5,
         "finished": True,
         "sites": {"nancy": {"running": 2, "waiting": 1, "queue": 6, "claimed": 4}},
-        "clusters": {"gres": [2, 1]},
-        "blocked": ["grat"],
-        "unreachable": ["sophia"],
+        "clusters": {"gres": [2, 1], "grat": [0, 1]},
+        "blocked": ["grat", "musa"],
+        "unreachable": ["sophia", "rennes"],
     }
-    text = render(status)
-    assert "25 / 100 (25.0%)" in text
-    assert "GPUs running 2, waiting 1" in text
-    assert "ETA Tue 13:30 (in 1.5 h)" in text
-    assert "gres 2/1" in text
-    assert "blocked: grat" in text
-    assert "unreachable: sophia" in text
-    assert "FINISHED" in text
+    assert render(status) == "\n".join(
+        [
+            "PAMPA 100k eval   updated 2026-11-17T12:00:00",
+            f"[{'#' * 10}{'.' * 30}] 25 / 100 (25.0%)",
+            "rate 50 sentences/h   ETA Tue 13:30 (in 1.5 h)",
+            "GPUs running 2, waiting 1",
+            "",
+            "site       running waiting  queue claimed",
+            "nancy            2       1      6       4",
+            "",
+            "clusters (running/waiting): gres 2/1, grat 0/1",
+            "blocked: grat, musa",
+            "unreachable: sophia, rennes",
+            "FINISHED: scoring and publishing",
+        ]
+    )
     quiet = render(status | {"clusters": {}, "blocked": [], "unreachable": [], "finished": False})
     assert "clusters (running/waiting): none" in quiet
     assert "blocked" not in quiet
@@ -174,5 +182,44 @@ def test_accepted_submissions_are_not_failures(tmp_path: Path) -> None:
     runner = SiteRunner({"nancy": snap()})
     memory = Memory()
     cycle(Grid(runner), setup(tmp_path), memory, NOW)
-    assert any("oarsub" in command[-1] for command in runner.commands)
+    submitted = [command for command in runner.commands if "oarsub" in command[-1]]
+    assert submitted
+    assert all(site == "nancy.grid5000.fr" and "cluster=" in line for _, site, line in submitted)
+    assert all("gr-w-gres.gr-eval" in line for *_, line in submitted)
     assert memory.strikes == {}
+
+
+def test_the_report_gives_the_time_the_count_and_the_hours_left(tmp_path: Path) -> None:
+    for index in range(2):
+        (tmp_path / f"item-{index:05d}.parquet").write_text("")
+    memory = Memory(
+        history=[((NOW - timedelta(minutes=30)).isoformat(), 0)],
+        blocked={"musa": (NOW + timedelta(hours=1)).isoformat()},
+    )
+    report = cycle(Grid(SiteRunner({"nancy": snap()})), setup(tmp_path, items=9), memory, NOW)
+    assert report["updated"] == "2026-11-17T12:00:00+00:00"
+    assert (report["done"], report["total"]) == (10, 45)
+    assert report["rate_per_hour"] == 20
+    assert report["eta_hours"] == 1.75
+    assert report["blocked"] == ["musa"]
+
+
+def test_each_order_goes_to_the_site_it_is_for(tmp_path: Path) -> None:
+    waiting = {str(job): {"name": "gr-w-gres.gr-eval", "state": "Waiting"} for job in (8, 9)}
+    runner = SiteRunner(
+        {
+            "nancy": snap(
+                claimed={"5": [2], "6": [3], "7": [1]},
+                jobs={"5": {"name": "gr-w-gres.gr-eval", "state": "Running"}, **waiting},
+            ),
+            "rennes": snap(queue=[4, 5]),
+        }
+    )
+    cycle(Grid(runner), setup(tmp_path), Memory(), NOW)
+    orders = [(command[1].split(".")[0], command[2]) for command in runner.commands if command[0] == "ssh"]
+    assert ("nancy", "release 6,7") in [(site, line[-11:]) for site, line in orders]
+    assert ("rennes", "dequeue 4,5") in [(site, line[-11:]) for site, line in orders]
+    assert "nancy" in {site for site, line in orders if " enqueue " in line}
+    assert {site for site, _ in orders} == {"nancy", "rennes", "sophia"}
+    copies = [command[-2:] for command in runner.commands if command[0] == "rsync"]
+    assert copies == [[f"{site}.grid5000.fr:gr-eval/outbox/", f"{tmp_path}/"] for site in ("nancy", "rennes")]

@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import polars as pl
@@ -6,21 +7,30 @@ import polars as pl
 from pampa_assessment import settings
 from pampa_assessment.card import (
     COLUMNS,
+    PlaceResults,
     _levels,
+    exhibit,
+    knn_section,
+    language_table,
     level_counts,
+    place_section,
     render,
+    results_section,
     results_table,
+    takeaway,
 )
 from pampa_assessment.legend import Legend
 from pampa_assessment.pipeline import RESULT_SCHEMA
 from pampa_assessment.publish import (
     CardInputs,
+    answers_revision,
     finalize,
     operations,
     result_files,
 )
 from pampa_assessment.scoring import (
     F1_COLUMNS,
+    Summary,
     language_scores,
     most_frequent_gold,
     score_prefixes,
@@ -36,6 +46,11 @@ INTERVALS = tuple(f"{column}_{end}" for column in F1_COLUMNS for end in ("low", 
 def test_most_frequent_gold_breaks_ties_by_name() -> None:
     rows = pl.DataFrame({"gold_identifiers": [["B", "A"], ["A"], ["B"]]})
     assert most_frequent_gold(rows) == ("A", 2 / 3)
+
+
+def test_most_frequent_gold_is_the_most_common_class_whatever_its_name() -> None:
+    rows = pl.DataFrame({"gold_identifiers": [["A", "C"], ["B", "C"], ["C"], ["D"]]})
+    assert most_frequent_gold(rows) == ("C", 3 / 4)
 
 
 def test_score_prefixes_skips_prefixes_the_run_does_not_cover(legend: Legend) -> None:
@@ -276,3 +291,78 @@ def test_scores_without_intervals_are_shown_bare(legend: Legend) -> None:
     table = results_table(metrics.drop(INTERVALS), 3)
 
     assert "| 3 | 0.500 | 0.500 | 1.000 |" in table
+
+
+def test_the_takeaway_reads_the_full_run_and_names_the_levels_won() -> None:
+    wins = {"baseline_micro_f1": 0.3, "baseline_macro_f1": 0.3}
+    metrics = pl.DataFrame(
+        [
+            {"prefix": 10, "level": 1, "micro_f1": 0.1, "macro_f1": 0.1, **wins},
+            {"prefix": 100, "level": 1, "micro_f1": 0.4, "macro_f1": 0.4, **wins},
+            {"prefix": 100, "level": 2, "micro_f1": 0.4, "macro_f1": 0.3, **wins},
+            {"prefix": 100, "level": 3, "micro_f1": 0.2, "macro_f1": 0.5, **wins},
+        ]
+    )
+    summary = Summary(100, 0, 1.0, 2.5, "URBAN", 0.5)
+    assert takeaway(metrics, summary, "caption") == (
+        "the model names more classes than the map shows (2.50 against 1.00 per caption). "
+        "It beats the one-word baseline on micro F1 at level 1 and 2 only and on macro F1 at level 1 and 3 "
+        "only. Macro F1 favours the model because the baseline never names a rare class."
+    )
+
+
+def test_every_smaller_sample_is_named(legend: Legend) -> None:
+    rows = make_results(legend)
+    text = results_section(score_prefixes(rows, legend, prefixes=(1, 2, 3)), summarize(rows))
+    assert text.endswith("Scores on the first 1 and 2 sentences are in `llm/metrics.parquet`.")
+
+
+def test_an_exhibit_calls_an_image_a_figure_and_a_table_a_table() -> None:
+    assert exhibit("Intro:", "\n![Map](map.png)\n", "a map.") == (
+        "Intro:\n\n![Map](map.png)\n\n*Figure: a map.*"
+    )
+    assert exhibit("Intro:", "| a |", "one row.") == "Intro:\n\n| a |\n\n*Table: one row.*"
+
+
+def test_the_neighbour_section_counts_from_the_scores_when_the_run_kept_no_counts() -> None:
+    results = knn_results()
+    section = knn_section(replace(results, summary={}), "caption", numbered=False)
+    assert "\n## Nearest neighbours per caption\n" in section
+    assert "each test caption takes the classes of the most similar captions **from" in section
+    assert ". 1 of 2 hexagons (" in section
+    assert "- **Test:** the 2 captions of the sample that lie in test regions.\n" in section
+    assert "cosine between the photo dataset's caption embeddings (" in section
+
+
+def test_the_neighbour_section_prefers_the_counts_of_the_run() -> None:
+    counts = {**knn_results().summary, "test_sentences": 1200, "test_without_vector": 1300}
+    section = knn_section(replace(knn_results(), summary=counts))
+    assert "takes the habitat classes of the most similar sentences" in section
+    assert (
+        "- **Test:** the 1,200 sentences of experiment 1 that lie in test regions. "
+        "1,300 test sentences have no stored embedding and are left out.\n"
+    ) in section
+
+
+def test_the_place_section_counts_from_the_scores_when_the_run_kept_no_counts() -> None:
+    section = place_section(replace(place_results(), summary={}), numbered=False)
+    assert "\n## Nearest neighbours per place\n" in section
+    assert "The same test as the test above, but per place" in section
+    assert "- **Test:** the 30 test places are the polygons" in section
+    assert "- **Neighbours:** the places in the other regions, built" in section
+    counted = place_section(PlaceResults(place_results().metrics, {"test_places": 1500}))
+    assert "- **Test:** the 1,500 test places are the polygons" in counted
+
+
+def test_the_language_table_keeps_the_order_and_the_counts_of_the_scores(legend: Legend) -> None:
+    rows = make_results(legend).with_columns(pl.Series("language", ["fra", "fra", "deu"]))
+    scores = language_scores(rows, legend, ["fra", "deu"], "URBAN").drop(INTERVALS)
+    lines = language_table(scores, (1,)).splitlines()
+    assert lines[0] == "| Language | Sentences | L1 micro F1 | L1 macro F1 |"
+    assert [line.split(" | ")[:2] for line in lines[2:]] == [["| `fra`", "2"], ["| `deu`", "1"]]
+
+
+def test_answers_of_several_revisions_have_no_one_revision() -> None:
+    assert answers_revision(pl.DataFrame({"source_revision": ["a", "a"]})) == "a"
+    assert answers_revision(pl.DataFrame({"source_revision": ["a", "b"]})) == ""
+    assert answers_revision(pl.DataFrame({"id": ["x"]})) == ""

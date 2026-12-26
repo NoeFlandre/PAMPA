@@ -1,12 +1,15 @@
 """The photo card, a run's folder names, and a root cleanup that keeps photo folders."""
 
+from dataclasses import replace
+
 import polars as pl
 
+from pampa_assessment import settings
 from pampa_assessment.card import render_photo_card, takeaway
 from pampa_assessment.legend import Legend
-from pampa_assessment.publish import legacy_deletions, sentences_folder
+from pampa_assessment.publish import CardInputs, _card, legacy_deletions, sentences_folder
 from pampa_assessment.scoring import score_prefixes, summarize
-from support import make_results
+from support import knn_results, make_results, place_results
 
 
 def test_photo_card_names_the_captioner_and_the_source(legend: Legend) -> None:
@@ -68,8 +71,6 @@ def test_legacy_cleanup_removes_every_folder_outside_the_layout() -> None:
 
 
 def test_card_of_a_photo_run_is_the_photo_card(legend: Legend) -> None:
-    from pampa_assessment.publish import CardInputs, _card
-
     rows = make_results(legend)
     metrics = score_prefixes(rows, legend, prefixes=(3,))
     inputs = CardInputs(
@@ -85,8 +86,6 @@ def test_card_of_a_photo_run_is_the_photo_card(legend: Legend) -> None:
 
 
 def test_card_of_a_worldcover_run_is_the_worldcover_card(legend: Legend) -> None:
-    from pampa_assessment.publish import CardInputs, _card
-
     rows = make_results(legend)
     metrics = score_prefixes(rows, legend, prefixes=(3,))
     inputs = CardInputs(
@@ -103,8 +102,6 @@ def test_card_of_a_worldcover_run_is_the_worldcover_card(legend: Legend) -> None
 
 
 def test_worldcover_card_of_a_no_pool_says_not_land_use(legend: Legend) -> None:
-    from pampa_assessment.publish import CardInputs, _card
-
     rows = make_results(legend)
     metrics = score_prefixes(rows, legend, prefixes=(3,))
     inputs = CardInputs(legend, 10, landuse="no", task="worldcover")
@@ -136,8 +133,6 @@ def test_legacy_cleanup_keeps_worldcover_folders() -> None:
 def test_card_of_a_worldcover_photo_run_is_a_worldcover_photo_card(
     legend: Legend,
 ) -> None:
-    from pampa_assessment.publish import CardInputs, _card
-
     rows = make_results(legend)
     metrics = score_prefixes(rows, legend, prefixes=(3,))
     inputs = CardInputs(
@@ -164,3 +159,23 @@ def test_translated_and_matched_runs_name_their_folders() -> None:
     lfm = "lfm25-dspark-p2fb4856"
     assert sentences_folder("worldcover", "matched", lfm) == ("worldcover/sentences/matched/lfm25")
     assert legacy_deletions(["eunis/sentences/matched/lfm25/README.md"]) == []
+
+
+def test_each_kind_of_card_shows_the_neighbours_its_run_has(legend: Legend) -> None:
+    rows = make_results(legend)
+    metrics, summary = score_prefixes(rows, legend, prefixes=(3,)), summarize(rows)
+    photo = CardInputs(legend, 10, landuse="photos", unit="photo", captioner="gemma4", knn=knn_results())
+    assert "## Nearest neighbours per caption\n" in _card(metrics, summary, photo)
+    cover = CardInputs(legend, 10, "yes", knn_results(), place_results(), task="worldcover")
+    text = _card(metrics, summary, cover)
+    assert "## Nearest neighbours per sentence\n" in text
+    assert "## Nearest neighbours per place\n" in text
+
+
+def test_a_worldcover_card_names_the_revision_of_its_sentences(legend: Legend) -> None:
+    rows = make_results(legend)
+    metrics, summary = score_prefixes(rows, legend, prefixes=(3,)), summarize(rows)
+    inputs = CardInputs(legend, 10, "yes", task="worldcover", source_revision="abcdef0123")
+    assert "revision `abcdef0`." in _card(metrics, summary, inputs)
+    pinned = _card(metrics, summary, replace(inputs, source_revision=""))
+    assert f"revision `{settings.SOURCE_DATASET_REVISION[:7]}`." in pinned
