@@ -55,11 +55,11 @@ def test_worker_answers_every_item_then_leaves_when_idle(tmp_path: Path, legend:
     assert WorkSite(tmp_path).snapshot()["outbox"] == items
     rows = pl.read_parquet(tmp_path / "outbox" / "item-00002.parquet")
     assert rows["position"].to_list() == [8, 9]
-    assert not (tmp_path / "claimed" / "7").exists()
+    assert WorkSite(tmp_path).snapshot()["claimed"] == {}
     assert clock.now == 40
 
 
-def test_worker_stops_at_the_deadline_and_gives_claims_back(tmp_path: Path, legend: Legend) -> None:
+def test_worker_claims_nothing_after_the_deadline(tmp_path: Path, legend: Legend) -> None:
     WorkSite(tmp_path).enqueue([item_name(0)])
     clock = Clock()
     clock.now = 5.0
@@ -75,11 +75,11 @@ class BrokenEngine(FakeEngine):
         raise MemoryError
 
 
-def test_a_worker_whose_engine_fails_gives_its_claims_back(tmp_path: Path, legend: Legend) -> None:
+def test_a_worker_whose_engine_fails_keeps_its_claims_for_the_guard(tmp_path: Path, legend: Legend) -> None:
     items = [item_name(0), item_name(1)]
     WorkSite(tmp_path).enqueue(items)
     job, clock = make_job(tmp_path, legend, BrokenEngine()), Clock()
     limits = Limits(deadline=1.0, idle_seconds=30, claim_count=2)
     with pytest.raises(MemoryError):
         work(job, limits, clock, clock.sleep, lambda: "t")
-    assert WorkSite(tmp_path).snapshot()["queue"] == items
+    assert WorkSite(tmp_path).snapshot()["claimed"] == {job.job_id: items}

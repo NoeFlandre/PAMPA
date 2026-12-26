@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import signal
 
 import polars as pl
 import pytest
-from corpus import LIMIT
+from corpus import ITEM_SIZE, LIMIT
 from lines import cpu, launcher
+from pampa_common.dispatch.launcher import GAPS
 
 from pampa_assessment import settings
 
@@ -57,6 +59,29 @@ def test_a_dead_worker_and_a_dead_launcher_lose_no_answer(prepared):
     killed = [job.name for job in prepared.cluster.jobs("Terminated") if job.status == -signal.SIGKILL]
     assert any(not name.endswith(".launcher") for name in killed)
     assert len(answers(prepared)) == len(set(answers(prepared))) == LIMIT
+    assert published(prepared) == ["refs/pr/1"]
+
+
+def test_an_item_that_crashes_its_workers_is_given_up_and_nothing_is_published_without_it(prepared):
+    """The next start tries it again, and publishes the run once it is whole."""
+    prepared.cluster.crash_gpu_jobs("sentence 40.")
+    first = prepared.cluster.run(prepared.cluster.submit(launcher()))
+    assert first.status == GAPS, first.output()
+    assert re.search(r"given up, tried again by the next start: item-\d{5}\.parquet\n", first.output())
+    assert len(answers(prepared)) == LIMIT - ITEM_SIZE
+    assert prepared.hub.pull_requests(settings.RESULTS_DATASET) == []
+    assert prepared.cluster.run_queue() == []
+
+    prepared.cluster.crash_gpu_jobs("")
+    prepared.job(launcher())
+    assert len(answers(prepared)) == len(set(answers(prepared))) == LIMIT
+    assert published(prepared) == ["refs/pr/1"]
+
+
+def test_a_nearly_full_site_gets_no_worker(prepared):
+    prepared.cluster.fill_home("nancy", 24.5)
+    assert "storage nearly full: nancy" in prepared.job(launcher()).output()
+    assert "nancy" not in {job.site for job in prepared.cluster.jobs() if job.gpu}
     assert published(prepared) == ["refs/pr/1"]
 
 

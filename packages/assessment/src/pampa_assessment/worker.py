@@ -3,15 +3,16 @@
 An item is a block of consecutive positions of the sentence order, named by its result file. The queue is a
 folder in the site's home (``pampa_common.dispatch.worksite``), which the launcher fills and collects.
 A worker claims a few items at a time, so one engine call holds about twice as
-many prompts as the engine decodes at once. It stops claiming at its deadline,
-leaves after a while with an empty queue, and always gives back unfinished
-claims when it stops.
+many prompts as the engine decodes at once. It stops claiming at its deadline and
+leaves after a while with an empty queue. When it crashes, what runs it
+(``pampa_common.dispatch.guard``) notes the items it still holds and gives them back.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from itertools import islice
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -79,12 +80,6 @@ def process(job: WorkerJob, items: list[str], created_at: str) -> None:
         job.site.complete(job.job_id, item, rows.write_parquet)
 
 
-def _claim(job: WorkerJob, count: int) -> list[str]:
-    """Take up to ``count`` items from the queue."""
-    claims = (job.site.claim(job.job_id) for _ in range(count))
-    return [item for item in claims if item is not None]
-
-
 def work(
     job: WorkerJob,
     limits: Limits,
@@ -95,17 +90,14 @@ def work(
     """Process items until the deadline or a long idle spell; return the items."""
     finished: list[str] = []
     idle_since = clock()
-    try:
-        while clock() < limits.deadline:
-            items = _claim(job, limits.claim_count)
-            if items:
-                process(job, items, timestamp())
-                finished.extend(items)
-                idle_since = clock()
-            elif clock() - idle_since >= limits.idle_seconds:
-                break
-            else:
-                sleep(limits.poll_seconds)
-    finally:
-        job.site.give_back(job.job_id)
+    while clock() < limits.deadline:
+        items = list(islice(job.site.claims(job.job_id), limits.claim_count))
+        if items:
+            process(job, items, timestamp())
+            finished.extend(items)
+            idle_since = clock()
+        elif clock() - idle_since >= limits.idle_seconds:
+            break
+        else:
+            sleep(limits.poll_seconds)
     return finished
