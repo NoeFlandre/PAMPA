@@ -121,8 +121,8 @@ def test_results_are_pulled_and_code_is_pushed(tmp_path):
     assert pull[4:] == [
         *("--ignore-existing", "--exclude=.*", "nancy.grid5000.fr:work/outbox/", f"{tmp_path}/"),
     ]
-    assert push[4] == "--delete"
-    assert push[5:-2] == [f"--exclude={name}" for name in module.NOT_CODE]
+    assert push[4:6] == ["--delete", "--copy-unsafe-links"]  # a site gets the scripts shared through links
+    assert push[6:-2] == [f"--exclude={name}" for name in module.NOT_CODE]
     assert push[-2:] == [f"{tmp_path}/", "nancy.grid5000.fr:code/"]
 
 

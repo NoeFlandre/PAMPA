@@ -12,6 +12,8 @@
 #   IMAGE_FLAVOUR  optional, for a repository with more than one image: the tag prefix
 #                  (`label` -> label-<sha>)
 #   IMAGE_TAG      optional, a tag to run instead of the checkout's commit
+#   IMAGE_COMMIT   optional, the commit that names the image, for a copy of the code without its git history
+#   IMAGE_CACHE    optional, the node's folder of pulled images (default /tmp/pampa-images)
 #
 # After sourcing:
 #   IMAGE          the image pinned to its digest, cr.hf.co/<owner>/<repo>@sha256:<hex>; it is exported
@@ -22,13 +24,13 @@
 #                  mounted as they are outside, and the site's ssh configuration (known hosts) for the
 #                  commands that reach other frontends
 #
-# The image is pulled once per node into /tmp/pampa-images, never into the home (25 GB quota), with the
+# The image is pulled once per node into $IMAGE_CACHE, never into the home (25 GB quota), with the
 # Hub token (hub_token, below) so that pulls count against the account rather than the site's
 # address. Jobs on the same node share the pull, and the image layers in $IMAGE_CACHE/cache: a new image
 # downloads only the layers that changed (a code-only commit changes one small layer).
 IMAGE_REGISTRY="https://cr.hf.co"
 IMAGE_TOKEN_URL="https://huggingface.co/api/registry/token"
-IMAGE_CACHE="/tmp/pampa-images"
+IMAGE_CACHE="${IMAGE_CACHE:-/tmp/pampa-images}"
 IMAGE_MEDIA_TYPES="application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json"
 IMAGE_MEDIA_TYPES+=",application/vnd.docker.distribution.manifest.list.v2+json"
 IMAGE_MEDIA_TYPES+=",application/vnd.docker.distribution.manifest.v2+json"
@@ -99,7 +101,7 @@ fi
 image_name="${IMAGE_REPO:?set IMAGE_REPO before sourcing image.sh}"
 image_name="${image_name#cr.hf.co/}"
 # shellcheck disable=SC2086  # IMAGE_PATHS is a list of paths
-image_commit="$(image_commit "${CODE:?set CODE before sourcing image.sh}" ${IMAGE_PATHS:-})"
+image_commit="${IMAGE_COMMIT:-$(image_commit "${CODE:?set CODE before sourcing image.sh}" ${IMAGE_PATHS:-})}"
 image_tag="${IMAGE_TAG:-${IMAGE_FLAVOUR:+$IMAGE_FLAVOUR-}$image_commit}"
 image_hex="$(image_digest "$image_name" "$image_tag")" || true
 if [ -z "$image_hex" ]; then

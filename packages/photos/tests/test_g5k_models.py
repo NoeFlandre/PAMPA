@@ -1,6 +1,10 @@
+import json
+import tomllib
 from pathlib import Path
 
-from pampa_photos import layout
+import pytest
+
+from pampa_photos import caption, caption_embed, layout
 from pampa_photos.g5k import models
 
 PACKAGE = Path(__file__).parents[1]
@@ -11,10 +15,19 @@ def test_each_captioner_publishes_its_captions_to_its_model_folder():
     assert models.PROFILES["lfm"].folder == f"captions/{layout.LFM}"
 
 
-def test_each_profile_names_its_worker_and_ships_its_environment():
-    for name, profile in models.PROFILES.items():
-        assert profile.name == name
-        assert profile.model == f"{profile.venv}/model"
-        assert (PACKAGE / profile.project / "pyproject.toml").is_file()
-        assert profile.model_file in profile.env_files
-        assert all((PACKAGE / path).is_file() for path in profile.env_files)
+def test_each_worker_downloads_the_model_that_its_rows_record():
+    sources = {name: "@".join(source) for name, source in caption.MODEL_SOURCES.items()}
+    sources["lfm-embed"] = f"{caption_embed.MODEL}@{caption_embed.REVISION}"
+    assert {name: profile.source for name, profile in models.PROFILES.items()} == sources
+
+
+@pytest.mark.parametrize("name", models.PROFILES)
+def test_ci_builds_the_image_of_each_profile_from_its_dependency_group(name):
+    profile = models.PROFILES[name]
+    assert profile.name == name
+    root = next(path for path in PACKAGE.parents if (path / ".github").is_dir())  # also from mutants/
+    images = json.loads((root / ".github/images.json").read_text())
+    built = {image["prefix"]: image["build-args"] for image in images if image["package"] == "photos"}
+    group = f"--group {profile.image}"
+    assert built[f"{profile.image}-"] == f"FLAVOUR={profile.image}\nGROUPS={group}"
+    assert profile.image in tomllib.loads((PACKAGE / "pyproject.toml").read_text())["dependency-groups"]

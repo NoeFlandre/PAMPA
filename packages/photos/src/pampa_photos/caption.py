@@ -449,8 +449,8 @@ def load_engine(model_dir: Path, sizes: Tuning) -> Engine:
 class VllmCaptioner:
     """Gemma 4 E4B served by vLLM on the GPU of the job: bfloat16, thinking off, the prompt after the photo.
 
-    Needs the caption environment (scripts/g5k/caption-env: vllm, transformers) and the model files in
-    `model_dir`; loading never reaches the network.
+    Needs the `gemma` image (vllm, transformers) and the model files in `model_dir`. Loading never reaches the
+    network.
     """
 
     def __init__(self, prompt: str, model_dir: Path, sizes: Tuning) -> None:

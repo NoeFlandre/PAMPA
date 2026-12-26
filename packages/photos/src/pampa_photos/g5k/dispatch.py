@@ -12,7 +12,6 @@ named shards, published or not, and keeps their captions in a folder: it writes 
 
 from __future__ import annotations
 
-import hashlib
 import math
 import shutil
 from collections import Counter
@@ -43,7 +42,6 @@ COMMIT_FILES = 1000
 WALLTIME = timedelta(hours=4)
 WORKER_MARGIN_MIN = 20  # a worker starts no shard in the last minutes of its walltime
 ITEM_GB = 0.003  # a shard's result: at most 1.2 MB in the published captions and embeddings
-PREPARE_GB = 20.0  # the virtualenv and the model files of one captioner
 CODE = "pampa"  # the checkout of this package in each home
 ROOT = "pampa-work"
 LOGS = "pampa-logs/PAMPA-Photos"  # every PAMPA package logs under ~/pampa-logs/<name>
@@ -151,16 +149,8 @@ def order(paths: Sequence[str], finished: set[str], prefix: str = "data/") -> li
     return sorted(left, key=lambda item: (count[item.split("/")[0]], item.split("/")[0]))
 
 
-def fingerprint(code_dir: Path, profile: Profile) -> str:
-    """The version of the caption environment: a hash of the files it is built from."""
-    digest = hashlib.sha256()
-    for name in profile.env_files:
-        digest.update((code_dir / name).read_bytes())
-    return digest.hexdigest()[:16]
-
-
-def project(profile: Profile, version: str, code_commit: str) -> Project:
-    """The workers of a profile, and the job that prepares a site for them."""
+def project(profile: Profile, code_commit: str) -> Project:
+    """The workers of a profile. They run from the image that CI built for `code_commit`."""
 
     def worker(minutes: int) -> str:
         return f"bash {WORKER_SCRIPT} {minutes - WORKER_MARGIN_MIN} {code_commit} {profile.name}"
@@ -173,9 +163,6 @@ def project(profile: Profile, version: str, code_commit: str) -> Project:
         limits=LIMITS,
         walltime=WALLTIME,
         worker=worker,
-        prepare=f"bash {profile.prepare} {version} {profile.name}",
-        version=version,
-        prepare_gb=PREPARE_GB,
         item_gb=ITEM_GB,
     )
 
@@ -228,11 +215,7 @@ def main(
     launcher = Launcher(
         NAME,
         [pool.site for pool in POOLS],
-        Feeder(
-            project(profile, fingerprint(code_dir, profile), code_commit),
-            items,
-            store,
-        ),
+        Feeder(project(profile, code_commit), items, store),
         grid,
         state_file=home / STATE_DIR / f"{NAME}.json",
         status_file=home / STATE_DIR / f"{NAME}.status.json",

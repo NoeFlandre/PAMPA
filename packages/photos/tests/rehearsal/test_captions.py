@@ -52,8 +52,6 @@ def test_one_command_embeds_every_caption_on_every_site(dataset):
     ran = dataset.cluster.run_queue()
     assert [job for job in dataset.cluster.jobs("Terminated") if job.status] == [], outputs(ran)
     assert_complete(dataset)
-    for site in ("nancy", "grenoble", "rennes", "sophia"):
-        assert (dataset.cluster.home(site) / "pampa-work" / "READY").exists()
     assert all(re.search(r" [0-9a-f]{40} lfm-embed$", job.command) for job in workers(dataset))
 
 
@@ -125,38 +123,20 @@ def test_a_trial_that_names_no_shard_stops(dataset):
     assert "must hold: MODEL SHARD SHARD..." in run.output()
 
 
-def test_a_site_without_room_for_the_environment_is_left_alone(dataset):
-    dataset.cluster.fill_home("rennes", 5)
+def test_a_site_whose_home_is_full_is_left_alone(dataset):
+    dataset.cluster.fill_home("rennes", 24)
     launcher(dataset)
     dataset.cluster.run_queue()
     assert_complete(dataset)
     assert not [job for job in dataset.cluster.jobs() if job.site == "rennes"]
 
 
-def prepare(dataset, name, **options):
-    line = f'oarsub -l host=1,walltime=1:00 {LOGS} "bash pampa/scripts/g5k/prepare.sh fingerprint {name}"'
-    return dataset.cluster.run(dataset.cluster.submit(line), **options)
-
-
-def test_a_killed_preparation_can_run_again(dataset):
-    home = dataset.cluster.home()
-    for moment in ('rm -rf "$ENV"', 'mv "$NEW" "$ENV"'):
-        assert prepare(dataset, "lfm").status == 0
-        (home / "pampa-work/READY").unlink()
-        assert prepare(dataset, "lfm", kill_at=moment).status == -signal.SIGKILL
-        assert not (home / "pampa-work/READY").exists()
-        again = prepare(dataset, "lfm")
-        assert again.status == 0, again.output()
-        assert (home / models.PROFILES["lfm"].model / "model.safetensors").exists()
-
-
 @pytest.mark.parametrize("name", models.CAPTIONERS)
 def test_a_worker_captions_the_photos_of_its_queue(dataset, name):
-    ready = prepare(dataset, name)
-    assert ready.status == 0, ready.output()
+    commit = dataset.cluster.shell("git -C pampa-repo rev-parse HEAD").stdout.strip()
     work = WorkSite(dataset.cluster.home() / "pampa-work")
     work.enqueue(photos.PHOTOS)
-    command = f"bash pampa/scripts/g5k/caption_worker.sh 220 {'a' * 40} {name}"
+    command = f"bash pampa/scripts/g5k/caption_worker.sh 220 {commit} {name}"
     worker = dataset.cluster.run(dataset.cluster.submit(f'oarsub -l gpu=1,walltime=4:00 {LOGS} "{command}"'))
     assert worker.status == 0, worker.output()
     site = work.snapshot()
@@ -165,5 +145,5 @@ def test_a_worker_captions_the_photos_of_its_queue(dataset, name):
         found = photos.rows((dataset.cluster.home() / "pampa-work/outbox" / shard).read_bytes())
         assert [row["photo_id"] for row in found] == names
         assert {(row["code_commit"], row["model"]) for row in found} == {
-            ("a" * 40, caption.MODEL_SOURCES[name][0])
+            (commit, caption.MODEL_SOURCES[name][0])
         }
