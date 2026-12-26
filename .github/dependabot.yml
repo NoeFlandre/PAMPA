@@ -10,7 +10,15 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: uv
-    directories: [/packages/assessment, /packages/common, /packages/corpus, /packages/photos]
+    directories:
+      - /packages/assessment
+      - /packages/common
+      - /packages/corpus
+      - /packages/corpus/space
+      - /packages/photos
+      - /packages/photos/space
+      - /packages/photos/scripts/g5k/caption-env
+      - /packages/photos/scripts/g5k/lfm-env
     schedule:
       interval: weekly
     cooldown:
@@ -18,12 +26,30 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    # Updated by hand. The nightly Audit workflow still reports their known security flaws.
+    ignore:
+      # The GPU engines, at the versions of the published runs, and the libraries they limit.
+      - dependency-name: vllm
+      - dependency-name: sglang
+      - dependency-name: cuda-tile
+      - dependency-name: flash-attn-4
+      - dependency-name: transformers
+      - dependency-name: torch
+      - dependency-name: numpy
+      - dependency-name: huggingface-hub
+      # The language detection of the Corpus, at the version of its published labels.
+      - dependency-name: fasttext-turbo
+      # The versions that the Spaces' base image brings.
+      - dependency-name: gradio
+      - dependency-name: spaces
+      # The build tool is in no lock, and one new version of it stops the updates of the whole folder.
+      - dependency-name: uv-build
   - package-ecosystem: npm
-    directories: [/packages/common/tools/hero]
+    directories: [/figures, /packages/common/tools/hero]
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
     groups:
-      hero:
+      drawings:
         patterns: ["*"]
