@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import re
+from pathlib import Path
 
 import polars as pl
 import pytest
@@ -15,6 +17,7 @@ from pampa_corpus.translation_benchmark.score import FLAGS
 
 LANGUAGES = config.read_languages()
 LLM = "qwen3.5-4b"
+METRICS = Path(__file__).parents[2] / "scripts" / "translation_metrics.py"
 MISSING = "fra_Latn"  # the language the two models have still to translate in FLORES+
 
 
@@ -89,10 +92,14 @@ def published() -> dict[str, bytes]:
 
 @pytest.fixture
 def benchmark(corpus):
-    """The benchmark as published, and its test sets."""
+    """The benchmark as published, its test sets and COMET's two models."""
     corpus.hub.publish(REPO, published())
     for name, (repo, revision) in testsets.REPOS.items():
         corpus.hub.publish(repo, files_of(name), tags=(revision,))
+    pins = re.compile(r'^(?:COMET|XLMR), .* = "(.+)", "(.+)"$', re.MULTILINE)
+    for repo, revision in pins.findall(METRICS.read_text()):
+        files = {"checkpoints/model.ckpt": b"COMET", "config.json": b"{}"}
+        corpus.hub.publish(repo, files, "model", tags=(revision,))
     return corpus
 
 

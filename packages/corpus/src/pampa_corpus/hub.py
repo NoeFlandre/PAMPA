@@ -64,10 +64,12 @@ def download(
     return Path(hf_hub_download(repo, path, repo_type=repo_type, revision=rev, local_dir=dest))
 
 
-def snapshot(repo: str, rev: Revision, dest: Path, patterns: list[str]) -> Path:
-    """Download the files of ``repo`` at ``rev`` matching ``patterns`` into ``dest``."""
+def snapshot(
+    repo: str, rev: Revision, dest: Path | None, patterns: list[str], repo_type: str = "dataset"
+) -> Path:
+    """Download the files of ``repo`` at ``rev`` matching ``patterns`` into ``dest``, or to the Hub cache."""
     return Path(
-        snapshot_download(repo, repo_type="dataset", revision=rev, local_dir=dest, allow_patterns=patterns)
+        snapshot_download(repo, repo_type=repo_type, revision=rev, local_dir=dest, allow_patterns=patterns)
     )
 
 

@@ -68,6 +68,7 @@ def _gpu() -> bool:
 
 
 tensor = from_numpy = Tensor
+device = str
 
 
 def cat(tensors: list[Tensor], dim: int) -> Tensor:

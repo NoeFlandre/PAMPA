@@ -75,10 +75,9 @@ def test_glotlid_names_the_language(glotlid):
 
 def test_the_splitter_keeps_every_letter(models, monkeypatch):
     folder = tiny_models.sat(models / "sat")
-    load = transformers.AutoTokenizer.from_pretrained
     monkeypatch.setattr(leftovers, "SAT", str(folder))
-    # SaT reads its tokenizer from another repository, which it names itself.
-    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", lambda *_, **__: load(folder))
+    # SaT reads its tokenizer from the folder that we give it, not from the repository that it names itself.
+    monkeypatch.setattr(leftovers.hub, "snapshot", lambda *_, **__: str(folder))
     pages = ["A lake. A forest by the road.", "One sentence"]
     assert ["".join(sentences) for sentences in leftovers._sat()(pages)] == pages
 

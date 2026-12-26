@@ -108,6 +108,8 @@ def test_snapshot(tmp_path, monkeypatch):
         "local_dir": tmp_path,
         "allow_patterns": ["data/*"],
     }
+    hub.snapshot("me/m", hub.Revision("v1"), None, ["config.json"], repo_type="model")
+    assert (seen["repo_type"], seen["local_dir"]) == ("model", None)
 
 
 def test_revision_and_list_files(monkeypatch):

@@ -124,6 +124,9 @@ def texts(new: pl.LazyFrame, edits: pl.LazyFrame) -> pl.LazyFrame:
 
 SAT = "segment-any-text/sat-3l-sm"
 SAT_REVISION = "137da054051ad9f1eac42025f758db4ac9f22535"  # the upstream sentence datasets' pin
+# SaT takes its tokenizer from XLM-R, and would load whichever is online.
+XLMR, XLMR_REVISION = "FacebookAI/xlm-roberta-base", hub.Revision("e73636d4f797dec63c3081bb6ed5c7b0bb3f2089")
+XLMR_FILES = ["config.json", "sentencepiece.bpe.model", "tokenizer.json", "tokenizer_config.json"]
 
 
 def known_languages(files: Collection[str]) -> set[str]:
@@ -159,7 +162,13 @@ def _sat() -> Split:  # pragma: no cover (loads SaT, on the GPU when there is on
     import torch
     from wtpsplit import SaT
 
-    model = SaT(SAT, hub_prefix=None, from_pretrained_kwargs={"revision": SAT_REVISION})
+    tokenizer = hub.snapshot(XLMR, XLMR_REVISION, None, XLMR_FILES, repo_type="model")
+    model = SaT(
+        SAT,
+        tokenizer_name_or_path=tokenizer,
+        hub_prefix=None,
+        from_pretrained_kwargs={"revision": SAT_REVISION},
+    )
     if torch.cuda.is_available():
         model.half().to("cuda")
     return lambda pages: list(model.split(pages))

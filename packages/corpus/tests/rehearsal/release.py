@@ -13,6 +13,7 @@ import shapely
 from huggingface_hub import CommitOperationAdd
 from pampa_common.digest import sha256_text
 
+from pampa_corpus import leftovers
 from pampa_corpus.build.release import REPO
 from pampa_corpus.contracts import LICENSES
 from pampa_corpus.label import repair
@@ -195,7 +196,7 @@ def files() -> dict[str, bytes]:
 
 
 def publish(hub) -> None:
-    """The release on main and under its tags, pull request 1 with new rows, and the language identifier."""
+    """The release on main and under its tags, pull request 1 with new rows, and two small models."""
     hub.publish(REPO, files(), tags=TAGS)
     assert hub.open_pull_request(REPO) == 1
     data = new_sentences()
@@ -209,6 +210,7 @@ def publish(hub) -> None:
     hub.publish(
         models.GLOTLID_REPO, {models.GLOTLID_FILE: b"GlotLID"}, "model", tags=(models.GLOTLID_REVISION,)
     )
+    hub.publish(leftovers.XLMR, {"tokenizer.json": b"{}"}, "model", tags=(leftovers.XLMR_REVISION,))
 
 
 def publish_before_the_repair(hub) -> None:
