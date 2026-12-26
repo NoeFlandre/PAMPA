@@ -26,7 +26,7 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 GPU_GB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits -i 0 | awk '{printf "%d", $1 / 1024}')
 
 HF_TOKEN="${HF_TOKEN:-$(cat "${HF_TOKEN_PATH:-$HOME/.hf_token}")}"
-export HF_TOKEN
+export HF_TOKEN CODE_COMMIT="$COMMIT"  # the tables name it in their footers
 export HF_HOME="$LOCAL/hf" HF_HUB_DISABLE_PROGRESS_BARS=1 HF_XET_HIGH_PERFORMANCE=1
 export VLLM_CACHE_ROOT="$LOCAL/vllm" TORCHINDUCTOR_CACHE_DIR="$LOCAL/inductor" TRITON_CACHE_DIR="$LOCAL/triton"
 export XDG_CACHE_HOME="$LOCAL/xdg" PYTHONPATH="$CODE/src"

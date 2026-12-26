@@ -13,7 +13,7 @@ CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="$HOME/pampa-work"  # the site layout: pampa_photos/g5k/dispatch.py
 FAILS="$WORK/dispatch-failures"
 BASE="/tmp/pampa-dispatch-$JOB"
-mkdir -p "$HOME/pampa-logs/PAMPA-Photos" "$BASE/bin"
+mkdir -p "$HOME/pampa-logs/PAMPA-Photos" "$WORK" "$BASE/bin"
 trap 'rm -rf "$BASE"' EXIT
 frontend() { ssh -o BatchMode=yes -o ConnectTimeout=30 "$SITE.grid5000.fr" "$@"; }
 
@@ -26,7 +26,7 @@ export UV_CACHE_DIR="$BASE/uv-cache" UV_PROJECT_ENVIRONMENT="$BASE/venv" UV_LINK
 export UV_PYTHON_PREFERENCE=only-system HF_HUB_DISABLE_PROGRESS_BARS=1 PYTHONPATH="$CODE/src"
 HF_TOKEN="${HF_TOKEN:-$(cat "${HF_TOKEN_PATH:-$HOME/.hf_token}")}"
 export HF_TOKEN
-CODE_COMMIT="$(cat "$CODE/COMMIT" 2>/dev/null || echo unknown)"
+CODE_COMMIT="$(git -C "$CODE" rev-parse HEAD)"  # the workers name it in the tables they write
 export CODE_COMMIT
 "$BASE/bin/uv" sync --project "$CODE" --frozen --no-default-groups -q
 

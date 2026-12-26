@@ -23,9 +23,10 @@ export UV_CACHE_DIR="$BUILD/cache" UV_PROJECT_ENVIRONMENT="$BUILD/venv" UV_PYTHO
 tar -C "$BUILD" -cf - venv | zstd -q -T0 -3 -o "$NEW/venv.tar.zst"
 
 # The model is kept when its revision did not change, so a new environment does not download it again.
+# The new folder links to its files: a job killed here leaves the old folder whole.
 read -r MODEL_REF < "$CODE/$MODEL_FILE"
 if [ "$(cat "$ENV/model.ref" 2>/dev/null)" = "$MODEL_REF" ]; then
-    mv "$ENV/model" "$NEW/model"
+    cp -al "$ENV/model" "$NEW/model"
 else
     HF_TOKEN="${HF_TOKEN:-$(cat "${HF_TOKEN_PATH:-$HOME/.hf_token}")}"
     export HF_TOKEN
