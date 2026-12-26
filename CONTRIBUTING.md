@@ -45,11 +45,7 @@ in its `pyproject.toml`, when a file other than the one that makes it reads it.
 Code reaches the Hugging Face Hub only through `pampa_common.hub`, whose writes all go to a pull request.
 `.github/scripts/one-door.sh` checks it, and `one-door.txt` beside it lists the exceptions.
 
-There is one exception to the shared `packages/common`. The two caption environments of Photos (`packages/photos/scripts/g5k/*-env`) use a fixed
-commit of `packages/common`. When a caption worker needs something new from common, `make pinned-common` fails until
-that commit moves. Merge the change to common first, then move the commit in the pull request that uses it.
-
-Each package, Space and job environment has its own `uv.lock`, and they all give a library in the same version, so the
+Each package and Space has its own `uv.lock`, and they all give a library in the same version, so the
 shared code runs with the versions it was tested with. `make workflows` fails when two locks differ. To move a library,
 run `uv lock --upgrade-package <name>==<version>` in every folder that has it. When an engine of the GPU jobs refuses
 the common version, list the exception and its reason in `.github/scripts/library-versions.txt`. The check compares the
