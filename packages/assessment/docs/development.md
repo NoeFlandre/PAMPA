@@ -80,8 +80,10 @@ make check       # lint, type, test, crap, rehearse, docs
 
 `make mutate` runs mutmut over `src/`. Surviving mutants mean the tests do not
 pin down the behaviour. Review them (`mutmut results`) and add tests that kill them.
-It is too slow for every pull request, so the Mutation workflow runs it on `main`
-every night. `pampa_common.mutation` fails the run when
+It is too slow for every pull request, so the Mutation workflow runs it on `main`:
+every night on what changed since the last run, and on Sundays on everything. A
+mutant whose tests hang runs a second time before it counts as caught, because a
+busy machine can also make tests hang. `pampa_common.mutation` fails the run when
 the score (mutants caught over mutants run) falls below `MUTATION_FLOOR` in the
 Makefile. The floor only goes up: the gate asks to raise it once the score is a
 point above it. Protocol classes are marked `# pragma: no mutate block`: they hold
