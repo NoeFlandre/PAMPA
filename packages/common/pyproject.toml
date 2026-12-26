@@ -139,6 +139,9 @@ also_copy = ["scripts/", "shared/"]  # read by test_dispatch_job_sh.py, test_ima
 mutate_only_covered_lines = true
 # Drawing only, as in the assessment: its mutants are matplotlib arguments no test can tell apart.
 do_not_mutate = ["src/pampa_common/worldmap.py"]
+# polars' thread pool does not survive fork(): fork workers from a clean server instead.
+process_isolation = "forkserver"
+forkserver_warmup = "none"
 
 [tool.deptry]
 [tool.deptry.package_module_name_map]
