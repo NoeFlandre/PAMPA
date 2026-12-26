@@ -402,6 +402,18 @@ def test_a_part_already_written_is_not_read_again(repo, tmp_path, monkeypatch):
     assert pl.read_parquet(first)["photo_id"].to_list() == ["1"]
 
 
+def test_a_table_written_in_pieces_appears_only_when_it_is_whole(tmp_path):
+    def pieces():
+        yield pl.DataFrame({"a": [1]})
+        yield pl.DataFrame({"a": [2]})
+        assert list(tmp_path.glob("*.parquet")) == []
+        raise RuntimeError("killed")
+
+    with pytest.raises(RuntimeError):
+        explorer._write_pieces(pieces(), tmp_path / "t.parquet")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_every_part_takes_its_share_of_the_files():
     assert explorer._every(["d", "a", "c", "b"], (1, 2)) == ["b", "d"]
     assert explorer._every(["a", "b"], (0, 3)) == ["a"]
@@ -475,6 +487,14 @@ def test_cell_counts_count_every_open_photo_at_each_resolution():
     )
 
 
+def cell_means(cells: pl.DataFrame, *files: pl.DataFrame, resolutions=(4,)) -> pl.DataFrame:
+    """The means of every group of `cells` over `files` of caption vectors of 2 dimensions."""
+    means = explorer.CellMeans(*explorer.cell_groups(cells, resolutions), dims=2)
+    for file in files:
+        means.add(file.cast({"vector": pl.Array(pl.Float16, 2)}))
+    return means.frame()
+
+
 def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_resolution():
     cells = pl.DataFrame(
         {
@@ -484,18 +504,12 @@ def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_
             "cell_r2": ["d1", "d1", "d1", "d1"],
         }
     )
-    means = explorer.CellMeans(cells, dims=2, resolutions=(2, 4))
-    means.add(
-        pl.DataFrame(
-            {"platform": ["a", "a"], "photo_id": ["1", "2"], "vector": [[3.0, 0.0], [0.0, 2.0]]}
-        ).cast({"vector": pl.Array(pl.Float16, 2)})
+    frame = cell_means(
+        cells,
+        pl.DataFrame({"platform": ["a", "a"], "photo_id": ["1", "2"], "vector": [[3.0, 0.0], [0.0, 2.0]]}),
+        pl.DataFrame({"platform": ["b", "x"], "photo_id": ["3", "9"], "vector": [[0.0, 5.0], [1.0, 1.0]]}),
+        resolutions=(2, 4),
     )
-    means.add(
-        pl.DataFrame(
-            {"platform": ["b", "x"], "photo_id": ["3", "9"], "vector": [[0.0, 5.0], [1.0, 1.0]]}
-        ).cast({"vector": pl.Array(pl.Float16, 2)})
-    )
-    frame = means.frame()
     assert frame.schema == pl.Schema(
         {
             "resolution": pl.UInt8,
@@ -516,13 +530,8 @@ def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_
 def test_cell_means_skip_a_file_with_none_of_the_photos():
     # Found by Hypothesis: a file of photos left out (not open, not located) has no vector to add.
     cells = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "cell": ["c1"]})
-    means = explorer.CellMeans(cells, dims=2, resolutions=(4,))
-    means.add(
-        pl.DataFrame({"platform": ["x"], "photo_id": ["9"], "vector": [[1.0, 1.0]]}).cast(
-            {"vector": pl.Array(pl.Float16, 2)}
-        )
-    )
-    assert means.frame().is_empty()
+    other = pl.DataFrame({"platform": ["x"], "photo_id": ["9"], "vector": [[1.0, 1.0]]})
+    assert cell_means(cells, other).is_empty()
 
 
 def test_photo_cells_give_each_open_located_stored_photo_its_cell_at_every_resolution():
@@ -605,7 +614,7 @@ def test_local_means_read_the_downloaded_index_and_caption_embeddings_of_both_mo
                 "shard": ["s"] * 2,
             }
         ).cast({"vector": pl.Array(pl.Float32, 2)}).write_parquet(folder / "shards-00000-00001.parquet")
-    frame = explorer.local_means(tmp_path, dims=2, resolutions=(4,))
+    frame = pl.concat(explorer.local_means(tmp_path, dims=2, resolutions=(4,)))
     rows = {row["cell"]: row for row in frame.iter_rows(named=True)}
     paris, south = h3.latlng_to_cell(48.85, 2.35, 4), h3.latlng_to_cell(-30.0, 2.35, 4)
     assert set(rows) == {paris, south}
@@ -701,7 +710,7 @@ def test_the_means_step_reads_a_copy_of_the_revision_and_deletes_it(tmp_path, mo
         return local
 
     monkeypatch.setattr(explorer.hub, "download_folders", download)
-    monkeypatch.setattr(explorer, "local_means", lambda local: pl.DataFrame({"read": [str(local)]}))
+    monkeypatch.setattr(explorer, "local_means", lambda local: iter([pl.DataFrame({"read": [str(local)]})]))
     options = explorer.Options(revision=REV, out=tmp_path / "out")
     explorer.STEPS["means"](cast("HfApi", object()), cast("HubFs", object()), options, (0, 1))
     local = tmp_path / "work" / "means-hub"
@@ -747,6 +756,27 @@ def test_a_photo_with_a_missing_caption_is_left_out_of_the_sample(tmp_path):
     assert pl.read_parquet(tmp_path / "photos.parquet")["photo_id"].to_list() == ["0"]
 
 
+@pytest.mark.parametrize("at_once", [1, 2, 3])
+def test_local_means_are_the_same_whatever_number_of_groups_is_summed_at_once(tmp_path, monkeypatch, at_once):
+    ids = [str(i) for i in range(6)]
+    (tmp_path / "index").mkdir()
+    places = index_rows(
+        photo_id=ids, lat=[1.0, 1.0, 20.0, 40.0, 40.0, 60.0], platform=["flickr", "wildobs"] * 3
+    )
+    places.write_parquet(tmp_path / "index" / "part-00000.parquet")
+    (tmp_path / "caption_embeddings").mkdir()
+    vectors = pl.Series(np.random.default_rng(0).normal(size=(6, 3)), dtype=pl.Array(pl.Float64, 3))
+    for part in range(2):
+        mine = places.select(explorer.KEYS).with_columns(vector=vectors).gather_every(2, offset=part)
+        mine.write_parquet(tmp_path / "caption_embeddings" / f"{part}.parquet")
+    whole = pl.concat(explorer.local_means(tmp_path, dims=3, resolutions=(2, 4)))
+    monkeypatch.setattr(explorer, "MEANS_GROUPS", at_once)
+    pieces = list(explorer.local_means(tmp_path, dims=3, resolutions=(2, 4)))
+    assert len(pieces) == -(-whole.height // at_once)
+    assert whole["photos"].sum() == 12
+    assert pl.concat(pieces).equals(whole)
+
+
 def test_cell_counts_without_any_open_photo_keep_their_columns():
     counts = explorer.cell_counts(index_rows(status=["http_404"]), resolutions=(4,))
     assert counts.is_empty()
@@ -756,13 +786,8 @@ def test_cell_counts_without_any_open_photo_keep_their_columns():
 
 def test_cell_means_bring_short_vectors_to_unit_length_too():
     cells = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "cell": ["c1"]})
-    means = explorer.CellMeans(cells, dims=2, resolutions=(4,))
-    means.add(
-        pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "vector": [[0.25, 0.0]]}).cast(
-            {"vector": pl.Array(pl.Float16, 2)}
-        )
-    )
-    assert means.frame()["vector"].to_list() == [[1.0, 0.0]]
+    short = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "vector": [[0.25, 0.0]]})
+    assert cell_means(cells, short)["vector"].to_list() == [[1.0, 0.0]]
 
 
 def test_local_means_read_only_the_columns_they_need_of_each_index_part(tmp_path):
@@ -771,4 +796,4 @@ def test_local_means_read_only_the_columns_they_need_of_each_index_part(tmp_path
     index_rows(photo_id=["2"]).with_columns(pl.col("lat").cast(pl.Float32), url=pl.lit("x")).write_parquet(
         tmp_path / "index" / "part-00001.parquet"
     )
-    assert explorer.local_means(tmp_path, dims=2, resolutions=(4,)).is_empty()  # no caption vector
+    assert pl.concat(explorer.local_means(tmp_path, dims=2, resolutions=(4,))).is_empty()  # no caption vector
