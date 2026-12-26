@@ -72,13 +72,13 @@ def mismatches(segments: pl.DataFrame, published: pl.LazyFrame) -> pl.DataFrame:
     return distinct.join(segments.select(columns), on=columns, how="anti")
 
 
-def _published(scratch: Path) -> pl.LazyFrame:  # pragma: no cover (downloads from the Hub)
+def _published(scratch: Path) -> pl.LazyFrame:
     rev = hub.revision(REPO)
     hub.snapshot(REPO, rev, scratch / "hub", [f"{FOLDER}/scores/**"])
     return results.read_scores(scratch / "hub" / FOLDER / "scores", columns=None)
 
 
-def plan(scratch: Path, bucket: Bucket | None = None) -> dict[str, int]:  # pragma: no cover (Hub and bucket)
+def plan(scratch: Path, bucket: Bucket | None = None) -> dict[str, int]:
     """Check the test sets against the published segments, then upload every model's work shards.
 
     Returns the segments planned per model. Planning twice plans nothing new: shards already in the bucket
@@ -131,9 +131,7 @@ def _neural() -> dict[str, bool]:
     return dict(zip(languages["corpus_lang"], languages["neural"], strict=True))
 
 
-def translate(  # pragma: no cover (GPU job)
-    name: str, scratch: Path, offset: int, budget_s: float, nllb: Path | None = None
-) -> int:
+def translate(name: str, scratch: Path, offset: int, budget_s: float, nllb: Path | None = None) -> int:
     """Translate ``name``'s work shards until none is left or ``budget_s`` runs out. Returns how many.
 
     ``nllb``: NLLB converted for CTranslate2, for the NLLB model.
@@ -217,7 +215,7 @@ def write_scores(rows: pl.DataFrame, out: Path) -> list[Path]:
     return written
 
 
-def assemble(scratch: Path, out: Path) -> str:  # pragma: no cover (Hub and bucket)
+def assemble(scratch: Path, out: Path) -> str:
     """Join the kept published rows and the new scored ones into ``out``, with the card and its figure.
 
     Then propose ``out`` as a pull request of the PAMPA Corpus, its ``benchmarks/translation/`` replaced.

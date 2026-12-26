@@ -46,6 +46,9 @@ other and with the card: sentences, labels, polygons, places, texts, Explorer fi
 * **The two explorers share code**: `space/explorer_base/` holds links to `packages/common/shared/explorer_base/`
   (the layout, the events, the map, the style). A change there changes both Spaces, and needs one pull request
   on each. A new shared file needs a link in each Space.
+* **Commands** (`tests/commands/`): the commands run from start to finish on a tiny
+  Corpus, with a fake Hugging Face on disk (`common/shared/rehearsal/in_process.py`) and stand-ins for the model
+  libraries: translate, embed, label, repair, benchmark, maps, card and explorer.
 * **Smoke test** (`space/tests/test_smoke.py`): the Space serves the page on a local port and answers a click on
   a map cell.
 * **Browser tests** (`space/tests/test_browser.py`): a robot visitor uses the whole explorer in Chromium, at

@@ -48,7 +48,7 @@ class Llm(Protocol):
         ...
 
 
-def engine(model: Model, gpus: int = 1) -> Llm:  # pragma: no cover (needs a GPU)
+def engine(model: Model, gpus: int = 1) -> Llm:
     """The model on vLLM, with its settings, split over ``gpus`` GPUs by tensor parallelism."""
     from vllm import LLM
 
@@ -65,7 +65,7 @@ def engine(model: Model, gpus: int = 1) -> Llm:  # pragma: no cover (needs a GPU
     )
 
 
-def _greedy(budget: int, stop: tuple[str, ...]) -> Any:  # noqa: ANN401  # pragma: no cover (needs vLLM)
+def _greedy(budget: int, stop: tuple[str, ...]) -> Any:  # noqa: ANN401
     from vllm import SamplingParams
 
     return SamplingParams(temperature=0.0, max_tokens=budget, stop=list(stop) or None)

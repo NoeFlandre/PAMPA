@@ -259,7 +259,7 @@ def mine[T](items: Sequence[T], index: int, count: int) -> list[T]:
 SHARD_KINDS = {"lfm25": ("lfm25",), "gemma4": ("gemma4", "gemma4-reread")}
 
 
-def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:  # pragma: no cover
+def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
     """One GPU job: label a shard of LFM2.5's failed texts in round ``key``, staged in the pull request."""
     names = {kind: staged_name(kind, index, count) for kind in SHARD_KINDS[key]}
     if set(names.values()) <= hub.list_files(REPO, hub.Revision(f"refs/pr/{pr}")):
@@ -276,7 +276,7 @@ def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:  # 
     hub.add_to_pr(REPO, pr, files, f"Repair {key} shard {index}")
 
 
-def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path) -> None:  # pragma: no cover
+def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path) -> None:
     """Shard ``index`` of ``count``, after the shards: label again what no staged verdict decides."""
     revision = hub.Revision(f"refs/pr/{pr}")
     names = {key: staged_name(f"{key}-residual", index, count) for key in keys}
@@ -324,13 +324,13 @@ def staged(folder: Path, kinds: Sequence[str]) -> pl.LazyFrame:
     return best(pl.concat([part.select("text_sha256", "decision", "failure", "answer") for part in parts]))
 
 
-def parquet_files(repo: str, rev: str, folder: str) -> list[str]:  # pragma: no cover
+def parquet_files(repo: str, rev: str, folder: str) -> list[str]:
     """The Parquet files under ``folder`` of the dataset ``repo`` at ``rev``, sorted."""
     files = hub.list_files(repo, hub.Revision(rev))
     return sorted(f for f in files if f.startswith(folder) and f.endswith(".parquet"))
 
 
-def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path) -> Path:  # pragma: no cover
+def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path) -> Path:
     """Gemma's outputs in this shard's raw files, read again: those not answered after thinking."""
     files = parquet_files(REPO, corpus, f"{attach.folder(ROUNDS['gemma4'].name)}/raw/")
     parts = [pl.DataFrame(schema=REREAD)]
@@ -344,7 +344,7 @@ def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path)
     return out
 
 
-def work_on_gpu(rnd: Round, todo_path: Path, out: Path) -> int:  # pragma: no cover
+def work_on_gpu(rnd: Round, todo_path: Path, out: Path) -> int:
     """``work`` with the round's SGLang engine and chat template; GPU memory is released at the end."""
     encode = tokenizer.chat_encoder(rnd.model, rnd.revision, rnd.template)
     engine = SGLangEngine(rnd.engine, rnd.sampling)
@@ -393,7 +393,7 @@ def benchmark(
     limit: int | None = None,
     running: int | None = config.MAX_RUNNING_REQUESTS,
     draft: bool = False,
-) -> dict[str, Any]:  # pragma: no cover
+) -> dict[str, Any]:
     """Label the benchmark (or LFM2.5's cut items) in each mode of ``keys``; report the scores (GPU job).
 
     For the speed canary (#149): only the first ``limit`` items by hash, ``running`` requests at once

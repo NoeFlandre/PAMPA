@@ -117,9 +117,7 @@ def sentence_shards(data: pl.LazyFrame, vectors: Path, scratch: Path) -> tuple[l
     return landuse, aligned(translations(data, scratch), english, scratch / "translated")
 
 
-def compute(
-    pr: int, scratch: Path, work: Path, bucket: Bucket
-) -> None:  # pragma: no cover (Grid'5000 CPU job)
+def compute(pr: int, scratch: Path, work: Path, bucket: Bucket) -> None:
     """Compute the PCA of pull request ``pr``'s embeddings, at its places, and upload it to the bucket."""
     bucket.create()
     rev = hub.pull_request_revision(REPO, pr)
@@ -155,9 +153,7 @@ def _fetch_counted(release: str, out: Path, work: Path) -> None:
     (work / report.VECTOR_COUNTS).write_text(json.dumps(counts))
 
 
-def propose(
-    release: str, out: Path, work: Path, bucket: Bucket
-) -> str:  # pragma: no cover (Grid'5000 CPU job)
+def propose(release: str, out: Path, work: Path, bucket: Bucket) -> str:
     """The card of ``release`` with the maps, and a pull request with only the figures and the card."""
     _fetch_counted(release, out, work)
     fetch_themes(work, bucket)
@@ -166,7 +162,7 @@ def propose(
     return hub.propose(out, REPO, PR_TITLE, drop)
 
 
-def render(pr: int, out: Path, work: Path, bucket: Bucket) -> None:  # pragma: no cover (Grid'5000 CPU job)
+def render(pr: int, out: Path, work: Path, bucket: Bucket) -> None:
     """The card of pull request ``pr``, with the maps in the bucket, committed to it with its figures."""
     ref = f"refs/pr/{pr}"
     _fetch_counted(ref, out, work)

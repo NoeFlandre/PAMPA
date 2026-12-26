@@ -47,22 +47,18 @@ def plan_unit(unit: str, rev: hub.Revision, bucket: Bucket, scratch: Path, ident
 _IDENTIFY: Callable[[list[str]], tuple[list[str], list[float]]] | None = None
 
 
-def _init_identify() -> None:  # pragma: no cover (loads GlotLID in a worker process)
+def _init_identify() -> None:
     global _IDENTIFY  # noqa: PLW0603  one GlotLID per worker process, loaded by the pool's initializer
     _IDENTIFY = models.GlotLid().predict
 
 
-def _plan_in_process(
-    unit: str, rev: hub.Revision, scratch: Path
-) -> None:  # pragma: no cover (worker process)
+def _plan_in_process(unit: str, rev: hub.Revision, scratch: Path) -> None:
     if _IDENTIFY is None:
         raise RuntimeError("the worker process was started without _init_identify")
     plan_unit(unit, rev, Bucket(), scratch, _IDENTIFY)
 
 
-def plan_all(
-    scratch: Path, workers: int, only: list[str] | None, rev: hub.Revision
-) -> None:  # pragma: no cover
+def plan_all(scratch: Path, workers: int, only: list[str] | None, rev: hub.Revision) -> None:
     """Plan every unit at ``rev`` (or ``only`` those), ``workers`` at a time (Grid'5000 CPU job).
 
     Rows already translated are not planned again.
@@ -91,7 +87,7 @@ def fetch_model(bucket: Bucket, scratch: Path) -> Path:
     return folder
 
 
-def translate(scratch: Path, offset: int, budget_s: float) -> int:  # pragma: no cover (GPU job)
+def translate(scratch: Path, offset: int, budget_s: float) -> int:
     """Translate work shards on the GPU until none is left or ``budget_s`` runs out; return how many."""
     bucket = Bucket()
     engine = models.Nllb(fetch_model(bucket, scratch))
