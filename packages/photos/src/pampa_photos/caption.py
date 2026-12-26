@@ -276,20 +276,17 @@ def _wants_more(batch: Batch, photos: int) -> bool:
     return len(batch) < MAX_SHARDS_PER_BATCH and _photos(batch) < photos
 
 
-def _claim_one(site: WorkSite, job: str, fs: HubFs, batch: Batch) -> bool:
-    """Claim one shard and add its decoded photos to `batch`; False when the queue is empty.
+def _read(site: WorkSite, job: str, fs: HubFs, item: str, batch: Batch) -> None:
+    """Add the decoded photos of a claimed shard to `batch`.
 
-    A shard that cannot be read goes back to the queue with the others of the batch, and the error is raised.
+    When it cannot be read, the others go back to the queue and the error is raised: it alone is blamed
+    (`pampa_common.dispatch.guard`).
     """
-    item = site.claim(job)
-    if item is None:
-        return False
     try:
         batch.append((item, prepare(read_shard(fs, item))))
     except Exception:
-        _release(site, job, [*batch, (item, [])])
+        _release(site, job, batch)
         raise
-    return True
 
 
 def _fetch(site: WorkSite, job: str, fs: HubFs, photos: int) -> Batch:
@@ -298,8 +295,10 @@ def _fetch(site: WorkSite, job: str, fs: HubFs, photos: int) -> Batch:
     At most MAX_SHARDS_PER_BATCH shards; an empty batch when the queue is empty.
     """
     batch: Batch = []
-    while _wants_more(batch, photos) and _claim_one(site, job, fs, batch):
-        pass
+    for item in site.claims(job):
+        _read(site, job, fs, item, batch)
+        if not _wants_more(batch, photos):
+            break
     return batch
 
 
@@ -359,13 +358,16 @@ class _Feed:
         self.pending = self._claim() if shards.budget_left(self.deadline) else None
 
     def next(self) -> Batch:
+        if self.pending is not None and not shards.budget_left(self.deadline):
+            self.drop()
         pending, self.pending = self.pending, None
-        if pending is None:
-            return []
-        if not shards.budget_left(self.deadline):
-            _release(self.site, self.job, pending.result())
-            return []
-        return self._wait(pending)
+        return [] if pending is None else self._wait(pending)
+
+    def drop(self) -> None:
+        """Give back the batch claimed ahead, if any."""
+        if self.pending is not None:
+            _release(self.site, self.job, self.pending.result())
+            self.pending = None
 
 
 def work(
@@ -391,7 +393,11 @@ def work(
         batch = feed.first()
         while batch:
             feed.ahead()
-            done += _finish(site, job, captioner, batch, settings)
+            try:
+                done += _finish(site, job, captioner, batch, settings)
+            except Exception:
+                feed.drop()  # the shards claimed ahead have nothing to do with it
+                raise
             batch = feed.next()
     return done
 

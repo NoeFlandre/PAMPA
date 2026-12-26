@@ -39,6 +39,7 @@ PUBLISH_S = 600
 COMMIT_FILES = 1000
 WALLTIME = timedelta(hours=4)
 WORKER_MARGIN_MIN = 20  # a worker starts no shard in the last minutes of its walltime
+PREPARE_GB = 20.0  # the virtualenv and the model files of one captioner
 CODE = "pampa"  # the checkout of this package in each home
 ROOT = "pampa-work"
 LOGS = "pampa-logs/PAMPA-Photos"  # every PAMPA package logs under ~/pampa-logs/<name>
@@ -147,6 +148,7 @@ def project(profile: Profile, version: str, code_commit: str) -> Project:
         worker=worker,
         prepare=f"bash {profile.prepare} {version} {profile.name}",
         version=version,
+        prepare_gb=PREPARE_GB,
     )
 
 
