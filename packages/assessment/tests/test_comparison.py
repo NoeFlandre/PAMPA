@@ -9,14 +9,10 @@ from pampa_common.skeleton import missing_legends
 from pampa_assessment import settings
 from pampa_assessment.comparison import (
     Variant,
-    best_k,
     render_comparison,
-    splice_section,
 )
 from pampa_assessment.comparison.headline import best_pools
-from pampa_assessment.comparison.results import results_exhibit
 from pampa_assessment.configs import TAGS
-from pampa_assessment.knn import CARD_K
 from pampa_assessment.legend import Legend
 from pampa_assessment.scoring import score_prefixes, summarize
 from support import configs_of, knn_results, make_results, place_results
@@ -86,21 +82,6 @@ def test_card_ends_with_limitations_licence_changelog_and_citation(legend: Legen
     assert "@misc{flandre2026pampaassessment," in text
 
 
-def full_cell(variant: Variant, column: str, level: int) -> str:
-    """Return a full-run score as the card shows it: value and 95% interval."""
-    full = variant.metrics.filter(pl.col("prefix") == 3, pl.col("level") == level)
-    row = full.to_dicts()[0]
-    return f"{row[column]:.3f} [{row[f'{column}_low']:.3f}, {row[f'{column}_high']:.3f}]"
-
-
-def cells(variant: Variant, prefix: str = "") -> str:
-    return " | ".join(
-        full_cell(variant, f"{prefix}{metric}_f1", level)
-        for metric in ("micro", "macro")
-        for level in (1, 2, 3)
-    )
-
-
 def test_a_pool_without_neighbours_has_no_neighbour_rows(legend: Legend) -> None:
     yes = replace(make_variant(legend, "yes", 10), knn=None, places=None)
     assert "Nearest neighbours, k=" not in render_comparison([yes])
@@ -115,15 +96,6 @@ def test_the_best_pools_leave_out_the_matched_control_pools(legend: Legend) -> N
     )
 
     assert best_pools([yes, matched]) == [("EUNIS habitats, corpus sentences", yes)]
-
-
-def test_a_section_is_spliced_before_any_anchor() -> None:
-    card = "# Card\n\n## Results\n\nx\n\n## Files\n\ny\n"
-
-    spliced = splice_section(card, "## Notes\n\nz\n\n", "Files")
-
-    assert spliced.index("## Notes") < spliced.index("## Files")
-    assert splice_section(spliced, "## Notes\n\nw\n\n", "Files") == (spliced.replace("z", "w"))
 
 
 def test_the_card_has_a_size(legend: Legend) -> None:
@@ -155,46 +127,3 @@ def test_root_card_changelog_lists_every_hub_tag_newest_first(legend: Legend) ->
     ]
 
     assert tags == ["v2.2", "v2.1", "v2.0", "v1.4", "v1.3", "v1.2", "v1.1", "v1.0"]
-
-
-def test_the_results_table_gives_micro_and_macro_f1_at_every_level(legend: Legend) -> None:
-    yes = make_variant(legend, "yes", 10)
-    text = results_exhibit([yes])
-    assert "| Pool | Method | Micro F1, L1 | Micro F1, L2 | Micro F1, L3 | Macro F1, L1 |" in text
-    assert "L1 to L3 are the levels of the class tree" in text
-    assert f"| LFM2.5-2.6B, describes land use | Language model | {cells(yes)} |" in text
-    assert f"|  | Baseline: most common class | {cells(yes, 'baseline_')} |" in text
-
-
-def test_the_results_table_adds_the_nearest_neighbours_of_a_pool(legend: Legend) -> None:
-    text = results_exhibit([make_variant(legend, "yes", 10)])
-    assert f"|  | Nearest neighbours, k={CARD_K} | 0.100 | 0.200 | 0.300 | 0.010 | 0.020 | 0.030 |" in text
-    assert (
-        f"|  | Nearest neighbours per place, k={CARD_K} | 0.350 | 0.450 | 0.550 | 0.010 | 0.020 | 0.030 |"
-        in text
-    )
-    assert "|  | Baseline on the neighbour test | 0.300 | 0.300 | 0.300 | 0.030 | 0.030 | 0.030 |" in text
-    assert "k = 25, fixed in advance" in text
-
-
-def test_a_one_level_eval_without_neighbours_or_places_has_two_rows(legend: Legend) -> None:
-    photos = replace(
-        make_variant(legend, "photos", 50),
-        places=None,
-        folder="worldcover/photos/gemma4/",
-        task="worldcover",
-        unit="photo",
-        captioner="gemma4",
-    )
-    text = results_exhibit([photos])
-    assert "| Pool | Method | Micro F1 | Macro F1 |" in text
-    assert f"|  | Nearest neighbours, k={CARD_K} | 0.100 | 0.010 |" in text
-    assert "per place" not in text
-    assert "L1 to" not in text
-    assert "Nearest neighbours" not in results_exhibit([replace(photos, knn=None)])
-
-
-def test_best_k_is_the_k_with_the_best_level_one_micro_f1_the_smallest_on_a_tie() -> None:
-    metrics = pl.DataFrame({"k": [1, 5, 10, 10], "level": [1, 1, 1, 2], "micro_f1": [0.4, 0.5, 0.5, 0.9]})
-
-    assert best_k(metrics) == 5

@@ -11,7 +11,7 @@
 - ``knn``: experiment 2, split by region, search neighbours on one GPU, vote and score.
 - ``knn-places``: experiment 3, the same per place (all its sentences pooled).
 - ``knn-geo``: the location-only baseline of experiments 2 and 3, published (CPU job).
-- ``location-card``: compare it with the text, and put the gaps into the root card.
+- ``location-gap``: compare it with the text, one table per pool.
 - ``fetch``: download a pool's published answers, to rebuild its card from them.
 - ``finalize``: score the results and write the dataset card.
 - ``publish``: push the answers, metrics and card to the Hub in one commit.
@@ -20,7 +20,6 @@
   from the pools already on the Hub, as a pull request; the root card's text is kept.
 - ``crosscheck``: check that a release's tables agree with each other and with its card.
 - ``folder-cards``: rewrite every pool folder's short card from the Hub, as a pull request.
-- ``card-translated``: splice the translated runs' section into the live root card.
 
 ``pampa-assessment --help`` lists the commands, and ``<command> --help`` their options.
 Exit codes: 0 the command finished; 1 it failed (the traceback is in the job log);
@@ -57,10 +56,8 @@ from pampa_assessment.cli.options import (
     Workers,
 )
 from pampa_assessment.cli.prepare import POOL_COLUMNS, Runs, Translation
-from pampa_assessment.cli.runs import CARD_ATTEMPTS
 
 __all__ = [
-    "CARD_ATTEMPTS",
     "CYCLE_SECONDS",
     "IDLE_MINUTES",
     "POOL_COLUMNS",

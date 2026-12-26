@@ -20,10 +20,6 @@ if TYPE_CHECKING:
     from pampa_assessment.scoring import Summary
 
 
-# Levels each task is scored at: EUNIS is a three-level tree, WorldCover is flat.
-LEVELS = {"eunis": (1, 2, 3), "worldcover": (1,)}
-
-
 @dataclass(frozen=True)
 class Variant:
     """One pool's run: what the root card reads from it.
@@ -137,12 +133,6 @@ def compared_row(pool: Variant) -> dict[str, Any]:
 def level_one(pool: Variant, column: str) -> float:
     """Return one of the model's level-1 scores on the pool's whole sample."""
     return float(level_one_row(pool)[column])
-
-
-def best_k(metrics: pl.DataFrame) -> int:
-    """Return the k with the best micro F1 at level 1, the smallest on a tie."""
-    level_one = metrics.filter(pl.col("level") == 1)
-    return int(level_one.sort(["micro_f1", "k"], descending=[True, False])["k"][0])
 
 
 def rows_at_k(metrics: pl.DataFrame, k: int) -> pl.DataFrame:

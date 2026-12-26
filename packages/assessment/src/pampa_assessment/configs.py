@@ -213,12 +213,3 @@ def _entry(name: str, paths: list[str], *, default: bool) -> str:
     listed = "".join(f"  - {path}\n" for path in paths)
     marked = "  default: true\n" if default else ""
     return f"- config_name: {name}\n  data_files:\n{listed}{marked}"
-
-
-def with_configs(card: str, configs: str) -> str:
-    """Return a card whose config list is ``configs`` alone."""
-    return _CONFIG_LIST.sub(lambda _: f"configs:\n{configs}", card, count=1)
-
-
-# The front matter's config list: its key, then every line of its entries.
-_CONFIG_LIST = re.compile(r"^configs:\n(?:(?:- |  ).*\n)*", re.MULTILINE)

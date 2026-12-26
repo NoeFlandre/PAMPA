@@ -12,6 +12,7 @@ from pampa_assessment.card import (
     WORLDCOVER_RECORD,
     columns_table,
     exhibit,
+    folded,
     front_matter,
     markdown_table,
 )
@@ -19,7 +20,6 @@ from pampa_assessment.comparison.figures import BY_K_FIGURE, HELD_OUT_FIGURE, TE
 from pampa_assessment.comparison.folders import folder_files
 from pampa_assessment.comparison.headline import best_pools, takeaways, text_takeaways
 from pampa_assessment.comparison.pools import compared_row, name_of, paired_row
-from pampa_assessment.comparison.splicing import folded
 from pampa_assessment.configs import listing
 from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
 from pampa_assessment.knn import CARD_K, KS, SPLIT_RESOLUTION, TEST_SHARE, VOTE_SHARE

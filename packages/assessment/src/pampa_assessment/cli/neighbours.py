@@ -44,21 +44,16 @@ from pampa_assessment.legend import Legend, load_legend
 from pampa_assessment.location import (
     compare_pools,
     location_inputs,
-    location_section,
     run_located,
     sphere_vectors,
 )
 from pampa_assessment.places import run_places
-from pampa_assessment.publish import comparison_operations
 from pampa_assessment.record import RunRecord
 from pampa_assessment.root_card import (
     ROOT_POOLS,
 )
 from pampa_assessment.scoring import top_languages
 from pampa_assessment.search import GpuNearest
-from pampa_assessment.translated_card import (
-    splice,
-)
 
 app = typer.Typer()
 # The run's 100,000-text sample: every nearest-neighbour method tests and trains on it alone.
@@ -181,24 +176,6 @@ def _knn_geo(
         CommitOperationAdd(f"{pool}/{path.relative_to(root).as_posix()}", str(path)) for path in written
     ]
     say(commit_to_hub(uploads, f"Location-only nearest neighbours of {pool}", pr=pr))
-
-
-@app.command(
-    "location-card", help="Compare the location-only baseline with the text and add it to the root card"
-)
-def _location_card(snapshot: Snapshot, pr: PullRequest = None) -> None:  # pragma: no cover
-    head = snapshot_head(snapshot, location_inputs(ROOT_POOLS), pr)
-    pools, written = compare_pools(snapshot, ROOT_POOLS, load_legends(snapshot))
-    readme = (snapshot / "README.md").read_text(encoding="utf-8")
-    card = splice(readme, location_section(pools))
-    say(
-        commit_to_hub(
-            [*uploads_of(written, snapshot), *comparison_operations(card)],
-            "Add the location-only baseline and its gaps to the root card",
-            parent=head,
-            pr=pr,
-        )
-    )
 
 
 @app.command(

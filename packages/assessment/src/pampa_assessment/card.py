@@ -185,6 +185,11 @@ def exhibit(intro: str, body: str, caption: str) -> str:
     return f"{intro}\n\n{body.strip()}\n\n*{kind}: {caption}*"
 
 
+def folded(summary: str, body: str) -> str:
+    """Return ``body`` folded under a ``summary`` line the reader clicks to open."""
+    return f"<details>\n<summary>{summary}</summary>\n\n{body.strip()}\n\n</details>\n"
+
+
 def scored(row: Mapping[str, Any], column: str) -> str:
     """Return a score to three decimals, then its 95% interval when the row has one."""
     value = f"{row[column]:.3f}"

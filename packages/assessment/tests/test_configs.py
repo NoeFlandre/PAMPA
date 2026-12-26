@@ -14,7 +14,6 @@ from pampa_assessment.configs import (
     method_tables,
     tagged,
     tagged_operations,
-    with_configs,
 )
 from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
 from pampa_assessment.embedding import MODEL_REVISION as EMBEDDING_REVISION
@@ -151,12 +150,6 @@ def test_listing_without_results_makes_the_answers_the_default() -> None:
 
 def test_listing_without_listed_tables_is_empty() -> None:
     assert listing(["README.md", "eunis/sentences/translated/lfm25/llm/predictions.parquet"]) == ""
-
-
-def test_with_configs_replaces_the_whole_config_list() -> None:
-    card = "---\nconfigs:\n- config_name: old\n  data_files: a/*.parquet\nlicense: mit\n---\n# Card\n"
-    new = "- config_name: results\n  data_files:\n  - results/metrics.parquet\n"
-    assert with_configs(card, new) == f"---\nconfigs:\n{new}license: mit\n---\n# Card\n"
 
 
 def test_tagged_operations_tag_the_uploads_of_listed_tables_only(tmp_path: Path) -> None:
