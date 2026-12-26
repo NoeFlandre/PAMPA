@@ -1,4 +1,4 @@
-MUTATION_FLOOR := 0.95
+MUTATION_FLOOR := 0.96
 CLI := pampa_corpus
 DATASET := NoeFlandre/PAMPA-Corpus
 SKELETON := src/pampa_corpus/publish/templates/card.skeleton
