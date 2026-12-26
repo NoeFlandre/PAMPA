@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import date
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import yaml
 from fakes import FakeHub
 from pampa_common.skeleton import changes, missing_legends, skeleton
 from tables import card_index
+from test_card_landscape import SCORES, THRESHOLDS
 
 from pampa_photos import caption, card, layout, stac
 from pampa_photos import hub as hub_module
@@ -543,6 +545,29 @@ def test_the_caption_settings_table_names_the_revisions_and_budgets_the_captione
     assert f"{caption.IMAGE_BUDGET} visual tokens per photo |" in template
     assert f"| new tokens | {caption.MAX_NEW_TOKENS:,} |" in template
     assert "4,096-token budget" not in template
+
+
+SNAPSHOT = Path(__file__).parent / "golden" / "card.md"
+
+
+def test_the_whole_card_is_unchanged():
+    """The real template with every table filled. Rewrite with ``GOLDEN_UPDATE=1`` after a review."""
+    lengths = card.caption_lengths(CAPTIONS.lazy()).collect()
+    text = card.render(
+        INDEX,
+        (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8"),
+        DAY,
+        shape=SHAPE.with_columns(null_island=pl.Series([True, None, False])),
+        scores=SCORES,
+        thresholds=THRESHOLDS,
+        captioned={"flickr/shard-00000.parquet"},
+        lengths=lengths,
+        lfm_lengths=lengths.head(2),
+        agreement=AGREEMENT,
+    )
+    if os.environ.get("GOLDEN_UPDATE"):
+        SNAPSHOT.write_text(text, encoding="utf-8")
+    assert text == SNAPSHOT.read_text(encoding="utf-8")
 
 
 def test_the_citation_names_the_seven_authors_in_order():

@@ -17,10 +17,12 @@ from pampa_assessment.card import (
     render_worldcover_card,
 )
 from pampa_assessment.comparison import Variant, render_comparison
+from pampa_assessment.folder_readme import folder_readme
 from pampa_assessment.legend import Legend
 from pampa_assessment.scoring import score_prefixes, summarize
 from support import full_card, make_results
 from test_comparison import make_variant
+from test_folder_readme import FILES, pool
 
 GOLDEN = Path(__file__).parent / "golden"
 
@@ -80,6 +82,10 @@ def _root_pools(legend: Legend) -> list[Variant]:
 
 def test_root_card_is_unchanged(legend: Legend) -> None:
     check_golden("card_root.md", render_comparison(_root_pools(legend), ["A run still to come"]))
+
+
+def test_folder_card_is_unchanged() -> None:
+    check_golden("card_folder.md", folder_readme(pool(), FILES))
 
 
 def test_every_table_and_figure_of_the_root_card_has_a_legend(legend: Legend) -> None:
