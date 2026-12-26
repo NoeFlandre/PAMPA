@@ -7,11 +7,10 @@ from typing import TYPE_CHECKING
 from pampa_common.card import table
 from pampa_common.layout import glossary
 
-from pampa_assessment import settings
+from pampa_assessment import settings, tables
 from pampa_assessment.card import (
     LEGEND_RECORD,
     WORLDCOVER_RECORD,
-    columns_table,
     exhibit,
     folded,
     front_matter,
@@ -253,7 +252,7 @@ def _structure() -> str:
         "Data fields",
         exhibit(
             "The columns of the `llm_predictions` config:",
-            columns_table(),
+            tables.DATASET.card_tables[0],
             "one row per column or group of columns, with what it holds.",
         ),
     )

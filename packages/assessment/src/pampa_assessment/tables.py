@@ -1,0 +1,187 @@
+"""The one description of the assessment tables: every config of the root card, column by column.
+
+The nightly card check, the card's column table and ``docs/tables.md`` all read ``DATASET`` (see
+``pampa_common.tables``). A new column is described here first.
+"""
+
+from __future__ import annotations
+
+from pampa_common.tables import Column, Dataset, Field, Table, card_table
+
+# The columns of the language model's answers, as the card shows them.
+ANSWER_FIELDS = (
+    Field("Sentence id in the source corpus", Column("id", "string", required=True)),
+    Field("The sentence given to the model", Column("text", "string", required=True)),
+    Field("Region of the source corpus", Column("region", "string", required=True)),
+    Field("OpenStreetMap polygon the sentence describes", Column("polygon_id", "string", required=True)),
+    Field("H3 cell (resolution 5) used for sampling", Column("cell", "string", required=True)),
+    Field("Latitude of the place", Column("lat", "float64", required=True)),
+    Field("Longitude of the place", Column("lon", "float64", required=True)),
+    Field("Sampling round of the sentence in its cell", Column("round", "int64", required=True)),
+    Field("Position in the sampling order (0 to 99,999)", Column("position", "int64", required=True)),
+    Field("True classes, as EUNIS map codes", Column("gold_codes", "list[int64]", required=True)),
+    Field("True classes, as EUNIS identifiers", Column("gold_identifiers", "list[string]", required=True)),
+    Field("Full model answer", Column("raw_output", "string", required=True)),
+    Field(
+        "`stop` (answer ended) or `length` (cut at the token limit)",
+        Column("finish_reason", "string", values=("stop", "length"), required=True),
+    ),
+    Field(
+        "Classes the model named that exist in the list", Column("predicted", "list[string]", required=True)
+    ),
+    Field("Names the model gave that are not in the list", Column("invalid", "list[string]", required=True)),
+    Field(
+        "Empty, `truncated` or `no_final_line`",
+        Column("parse_error", "string", values=("", "truncated", "no_final_line"), required=True),
+    ),
+    Field(
+        "Run details: prompt, model, source, seed, engine, GPU, time",
+        Column("prompt_version", "string", required=True),
+        Column("model", "string", required=True),
+        Column("model_revision", "string", required=True),
+        Column("source_revision", "string", required=True),
+        Column("seed", "int64", required=True),
+        Column("engine", "string", required=True),
+        Column("gpu", "string", required=True),
+        Column("created_at", "string", required=True),
+    ),
+)
+# What every table says of its pool, off the card.
+POOL_FIELDS = (
+    Field(
+        "The map that gives the true classes",
+        Column("task", "string", values=("eunis", "worldcover"), required=True),
+        on_card=False,
+    ),
+    Field(
+        "What a text is: a corpus sentence or a photo caption",
+        Column("unit", "string", values=("sentences", "photos"), required=True),
+        on_card=False,
+    ),
+    Field(
+        "The group of sentences: labelled as land use or not, translated, or English from the same cells as "
+        "the translated ones. Null for captions",
+        Column("pool", "string", values=("yes", "no", "translated", "matched")),
+        on_card=False,
+    ),
+    Field(
+        "The labelling round of the sentences in the corpus. Null for captions",
+        Column("labelling_round", "string", values=("lfm25-dspark-p2fb4856", "gemma4-e4b-p2fb4856")),
+        on_card=False,
+    ),
+    Field(
+        "The model that wrote the captions. Null for sentences",
+        Column("captioner", "string", values=("gemma4", "lfm3_vl")),
+        on_card=False,
+    ),
+    Field(
+        "The dataset the texts come from",
+        Column("source_dataset", "string", required=True),
+        on_card=False,
+    ),
+)
+_REVISIONS = (
+    Field(
+        "The commit of that dataset",
+        Column("source_revision", "string", required=True),
+        on_card=False,
+    ),
+    Field(
+        "The language model, or the embedding model of the nearest neighbours, and its commit",
+        Column("model", "string", required=True),
+        Column("model_revision", "string", required=True),
+        on_card=False,
+    ),
+)
+
+
+def _scores(prefix: str, what: str) -> tuple[Field, ...]:
+    """The micro and macro F1 of ``what``, each with the ends of its interval."""
+    return tuple(
+        Field(
+            f"The {metric} F1 of {what} (0 to 1), and its 95% bootstrap interval",
+            *(Column(f"{prefix}{metric}_f1{end}", "float64", required=True) for end in ("", "_low", "_high")),
+            on_card=False,
+        )
+        for metric in ("micro", "macro")
+    )
+
+
+DATASET = Dataset(
+    "NoeFlandre/PAMPA-Assessment",
+    (
+        Table(
+            "results",
+            ("results/metrics.parquet",),
+            "One row per pool, method, k and level",
+            (
+                *POOL_FIELDS,
+                *_REVISIONS,
+                Field(
+                    "The language model, or the nearest neighbours split by text or by place",
+                    Column("method", "string", values=("llm", "knn", "knn_places"), required=True),
+                    on_card=False,
+                ),
+                Field(
+                    "The number of neighbours. Null for the language model",
+                    Column("k", "int64"),
+                    on_card=False,
+                ),
+                Field(
+                    "The level of the classes, 1 is the broadest",
+                    Column("level", "int64", required=True),
+                    on_card=False,
+                ),
+                Field("The texts scored", Column("texts", "int64", required=True), on_card=False),
+                *_scores("", "the method"),
+                Field(
+                    "The class the baseline always answers",
+                    Column("baseline", "string", required=True),
+                    on_card=False,
+                ),
+                *_scores("baseline_", "the baseline"),
+                Field(
+                    "The classes that the macro F1 averages",
+                    Column("labels", "int64", required=True),
+                    on_card=False,
+                ),
+            ),
+        ),
+        Table(
+            "llm_predictions",
+            # The answers on translated sentences have two more columns: they stay files.
+            tuple(
+                f"*/{texts}/*/llm/predictions.parquet"
+                for texts in ("photos", "sentences/yes", "sentences/no", "sentences/matched")
+            ),
+            "One row per text, with the answer of the language model",
+            (*ANSWER_FIELDS, *POOL_FIELDS),
+        ),
+        Table(
+            "knn_predictions",
+            ("*/photos/*/knn/predictions.parquet", "*/sentences/*/*/knn/predictions.parquet"),
+            "One row per text and k, with the classes of its nearest neighbours",
+            (
+                *POOL_FIELDS,
+                *_REVISIONS,
+                Field(
+                    "The `id` of the text",
+                    Column("id", "string", required=True),
+                    on_card=False,
+                ),
+                Field("The number of neighbours", Column("k", "int64", required=True), on_card=False),
+                Field(
+                    "The true classes",
+                    Column("gold_identifiers", "list[string]", required=True),
+                    on_card=False,
+                ),
+                Field(
+                    "The classes the neighbours vote for",
+                    Column("predicted", "list[string]", required=True),
+                    on_card=False,
+                ),
+            ),
+        ),
+    ),
+    (card_table(ANSWER_FIELDS, ("Column", "Meaning")),),
+)
