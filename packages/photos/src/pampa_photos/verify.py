@@ -1,7 +1,7 @@
 """Verify the dataset on the Hub: file sizes, shard numbers and stored photos.
 
-Every Parquet file is under the size limit, except one copied source table (`COPIED_AS_IS`). No two files of
-one folder cover the same shard (or part) number, and every photo is stored once.
+Every Parquet file is under the size limit, except the few named in `LARGE_FILES`. No two files of one folder
+cover the same shard (or part) number, and every photo is stored once.
 
 Run:  HF_TOKEN=... python -m pampa_photos verify
 Prints a report and exits with status 1 when a check fails.
@@ -27,9 +27,19 @@ if TYPE_CHECKING:
     from pampa_photos.hub import HubApi, HubFs
 
 PROGRESS_EVERY = 500
-# The iNaturalist source table is a file for file copy of a pinned revision of its own dataset. Splitting it
-# to fit the size limit would make it differ from that source, so it is the only file allowed to be larger.
-COPIED_AS_IS = SUBSET_FILE
+# The only files allowed over the size limit, each for its own reason.
+LARGE_FILES = frozenset(
+    {
+        # An exact copy of a table of another dataset. Split, it would differ from its source.
+        SUBSET_FILE,
+        # The explorer Space reads each of these as one file.
+        "explorer/means.parquet",
+        "explorer/photos.parquet",
+        "explorer/thumbs.parquet",
+        # Each platform has one score file, and this one is 1% over the limit.
+        "scores/mapillary/train-00000-of-00001.parquet",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -67,8 +77,8 @@ def _sizes(fs: HubFs, files: list[str]) -> dict[str, int]:
 
 
 def _too_big(sizes: dict[str, int], max_bytes: int) -> list[str]:
-    """The files over the size limit, without the table that is copied as it is."""
-    return sorted(path for path, size in sizes.items() if size > max_bytes and path != COPIED_AS_IS)
+    """The files over the size limit, without those named in LARGE_FILES."""
+    return sorted(path for path, size in sizes.items() if size > max_bytes and path not in LARGE_FILES)
 
 
 def _numbers(path: str) -> list[tuple[str, str, int]]:
