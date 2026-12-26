@@ -13,7 +13,7 @@ several GB of the 25 GB home quota, and a job could run with an environment olde
   `cr.hf.co/noeflandre/pampa-assessment`, tagged with the commit SHA. The image holds the locked
   environment with the `gpu`, `labelling` and `quality` extras.
 - `scripts/g5k/image.sh` pins the tag of the deployed commit to its digest, pulls it once per node into `/tmp`
-  with Apptainer and runs the command in it. Each card names the digest it ran from.
+  with Apptainer and runs the command in it.
 - Model weights stay out of the image: they are downloaded once per site at the revision pinned in
   `settings.py`.
 - `image.sh` is a link to the one copy in `packages/common/shared/`.

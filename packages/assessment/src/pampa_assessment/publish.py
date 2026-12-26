@@ -1,7 +1,7 @@
-"""Score the collected results, write the card and publish everything in one commit.
+"""Score the collected results and publish everything in one commit.
 
 The language model's answers go to ``llm/`` (``layout``), with the maps, the per-source and
-gold tables and the README; each experiment folder given (``knn/``, ``knn_places/``) is
+gold tables; each experiment folder given (``knn/``, ``knn_places/``) is
 uploaded under its name. The maps of a folder
 can also be redrawn alone from its published files.
 """
@@ -18,7 +18,6 @@ from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 from pampa_common.skeleton import changes, missing_legends
 
 from pampa_assessment import contracts, settings
-from pampa_assessment.card import render, render_photo_card, render_worldcover_card
 from pampa_assessment.layout import (
     KNN_DIR,
     KNN_MAP,
@@ -32,7 +31,6 @@ from pampa_assessment.layout import (
 )
 from pampa_assessment.scoring import (
     PREFIXES,
-    Summary,
     language_scores,
     most_frequent_gold,
     score_prefixes,
@@ -49,10 +47,9 @@ if TYPE_CHECKING:
     from huggingface_hub import CommitOperation
     from shapely.geometry.base import BaseGeometry
 
-    from pampa_assessment.card import KnnResults, PlaceResults
     from pampa_assessment.legend import Legend
 
-EXTRAS = (LLM_PREDICTIONS, LLM_METRICS, LLM_LANGUAGES, "README.md", SUMMARY, MAP)
+EXTRAS = (LLM_PREDICTIONS, LLM_METRICS, LLM_LANGUAGES, SUMMARY, MAP)
 # The eval drawing at the top of the root card: drawn by common/tools/hero, shipped in
 # the package, and committed with the card at the same path.
 HERO = "assets/pipeline.svg"
@@ -85,14 +82,13 @@ def result_files(results: Path) -> list[Path]:
 
 
 @dataclass(frozen=True)
-class CardInputs:
-    """What the card needs besides the results: legend, pool size, KNN."""
+class RunInputs:
+    """What the scores and the record need besides the results: legend, pool size, regions."""
 
     legend: Legend
     pool: int
     landuse: str
-    knn: KnnResults | None = None
-    places: PlaceResults | None = None
+    regions: pl.DataFrame | None = None
     labelling_round: str = settings.DEFAULT_ROUND
     unit: str = "sentence"
     captioner: str = ""
@@ -103,50 +99,6 @@ class CardInputs:
     # Columns joined to the answers by ``id``: the translated runs' ``source_text``
     # and ``language``.
     sources: pl.DataFrame | None = None
-
-
-def _card(
-    metrics: pl.DataFrame,
-    summary: Summary,
-    inputs: CardInputs,
-    languages: pl.DataFrame | None = None,
-) -> str:
-    if inputs.unit == "photo":
-        return render_photo_card(
-            metrics,
-            summary,
-            inputs.pool,
-            inputs.captioner,
-            inputs.source_revision,
-            task=inputs.task,
-            knn=inputs.knn,
-        )
-    if inputs.task == "worldcover":
-        return render_worldcover_card(
-            metrics,
-            summary,
-            inputs.pool,
-            inputs.labelling_round,
-            inputs.landuse,
-            sentences=inputs.sentences,
-            source_revision=inputs.source_revision or settings.SOURCE_DATASET_REVISION,
-            languages=languages,
-            knn=inputs.knn,
-            places=inputs.places,
-        )
-    return render(
-        metrics,
-        summary,
-        inputs.legend,
-        inputs.pool,
-        knn=inputs.knn,
-        places=inputs.places,
-        landuse=inputs.landuse,
-        labelling_round=inputs.labelling_round,
-        sentences=inputs.sentences,
-        source_revision=inputs.source_revision or settings.SOURCE_DATASET_REVISION,
-        languages=languages,
-    )
 
 
 def answers_revision(rows: pl.DataFrame) -> str:
@@ -167,10 +119,10 @@ def by_language(rows: pl.DataFrame, legend: Legend) -> pl.DataFrame | None:
 def finalize(
     results: Path,
     out: Path,
-    inputs: CardInputs,
+    inputs: RunInputs,
     prefixes: tuple[int, ...] = PREFIXES,
 ) -> pl.DataFrame:
-    """Write the metrics, maps, README and summary to ``out``; return the metrics."""
+    """Write the answers, metrics, maps and summary to ``out``; return the metrics."""
     rows = pl.read_parquet(result_files(results)).sort("position")
     inputs = replace(inputs, source_revision=inputs.source_revision or answers_revision(rows))
     if inputs.sources is not None:
@@ -183,10 +135,7 @@ def finalize(
     metrics.write_parquet(out / LLM_METRICS)
     if languages is not None:
         languages.write_parquet(out / LLM_LANGUAGES)
-    regions = inputs.knn.regions if inputs.knn else None
-    draw_maps(rows, out, Maps(inputs.unit, regions, inputs.shapes))
-    card = _card(metrics, summary, inputs, languages)
-    (out / "README.md").write_text(card, encoding="utf-8")
+    draw_maps(rows, out, Maps(inputs.unit, inputs.regions, inputs.shapes))
     record = {
         "landuse": inputs.landuse,
         "labelling_round": inputs.labelling_round,
@@ -297,7 +246,7 @@ def photo_folder(captioner: str, task: str) -> str:
 def sentences_folder(task: str, sentences: str, labelling_round: str) -> str:
     """Return the folder of a yes pool's run on other sentences than the English.
 
-    ``sentences`` is ``translated`` or ``matched`` (``card.SENTENCES``), for example
+    ``sentences`` is ``translated`` or ``matched`` (a key of ``card.SENTENCES``), for example
     ``eunis/sentences/translated/lfm25`` or ``worldcover/sentences/matched/gemma4``.
     """
     model = settings.ROUND_FOLDERS[labelling_round]
@@ -306,7 +255,7 @@ def sentences_folder(task: str, sentences: str, labelling_round: str) -> str:
 
 
 def operations(out: Path, folders: Sequence[Path] = (), prefix: str = "") -> list[CommitOperationAdd]:
-    """Return the commit: predictions, metrics, card, the maps made, and each folder.
+    """Return the commit: predictions, metrics, the maps made, and each folder.
 
     Every path is placed under ``prefix``, the folder of one pool. Results that break their data contracts
     raise ``contracts.ContractError``, so no commit is made of them.

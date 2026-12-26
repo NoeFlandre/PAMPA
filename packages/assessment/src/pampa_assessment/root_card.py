@@ -19,10 +19,7 @@ from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import settings
 from pampa_assessment.balanced import BALANCED, read_balanced
-from pampa_assessment.card import (
-    KnnResults,
-    PlaceResults,
-)
+from pampa_assessment.card import KnnResults
 from pampa_assessment.comparison import (
     Variant,
 )
@@ -96,16 +93,16 @@ _FIGURE = (".png", ".jpg", ".svg")
 def hub_variant(folder: Path, name: str | None = None) -> Variant:
     """Return the pool whose files the Hub keeps in ``folder``."""
     record = json.loads((folder / SUMMARY).read_text(encoding="utf-8"))
-    knn, places = folder / KNN_DIR, folder / PLACES_DIR
+    knn = folder / KNN_DIR
     return Variant(
         landuse=record["landuse"],
         metrics=pl.read_parquet(folder / LLM_METRICS),
         summary=Summary(**record["summary"]),
         pool=record["pool"],
-        knn=KnnResults(pl.read_parquet(knn / METRICS), {}, pl.read_parquet(knn / REGIONS))
+        knn=KnnResults(pl.read_parquet(knn / METRICS), pl.read_parquet(knn / REGIONS))
         if (knn / METRICS).exists()
         else None,
-        places=PlaceResults(pl.read_parquet(places / METRICS), {}) if (places / METRICS).exists() else None,
+        places=_table(folder / PLACES_DIR / METRICS),
         labelling_round=record.get("labelling_round", settings.DEFAULT_ROUND),
         folder=f"{name or folder.name}/",
         task=record.get("task", "eunis"),

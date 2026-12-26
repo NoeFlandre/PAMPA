@@ -12,9 +12,9 @@
 - ``knn-places``: experiment 3, the same per place (all its sentences pooled).
 - ``knn-geo``: the location-only baseline of experiments 2 and 3, published (CPU job).
 - ``location-gap``: compare it with the text, one table per pool.
-- ``fetch``: download a pool's published answers, to rebuild its card from them.
-- ``finalize``: score the results and write the dataset card.
-- ``publish``: push the answers, metrics and card to the Hub in one commit.
+- ``fetch``: download a pool's published answers, to score them again.
+- ``finalize``: score the results and draw the maps.
+- ``publish``: push the answers, metrics and maps to the Hub in one commit.
 - ``publish-comparison``: push every pool and the root card, then tag the release.
 - ``refresh-card``: redraw the root card's charts, the results table and the folder cards
   from the pools already on the Hub, as a pull request; the root card's text is kept.

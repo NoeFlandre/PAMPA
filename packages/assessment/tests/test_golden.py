@@ -11,16 +11,9 @@ from pathlib import Path
 
 from pampa_common.skeleton import missing_legends
 
-from pampa_assessment.card import (
-    render,
-    render_photo_card,
-    render_worldcover_card,
-)
 from pampa_assessment.comparison import Variant, render_comparison
 from pampa_assessment.folder_readme import folder_readme
 from pampa_assessment.legend import Legend
-from pampa_assessment.scoring import score_prefixes, summarize
-from support import full_card, make_results
 from test_comparison import make_variant
 from test_folder_readme import FILES, pool
 
@@ -32,26 +25,6 @@ def check_golden(name: str, text: str) -> None:
     if os.environ.get("GOLDEN_UPDATE"):
         target.write_text(text, encoding="utf-8")
     assert text == target.read_text(encoding="utf-8")
-
-
-def test_llm_only_card_is_unchanged(legend: Legend) -> None:
-    rows = make_results(legend)
-    metrics = score_prefixes(rows, legend, prefixes=(1, 3))
-    check_golden("card_llm_only.md", render(metrics, summarize(rows), legend, pool=10))
-
-
-def test_full_card_with_both_experiments_is_unchanged(legend: Legend) -> None:
-    check_golden("card_full.md", full_card(legend))
-
-
-def test_photo_and_worldcover_cards_are_unchanged(legend: Legend) -> None:
-    rows = make_results(legend)
-    metrics = score_prefixes(rows, legend, prefixes=(1, 3))
-    summary = summarize(rows)
-    photo = render_photo_card(metrics, summary, 10, "gemma4", "abcdef0123", task="eunis")
-    check_golden("card_photo.md", photo)
-    worldcover = render_worldcover_card(metrics, summary, 10, "gemma4-e4b-p2fb4856", "no")
-    check_golden("card_worldcover.md", worldcover)
 
 
 def _root_pools(legend: Legend) -> list[Variant]:

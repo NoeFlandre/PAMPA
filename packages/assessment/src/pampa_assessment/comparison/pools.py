@@ -16,7 +16,7 @@ from pampa_assessment.publish import (
 )
 
 if TYPE_CHECKING:
-    from pampa_assessment.card import KnnResults, PlaceResults
+    from pampa_assessment.card import KnnResults
     from pampa_assessment.scoring import Summary
 
 
@@ -25,6 +25,7 @@ class Variant:
     """One pool's run: what the root card reads from it.
 
     ``knn`` and ``places`` are ``None`` for a run that only has the model experiment.
+    ``places`` holds the scores per place.
     ``folder`` is the pool's folder on the Hub; empty means the land-use pool's.
     ``source_revision`` is the dataset revision its texts were read at; empty means
     the pinned corpus revision.
@@ -42,7 +43,7 @@ class Variant:
     summary: Summary
     pool: int
     knn: KnnResults | None = None
-    places: PlaceResults | None = None
+    places: pl.DataFrame | None = None
     labelling_round: str = settings.DEFAULT_ROUND
     folder: str = ""
     task: str = "eunis"

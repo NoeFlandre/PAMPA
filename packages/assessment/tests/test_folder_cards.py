@@ -10,12 +10,7 @@ import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import settings
-from pampa_assessment.card import (
-    card_title,
-    knn_section,
-    render_photo_card,
-    render_worldcover_card,
-)
+from pampa_assessment.card import card_title
 from pampa_assessment.comparison import Variant, render_comparison
 from pampa_assessment.comparison.figures import BY_K_FIGURE, TEXTS_FIGURE
 from pampa_assessment.comparison.headline import text_takeaways
@@ -26,12 +21,7 @@ from pampa_assessment.root_card import (
     refresh_operations,
 )
 from pampa_assessment.scoring import score_prefixes, summarize
-from support import knn_results, make_results, place_results
-
-
-def one_level(frame: pl.DataFrame) -> pl.DataFrame:
-    """Keep level 1 only, as a WorldCover run has it."""
-    return frame.filter(pl.col("level") == 1)
+from support import knn_results, make_results
 
 
 def test_titles_name_the_eval_then_the_pool() -> None:
@@ -50,71 +40,6 @@ def test_titles_name_the_eval_then_the_pool() -> None:
     assert card_title("eunis", "sentence", "yes", sentences="translated").endswith(
         "describes land use, translated"
     )
-
-
-def test_photo_card_shows_its_nearest_neighbours(legend: Legend) -> None:
-    rows = make_results(legend)
-    card = render_photo_card(
-        score_prefixes(rows, legend, prefixes=(1, 3)),
-        summarize(rows),
-        7,
-        "gemma4",
-        settings.PHOTO_DATASET_REVISION,
-        knn=knn_results(),
-    )
-    assert "# PAMPA Assessment: EUNIS habitats, photo captions: " in card
-    assert "## Nearest neighbours per caption" in card
-    assert "most similar captions" in card
-    assert "| k | Micro F1 L1 | L2 | L3 | Macro F1 L1 | L2 | L3 |" in card
-
-
-def test_worldcover_card_shows_both_neighbour_experiments(legend: Legend) -> None:
-    rows = make_results(legend)
-    knn = knn_results()
-    places = place_results()
-    card = render_worldcover_card(
-        one_level(score_prefixes(rows, legend, prefixes=(1, 3))),
-        summarize(rows),
-        9,
-        settings.DEFAULT_ROUND,
-        "no",
-        knn=replace(knn, metrics=one_level(knn.metrics)),
-        places=replace(places, metrics=one_level(places.metrics)),
-    )
-    assert "# PAMPA Assessment: WorldCover land cover, corpus sentences: LFM2.5-2.6B, does not" in card
-    assert "## Nearest neighbours per sentence" in card
-    assert "## Nearest neighbours per place" in card
-    assert "| k | Micro F1 L1 | Macro F1 L1 |" in card
-    assert "Micro F1 at level 1, by how many sentences a place has:" in card
-
-
-def test_cards_keep_only_the_levels_of_their_map(legend: Legend) -> None:
-    rows = make_results(legend)
-    scored = one_level(score_prefixes(rows, legend, prefixes=(1, 3)))
-    photo = render_photo_card(
-        scored, summarize(rows), 7, "lfm3_vl", "rev", task="worldcover", knn=knn_results()
-    )
-    sentence = render_worldcover_card(
-        scored,
-        summarize(rows),
-        9,
-        settings.DEFAULT_ROUND,
-        "no",
-        knn=knn_results(),
-        places=place_results(),
-    )
-    for card in (photo, sentence):
-        assert "| k | Micro F1 L1 | Macro F1 L1 |" in card
-        assert "L3" not in card
-    assert "Micro F1 at level 1, by how many sentences a place has:" in sentence
-
-
-def test_neighbour_counts_come_from_the_scores_when_not_recorded() -> None:
-    knn = replace(knn_results(), summary={})
-    text = knn_section(knn, numbered=False)
-    assert "the 2 sentences of the sample that lie in test regions." in text
-    assert "1 of 2 hexagons" in text
-    assert "more were left out" not in text
 
 
 def test_label_comparison_uses_the_pools_as_written(legend: Legend) -> None:
@@ -159,6 +84,11 @@ def test_card_names_the_photo_tag_and_the_revision_the_photo_results_were_comput
         f"at tag `{settings.PHOTO_DATASET_TAG}` (revision `{settings.PHOTO_DATASET_REVISION[:7]}`). "
         f"The photo results were computed at revision `{settings.PHOTO_RESULTS_REVISION}`"
     ) in text
+
+
+def one_level(frame: pl.DataFrame) -> pl.DataFrame:
+    """Keep level 1 only, as a WorldCover run has it."""
+    return frame.filter(pl.col("level") == 1)
 
 
 def write_photo_folder(folder: Path, legend: Legend) -> None:
@@ -279,19 +209,6 @@ def test_folder_cards_leave_the_root_card_and_delete_retired_files(tmp_path: Pat
         ("CommitOperationDelete", "photo_flags/results.json"),
         ("CommitOperationDelete", "quality/summary.csv"),
     ]
-
-
-def test_a_worldcover_card_names_its_own_corpus_revision(legend: Legend) -> None:
-    rows = make_results(legend)
-    card = render_worldcover_card(
-        one_level(score_prefixes(rows, legend, prefixes=(1, 3))),
-        summarize(rows),
-        9,
-        settings.DEFAULT_ROUND,
-        "yes",
-        source_revision="890a7cc83296ee59e09e9a7e289e5811796b23cf",
-    )
-    assert "revision `890a7cc`" in card
 
 
 def test_translated_runs_are_compared_with_their_matched_english(
