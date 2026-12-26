@@ -10,8 +10,8 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy), `files` (write a
   file whole or not at all), `log` (the jobs' progress lines and log folder), `pinned` (files from outside the Hub,
   checked by SHA-256), `dispatch` (the [GPU dispatcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `stac` and
-  `citation` (each dataset's STAC Collection and `CITATION.cff`), `front_matter` (each card's YAML header), `card` (the
-  tables of the three dataset cards, the version they describe and the image the job ran from), `skeleton` (a card's frozen structure), `layout` (the shard
+  `citation` (each dataset's STAC Collection and `CITATION.cff`), `front_matter` (each card's YAML header), `tables` (the
+  one description of each dataset's tables), `card` (the tables of the three dataset cards, the version they describe and the image the job ran from), `skeleton` (a card's frozen structure), `layout` (the shard
   file names and footer metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys
   texts, prompts and vectors) and `cli` (the option parsers the command lines share).
 - **Places and maps**, with the `[places]` and `[maps]` extras: `countries` (the country and continent of a point),

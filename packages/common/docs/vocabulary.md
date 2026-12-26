@@ -2,7 +2,8 @@
 
 The PAMPA datasets (Corpus, geotagged photos, Corpus Assessment) name the same things the same way, so tables
 join without a mapping. A new table uses these names. An existing table that differs is renamed at its dataset's
-next major release, and the renames are listed in the card's changelog.
+next major release, and the renames are listed in the card's changelog. Each package's `tables.py`
+(`pampa_common.tables`) describes its tables, and its Tables page lists every column.
 
 | Concept | Column | Type | Not |
 |---|---|---|---|
