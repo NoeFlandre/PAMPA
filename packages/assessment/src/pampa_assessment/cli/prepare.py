@@ -11,16 +11,15 @@ from typing import TYPE_CHECKING, Annotated
 
 import polars as pl
 import typer
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 from pampa_common import pinned
 from pampa_common.files import replacing
+from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, Hub
 from pampa_common.log import say
 
 from pampa_assessment import eunis, settings
 from pampa_assessment.cli.hub_io import (
     downloaded,
     eunis_legend,
-    hub_token,
     kept_rows,
     read_source,
     source_files,
@@ -411,17 +410,14 @@ def _publish_corpus_labels(
     pr: Annotated[
         int | None, typer.Option(help="Add to this corpus pull request (its number) instead of opening one")
     ] = None,
-) -> None:  # pragma: no cover
+) -> None:
     # The commit starts from the head, once its polygons are checked to be those the labels were read from.
-    from huggingface_hub import HfApi
-
     folder = LABEL_FOLDERS[labels]
-    api = HfApi(token=hub_token())
     ref = f"refs/pr/{pr}" if pr else None
-    head = api.dataset_info(settings.SOURCE_DATASET, revision=ref).sha
+    head = Hub().revision(settings.SOURCE_DATASET, ref)
 
-    def files(path: str, commit: str | None) -> dict[str, str | None]:
-        tree = api.list_repo_tree(settings.SOURCE_DATASET, path, repo_type="dataset", revision=commit)
+    def files(path: str, commit: str) -> dict[str, str | None]:
+        tree = Hub().list_repo_tree(settings.SOURCE_DATASET, path_in_repo=path, revision=commit)
         return {item.path: getattr(getattr(item, "lfs", None), "sha256", None) for item in tree}
 
     shapes = files(SHAPES_FOLDER, revision)
@@ -429,14 +425,12 @@ def _publish_corpus_labels(
         raise typer.BadParameter(f"{SHAPES_FOLDER} changed since {revision}: label the head again")
     parts = sorted(out.glob("train-*.parquet"))
     operations = label_operations(folder, parts, list(shapes), list(files(folder, head)))
-    info = api.create_commit(
+    info = Hub().create_commit(
         settings.SOURCE_DATASET,
-        repo_type="dataset",
-        operations=operations,
+        operations,
         commit_message=f"{folder}: labels of every polygon of {SHAPES_FOLDER} at {revision[:7]}",
         revision=ref,
         parent_commit=head,
-        create_pr=ref is None,
     )
     typer.echo(info.pr_url or info.commit_url)
 

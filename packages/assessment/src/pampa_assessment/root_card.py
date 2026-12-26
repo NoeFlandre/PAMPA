@@ -15,7 +15,7 @@ import re
 from typing import TYPE_CHECKING
 
 import polars as pl
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import settings
 from pampa_assessment.balanced import BALANCED, read_balanced

@@ -9,13 +9,11 @@ from typing import Annotated, Any
 import polars as pl
 import polars.selectors as cs
 import typer
-from huggingface_hub import (
-    CommitOperationAdd,
-)
 from pampa_common.files import replacing
+from pampa_common.hub import CommitOperationAdd, Hub
 from pampa_common.log import say
 
-from pampa_assessment import hub, settings
+from pampa_assessment import settings
 from pampa_assessment.agreement import neighbour_gaps, score_gaps
 from pampa_assessment.cli.files import SHAPES_FILE, write_atomic
 from pampa_assessment.cli.hub_io import (
@@ -190,7 +188,7 @@ SAMPLE_COLUMNS = (
 def _knn_root(root: Root, pool: Pool) -> None:
     """Rebuild a pool's sample, with its true classes, from the language model's published answers."""
     names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
-    answers, summary = (hub.snapshot(settings.RESULTS_DATASET, names) / name for name in names)
+    answers, summary = (Hub().snapshot(settings.RESULTS_DATASET, names) / name for name in names)
     root.mkdir(parents=True, exist_ok=True)
     pl.scan_parquet(answers).select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet(root / ORDER)
     record = json.loads(summary.read_text(encoding="utf-8"))
@@ -203,7 +201,7 @@ def _knn_root(root: Root, pool: Pool) -> None:
 @app.command("knn-compare", help="Compare the processor's search with a pool's published neighbours")
 def _knn_compare(root: Root, pool: Pool) -> None:
     names = [f"{pool}/{KNN_DIR}/{name}" for name in ("neighbours.parquet", METRICS)]
-    folder = hub.snapshot(settings.RESULTS_DATASET, names)
+    folder = Hub().snapshot(settings.RESULTS_DATASET, names)
     neighbours, metrics = (pl.read_parquet(folder / name) for name in names)
     sample, vectors = pl.read_parquet(root / ORDER), read_vectors(root)
     parts = split(sample, sample_area(sample))

@@ -14,7 +14,7 @@ from importlib.resources import files
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 from pampa_common.skeleton import require
 
 from pampa_assessment import contracts, settings
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from huggingface_hub import CommitOperation
+    from pampa_common.hub import CommitOperation
     from shapely.geometry.base import BaseGeometry
 
     from pampa_assessment.legend import Legend

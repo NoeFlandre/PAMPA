@@ -24,8 +24,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import polars as pl
-from huggingface_hub import CommitOperationAdd
 from pampa_common import layout
+from pampa_common.hub import CommitOperationAdd
 
 from pampa_assessment import settings
 from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
@@ -46,7 +46,7 @@ from pampa_assessment.publish import RESULTS
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
 
-    from huggingface_hub import CommitOperation
+    from pampa_common.hub import CommitOperation
 
 TAGS = (
     "task",

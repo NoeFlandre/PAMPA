@@ -9,16 +9,15 @@ from typing import Annotated
 
 import polars as pl
 import typer
-from huggingface_hub import CommitOperationAdd, HfApi
 from pampa_common.crosscheck import crosscheck
+from pampa_common.hub import CommitOperationAdd, Hub
 from pampa_common.log import say
 
-from pampa_assessment import hub, root_files, settings
+from pampa_assessment import root_files, settings
 from pampa_assessment.balanced import PAIRS, balanced_scores, write_balanced
 from pampa_assessment.cli.files import published_record
 from pampa_assessment.cli.hub_io import (
     commit_to_hub,
-    hub_token,
     load_legends,
     polygon_shapes,
     snapshot_head,
@@ -56,9 +55,7 @@ def _crosscheck(
     crosscheck(
         folder,
         checks(legends),
-        lambda patterns: hub.snapshot(
-            settings.RESULTS_DATASET, patterns, revision=revision, local_dir=folder
-        ),
+        lambda patterns: Hub().snapshot(settings.RESULTS_DATASET, patterns, revision=revision, dest=folder),
         embeddings=False,
     )
 
@@ -69,11 +66,11 @@ def _redraw_maps(
     pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of the files the maps need, then one pull request of every map, for the owner to merge.
-    hub.snapshot(
+    Hub().snapshot(
         settings.RESULTS_DATASET,
         [f"*/{LLM_PREDICTIONS}", f"*/{SUMMARY}", f"*/{KNN_DIR}/regions.parquet"],
         revision=pr,
-        local_dir=snapshot,
+        dest=snapshot,
     )
     import shapely
 
@@ -94,10 +91,9 @@ def _refresh_card(
     pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # Refused if the dataset moved since its small files were read.
-    api = HfApi(token=hub_token())
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
-    root = hub.snapshot(settings.RESULTS_DATASET, list(SMALL_FILES), revision=head)
-    files = api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head)
+    head = Hub().revision(settings.RESULTS_DATASET, pr)
+    root = Hub().snapshot(settings.RESULTS_DATASET, SMALL_FILES, revision=head)
+    files = Hub().list_repo_files(settings.RESULTS_DATASET, revision=head)
     message = "Refresh the figures, the results table and the folder cards from the published pools"
     typer.echo(commit_to_hub(refresh_operations(root, files), message, parent=head, pr=pr))
 
@@ -109,9 +105,7 @@ def _refresh_card(
 def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:  # pragma: no cover
     # One download of the small files at the head, one pull request that leaves the root card as it is.
     head = snapshot_head(snapshot, list(SMALL_FILES), pr)
-    files = HfApi(token=hub_token()).list_repo_files(
-        settings.RESULTS_DATASET, repo_type="dataset", revision=head
-    )
+    files = Hub().list_repo_files(settings.RESULTS_DATASET, revision=head)
     operations = folder_operations(snapshot, files)
     typer.echo(
         commit_to_hub(operations, "Rewrite the folder cards and delete retired files", parent=head, pr=pr)
@@ -139,10 +133,9 @@ def _retag(
     pr: PullRequest = None,
 ) -> None:  # pragma: no cover
     # One download of those tables and the summaries, then one commit of the tables tagged again.
-    api = HfApi(token=hub_token())
-    head = api.repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
-    tables = method_tables(api.list_repo_files(settings.RESULTS_DATASET, repo_type="dataset", revision=head))
-    hub.snapshot(settings.RESULTS_DATASET, [*tables, f"*/{SUMMARY}"], revision=head, local_dir=snapshot)
+    head = Hub().revision(settings.RESULTS_DATASET, pr)
+    tables = method_tables(Hub().list_repo_files(settings.RESULTS_DATASET, revision=head))
+    Hub().snapshot(settings.RESULTS_DATASET, [*tables, f"*/{SUMMARY}"], revision=head, dest=snapshot)
     uploads = [CommitOperationAdd(path, str(snapshot / path)) for path in tables]
     say(
         commit_to_hub(

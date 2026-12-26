@@ -8,7 +8,7 @@ project requirements.
 | Requirement | Tool | Gate |
 |---|---|---|
 | Formatting and lint | [Ruff](https://docs.astral.sh/ruff/) (`select = ["ALL"]`, shared by every PAMPA package) | Zero violations |
-| Hub downloads | Ruff `banned-api` | `hf_hub_download`, `snapshot_download` and `HfFileSystem` only in `hub.py` |
+| Hub access | Ruff `banned-api`, `.github/scripts/one-door.sh` | `huggingface_hub` only in `pampa_common.hub`: every write goes to a pull request |
 | Maximum function complexity | Ruff `mccabe` | Complexity ≤ 5 |
 | Static types | [ty](https://docs.astral.sh/ty/) | Every rule an error, zero diagnostics |
 | Import boundaries | [import-linter](https://import-linter.readthedocs.io/) | No cycle; nothing imports the CLI; scores and cards make no Hub call; GPU libraries only in the GPU workers |

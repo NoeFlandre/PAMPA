@@ -7,8 +7,9 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pampa_common.hub import Hub
 
-from pampa_assessment import hub, settings
+from pampa_assessment import settings
 from pampa_assessment.cli import prepare
 from pampa_assessment.labelling import Label
 
@@ -77,7 +78,7 @@ def _codes(lon: list[float], *_: object) -> list[int | None]:
 def outside(corpus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The Hub serves the local corpus, and the maps answer without a file."""
 
-    def snapshot(_repo: str, names: list[str], *, revision: str) -> Path:
+    def snapshot(_: Hub, _repo: str, names: list[str], *, revision: str) -> Path:
         assert revision == settings.SOURCE_DATASET_REVISION
         for name in names:
             (tmp_path / "hub" / name).parent.mkdir(parents=True, exist_ok=True)
@@ -85,7 +86,7 @@ def outside(corpus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         return tmp_path / "hub"
 
     names = [path.relative_to(corpus).as_posix() for path in corpus.rglob("*.parquet")]
-    monkeypatch.setattr(hub, "snapshot", snapshot)
+    monkeypatch.setattr(Hub, "snapshot", snapshot)
     monkeypatch.setattr(prepare, "source_files", lambda prefix: [n for n in names if n.startswith(prefix)])
     monkeypatch.setattr(prepare, "label_wkb", _labels)
     monkeypatch.setattr("pampa_assessment.photos.point_codes", _codes)

@@ -6,8 +6,9 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pampa_common.hub import Hub
 
-from pampa_assessment import hub, settings
+from pampa_assessment import settings
 from pampa_assessment.cli import hub_io, neighbours
 from pampa_assessment.cli.files import SHAPES_FILE, write_atomic
 from pampa_assessment.knn import read_vectors, text_keys
@@ -176,7 +177,7 @@ def publish(root: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: p
     """Publish the root's run in a local stand-in for the results dataset; return its pool folder."""
     hub_copy = tmp_path_factory.mktemp("hub")
 
-    def snapshot(repo: str, patterns: list[str]) -> Path:
+    def snapshot(_: Hub, repo: str, patterns: list[str]) -> Path:
         assert repo == settings.RESULTS_DATASET
         assert all((hub_copy / name).is_file() for name in patterns)
         return hub_copy
@@ -198,7 +199,7 @@ def publish(root: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: p
             (root / KNN_DIR).rename(folder / KNN_DIR)
         return folder
 
-    monkeypatch.setattr(hub, "snapshot", snapshot)
+    monkeypatch.setattr(Hub, "snapshot", snapshot)
     return publish
 
 

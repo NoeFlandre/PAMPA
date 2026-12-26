@@ -17,8 +17,8 @@ import json
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
-from huggingface_hub import CommitOperationAdd
 from pampa_common import layout
+from pampa_common.hub import CommitOperationAdd
 
 from pampa_assessment.configs import TAGS, tagged
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, METRICS, PLACES_DIR, SUMMARY

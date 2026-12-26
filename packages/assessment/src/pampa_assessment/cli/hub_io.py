@@ -3,19 +3,15 @@
 from __future__ import annotations
 
 import json
-import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
-from huggingface_hub import (
-    CommitOperationAdd,
-    HfApi,
-)
 from pampa_common import pinned
+from pampa_common.hub import CommitOperationAdd, Hub
 
-from pampa_assessment import hub, settings
+from pampa_assessment import settings
 from pampa_assessment.configs import tagged_operations
 from pampa_assessment.legend import Legend, load_legend
 from pampa_assessment.prepare import (
@@ -27,21 +23,19 @@ from pampa_assessment.worldcover import legend_table as worldcover_legend
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
 
-    from huggingface_hub import CommitOperation
+    from pampa_common.hub import CommitOperation
 
 
-def source_files(
-    prefix: str, revision: str = settings.SOURCE_DATASET_REVISION
-) -> list[str]:  # pragma: no cover
+def source_files(prefix: str, revision: str = settings.SOURCE_DATASET_REVISION) -> list[str]:
     """Return the Parquet files of the source dataset under ``prefix``, at ``revision``."""
-    files = HfApi().list_repo_files(settings.SOURCE_DATASET, repo_type="dataset", revision=revision)
+    files = Hub().list_repo_files(settings.SOURCE_DATASET, revision=revision)
     return [name for name in files if name.startswith(prefix) and name.endswith(".parquet")]
 
 
 @contextmanager
 def downloaded(names: list[str], revision: str) -> Generator[list[Path]]:
     """Files of the source dataset, downloaded together and deleted at the end to free the disk."""
-    folder = hub.snapshot(settings.SOURCE_DATASET, names, revision=revision)
+    folder = Hub().snapshot(settings.SOURCE_DATASET, names, revision=revision)
     paths = [folder / name for name in names]
     try:
         yield paths
@@ -110,15 +104,13 @@ def uploads_of(paths: list[Path], snapshot: Path) -> list[CommitOperationAdd]:
     return [CommitOperationAdd(path.relative_to(snapshot).as_posix(), str(path)) for path in paths]
 
 
-def snapshot_head(
-    snapshot: Path, patterns: list[str], pr: str | None = None
-) -> str | None:  # pragma: no cover
+def snapshot_head(snapshot: Path, patterns: list[str], pr: str | None = None) -> str:
     """Download the published files that match, at the head of main or of the pull request ``pr``.
 
     Return that head.
     """
-    head = HfApi(token=hub_token()).repo_info(settings.RESULTS_DATASET, repo_type="dataset", revision=pr).sha
-    hub.snapshot(settings.RESULTS_DATASET, patterns, revision=head, local_dir=snapshot)
+    head = Hub().revision(settings.RESULTS_DATASET, pr)
+    Hub().snapshot(settings.RESULTS_DATASET, patterns, revision=head, dest=snapshot)
     return head
 
 
@@ -130,12 +122,6 @@ def load_legends(snapshot: Path) -> dict[str, Legend]:  # pragma: no cover
     }
 
 
-def hub_token() -> str:
-    """Return the Hub token: ``HF_TOKEN``, else the file ``HF_TOKEN_PATH`` (default ``~/.hf_token``)."""
-    path = os.environ.get("HF_TOKEN_PATH") or Path.home() / ".hf_token"
-    return os.environ.get("HF_TOKEN") or Path(path).read_text(encoding="utf-8").strip()
-
-
 def commit_to_hub(
     commit_operations: Sequence[CommitOperation],
     message: str,
@@ -143,22 +129,20 @@ def commit_to_hub(
     *,
     pr: str | None = None,
 ) -> str:
-    """Make one commit on a Hub pull request and return its URL, refused if ``parent`` is not the head.
+    """Make one commit on a Hub pull request and return its URL.
 
     The commit opens a pull request for the dataset's owner to merge, or is added to the open one
-    ``pr`` (``refs/pr/N``). Nothing is ever committed to main.
+    ``pr`` (``refs/pr/N``). ``pampa_common.hub.MovedError`` if ``parent`` is not the head.
 
     Folder tables go up ``tagged`` with their inputs, from the folder's ``summary.json``:
     the one this commit uploads, else the one on the Hub.
     """
-    info = HfApi(token=hub_token()).create_commit(
+    info = Hub().create_commit(
         settings.RESULTS_DATASET,
-        repo_type="dataset",
-        operations=tagged_operations(locked(commit_operations), summary_reader(commit_operations, parent)),
+        tagged_operations(locked(commit_operations), summary_reader(commit_operations, parent)),
         commit_message=message,
         parent_commit=parent,
         revision=pr,
-        create_pr=pr is None,
     )
     return info.pr_url or info.commit_url
 
@@ -175,7 +159,7 @@ def summary_reader(
 
     def summary_of(folder: str) -> dict[str, str]:
         path = f"{folder}/summary.json"
-        local = uploaded.get(path) or hub.download(settings.RESULTS_DATASET, path, revision=parent)
+        local = uploaded.get(path) or Hub().download(settings.RESULTS_DATASET, path, revision=parent)
         text = local.decode() if isinstance(local, bytes) else Path(str(local)).read_text(encoding="utf-8")
         summary = json.loads(text)
         return cast("dict[str, str]", summary)  # pragma: no mutate (types only)

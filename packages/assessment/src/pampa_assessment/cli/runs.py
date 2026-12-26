@@ -7,9 +7,10 @@ from pathlib import Path
 
 import polars as pl
 import typer
+from pampa_common.hub import Hub
 from pampa_common.log import say
 
-from pampa_assessment import hub, settings
+from pampa_assessment import settings
 from pampa_assessment.card import KnnResults
 from pampa_assessment.cli.files import read_shapes, run_pool
 from pampa_assessment.cli.hub_io import commit_to_hub
@@ -42,7 +43,7 @@ def finish(root: Path, *, publish: bool) -> None:
 def _fetch(root: Root) -> None:  # pragma: no cover
     # The published answers become the one result item that finalize reads.
     path = f"{RunRecord.read(root).prefix}{LLM_PREDICTIONS}"
-    hub.snapshot(settings.RESULTS_DATASET, [path], local_dir=root / "published")
+    Hub().snapshot(settings.RESULTS_DATASET, [path], dest=root / "published")
     (root / "results").mkdir(exist_ok=True)
     (root / "published" / path).rename(root / "results" / "item-00000.parquet")
 
