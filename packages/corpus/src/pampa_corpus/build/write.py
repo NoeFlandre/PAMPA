@@ -75,6 +75,7 @@ class _Shards:
         self.folder, self.count, self.size = folder, count, size
         self.row_group_size, self.footer = row_group_size, footer
         self.index, self.filled, self.writer = 0, 0, None
+        self.rows = 0
 
     def _open(self, table: pa.Table) -> pq.ParquetWriter:
         return pq.ParquetWriter(
@@ -85,7 +86,8 @@ class _Shards:
         )
 
     def write(self, df: pl.DataFrame) -> None:
-        while df.height:
+        self.rows += df.height
+        while df.height and self.index < self.count:
             part = df.head(self.size - self.filled)
             table = _table(part, self.footer)
             self.writer = self.writer or self._open(table)
@@ -124,9 +126,11 @@ def write_stream(
     """Replace ``out`` with ``total`` rows streamed from ``frames``; returns the shard paths.
 
     ``geometry`` names a WKB column of polygons, written as MultiPolygons (``multipolygons``) and described as
-    GeoParquet; ``metadata`` goes in every shard's footer (``pampa_common.layout.provenance``).
+    GeoParquet; ``metadata`` goes in every shard's footer (``pampa_common.layout.provenance``). ``out``
+    is left as it was when ``frames`` do not hold ``total`` rows, and removed when ``total`` is 0.
     """
     if total == 0:
+        shutil.rmtree(out, ignore_errors=True)
         return []
     tmp = out.with_name(out.name + ".tmp")  # pragma: no mutate (private scratch name)
     shutil.rmtree(tmp, ignore_errors=True)
@@ -137,6 +141,8 @@ def write_stream(
     for frame in frames:
         shards.write(frame)
     shards.close()
+    if shards.rows != total:
+        raise ValueError(f"{out}: expected {total} rows, got {shards.rows}")
     shutil.rmtree(out, ignore_errors=True)
     tmp.rename(out)
     return sorted(out.iterdir())
