@@ -103,19 +103,22 @@ def place(geometry: shapely.Geometry) -> tuple[float, float, float]:
     return lat, (lon + FULL_TURN / 2) % FULL_TURN - FULL_TURN / 2, float(shapely.area(plane))
 
 
+def measured(polygons: pl.DataFrame) -> pl.DataFrame:
+    """``polygons`` with the ``lat``, ``lon`` and ``area_m2`` that ``place`` finds in their ``geometry``."""
+    found = [place(g) for g in shapely.from_wkb(polygons["geometry"].to_numpy())]
+    places = np.array(found, dtype=np.float64).reshape(-1, 3)  # pragma: no mutate (-2 reshapes alike)
+    return polygons.with_columns(lat=places[:, 0], lon=places[:, 1], area_m2=places[:, 2])
+
+
 def polygons(extracted: pl.DataFrame) -> pl.DataFrame:
     """The polygons of ``extract.SCHEMA`` as the build stages them (``POLYGON_COLUMNS``)."""
-    found = [place(g) for g in shapely.from_wkb(extracted["geometry"].to_numpy())]
-    places = np.array(found, dtype=np.float64).reshape(-1, 3)  # pragma: no mutate (-2 reshapes alike)
-    return extracted.select(
+    named = extracted.select(
         polygon_id=polygon_id(pl.col("osm_type").cast(pl.String), pl.col("osm_id")),
         name="name",
         osm_tag=primary_tag(pl.col("tags")),
-        lat=places[:, 0],
-        lon=places[:, 1],
-        area_m2=places[:, 2],
         geometry="geometry",
     )
+    return measured(named).select(POLYGON_COLUMNS)
 
 
 # --- links --------------------------------------------------------------------------------------------------
@@ -225,17 +228,24 @@ def unknown_sources(rows: pl.DataFrame) -> list[str]:
 # --- places of each row -------------------------------------------------------------------------------------
 
 
-def reattach(rows: pl.DataFrame, docs: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """(every row, in order, with its places from ``docs``; the rows carried with their release places).
+def reattach(
+    rows: pl.DataFrame, docs: pl.DataFrame, shapes: pl.DataFrame
+) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """(every row, in order, with its places; the rows ``carried``, which keep their release polygons).
 
     ``docs`` is ``build.assemble.doc_meta``'s: per ``doc_key``, its ``META_COLUMNS``. Only those columns of a
-    placed row change; ``doc_key`` itself is dropped. A row whose text has no polygon in the extracts keeps
-    the places it had (``carried``): the website upstream kept a few polygons no rule can reproduce.
+    row change. ``doc_key`` itself is dropped. A row whose text has no polygon in the extracts is carried: the
+    website upstream kept a few polygons no rule can reproduce. It takes its place from the first of them in
+    ``shapes``, like any other row, because the place it had was measured another way.
     """
     columns = [c for c in rows.columns if c != "doc_key"]
     indexed = rows.with_row_index("_row")
     placed = indexed.drop(META_COLUMNS).join(docs, on="doc_key")
-    carried = indexed.join(docs.select("doc_key"), on="doc_key", how="anti")
+    first = indexed.join(docs.select("doc_key"), on="doc_key", how="anti").with_columns(
+        polygon_id=pl.col("polygon_ids").list.first()
+    )
+    places = [c for c in META_COLUMNS if c != "polygon_ids"]
+    carried = first.drop(places).join(shapes.select("polygon_id", *places), on="polygon_id")
     every = pl.concat([placed.select("_row", *columns), carried.select("_row", *columns)]).sort("_row")
     return every.select(columns), carried.sort("_row").select(columns)
 
@@ -414,18 +424,22 @@ def _stage_all(work: Path, workers: int) -> None:  # pragma: no cover
 
 
 def _partition(
-    folder: Path, release: Path, keys: tuple[pl.DataFrame, pl.DataFrame], docs: pl.DataFrame, out: Path
+    folder: Path,
+    release: Path,
+    keys: tuple[pl.DataFrame, pl.DataFrame],
+    places: tuple[pl.DataFrame, pl.DataFrame],
+    out: Path,
 ) -> tuple[list[str], pl.DataFrame, pl.DataFrame]:  # pragma: no cover
     """Write one ``data/<source>/<language>/`` with its new places; return its problems, changes, carried."""
     name = folder.relative_to(release)
     before = located(pl.read_parquet(folder / "*.parquet"))
-    placed, carried = reattach(doc_keys(before, *keys), docs)
+    placed, carried = reattach(doc_keys(before, *keys), *places)
     stray = carried.filter(pl.col("source") != "website")
     problems = [f"{name}: unknown sources {unknown_sources(before)}"] * bool(unknown_sources(before))
     problems += [unplaced_problem(str(name), stray)] * bool(stray.height)
     problems += [f"{name}: columns other than the places changed"] * (not unchanged(before, placed))
     write_stream([placed.sort("region", maintain_order=True)], placed.height, out / name, ROWS_PER_SHARD)
-    say(f"{name}: {before.height:,} rows, {carried.height:,} carried with their release places")
+    say(f"{name}: {before.height:,} rows, {carried.height:,} carried with their release polygons")
     return problems, row_changes(before, placed), carried.select("source", "url", "region", "polygon_ids")
 
 
@@ -442,8 +456,8 @@ def run(pr: int, work: Path, workers: int) -> dict[str, Any]:  # pragma: no cove
     """Build v5.0's ``data/`` and ``polygons/shapes/`` from the extracts and ``texts/`` of PR ``pr``.
 
     Nothing is uploaded unless every row of the release finds its text and its places, and every column but
-    the places is unchanged. A website row whose page has no polygon in the extracts keeps its release places
-    and polygon. Returns the report it also stages (``provenance/v5/rebuild.json``).
+    the places is unchanged. A website row whose page has no polygon in the extracts keeps its release
+    polygons. Returns the report it also stages (``provenance/v5/rebuild.json``).
     """
     _stage_all(work, workers)
     say("extracts staged; downloading texts/ and the release")
@@ -457,13 +471,15 @@ def run(pr: int, work: Path, workers: int) -> dict[str, Any]:  # pragma: no cove
     kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
     say(f"{kept.height:,} polygons, {docs.height:,} documents placed; rewriting data/")
     out = work / "out"
+    shapes = located(measured(pl.read_parquet(release / "polygons" / "shapes" / "*.parquet")))
+    gone = shapes.join(kept, on="polygon_id", how="anti").select(kept.columns)
+    known = pl.concat([kept, gone], how="vertical_relaxed").drop("geometry")
     parts = [
-        _partition(f, release, (wiki, descriptions), docs, out)
+        _partition(f, release, (wiki, descriptions), (docs, known), out)
         for f in sorted((release / "data").glob("*/*"))
     ]
     done = [(problems, changes) for problems, changes, _ in parts]
     carried = pl.concat(c for _, _, c in parts)
-    shapes = located(pl.read_parquet(release / "polygons" / "shapes" / "*.parquet"))
     extra = carried_polygons(carried, kept, shapes)
     kept = pl.concat([kept, extra], how="vertical_relaxed").sort("region", "polygon_id")
     write_stream(
