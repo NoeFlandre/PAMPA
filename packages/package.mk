@@ -1,6 +1,7 @@
 # The targets every PAMPA package shares. A package's Makefile sets its variables, then includes this file:
 #   MUTATION_FLOOR  the mutation score the nightly gate keeps (it only goes up)
-#   DATASET         the package's Hub dataset, and SKELETON its card's frozen structure (`card`)
+#   TABLES          the module that describes the dataset's tables (`card`, `tables`), and SKELETON its card's
+#                   frozen structure (`card`)
 #   HERO, HERO_OUT  its scene in common/tools/hero, and the SVG `hero` writes
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
 #   JOB_ENVS        folders of the job environments that have their own lock (`audit`)
@@ -95,12 +96,15 @@ commands-current:  ## docs/commands.md says what the code says
 	@$(COMMANDS) | diff -u docs/commands.md - || { echo 'docs/commands.md is out of date: run "make commands"' >&2; exit 1; }
 endif
 
-ifdef DATASET
-.PHONY: card hero
-# The dataset card's promises about the Hub files (configs, documented columns) and its frozen structure;
+ifdef TABLES
+.PHONY: card tables hero
+# The dataset card's promises about the Hub files (configs, columns and their types) and its frozen structure;
 # the Card workflow runs it every night.
 card:
-	uv run python -m pampa_common.card_check $(DATASET) --skeleton $(SKELETON)
+	uv run python -m pampa_common.card_check $(TABLES) --skeleton $(SKELETON)
+
+tables:  ## Write the docs page of the dataset's tables, after a change of the package's tables.py
+	uv run python -m pampa_common.tables $(TABLES) docs/tables.md
 
 # The pipeline drawing at the top of the dataset card (Node, SVG): test the drawings and write this
 # package's, scene $(HERO) of common/tools/hero, to $(HERO_OUT).

@@ -1,10 +1,12 @@
 """Check that a dataset card on the Hub matches the dataset's files.
 
-Four rules, each a promise the card makes to its readers:
+Five rules, each a promise the card makes to its readers. The package's ``tables.py`` describes the dataset's
+tables (``pampa_common.tables``), and the card and the files are both compared with it:
 
-- every config's ``data_files`` pattern matches at least one file of the repository;
-- every column that a field table of the card names (a table whose first header is ``Field`` or ``Column``)
-  is held by at least one Parquet file of the repository;
+- every config's ``data_files`` pattern matches at least one file of the repository, and every file it loads
+  belongs to one described table;
+- the files of a described table hold its columns, with their types, and no other column;
+- the column tables of the card (first header ``Field`` or ``Column``) are those the description makes;
 - the card's code snippets run against the repository as it is: each Python snippet parses, each
   ``load_dataset`` call of the repository names a config the card declares (or a default one) and
   ``data_files`` that match, and each ``hf://datasets/<repo>/`` path matches a file. The snippets are read,
@@ -12,29 +14,33 @@ Four rules, each a promise the card makes to its readers:
 - with ``--skeleton SNAPSHOT``, the card keeps the headings and table columns of the snapshot that the
   code repository commits (``pampa_common.skeleton``).
 
-Columns are read from the schema of the first Parquet file of each table: one footer per table, never the
-rows, and never a glob on the Hub; reading stops once every documented column is found. Usage, which exits 1
-on any problem:
-``python -m pampa_common.card_check NoeFlandre/PAMPA-Corpus [--skeleton dataset/card.skeleton]``.
+Columns are read from the schema of the first Parquet file of each folder: one footer, never the rows, and
+never a glob on the Hub. Usage, which exits 1 on any problem:
+``python -m pampa_common.card_check pampa_corpus.tables [--skeleton dataset/card.skeleton]``.
 """
 
+import argparse
 import ast
+import difflib
 import posixpath
 import re
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import polars as pl
+from polars.datatypes import DataTypeClass
 
-from pampa_common import retry
+from pampa_common import retry, tables
 from pampa_common.hub import DatasetCard, Hub
 from pampa_common.skeleton import changes
+from pampa_common.tables import Dataset
 
 _FIELD_HEADER = re.compile(r"\|\s*(field|column)\s*\|", re.IGNORECASE)
 _TABLE = re.compile(r"(?:^\|.*(?:\n|$))+", re.MULTILINE)  # a run of lines that start with |
-_NAME = re.compile(r"`([^`]+)`")
 _DIGITS = re.compile(r"\d+")
 _CODE = re.compile(
     r"^```(\w*)\n(.*?)^```", re.MULTILINE | re.DOTALL
@@ -71,21 +77,33 @@ _WILDCARDS = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
 _WILDCARD = re.compile(r"(\*\*/|\*\*|\*|\?)")
 
 
+@cache
+def _glob(pattern: str) -> re.Pattern[str]:
+    """The glob ``pattern`` as a regular expression."""
+    return re.compile("".join(_WILDCARDS.get(part, re.escape(part)) for part in _WILDCARD.split(pattern)))
+
+
+def _matches(wanted: Iterable[str], files: list[str]) -> set[str]:
+    """The files that match, as a whole, one of the globs of ``wanted``."""
+    compiled = [_glob(pattern) for pattern in wanted]
+    return {file for file in files if any(glob.fullmatch(file) for glob in compiled)}
+
+
 def _matched(pattern: str, paths: list[str]) -> bool:
     """Whether a path matches the glob ``pattern`` as a whole."""
-    glob = re.compile("".join(_WILDCARDS.get(part, re.escape(part)) for part in _WILDCARD.split(pattern)))
-    return any(glob.fullmatch(path) for path in paths)
+    return any(_glob(pattern).fullmatch(path) for path in paths)
 
 
-def named_columns(card: str) -> list[str]:
-    """The columns named in the first cell of each row of the card's field tables, in order."""
-    return [name for row in _field_rows(card) for name in _NAME.findall(row.split("|")[1])]
+def column_tables(card: str) -> list[str]:
+    """The column tables of the card: those whose first header is ``Field`` or ``Column``."""
+    return [block.strip() for block in _TABLE.findall(card) if _FIELD_HEADER.match(block)]
 
 
-def _field_rows(card: str) -> list[str]:
-    """The body rows of the card's field tables (a table whose first header is ``Field`` or ``Column``)."""
-    tables = [block.splitlines() for block in _TABLE.findall(card)]
-    return [row for header, _, *body in tables if _FIELD_HEADER.match(header) for row in body]
+def redescribed(card: str, dataset: Dataset) -> list[str]:
+    """The lines that the column tables of ``card`` add (``+``) or lack (``-``) beside the description's."""
+    shown, described = "\n".join(column_tables(card)), "\n".join(dataset.card_tables)
+    diff = list(difflib.unified_diff(described.splitlines(), shown.splitlines(), lineterm="", n=0))[2:]
+    return [f"the card's column tables differ from tables.py: {line}" for line in diff if line[:1] in "+-"]
 
 
 def table_files(files: list[str]) -> list[str]:
@@ -177,23 +195,59 @@ def _configs(card: str) -> list[dict[str, Any]]:
     return DatasetCard(card).data.to_dict().get("configs", [])
 
 
-def _held(named: list[str], tables: list[str], columns_of: Callable[[str], list[str]]) -> set[str]:
-    """The columns of ``tables``, read in order only until every ``named`` one is held."""
-    held: set[str] = set()
-    for file in tables:
-        if held.issuperset(named):
-            break
-        held.update(columns_of(file))
-    return held
+def undescribed(configs: list[dict[str, Any]], files: list[str], dataset: Dataset) -> list[str]:
+    """The configs whose files do not all belong to one described table."""
+    owned = [_matches(table.files, files) for table in dataset.tables]
+    return [
+        f"config {config['config_name']}: tables.py describes no table with its files"
+        for config in configs
+        if not _within(_matches(patterns(config), files), owned)
+    ]
 
 
-def problems(card: str, files: list[str], columns_of: Callable[[str], list[str]], *, repo: str) -> list[str]:
-    """Every broken promise of ``card`` about the ``files`` of ``repo``; ``columns_of`` reads columns."""
-    named = list(dict.fromkeys(named_columns(card)))
-    held = _held(named, table_files(files), columns_of)
-    missing = [name for name in named if name not in held]
-    documented = [f"the card documents `{name}`, which no Parquet file holds" for name in missing]
-    return unmatched(_configs(card), files) + documented + snippets(card, repo, files)
+def _within(found: set[str], groups: Iterable[set[str]]) -> bool:
+    """Whether one of ``groups`` holds every file of ``found``."""
+    return any(found <= group for group in groups)
+
+
+def unfiled(files: list[str], dataset: Dataset) -> list[str]:
+    """The described tables without a file."""
+    return [
+        f"table {table.config}: no file matches the files tables.py gives"
+        for table in dataset.tables
+        if not _matches(table.files, files)
+    ]
+
+
+def mistyped(files: list[str], types_of: Callable[[str], dict[str, str]], dataset: Dataset) -> list[str]:
+    """How the columns of the files differ from the description, once per table and difference.
+
+    ``types_of`` reads the columns of a file and their types. One file of each folder is read.
+    """
+    found: dict[str, str] = {}  # each difference and the first file that has it
+    for table in dataset.tables:
+        read = table_files(sorted(_matches(table.files, files)))
+        with ThreadPoolExecutor(8) as pool:
+            held = list(pool.map(types_of, read))
+        for file, columns in zip(read, held, strict=True):
+            for difference in table.differences(columns):
+                found.setdefault(f"table {table.config}: {difference}", file)
+    return [f"{difference} (in {file})" for difference, file in found.items()]
+
+
+def problems(
+    card: str, files: list[str], types_of: Callable[[str], dict[str, str]], dataset: Dataset
+) -> list[str]:
+    """Every broken promise of ``card`` about the ``files`` of ``dataset`` (see ``mistyped``)."""
+    configs = _configs(card)
+    return [
+        *unmatched(configs, files),
+        *undescribed(configs, files, dataset),
+        *unfiled(files, dataset),
+        *mistyped(files, types_of, dataset),
+        *redescribed(card, dataset),
+        *snippets(card, dataset.repo, files),
+    ]
 
 
 def restructured(card: str, snapshot: str) -> list[str]:
@@ -202,32 +256,52 @@ def restructured(card: str, snapshot: str) -> list[str]:
     return [f"the card's structure changed: {line}" for line in diff if line[:1] in "+-"]
 
 
-def parquet_columns(repo: str) -> Callable[[str], list[str]]:
+def type_name(dtype: pl.DataType | DataTypeClass) -> str:
+    """A polars type as ``tables.py`` writes it, for example ``list[string]`` or ``list[float16, 1024]``."""
+    if isinstance(dtype, pl.Array):
+        return f"list[{type_name(dtype.inner)}, {dtype.size}]"
+    if isinstance(dtype, pl.List):
+        return f"list[{type_name(dtype.inner)}]"
+    if isinstance(dtype, pl.Struct):
+        return f"struct[{', '.join(f'{field.name}: {type_name(field.dtype)}' for field in dtype.fields)}]"
+    return {"Boolean": "bool"}.get(str(dtype), str(dtype).lower())
+
+
+def types(schema: Iterable[tuple[str, pl.DataType]]) -> dict[str, str]:
+    """Each column of a polars schema's items, with its type as ``tables.py`` writes it."""
+    return {name: type_name(dtype) for name, dtype in schema}
+
+
+def parquet_types(repo: str) -> Callable[[str], dict[str, str]]:
     """A reader of the columns of one Parquet file of ``repo``, from its footer only, with a few retries."""
 
-    def columns(file: str) -> list[str]:
-        return retry.retry(lambda: _columns(f"datasets/{repo}/{file}"))
+    def read(file: str) -> dict[str, str]:
+        return retry.retry(lambda: _types(f"datasets/{repo}/{file}"))
 
-    return columns
+    return read
 
 
-def _columns(path: str) -> list[str]:
+def _types(path: str) -> dict[str, str]:
     with Hub().open(path) as file:
-        return list(pl.read_parquet_schema(file))
+        return types(pl.read_parquet_schema(file).items())
 
 
 def main(argv: list[str]) -> int:
-    """Entry point: ``python -m pampa_common.card_check <dataset repo> [--skeleton SNAPSHOT]``.
+    """Entry point: ``python -m pampa_common.card_check <module of tables> [--skeleton SNAPSHOT]``.
 
     With ``--skeleton``, the card's structure must also match the snapshot (``pampa_common.skeleton``).
     """
-    repo, *options = argv
-    card = Hub().read(repo, "README.md").decode("utf-8")
-    found = problems(card, Hub().list_repo_files(repo), parquet_columns(repo), repo=repo)
-    if options:
-        found += restructured(card, Path(options[1]).read_text(encoding="utf-8"))
+    parser = argparse.ArgumentParser(prog="card_check")
+    parser.add_argument("tables", help="the module that describes the dataset, e.g. pampa_corpus.tables")
+    parser.add_argument("--skeleton", type=Path)
+    options = parser.parse_args(argv)
+    dataset = tables.load(options.tables)
+    card = Hub().read(dataset.repo, "README.md").decode("utf-8")
+    found = problems(card, Hub().list_repo_files(dataset.repo), parquet_types(dataset.repo), dataset)
+    if options.skeleton:
+        found += restructured(card, options.skeleton.read_text(encoding="utf-8"))
     for line in found or ["the card matches its files"]:
-        print(f"{repo}: {line}")  # noqa: T201
+        print(f"{dataset.repo}: {line}")  # noqa: T201
     return 1 if found else 0
 
 

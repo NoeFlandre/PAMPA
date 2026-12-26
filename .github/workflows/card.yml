@@ -1,7 +1,8 @@
-# Every night, check that each dataset card on the Hub still matches its dataset's files: each config finds
-# files, each column a field table documents exists, and its headings and table columns match the frozen
-# skeleton (pampa_common.card_check). It reads one Parquet footer per table. Also check that the report's figures
-# read the newest release of each dataset (figures/releases.py).
+# Every night, check that each dataset card on the Hub still matches its dataset's files and the description of
+# its tables: each config finds files, the files hold the columns and types of the package's tables.py, the card's
+# column tables are those made from it, and its headings and table columns match the frozen skeleton
+# (pampa_common.card_check). It reads one Parquet footer per folder. Also check that the report's
+# figures read the newest release of each dataset (figures/releases.py).
 name: Card
 
 on:
