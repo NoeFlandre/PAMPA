@@ -1,4 +1,4 @@
-"""The runtime image (Dockerfile): a commit that changes no dependency reuses the dependency layer.
+"""The runtime images (Dockerfile): a commit that changes no dependency reuses the dependency layer.
 
 The layer holding the virtual environment is several GB: rebuilding it costs CI minutes, and every Grid'5000
 node pulls it again.
@@ -40,7 +40,6 @@ def test_the_image_is_tested_with_every_library_that_only_its_jobs_import() -> N
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
     checked = re.findall(r"[\w.]+", stages((ROOT / "Dockerfile").read_text())["test"])
 
-    libraries = set(pyproject["tool"]["ty"]["analysis"]["allowed-unresolved-imports"])
-    libraries.remove("vllm")  # the caption jobs, which have their own environments
+    libraries = pyproject["tool"]["ty"]["analysis"]["allowed-unresolved-imports"]
 
-    assert {name.split(".")[0] for name in checked} >= libraries
+    assert {name.split(".")[0] for name in checked} >= set(libraries)

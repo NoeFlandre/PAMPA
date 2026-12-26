@@ -36,7 +36,7 @@ expect build .github/workflows/image.yml "$all"
 
 # scan: the system packages come from the Dockerfile alone, and flavours that share them are scanned once
 expect scan packages/corpus/uv.lock ""
-expect scan packages/photos/Dockerfile "$photos"
+expect scan packages/photos/Dockerfile "photos/jobs photos/gemma"
 expect scan .github/grype.yaml "$systems"
 expect scan .github/images.json "$systems"
 expect scan .github/workflows/audit.yml "$systems"

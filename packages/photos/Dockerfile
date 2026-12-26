@@ -1,17 +1,24 @@
-# Runtime image of the Grid'5000 CPU jobs (scripts/g5k/cpu_job.sh), pushed by CI (.github/workflows/image.yml)
-# to cr.hf.co/noeflandre/pampa-photos, tagged with the commit it was built from: the package with
-# the embed (SigLIP2 on CPU torch), maps, card, explorer and location groups. The caption GPU jobs keep their own
-# environments (scripts/g5k/caption-env, lfm-env). Model weights are not included: jobs download them at the
-# revisions pinned in the code.
+# Runtime images of the Grid'5000 jobs, pushed by CI (.github/workflows/image.yml) to
+# cr.hf.co/noeflandre/pampa-photos, tagged with the commit they were built from. Three flavours, as each captioner
+# needs its own vLLM (see the conflicts in pyproject.toml):
+#   FLAVOUR=jobs   (tag <sha>)        CPU jobs (scripts/g5k/cpu_job.sh): the embed (SigLIP2 on CPU torch), maps, card,
+#                                     explorer and location groups
+#   FLAVOUR=gemma  (tag gemma-<sha>)  GPU jobs (scripts/g5k/caption_worker.sh): the Gemma captions
+#   FLAVOUR=lfm    (tag lfm-<sha>)    GPU jobs (the same script): the LFM captions, and the caption embeddings
+# Model weights are not included: jobs download them at the revisions pinned in the code.
 #   docker build -t pampa-photos -f packages/photos/Dockerfile packages   # from the repository root
+#   docker build --build-arg FLAVOUR=lfm --build-arg GROUPS="--group lfm" -t pampa-photos:lfm -f packages/photos/Dockerfile packages
 FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
 
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS system
 # The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
 # same versions. When the nightly Audit workflow reports a flaw with a fix, move the day forward.
+# gcc (gemma, lfm): vLLM's Triton compiles its CUDA driver module when an engine starts.
 ARG APT_DAY=20261226T000000Z
+ARG FLAVOUR=jobs
 RUN echo "APT::Snapshot \"$APT_DAY\";" > /etc/apt/apt.conf.d/50snapshot \
     && apt-get update && apt-get upgrade -y \
+    && { [ "$FLAVOUR" = jobs ] || apt-get install -y --no-install-recommends gcc libc6-dev; } \
     && rm -rf /var/lib/apt/lists/*
 
 FROM system AS base
@@ -55,8 +62,11 @@ FROM runtime AS test
 COPY common/shared/check_image.py /check_image.py
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1
 USER nobody
-RUN --network=none python /check_image.py pampa_photos torch transformers:AutoModel transformers:AutoProcessor \
-    && python -m pampa_photos --help > /dev/null
+ARG FLAVOUR=jobs
+RUN --network=none set -e; \
+    [ "$FLAVOUR" = jobs ] || set -- vllm:LLM vllm.v1.engine.core vllm.v1.worker.gpu_worker Python.h; \
+    python /check_image.py pampa_photos torch transformers:AutoModel transformers:AutoProcessor "$@"; \
+    python -m pampa_photos --help > /dev/null; hf --help > /dev/null
 
 # The published image: the last stage, which a build makes by default.
 FROM runtime
