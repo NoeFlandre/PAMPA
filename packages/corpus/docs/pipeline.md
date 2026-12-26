@@ -186,7 +186,8 @@ its places, and every other column is unchanged; `provenance/v5/rebuild.json` re
 
 Two PCA maps on the card: the relevant sentences (multilingual, `embeddings`) and the relevant sentences in
 English, original and translated (`embeddings` plus `embeddings_en`). `pampa_corpus.pca` builds them on
-Grid'5000 (`pca-*` commands); `pampa_corpus.publish.themes` holds the maths and the maps.
+Grid'5000 (`pca-*` commands). `pca-propose --release <tag or commit>` adds them to the card of that release.
+`pampa_corpus.publish.themes` holds the maths and the maps.
 
 Vectors: `microsoft/harrier-oss-v1-0.6b` in bf16, the instruction
 `Identify the land use or land cover described`, L2-normalised and stored as float16.
