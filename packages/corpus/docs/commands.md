@@ -118,6 +118,7 @@ $ pampa-corpus translate-pending [OPTIONS]
 
 **Options**:
 
+* `--try-again`: First forget the shards given up.
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus translate-work`
@@ -184,6 +185,7 @@ $ pampa-corpus embed-pending [OPTIONS]
 
 **Options**:
 
+* `--try-again`: First forget the shards given up.
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus embed-work`

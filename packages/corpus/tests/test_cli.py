@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import polars as pl
+import pytest
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, hub
@@ -46,6 +47,17 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
         ("work", Path("s"), 7, 120.0),
         ("model", Path("m"), "bucket"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("command", "module"), [("translate-pending", "translation"), ("embed-pending", "embedding")]
+)
+def test_try_again_forgets_the_crashes_before_the_work_is_counted(monkeypatch, command, module):
+    calls = []
+    monkeypatch.setattr(cli, "Bucket", lambda *_: "bucket")
+    monkeypatch.setattr(cli.workqueue, "try_again", calls.append)
+    monkeypatch.setattr(getattr(cli, module), "pending", lambda bucket: f"{len(calls)} {bucket}")
+    assert CliRunner().invoke(cli.app, [command, "--try-again"]).output == "1 bucket\n"
 
 
 def test_embed_commands_call_their_jobs(monkeypatch):

@@ -2,7 +2,7 @@
 #   bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start ~/pampa-src/configs/translate.toml
 # ~/pampa-repo is the site's clone of PAMPA and ~/pampa-src its packages/corpus (site_setup.sh).
 name = "pampa-translate"
-pending = "bash $HOME/pampa-src/scripts/g5k/pending.sh"
+pending = "bash $HOME/pampa-src/scripts/g5k/pending.sh translate-pending"
 job = "bash $HOME/pampa-src/scripts/g5k/translate_job.sh"
 ready = "test -f $HOME/pampa-src/scripts/g5k/translate_job.sh -a \\( -r $HOME/.hf_token -o -r $HOME/.cache/huggingface/token \\)"
 logs = "pampa-logs/PAMPA-Corpus"

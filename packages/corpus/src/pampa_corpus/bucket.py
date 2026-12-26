@@ -8,6 +8,7 @@ once), and writes are not git commits, so many jobs can write without hitting th
     routes/<unit>.parquet        website rows whose own language differs from their page's (id, detected)
     work/<unit>/<n>.parquet      texts to translate (key, translation_language, text); deleted once translated
     claims/<unit>/<n>.<time>     a job working on a shard, with its start time (seconds since the epoch)
+    crashes/<unit>/<n>.<time>    a job that crashed on a shard, with its start time
     results/<unit>/<n>.parquet   translations (key, text_en, translation_flags)
 """
 
