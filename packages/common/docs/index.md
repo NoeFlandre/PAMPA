@@ -11,6 +11,6 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
   metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys texts,
   prompts and vectors), `card` (each card's link to the code and the image it ran
   from) and `cli` (the option parsers the command lines share).
-- **Development checks**, with the `[tools]` extra: `crap`, `mutation` and `card_check`.
+- **Development checks**, with the `[tools]` extra: `crap`, `mutation`, `card_check` and `links`.
 
 The [reference](reference.md) documents every function from its docstring.
