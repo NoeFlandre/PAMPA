@@ -7,7 +7,7 @@ card, at `PATH`.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING
 
 import polars as pl
@@ -27,23 +27,20 @@ DESCRIPTION = (
 )
 KEYWORDS = ["geospatial", "street-level-imagery", "landscape", "image-captioning", "photos"]
 END_OF_DAY = time(23, 59, 59)
-# The year of Niépce's view from the window at Le Gras, the oldest surviving photograph: no photo is older.
-# The source table holds a few earlier dates (year 0, 1000, 1808), which `location.bad_timestamp` lets by.
-FIRST_PHOTOGRAPH = date(1826, 1, 1)
 
 
 def extent(index: pl.LazyFrame, now: datetime) -> tuple[list[float], list[datetime]]:
     """Bbox (west, south, east, north) and interval of the stored photos of the index (`status` ok).
 
-    The interval runs from the first to the end of the last day with a good date: not `location.bad_timestamp`
-    and not before `FIRST_PHOTOGRAPH`. Dates are read alone, as that check does: iNaturalist gives bare dates.
+    The interval runs from the first to the end of the last day with a good date: not
+    `location.bad_timestamp`. Dates are read alone, as that check does: iNaturalist gives bare dates.
     """
     stored = index.filter(pl.col("status") == "ok")
     lon, lat = pl.col("lon"), pl.col("lat")
     box = stored.select(west=lon.min(), south=lat.min(), east=lon.max(), north=lat.max())
     captured_at = pl.col("captured_at")
     day = captured_at.str.slice(0, len("2000-01-01")).str.to_date("%Y-%m-%d", strict=False)
-    good = ~location.bad_timestamp(captured_at, now) & (day >= FIRST_PHOTOGRAPH)
+    good = ~location.bad_timestamp(captured_at, now)
     days = stored.filter(good).select(first=day.min(), last=day.max())
     first, last = days.collect().row(0)
     interval = [datetime.combine(first, time(), UTC), datetime.combine(last, END_OF_DAY, UTC)]

@@ -173,6 +173,9 @@ def test_a_photo_without_a_caption_has_no_caption_flags():
     [
         (None, True),
         ("0000-00-00T00:00:00", True),
+        ("0000-01-01T00:00:00", True),  # before the first photograph
+        ("1825-12-31T00:00:00Z", True),
+        ("1826-01-01T00:00:00Z", False),
         ("4501-01-01T00:00:00Z", True),
         ("1970-01-01T00:00:00Z", True),
         ("1989-05-29T06:01:00Z", True),
@@ -329,3 +332,44 @@ def test_a_photo_captioned_twice_has_one_row_of_flags(tmp_path):
     captions = [("flickr", "a", "This image is a map."), ("flickr", "a", "A street in the rain.")]
     _captions(captions).write_parquet(tmp_path / "shard.parquet")
     assert location.read_caption_flags(tmp_path).height == 1
+
+
+def test_a_track_across_the_antimeridian_does_not_jump():
+    rows = [
+        ("mapillary", "a", 5.1001, 179.9999, "2025-05-05T04:46:21Z"),
+        ("mapillary", "b", 5.1002, -179.9999, "2025-05-05T04:46:22Z"),
+    ]
+    assert not any(row["bad_location"] for row in _flags(rows).values())
+
+
+def test_a_photo_without_coordinates_has_no_location_flags():
+    flags = _flags([("flickr", "a", None, None, None), ("flickr", "b", 5.123456, 10.1, None)])
+    assert [flags["a"][name] for name in ("sea_km", "at_sea", "bad_location")] == [None, None, None]
+    assert flags["b"]["sea_km"] is not None
+
+
+def test_the_nearest_coast_can_be_across_the_antimeridian():
+    east = shapely.MultiPolygon([shapely.box(178, -1, 180, 1), shapely.box(-150, -1, -140, 1)])
+    west = shapely.MultiPolygon([shapely.box(-180, -1, -178, 1)])
+    tenth = 0.1 * location.KM_PER_DEGREE
+    assert location.sea_km(np.array([0.0]), np.array([-179.9]), east)[0] == pytest.approx(tenth, rel=1e-6)
+    assert location.sea_km(np.array([0.0]), np.array([179.9]), west)[0] == pytest.approx(tenth, rel=1e-6)
+
+
+def test_timestamps_written_in_two_ways_are_one_track():
+    seconds = pl.DataFrame(
+        {
+            "t": [
+                "2025-05-05T04:46:21Z",
+                "2025-05-05 04:46:21",
+                "2025-05-05T04:46:21.250Z",
+                "2025-05-05T04:46:21",
+                "2025-05-05T04:46:21+02:00",  # not UTC: left unread
+                "2025-05-05",
+                "2025-13-05T04:46:21Z",
+                "no date at all",
+                None,
+            ]
+        }
+    ).select(location.seconds(pl.col("t")))["t"]
+    assert seconds.to_list() == [1746420381] * 4 + [None] * 5
