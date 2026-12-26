@@ -26,7 +26,7 @@ def test_a_file_with_the_pinned_hash_is_kept_and_not_downloaded_again(tmp_path, 
 
 def test_a_file_with_another_hash_is_refused_and_removed(tmp_path, monkeypatch):
     monkeypatch.setattr(pinned, "_get", _serve(b"changed", []))
-    with pytest.raises(ValueError, match="SHA-256"):
+    with pytest.raises(ValueError, match="checksum"):
         pinned.fetch("https://example.org/file.csv", "0" * 64, tmp_path)
     assert not (tmp_path / "file.csv").exists()
 
@@ -36,3 +36,57 @@ def test_the_folder_is_made_when_missing(tmp_path, monkeypatch):
     folder = tmp_path / "new" / "cache"
     path = pinned.fetch("https://example.org/file.csv", hashlib.sha256(b"data").hexdigest(), folder)
     assert path == folder / "file.csv"
+
+
+def test_a_file_can_be_pinned_by_the_checksum_its_host_publishes(tmp_path, monkeypatch):
+    monkeypatch.setattr(pinned, "_get", _serve(b"data", []))
+    published = "md5:" + hashlib.md5(b"data", usedforsecurity=False).hexdigest()
+    assert pinned.fetch("https://example.org/map.zip", published, tmp_path).read_bytes() == b"data"
+    monkeypatch.setattr(pinned, "_get", _serve(b"changed", []))
+    with pytest.raises(ValueError, match=f"expected {published}"):
+        pinned.fetch("https://example.org/other.zip", published, tmp_path)
+
+
+def _object(key: str, etag: str, size: int) -> str:
+    when = "2022-10-26T12:36:37.000Z"
+    return (
+        f"<Contents><Key>{key}</Key><LastModified>{when}</LastModified>"
+        f"<ETag>&quot;{etag}&quot;</ETag><Size>{size}</Size></Contents>"
+    )
+
+
+BUCKET, PREFIX = "https://bucket.example.org", "maps/"
+FIRST, SECOND = _object("maps/a.tif", "e1", 10), _object("maps/b.tif", "e2-2", 20)
+LISTING = hashlib.sha256(b"maps/a.tif e1 10\nmaps/b.tif e2-2 20\n").hexdigest()
+
+
+def _bucket(*pages: str):
+    """A bucket whose listing takes ``pages`` answers, each naming the next."""
+
+    def read(url):
+        page = 0 if "continuation-token" not in url else int(url.split("continuation-token=page%2F")[1])
+        assert url.startswith(f"{BUCKET}/?list-type=2&prefix=maps%2F")
+        token = f"page/{page + 1}"
+        after = f"<NextContinuationToken>{token}</NextContinuationToken>" if page + 1 < len(pages) else ""
+        return pages[page] + after
+
+    return read
+
+
+def test_the_files_of_a_bucket_are_listed_over_every_page(monkeypatch):
+    monkeypatch.setattr(pinned, "read", _bucket(FIRST, SECOND))
+    assert pinned.objects(BUCKET, PREFIX, LISTING) == ["maps/a.tif", "maps/b.tif"]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        pytest.param((FIRST,), id="a file is gone"),
+        pytest.param((FIRST, _object("maps/b.tif", "e3", 20)), id="a file has other content"),
+        pytest.param((FIRST, SECOND, _object("maps/c.tif", "e4", 1)), id="a file was added"),
+    ],
+)
+def test_a_bucket_whose_files_changed_is_refused(monkeypatch, changed):
+    monkeypatch.setattr(pinned, "read", _bucket(*changed))
+    with pytest.raises(ValueError, match=rf"{BUCKET}/{PREFIX}: SHA-256 .* of its list of files"):
+        pinned.objects(BUCKET, PREFIX, LISTING)
