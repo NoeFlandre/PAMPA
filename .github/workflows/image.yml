@@ -25,8 +25,10 @@ on:
 permissions:
   contents: read
 
+# Each push to main has a group of its own: in a shared one, GitHub drops a run that waits when a newer one comes,
+# and the images of the dropped commit would never be published.
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
