@@ -71,9 +71,11 @@ crap: test
 # results in mutants/ and tests only what changed since. Delete that folder for a full run.
 # One thread per process: four test processes with a pool of maths threads each fight over the cores until the
 # tests run out of time. A timeout or a crash then looks like a caught mutant, so those run again, two at a time.
+# The mutated sources of the last run go first: mutmut would read from them which lines the tests cover.
 mutate: export OPENBLAS_NUM_THREADS := 1
 mutate: export OMP_NUM_THREADS := 1
 mutate:
+	[ ! -d mutants/src ] || find mutants/src -name '*.py' -delete
 	OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES uv run mutmut run --max-children 4  # macOS: forked children may touch Objective-C
 	uv run mutmut results | sed -nE 's/^ *(.*): (timeout|segfault)$$/\1/p' | xargs -r uv run mutmut run --max-children 2
 	uv run mutmut results

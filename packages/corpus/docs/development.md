@@ -60,7 +60,9 @@ other and with the card: sentences, labels, polygons, places, texts, Explorer fi
   survive `fork()`): the aim is every mutant killed; equivalent ones are marked
   `# pragma: no mutate (<reason>)` (speed-only settings, idempotent setup, scratch names).
   `publish/figures.py` holds only matplotlib styling and is excluded; its maths lives in `publish/geo.py`.
-  It is too slow for every pull request, so the Mutation workflow runs it on `main` every night. `pampa_common.mutation`
+  It is too slow for every pull request, so the Mutation workflow runs it on `main`: every night on what changed since
+  the last run, and on Sundays on everything. A mutant whose tests hang runs a second time before it counts as caught,
+  because a busy machine can also make tests hang. `pampa_common.mutation`
   fails the run when the score (mutants caught over mutants run) falls below `MUTATION_FLOOR` in the Makefile.
   The floor only goes up: the gate asks to raise it once the score is a point above it.
 * **Dataset card** (`make card`, `pampa_common.card_check`): the card on the Hub must keep its promises about the
