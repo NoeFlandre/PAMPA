@@ -1,9 +1,9 @@
 import polars as pl
 import pyarrow.parquet as pq
 import pytest
-from conftest import FakeBucket
 
 from pampa_corpus.translation_benchmark import config, generate, jobs
+from tests.conftest import FakeBucket
 
 
 def _published(*rows):

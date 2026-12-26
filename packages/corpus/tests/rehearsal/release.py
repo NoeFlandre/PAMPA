@@ -1,0 +1,255 @@
+"""A tiny Corpus: what the published one holds, in its folders and columns, with a few hundred sentences."""
+
+from __future__ import annotations
+
+import io
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import polars as pl
+import pyarrow as pa
+import pyarrow.parquet as pq
+import shapely
+from huggingface_hub import CommitOperationAdd
+from pampa_common.digest import sha256_text
+
+from pampa_corpus.build.release import REPO
+from pampa_corpus.contracts import LICENSES
+from pampa_corpus.label import repair
+from pampa_corpus.translate import models
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+TAGS = ("v1.0", "v2.3", "v2.4", "v4.0.2", "v5.3")
+PLACES = ((1.0, 1.0), (1.0, 8.0), (8.0, 1.0), (8.0, 8.0))  # far apart: four cells of the maps
+TEXTS_PER_PLACE = 21  # a cell of the PCA maps needs 20
+CARD = "# PAMPA Corpus\n\nNLLB translated 84 (84 distinct texts from the sentences).\n"
+TRANSLATED = {
+    "translation": pl.String,
+    "translation_language": pl.String,
+    "translation_flags": pl.List(pl.String),
+}
+
+ARTICLE = "https://fr.wikipedia.org/w/index.php?oldid={}"  # the permalink of a place's article
+
+
+def page(place: int) -> str:
+    """The website of a place."""
+    return f"https://example.org/{place}"
+
+
+def parquet(frame: pl.DataFrame | pa.Table) -> bytes:
+    """A table as the bytes of a Parquet file."""
+    table = frame.to_arrow() if isinstance(frame, pl.DataFrame) else frame
+    stream = io.BytesIO()
+    pq.write_table(table, stream, compression="zstd")
+    return stream.getvalue()
+
+
+def shard(folder: str, number: int = 0, total: int = 1) -> str:
+    """The path of one file of a table."""
+    return f"{folder}/train-{number:05d}-of-{total:05d}.parquet"
+
+
+def sentence(source: str, language: str, text: str, place: int, *, translated: bool = True) -> dict[str, Any]:
+    """One row of `data/`. The fake NLLB translates by writing in capitals."""
+    english = language == "eng_Latn"
+    lat, lon = PLACES[place]
+    row = {
+        "id": sha256_text(f"{source}{text}{place}")[:32],
+        "text": text,
+        "language": language,
+        "source": source,
+        "polygon_ids": [f"way/{place + 1}"],
+        "region": "testland",
+        "country": "Testland",
+        "continent": "Europe",
+        "lat": lat,
+        "lon": lon,
+        "name": f"Place {place}",
+        "osm_tag": "landuse=forest",
+        "area_m2": 100.0 * (place + 1),
+        "url": page(place) if source == "website" else ARTICLE.format(100 + place),
+        "license": LICENSES[source],
+        "text_en": None,
+        "translation": None,
+        "translation_language": None,
+        "translation_flags": None,
+    }
+    if translated:
+        row["text_en"] = text if english else text.upper()
+        row["translation"] = "original" if english else "nllb"
+        row["translation_language"] = None if english else language
+        row["translation_flags"] = []
+    return row
+
+
+def rows(sentences: Sequence[dict[str, Any]]) -> pl.DataFrame:
+    """Rows of `data/`, with the types they are published in."""
+    return pl.DataFrame(sentences, schema_overrides={"text_en": pl.String, **TRANSLATED})
+
+
+def published_sentences() -> dict[str, list[dict[str, Any]]]:
+    """The rows on main, per folder: each place has relevant ones in both languages, and some that are not."""
+    numbers = [(place, i) for place in range(len(PLACES)) for i in range(TEXTS_PER_PLACE)]
+    return {
+        "data/website/eng_Latn": [
+            sentence("website", "eng_Latn", f"The forest number {i} of place {p} is old and quiet.", p)
+            for p, i in numbers
+        ],
+        "data/wikipedia/fra_Latn": [
+            sentence("wikipedia", "fra_Latn", f"La grande forest {i} du lieu {p} est ancienne.", p)
+            for p, i in numbers
+        ]
+        + [sentence("wikipedia", "fra_Latn", f"Horaires du lieu {p}.", p) for p in range(len(PLACES))],
+    }
+
+
+def new_sentences() -> dict[str, list[dict[str, Any]]]:
+    """The rows of the pull request: main's, and some without a translation."""
+    data = published_sentences()
+    data["data/website/eng_Latn"] += [
+        sentence("website", "eng_Latn", "A NEW FOREST TRAIL.", 0, translated=False)
+    ]
+    data["data/wikipedia/fra_Latn"] += [
+        sentence("wikipedia", "fra_Latn", f"Une nouvelle forest {i}.", 1, translated=False) for i in range(3)
+    ]
+    data["data/wikipedia/deu_Latn"] = [
+        sentence("wikipedia", "deu_Latn", f"Der neue forest {i}.", 2, translated=False) for i in range(2)
+    ]
+    return data
+
+
+def decisions(data: dict[str, list[dict[str, Any]]]) -> bytes:
+    """A labelling round's decisions: a sentence that names a forest is relevant."""
+    every = [row for part in data.values() for row in part]
+    return parquet(
+        pl.DataFrame(
+            {
+                "id": [row["id"] for row in every],
+                "text_sha256": [sha256_text(row["text"]) for row in every],
+                "decision": ["yes" if "forest" in row["text"].lower() else "no" for row in every],
+                "failure": pl.Series([None] * len(every), dtype=pl.String),
+                "answer": ["reasoned"] * len(every),
+            }
+        )
+    )
+
+
+def vectors(key: str, texts: Sequence[str]) -> bytes:
+    """A file of vectors, keyed by the hash of their text."""
+    drawn = np.random.default_rng(len(texts)).normal(size=(len(texts), 1024)).astype(np.float32)
+    drawn /= np.linalg.norm(drawn, axis=1, keepdims=True)
+    flat = pa.array(drawn.astype(np.float16).reshape(-1), type=pa.float16())
+    column = pa.FixedSizeListArray.from_arrays(flat, 1024)
+    return parquet(pa.table({key: [sha256_text(text) for text in texts], "vector": column}))
+
+
+def _vector_files(folder: str, key: str, texts: Sequence[str]) -> dict[str, bytes]:
+    """The vectors of `texts` in two files, the second with one no sentence uses."""
+    half = len(texts) // 2
+    return {
+        shard(folder, 0, 2): vectors(key, texts[:half]),
+        shard(folder, 1, 2): vectors(key, [*texts[half:], "a text that left the corpus"]),
+    }
+
+
+def _shapes() -> bytes:
+    boxes = [shapely.multipolygons([shapely.box(x - 0.1, y - 0.1, x + 0.1, y + 0.1)]) for y, x in PLACES]
+    n = len(PLACES)
+    return parquet(
+        pl.DataFrame(
+            {
+                "polygon_id": [f"way/{i + 1}" for i in range(n)],
+                "osm_type": ["way"] * n,
+                "osm_id": list(range(1, n + 1)),
+                "name": [f"Place {i}" for i in range(n)],
+                "osm_tag": ["landuse=forest"] * n,
+                "region": ["testland"] * n,
+                "country": ["Testland"] * n,
+                "continent": ["Europe"] * n,
+                "lat": [lat for lat, _ in PLACES],
+                "lon": [lon for _, lon in PLACES],
+                "area_m2": [100.0 * (i + 1) for i in range(n)],
+                "geometry": [shapely.to_wkb(box) for box in boxes],
+            }
+        )
+    )
+
+
+def files() -> dict[str, bytes]:
+    """Every file of the published release."""
+    data = published_sentences()
+    relevant = [row for part in data.values() for row in part if "forest" in row["text"].lower()]
+    translated = [row["text_en"] for row in relevant if row["translation"] == "nllb"]
+    return {
+        **{shard(folder): parquet(rows(part)) for folder, part in data.items()},
+        "labels/lfm25/decisions.parquet": decisions(data),
+        "labels/gemma4/decisions.parquet": decisions(data),
+        **_vector_files("embeddings", "text_sha256", [row["text"] for row in relevant]),
+        **_vector_files("embeddings_en", "text_en_sha256", translated),
+        shard("polygons/shapes"): _shapes(),
+        "README.md": CARD.encode(),
+    }
+
+
+def publish(hub) -> None:
+    """The release on main and under its tags, pull request 1 with new rows, and the language identifier."""
+    hub.publish(REPO, files(), tags=TAGS)
+    assert hub.open_pull_request(REPO) == 1
+    data = new_sentences()
+    added = {
+        **{shard(folder): parquet(rows(part)) for folder, part in data.items()},
+        "labels/lfm25/decisions.parquet": decisions(data),
+        "labels/gemma4/decisions.parquet": decisions(data),
+    }
+    operations = [CommitOperationAdd(path, content) for path, content in added.items()]
+    hub.commit(REPO, "dataset", "refs/pr/1", operations, "New rows")
+    hub.publish(
+        models.GLOTLID_REPO, {models.GLOTLID_FILE: b"GlotLID"}, "model", tags=(models.GLOTLID_REVISION,)
+    )
+
+
+def publish_before_the_repair(hub) -> None:
+    """Release v3.0, with what the splitter and LFM2.5 left out of `data/`, and the relevance benchmark."""
+    main = hub.sha(REPO)
+    linked = sentence("wikipedia", "fra_Latn", "[ modifier ] Une forest au nord.", 0)
+    left = [
+        sentence("wikipedia", "fra_Latn", "Une forest sans avis.", 0),
+        sentence("osm_description", "fra_Latn", "petite forest", 1),
+        sentence("website", "fra_Latn", "Une page. Elle parle du lieu.", 2),
+    ]
+    unlabelled = rows(left).with_columns(
+        status=pl.Series(["failed", "unsplit", "unsplit"]),
+        failure_reason=pl.Series(["truncated", None, None]),
+    )
+    raw = pl.DataFrame(
+        {
+            "text_sha256": [sha256_text("Horaires du lieu 0."), sha256_text("Horaires du lieu 1.")],
+            "raw_output": ["<|channel>thinking<channel|>no", "no"],
+            "truncated": [False, False],
+        }
+    )
+    before = {
+        shard("data/wikipedia/fra_Latn"): parquet(rows([linked])),
+        shard("unlabelled"): parquet(unlabelled),
+        shard("labels/gemma4/raw"): parquet(raw),
+    }
+    items = pl.DataFrame(
+        {
+            "item_id": ["a", "b", "c"],
+            "sentence": ["A forest.", "A menu.", "A forest path."],
+            "label": ["yes", "no", "yes"],
+        }
+    )
+    predictions = items.select(
+        "item_id", run=pl.lit(repair.BENCHMARK_RUN), truncated=pl.col("item_id") == "c"
+    )
+    benchmark = {
+        f"{repair.BENCHMARK}/items.parquet": parquet(items),
+        f"{repair.BENCHMARK}/predictions.parquet": parquet(predictions),
+    }
+    hub.publish(REPO, before, tags=(repair.RELEASE,))
+    hub.publish(REPO, benchmark, tags=(str(repair.BENCHMARK_REVISION),))
+    hub.set_main(REPO, main)

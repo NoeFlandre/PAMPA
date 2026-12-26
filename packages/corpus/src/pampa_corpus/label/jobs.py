@@ -20,7 +20,7 @@ from pampa_common.digest import sha256_text
 from pampa_corpus import hub
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
-from pampa_corpus.label import config, prompt, tokenizer, worker
+from pampa_corpus.label import attach, config, prompt, tokenizer, worker
 from pampa_corpus.label.engine import SGLangEngine
 from pampa_corpus.label.parse import parse_generation
 from pampa_corpus.label.records import Generation
@@ -88,7 +88,7 @@ def plan_corpus(bucket: Bucket, scratch: Path, sample: int, seed: int) -> None: 
     """``plan`` on a sample of the corpus, tokenized with the benchmark's chat template."""
     bucket.create()
     encode = tokenizer.chat_encoder(config.MODEL_ID, config.MODEL_REVISION)
-    plan(_corpus_sample(sample, seed), bucket, scratch, encode)
+    plan(_corpus_sample(sample, seed, scratch / "corpus"), bucket, scratch, encode)
 
 
 def work_on_gpu(bucket: Bucket, scratch: Path) -> None:  # pragma: no cover
@@ -113,17 +113,13 @@ def balanced(frame: pl.DataFrame, n: int, seed: int) -> pl.DataFrame:
     return pl.concat([relevant, other])
 
 
-def _corpus_sample(n: int, seed: int) -> pl.DataFrame:  # pragma: no cover
+def _corpus_sample(n: int, seed: int, folder: Path) -> pl.DataFrame:  # pragma: no cover
     """``n`` corpus rows, half labelled relevant and half not, from four data files spread over the repo."""
-    files = sorted(
-        f
-        for f in hub.list_files(REPO, hub.revision(REPO))
-        if f.startswith("data/") and f.endswith(".parquet")
-    )
-    columns = ["id", "text", "landuse"]
-    return balanced(
-        pl.concat(pl.read_parquet(hub.download(REPO, f), columns=columns) for f in spread(files, 4)), n, seed
-    )
+    rev = hub.revision(REPO)
+    files = sorted(f for f in hub.list_files(REPO, rev) if f.startswith("data/") and f.endswith(".parquet"))
+    hub.snapshot(REPO, rev, folder, [*spread(files, 4), f"{attach.folder(attach.CURRENT)}/decisions.parquet"])
+    rows = attach.corpus(folder).select("id", "text", "landuse").collect(engine="streaming")
+    return balanced(rows, n, seed)
 
 
 def _results(generations: list[Generation]) -> pl.DataFrame:

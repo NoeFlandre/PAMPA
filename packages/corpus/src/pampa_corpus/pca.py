@@ -26,7 +26,7 @@ BUCKET = "NoeFlandre/georeset-pca"
 ENGLISH_LANGUAGE = "eng_Latn"
 PR_TITLE = "Principal components maps rebuilt on the text-keyed vectors"
 CORPORA = (themes.LANDUSE, themes.ENGLISH_POOL)  # the two maps, in the order of the card
-KEPT_ON_PR = ("assets", "README.md")  # the others are the release's, unchanged
+KEPT_ON_PR = ("assets", *hub.ROOT_FILES)  # the others are the release's, unchanged
 DROPPED_FLAGS = ("length_ratio_outlier", "wrong_language")  # translation checks that keep a text off the map
 CARD_MESSAGE = "Card, figures and STAC Collection of this release"
 # What the card counts besides data/ and polygons/: the vectors, both rounds' decisions (not their raw/).

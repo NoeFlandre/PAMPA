@@ -2,7 +2,9 @@
 
 A job claims a shard (a ``claims/`` file named with its start time), uploads its result under ``results/``,
 then deletes the work shard and its claim, which frees their storage at once. A claim older than
-``CLAIM_S`` belongs to a job that died; its shard is taken again.
+``CLAIM_S`` belongs to a job that died, and its shard is taken again. A job that died between its upload
+and its deletions leaves both, with the result: the next job deletes them
+(``Worker.sweep``), so that no shard stays in the queue forever.
 """
 
 import json
@@ -92,16 +94,27 @@ class Worker:
     clock: Callable[[], float] = time.time
     folder: str = ""  # only the shards under work/<folder>
 
+    def _done(self) -> set[str]:
+        """The shards with a result."""
+        results = self.bucket.files(f"results/{self.folder}")
+        return {shard_name(path.replace("results/", "work/", 1)) for path in results}
+
     def next_shard(self) -> str | None:
         """A shard neither claimed nor done, or None."""
         claimed = claims(self.bucket.files(f"claims/{self.folder}"), self.clock())
-        done = {
-            shard_name(p.replace("results/", "work/", 1)) for p in self.bucket.files(f"results/{self.folder}")
-        }
-        return choose(self.bucket.files(f"work/{self.folder}"), claimed | done, self.offset)
+        return choose(self.bucket.files(f"work/{self.folder}"), claimed | self._done(), self.offset)
+
+    def sweep(self) -> None:
+        """Delete what jobs that died left: their claims, and the work shards that have a result."""
+        claimed, now = self.bucket.files(f"claims/{self.folder}"), self.clock()
+        dead = [path for path in claimed if not claims([path], now)]
+        finished = self._done() - claims(claimed, now)
+        work = [path for path in self.bucket.files(f"work/{self.folder}") if shard_name(path) in finished]
+        self.bucket.delete([*dead, *work])
 
     def run(self) -> int:
         """Process shards while time allows; returns how many were done."""
+        self.sweep()
         return drain(self.next_shard, self.process, self.budget_s, self.clock)
 
     def process(self, shard: str, began: float) -> None:

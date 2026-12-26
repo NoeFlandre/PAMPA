@@ -316,6 +316,7 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
         return Revision("head")
 
     monkeypatch.setattr(embedding.hub, "pull_request_revision", revision)
+    monkeypatch.setattr(embedding.hub, "list_files", lambda repo, rev: frozenset(old))
     monkeypatch.setattr(embedding.hub, "download", download)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", commit)
     embedding.fill(9, tmp_path / "scratch", bucket)
@@ -345,6 +346,22 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
             "model_revision": embedding.themes.MODEL_REVISION,
             "code_commit": os.environ["CODE_COMMIT"],
         }
+
+
+def test_fill_skips_a_folder_an_interrupted_fill_committed(bucket, tmp_path, monkeypatch):
+    old = "embeddings/train-00000-of-00001.parquet"
+    _plan_files(bucket, tmp_path, {"embeddings": _summary(1, 0, 2, [old])}, [], [("embeddings", ["a"])])
+    listed = []
+
+    def list_files(repo, rev):
+        listed.append((repo, rev))
+        return frozenset({f"embeddings/train-0000{i}-of-00002.parquet" for i in range(2)})
+
+    monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"head of {pr}"))
+    monkeypatch.setattr(embedding.hub, "list_files", list_files)
+    monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda *a: pytest.fail("committed twice"))
+    embedding.fill(9, tmp_path / "scratch", bucket, ["embeddings"])
+    assert listed == [(embedding.REPO, "head of 9")]
 
 
 def test_fill_refuses_results_that_miss_texts(bucket, tmp_path):
@@ -414,6 +431,7 @@ def test_new_vectors_alone_fill_files_the_size_of_the_old_ones(tmp_path, monkeyp
         _vectors(tmp_path / "hub" / name, ["k"])
     committed = []
     monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision("head"))
+    monkeypatch.setattr(embedding.hub, "list_files", lambda repo, rev: frozenset(old))
     monkeypatch.setattr(embedding.hub, "download", lambda repo, path, rev, dest: tmp_path / "hub" / path)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda repo, pr, ops, message: committed.extend(ops))
     keys = ["a", "b", "c", "d"]

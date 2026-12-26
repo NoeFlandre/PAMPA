@@ -81,6 +81,20 @@ def test_count_writes_an_extract_without_polygons(tmp_path, monkeypatch):
     assert pl.read_parquet(out).schema == pl.Schema(geofabrik.SCHEMA)
 
 
+def test_count_killed_while_writing_leaves_no_file_that_looks_done(tmp_path, monkeypatch):
+    _fake_osmium(monkeypatch, _rows(("way", 1, PARIS)))
+
+    def half(_frame, path):
+        Path(path).write_bytes(b"PAR1")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", half)
+    out = tmp_path / "cells" / "x.parquet"
+    with pytest.raises(KeyboardInterrupt):
+        geofabrik.count(Path("x.osm.pbf"), out)
+    assert not out.exists()
+
+
 def test_count_fails_when_osmium_fails(tmp_path, monkeypatch):
     _fake_osmium(monkeypatch, b"", code=3)
     with pytest.raises(subprocess.CalledProcessError) as failure:
