@@ -7,6 +7,7 @@ from conftest import COARSE, LYON, PARIS, cell, cell_at, vector
 
 from corpus_explorer import ui
 from corpus_explorer.corpus import Corpus
+from explorer_base import page
 
 QUERIES = {
     "vines": vector(0, 0),
@@ -95,7 +96,7 @@ def test_launch_serves_the_page_dark_with_its_theme_and_style(explorer, monkeypa
     seen = {}
     monkeypatch.setattr(demo, "launch", lambda **options: seen.update(options))
     ui.launch(demo)
-    assert seen["theme"] is ui.THEME
+    assert seen["theme"] is page.THEME
     assert "gx-card" in seen["css"]
     assert "dark" in seen["js"]
     assert "**160 sentences that describe the land**, in 2 languages" in " ".join(

@@ -1,7 +1,7 @@
 """The PAMPA Corpus Explorer Space: downloads its data, loads the query encoder, then serves the page.
 
 On ZeroGPU the encoder is placed on ``cuda`` here, at import, and only runs on a GPU inside ``encode_on_gpu``.
-Without a GPU for the visitor, queries are encoded on the CPU instead (``corpus_explorer.encoder``).
+Without a GPU for the visitor, queries are encoded on the CPU instead (``explorer_base.encoder``).
 """
 
 import os
@@ -14,8 +14,8 @@ from huggingface_hub import snapshot_download
 from sentence_transformers import SentenceTransformer
 
 from corpus_explorer.corpus import Corpus
-from corpus_explorer.encoder import Encode, with_fallback
 from corpus_explorer.ui import Explorer, blocks, launch
+from explorer_base.encoder import Encode, with_fallback
 
 DATA_REPO = "NoeFlandre/PAMPA-Corpus"
 DATA_FOLDER = "explorer"  # the Space's data is this folder of the corpus dataset

@@ -2,7 +2,7 @@
 
 Adapted from the PAMPA Corpus Explorer's ``app.py`` (GeoReSeT-Corpus main, 4851216). On ZeroGPU the encoder
 is placed on ``cuda`` here, at import, and only runs on a GPU inside ``encode_on_gpu``. Without a GPU for the
-visitor, queries are encoded on the CPU instead (``photos_explorer.encoder``).
+visitor, queries are encoded on the CPU instead (``explorer_base.encoder``).
 """
 
 import os
@@ -12,9 +12,9 @@ import numpy as np
 import spaces
 from huggingface_hub import snapshot_download
 
+from explorer_base.encoder import with_fallback
 from photos_explorer import ui
 from photos_explorer.corpus import Corpus
-from photos_explorer.encoder import with_fallback
 from photos_explorer.search import HarrierEncoder
 
 SAMPLE_REPO = "NoeFlandre/PAMPA-Photos"

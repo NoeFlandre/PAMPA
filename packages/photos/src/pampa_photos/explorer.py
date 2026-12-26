@@ -449,7 +449,7 @@ class Options:
 SPACE_HARDWARE = SpaceHardware.ZERO_A10G
 SPACE_CODE = Path("space")  # relative to the checkout the command runs in, like dataset/
 # The files of the Space that come from space/ in this repository (its tests and tooling stay here).
-SPACE_FILES = ["README.md", "app.py", "requirements.txt", "photos_explorer/**"]
+SPACE_FILES = ["README.md", "app.py", "requirements.txt", "photos_explorer/**", "explorer_base/**"]
 BYTECODE = ["**/__pycache__/**", "*.pyc"]
 SAMPLE_CARD = """# Photos Explorer data
 

@@ -10,7 +10,7 @@ lint:
 	uv run ruff check .
 
 type:
-	uv run ty check corpus_explorer app.py
+	uv run ty check corpus_explorer explorer_base app.py
 
 test:
 	uv run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json --cov-fail-under=100

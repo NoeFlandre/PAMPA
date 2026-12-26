@@ -46,9 +46,8 @@ addopts = ["-p", "language_data.name_data"]
 
 [tool.coverage.run]
 branch = true
-source = ["corpus_explorer"]
-# encoder.py is a link to packages/common/shared/encoder.py: measured under its link, not twice.
-omit = ["*/common/shared/*"]
+# explorer_base/ holds links to the second folder: Coverage measures a link where it leads.
+source = ["corpus_explorer", "../../common/shared/explorer_base"]
 
 # Its own ty settings (ZeroGPU's Python), so the parent repository's strict rules do not apply here yet.
 [tool.ty.environment]

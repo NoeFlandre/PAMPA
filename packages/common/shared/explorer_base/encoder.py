@@ -4,8 +4,7 @@ ZeroGPU gives each visitor a daily GPU quota; past it (or when no GPU is free) t
 query is encoded on the CPU by a second copy of the model, loaded the first time it is needed, and the visitor
 is told why the search is slower.
 
-Shared by the corpus and photos Spaces, whose tests cover it: their ``encoder.py`` is a link to this file, and
-the Hub upload copies its content.
+Shared by the corpus and photos Spaces, whose tests cover it.
 """
 
 import logging

@@ -94,7 +94,7 @@ all = "error"
 truthiness-test-of-none-union = "ignore"
 
 [tool.ty.src]
-# shared/encoder.py runs in the Spaces (Gradio, Python 3.12), whose tests type-check and cover it.
+# shared/explorer_base/ runs in the Spaces (Gradio, Python 3.12), whose tests type-check and cover it.
 exclude = ["shared/"]
 
 [tool.vulture]

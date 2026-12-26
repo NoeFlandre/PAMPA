@@ -6,9 +6,10 @@ import numpy as np
 import pytest
 from conftest import LATS, LONS, cell_of
 
+from explorer_base import page
+from explorer_base.encoder import with_fallback
 from photos_explorer import ui
 from photos_explorer.corpus import Corpus
-from photos_explorer.encoder import with_fallback
 
 CELL_A = h3.latlng_to_cell(48.85, 2.35, 4)
 
@@ -242,3 +243,13 @@ def test_the_detail_choice_pins_a_size_or_leaves_it_to_the_zoom(explorer):
     set_detail = _event(ui.blocks(explorer), "set_detail")
     assert set_detail.fn("3") == (3, False)
     assert set_detail.fn(ui.AUTO)[1] is True
+
+
+def test_launch_serves_the_page_dark_with_the_shared_style_then_its_own(explorer, monkeypatch):
+    demo = ui.blocks(explorer)
+    seen = {}
+    monkeypatch.setattr(demo, "launch", lambda **options: seen.update(options))
+    ui.launch(demo)
+    assert seen["theme"] is page.THEME
+    assert "dark" in seen["js"]
+    assert 0 < seen["css"].index(".gx-card {") < seen["css"].index(".gx-thumb {")

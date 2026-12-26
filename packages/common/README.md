@@ -45,8 +45,8 @@ dev = ["pampa-common[tools]"]
 pampa-common = { path = "../common", editable = true }
 ```
 
-The files every package holds the same (`image.sh`, `abaca.md`, the Spaces' `encoder.py`, the tests' `fake_hub.py`) are kept once, in
-`shared/` and `docs/`, and each package links to them; each `mkdocs.yml` starts with
+The files every package holds the same (`image.sh`, `abaca.md`, the Spaces' `explorer_base/`, the tests'
+`fake_hub.py`) are kept once, in `shared/` and `docs/`, and each package links to them; each `mkdocs.yml` starts with
 `INHERIT: ../common/mkdocs.base.yml`. A change to common lands in the same pull request as the changes it
 needs in the packages, and CI then checks every package.
 

@@ -431,7 +431,7 @@ SPACE = EXPLORER_SPACE
 DATA_REPO = REPO
 DATA_FOLDER = "explorer"  # the explorer's data is this folder of the corpus dataset
 # What the Space runs, from ``space/``.
-APP = ("README.md", "app.py", "requirements.txt", "corpus_explorer/**")
+APP = ("README.md", "app.py", "requirements.txt", "corpus_explorer/**", "explorer_base/**")
 DATA_CARD = """# Corpus Explorer data
 
 What the [PAMPA Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer) Space

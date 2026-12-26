@@ -1,6 +1,6 @@
 import numpy as np
 
-from corpus_explorer.encoder import SLOWER, with_fallback
+from explorer_base.encoder import SLOWER, with_fallback
 
 
 def test_the_gpu_encoder_runs_when_it_can():
