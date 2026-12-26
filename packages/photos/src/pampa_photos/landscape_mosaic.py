@@ -133,10 +133,8 @@ def sample(members: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 def _tile(data: bytes) -> Image.Image | None:
     """The photo cut to a square of TILE px, or None when its bytes are not an image."""
-    try:
-        return ImageOps.fit(embed.decode(data), (TILE, TILE))
-    except OSError:
-        return None
+    image = embed.readable(data)
+    return None if image is None else ImageOps.fit(image, (TILE, TILE))
 
 
 _SCORE_SCHEMA = {"platform": pl.String, "photo_id": pl.String, SCORE: pl.Float64}

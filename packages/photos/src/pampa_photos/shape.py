@@ -35,7 +35,7 @@ import polars as pl
 from pampa_common.log import say
 from PIL import Image
 
-from pampa_photos import caption_similarity, hub, location, packs
+from pampa_photos import caption_similarity, embed, hub, location, packs
 from pampa_photos.config import work_root
 from pampa_photos.schema import FLAGS_DIR
 
@@ -73,7 +73,7 @@ def dimensions(image: bytes) -> tuple[int, int] | None:
     """Width and height from the image header, or None when the bytes are not a readable image."""
     try:
         return Image.open(io.BytesIO(image)).size
-    except (OSError, ValueError):
+    except embed.UNREADABLE:
         return None
 
 
@@ -87,9 +87,8 @@ def edge_score(image: bytes) -> float | None:
 
     None when the pixels cannot be decoded: such a photo is not a 360.
     """
-    try:
-        picture = Image.open(io.BytesIO(image)).convert("RGB")
-    except (OSError, ValueError):
+    picture = embed.readable(image)
+    if picture is None:
         return None
     picture = picture.resize((SCORE_WIDTH, SCORE_WIDTH // 2), Image.Resampling.BILINEAR)
     pixels = np.asarray(picture, dtype=np.float32)
