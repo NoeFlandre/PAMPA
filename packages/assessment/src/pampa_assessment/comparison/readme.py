@@ -66,7 +66,7 @@ From a text to the EUNIS habitat and the WorldCover land cover at its place:
 
 Each eval is run on several *pools*, samples of up to {settings.LIMIT:,} texts that differ by labelling model and land-use label (sentences) or by captioning model (photos), {len(pools)} in all, one folder each. Level-1 F1 (0 to 1, higher is better) of the pool where the language model scores highest in each eval, against the two baselines that never read the text.
 
-**A like-for-like comparison.** All four score the very same texts: those of the held-out regions ({TEST_SHARE:.0%} of the H3 resolution-{SPLIT_RESOLUTION} cells{_held_out_texts(pools)}), against the same truth, with the same F1 and bootstrap. Nearest neighbours learn only from texts outside those regions, both with k = {CARD_K} fixed in advance (not tuned on these texts), and the language model learns from none; the majority class is the most common true class of those same texts. The language model's scores on them are in `llm/held_out.parquet`.
+**A like-for-like comparison.** All four score the very same texts: those of the held-out regions ({TEST_SHARE:.0%} of the H3 resolution-{SPLIT_RESOLUTION} cells{held_out_texts(pools)}), against the same truth, with the same F1 and bootstrap. Nearest neighbours learn only from texts outside those regions, both with k = {CARD_K} fixed in advance (not tuned on these texts), and the language model learns from none; the majority class is the most common true class of those same texts. The language model's scores on them are in `llm/held_out.parquet`.
 
 ![The held-out test regions of the nearest neighbours, in dark green among the regions they learn from, in light green: WorldCover over the world, then EUNIS over Europe.]({HELD_OUT_FIGURE})
 
@@ -88,7 +88,7 @@ The language model on other kinds of text: sentences a labelling model kept as d
 
 ![Language-model micro F1 at level 1 per eval and labeller, beside each group's majority class: land-use sentences against the others, and non-English translated sentences against English ones of the same cells.]({TEXTS_FIGURE})
 
-*Figure: one row per eval and labeller; dots and diamonds are the language model's level-1 micro F1 with its 95% interval, ticks of the same colour the majority class of that group, both on the cells the pair shares and at one class mix{_sample_sizes(pools)}.*
+*Figure: one row per eval and labeller; dots and diamonds are the language model's level-1 micro F1 with its 95% interval, ticks of the same colour the majority class of that group, both on the cells the pair shares and at one class mix{sample_sizes(pools)}.*
 
 **Same cells, same class mix.** Each pair keeps only the texts in the H3 cells (resolution {H3_RESOLUTION}, about 250 km²) that hold texts of both groups. Each text is then weighted so both groups have the same mix of true classes: a text's *class set* is its set of level-1 true classes, and it weighs that set's share among the pair's kept texts together, divided by the set's share in its own group (a set found in one group only weighs 0). Micro and macro F1, their 95% intervals (texts resampled, each keeping its weight) and the majority class (the class the most weight holds) all count each text with its weight; the truth, the model and the scoring are the same for both groups. Not held equal: which polygons and what the sentences say, and for translation, the countries and languages. Each group's scores are in `analyses/balanced/metrics.parquet`.
 
@@ -267,7 +267,7 @@ def _folds(parts: list[tuple[str, str]]) -> str:
     return "\n".join(folded(summary, body) for summary, body in parts if body.strip())
 
 
-def _sample_sizes(pools: list[Variant]) -> str:
+def sample_sizes(pools: list[Variant]) -> str:
     """Return how many texts each group of the texts chart is scored on, as ``; 57,477 to 100,000 texts``."""
     counts = sorted({paired_row(pool)["sentences"] for pool in pools if pool.unit == "sentence"})
     if not counts:
@@ -276,7 +276,7 @@ def _sample_sizes(pools: list[Variant]) -> str:
     return f"; {sizes} texts per group"
 
 
-def _held_out_texts(pools: list[Variant]) -> str:
+def held_out_texts(pools: list[Variant]) -> str:
     """Return the range of held-out texts the results chart scores per eval, or nothing."""
     counts = [compared_row(pool)["sentences"] for _, pool in best_pools(pools) if pool.held_out is not None]
     return f"; {min(counts):,} to {max(counts):,} texts per eval" if counts else ""

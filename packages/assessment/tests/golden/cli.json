@@ -112,6 +112,32 @@
     "type": "<path>"
    }
   },
+  "crosscheck": {
+   "folder": {
+    "default": "None",
+    "flags": [
+     "--folder"
+    ],
+    "help": "Where to download the release, or where it already is",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   },
+   "handler": "_crosscheck",
+   "help": "Check that a release's tables agree with each other and with its card",
+   "revision": {
+    "default": "main",
+    "flags": [
+     "--revision"
+    ],
+    "help": "Tag, commit or refs/pr/N of the dataset",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   }
+  },
   "fetch": {
    "handler": "_fetch",
    "help": "Download the published results",
