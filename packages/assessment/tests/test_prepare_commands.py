@@ -27,8 +27,8 @@ def _run(tmp_path: Path, task: str = "eunis") -> prepare.Translation:
     )
 
 
-def _pool(height: int) -> pl.DataFrame:
-    return pl.DataFrame(
+def _pool(height: int) -> pl.LazyFrame:
+    return pl.LazyFrame(
         {
             "id": [f"s{index}" for index in range(height)],
             "text": "a",

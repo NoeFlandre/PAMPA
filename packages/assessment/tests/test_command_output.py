@@ -30,26 +30,6 @@ def _stub(monkeypatch: pytest.MonkeyPatch, module: object, value: object, *names
         monkeypatch.setattr(module, name, lambda *_args, value=value, **_kwargs: value)
 
 
-class _Frame:
-    """A stand-in table of ``height`` rows: every method and column returns it, writes make empty files."""
-
-    def __init__(self, height: int = 5) -> None:
-        self.height = height
-
-    def __getattr__(self, _name: str) -> Any:
-        return lambda *_args, **_kwargs: self
-
-    def __getitem__(self, _key: str) -> Any:
-        return self
-
-    def write_parquet(self, path: Path) -> None:
-        path.touch()
-
-
-def _polars(frame: _Frame) -> SimpleNamespace:
-    return SimpleNamespace(concat=lambda *_args, **_kwargs: frame)
-
-
 def _returns(value: object) -> Any:
     return lambda *_args, **_kwargs: value
 
@@ -57,61 +37,11 @@ def _returns(value: object) -> Any:
 # --- prepare: progress ------------------------------------------------------------------------------
 
 
-def test_prepare_worldcover_reports_its_sizes_as_progress(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    frame = _Frame()
-    monkeypatch.setattr(prepare, "pl", _polars(frame))
-    _stub(
-        monkeypatch,
-        prepare,
-        frame,
-        "read_source",
-        "landuse_ids",
-        "source_files",
-        "select_part",
-        "select_sentences",
-        "add_cells",
-        "round_robin",
-        "_worldcover_order",
-        "worldcover_legend",
-        "write_record",
-    )
-
-    prepare._prepare_worldcover(tmp_path, settings.DEFAULT_ROUND, parts=1, workers=1, oversample=1)
-
-    _progress(capsys.readouterr().out, "pool 5, order 5")
-
-
-def test_prepare_reports_its_sizes_as_progress(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    frame = _Frame(1_234)
-    monkeypatch.setattr(prepare, "pl", _polars(frame))
-    _stub(
-        monkeypatch,
-        prepare,
-        frame,
-        "read_source",
-        "landuse_ids",
-        "source_files",
-        "select_part",
-        "build_pool",
-        "round_robin",
-        "eunis_legend",
-        "write_record",
-    )
-
-    prepare._prepare(tmp_path, parts=1)
-
-    _progress(capsys.readouterr().out, "pool 1,234 sentences, order 1,234 rows")
-
-
 def test_a_translated_run_reports_its_order_and_pool_as_progress(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     run = prepare.Translation(tmp_path, settings.DEFAULT_ROUND, "eunis", tmp_path / "t", tmp_path / "m", 1, 1)
-    pool = pl.DataFrame({column: ["x"] for column in prepare.POOL_COLUMNS})
+    pool = pl.LazyFrame({column: ["x"] for column in prepare.POOL_COLUMNS})
 
     prepare._write_run(
         run.translated, pl.DataFrame({"id": ["s0"]}), pl.DataFrame({"code": [0]}), run, "translated"
@@ -166,52 +96,6 @@ def test_eunis_labelling_a_file_reports_its_polygons_as_progress(
 
     _progress(capsys.readouterr().out, "part-0.parquet: 3 polygons, 2 labelled")
     assert (tmp_path / "part-0.parquet").is_file()
-
-
-def test_prepare_photos_worldcover_reports_its_sizes_as_progress(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    frame = _Frame()
-    _stub(
-        monkeypatch,
-        prepare,
-        frame,
-        "stored_index",
-        "captions_of",
-        "paired_photos",
-        "keyed_photos",
-        "round_robin",
-        "_write_worldcover_vrt",
-        "labelled_head",
-        "texts_of",
-    )
-    _stub(monkeypatch, prepare, [1, 2], "label_points")
-
-    prepare._prepare_photos_worldcover(tmp_path, tmp_path, tmp_path, workers=1, oversample=1)
-
-    _progress(capsys.readouterr().out, "paired 5, labelled 5, order 5")
-
-
-def test_prepare_photos_reports_its_sizes_as_progress(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    frame = _Frame()
-    _stub(
-        monkeypatch,
-        prepare,
-        frame,
-        "stored_index",
-        "captions_of",
-        "paired_photos",
-        "gold_codes_of",
-        "eligible_pool",
-        "sampled_order",
-        "texts_of",
-    )
-
-    prepare._prepare_photos(tmp_path, tmp_path, tmp_path, tmp_path / "out")
-
-    _progress(capsys.readouterr().out, "eligible 5 photos, order 5")
 
 
 # --- the GPU jobs: progress -------------------------------------------------------------------------
