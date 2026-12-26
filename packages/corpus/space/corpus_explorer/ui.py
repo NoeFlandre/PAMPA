@@ -13,8 +13,9 @@ import numpy as np
 import polars as pl
 
 from corpus_explorer import views
-from corpus_explorer.corpus import Cell, Corpus
+from corpus_explorer.corpus import Corpus
 from explorer_base import page
+from explorer_base.sample import Cell
 
 DATASET = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus"
 ASSESSMENT = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
@@ -75,7 +76,7 @@ def map_value(
     resolution = corpus.resolution if resolution is None else resolution
     state = {
         "resolution": resolution,
-        "cells": corpus.layers(sources, languages, resolution),
+        "cells": corpus.layers(sources, languages, resolution=resolution),
         "pca_label": pca_label(sources, languages),
         "matches": _matches(corpus, scores, resolution),
         "selected": selected,
@@ -192,13 +193,13 @@ class Explorer:
     ) -> tuple[str, str]:
         """The map with the places that read like ``cell`` glowing, and one sentence of each."""
         resolution = self.corpus.resolution if resolution is None else resolution
-        alike = self.corpus.similar(cell, sources, languages, resolution)
+        alike = self.corpus.similar(cell, sources, languages, resolution=resolution)
         column = self.corpus.column(resolution)
         mine = self.corpus.sentences.filter(pl.col(column).is_in(alike["cell"].implode()))
         shown = ["text", "text_en", "translation", "language", "source", "url", "name", "osm_tag"]
         one = mine.group_by(column, maintain_order=True).agg(pl.col(shown).first()).rename({column: "cell"})
         rows = alike.join(one, on="cell").sort("similarity", descending=True)
-        info = self.corpus.cell_info(cell, sources, languages, resolution) or {"relevant": 0}
+        info = self.corpus.cell_info(cell, sources, languages, resolution=resolution) or {"relevant": 0}
         world = map_value(
             self.corpus, sources, languages, selected=cell, similar=alike.rows(), resolution=resolution
         )
@@ -214,13 +215,13 @@ class Explorer:
         focus: bool = False,
     ) -> tuple[str, str]:
         """The map with ``cell`` selected, and its sentences: the last search's matches first."""
-        info = self.corpus.cell_info(cell, sources, languages, resolution)
+        info = self.corpus.cell_info(cell, sources, languages, resolution=resolution)
         if info is None:
             # A real place that the filters leave with nothing stays selected.
             selected = cell if self.corpus.has_cell(cell, resolution) else None
             world = map_value(self.corpus, sources, languages, scores, selected, resolution=resolution)
             return world, NOTHING_HERE
-        rows = self.corpus.in_cell(cell, sources, languages, resolution)
+        rows = self.corpus.in_cell(cell, sources, languages, resolution=resolution)
         if scores:
             rows = rows.join(_hits(self.corpus, scores).select("row", "score"), on="row", how="left")
             rows = rows.sort("score", descending=True, nulls_last=True, maintain_order=True)
@@ -232,7 +233,7 @@ class Explorer:
         self, sources: Sequence[str], languages: Sequence[str], resolution: int | None = None
     ) -> tuple[str, str, Scores, Cell | None]:
         """A random place the filters keep, flown to, with no search; and the place, now selected."""
-        cell = self.corpus.surprise(self.rng, sources, languages, resolution)
+        cell = self.corpus.surprise(self.rng, sources, languages, resolution=resolution)
         if cell is None:
             return map_value(self.corpus, sources, languages, resolution=resolution), NO_SURPRISE, {}, None
         return (*self.pick(cell, {}, sources, languages, resolution, focus=True), {}, cell)

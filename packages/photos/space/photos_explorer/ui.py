@@ -17,8 +17,9 @@ import numpy as np
 import polars as pl
 
 from explorer_base import page
+from explorer_base.sample import Cell
 from photos_explorer import views
-from photos_explorer.corpus import Cell, Corpus, resolution_for_zoom
+from photos_explorer.corpus import Corpus, resolution_for_zoom
 
 DATASET = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos"
 SAMPLE = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos/tree/main/explorer"
@@ -101,7 +102,7 @@ def _state(
     """The map's state without the comparison."""
     return {
         "resolution": resolution,
-        "cells": corpus.layers(platforms, resolution),
+        "cells": corpus.layers(platforms, resolution=resolution),
         "pca_label": pca_label(platforms),
         "matches": _matches(corpus, scores, resolution),
         "selected": selected,
@@ -202,7 +203,7 @@ class Explorer:
             .first()
         )
         rows = alike.join(one, on="cell").sort("similarity", descending=True).rename({"similarity": "score"})
-        info = self.corpus.cell_info(cell, platforms, resolution) or {"relevant": 0}
+        info = self.corpus.cell_info(cell, platforms, resolution=resolution) or {"relevant": 0}
         world = map_value(self.corpus, platforms, selected=cell, similar=alike.rows(), resolution=resolution)
         return world, views.similar_header(info, rows.height) + self._cards(rows, NO_SIMILAR_PLACES)
 
@@ -215,16 +216,16 @@ class Explorer:
         focus: bool = False,
     ) -> tuple[str, str]:
         """The map with ``cell`` selected, and its photos: the last search's matches first."""
-        info = self.corpus.cell_info(cell, platforms, resolution)
+        info = self.corpus.cell_info(cell, platforms, resolution=resolution)
         if info is None:
             # A real place that the filters leave with nothing stays selected.
             selected = cell if self.corpus.has_cell(cell, resolution) else None
             world = map_value(self.corpus, platforms, scores, selected, resolution=resolution)
             return world, NOTHING_HERE
         if not scores:
-            rows = self.corpus.sample_in_cell(cell, self.rng, platforms, resolution)
+            rows = self.corpus.sample_in_cell(cell, self.rng, platforms, resolution=resolution)
         else:
-            rows = self.corpus.in_cell(cell, platforms, resolution).join(
+            rows = self.corpus.in_cell(cell, platforms, resolution=resolution).join(
                 _hits(self.corpus, scores).select("row", "score"), on="row", how="left"
             )
             rows = rows.sort("score", descending=True, nulls_last=True, maintain_order=True)
@@ -236,7 +237,7 @@ class Explorer:
         self, platforms: Sequence[str], resolution: int | None = None
     ) -> tuple[str, str, Scores, Cell | None]:
         """A random place the filters keep, flown to, with no search; and the place, now selected."""
-        cell = self.corpus.surprise(self.rng, platforms, resolution)
+        cell = self.corpus.surprise(self.rng, platforms, resolution=resolution)
         if cell is None:
             return map_value(self.corpus, platforms, resolution=resolution), NO_SURPRISE, {}, None
         return (*self.pick(cell, {}, platforms, resolution, focus=True), {}, cell)

@@ -141,7 +141,7 @@ def test_the_explorer_build_publishes_a_sample_where_every_shown_cell_lists_a_ph
         assert len(shown) == 2  # Paris and Sydney; Nairobi has too few photos
         counts = corpus.counts[resolution].filter(pl.col("cell").is_in(shown))
         for cell, platform in counts.select("cell", "platform").iter_rows():
-            assert corpus.sample_in_cell(cell, rng, [platform], resolution).height >= 1
+            assert corpus.sample_in_cell(cell, rng, [platform], resolution=resolution).height >= 1
     assert "closed" not in corpus.sentences["photo_id"].to_list()
 
 
