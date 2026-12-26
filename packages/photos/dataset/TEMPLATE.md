@@ -17,7 +17,15 @@ tags:
 - photos
 configs:
 - config_name: photos
-  data_files: "data/*/*.parquet"
+  data_files:
+  - "data/wikimedia/*.parquet"
+  - "data/flickr/*.parquet"
+  - "data/inaturalist/*.parquet"
+  - "data/iwildcam/*.parquet"
+  - "data/mapillary/*.parquet"
+  - "data/snapshotusa/*.parquet"
+  - "data/wildlife_insights/*.parquet"
+  - "data/wildobs/*.parquet"
   default: true
 - config_name: flickr
   data_files: "data/flickr/*.parquet"
