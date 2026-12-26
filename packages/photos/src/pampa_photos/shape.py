@@ -10,7 +10,8 @@ the WRAP_QUANTILE quantile of the edge scores of the Mapillary 2:1 photos (REFER
 360° captures. The threshold is computed again from the table at every write, so no photo is labelled by hand.
 
 The table is one folder per platform, `flags/<source>/shards-AAAAA-BBBBB.parquet`, one row per stored photo
-with a readable image (FLAGS_SCHEMA), each row with its photo shard in `shard`.
+with a readable image (FLAGS_SCHEMA), each row with its photo shard in `shard`, written as in the index:
+`<source>/shard-NNNNN.parquet`.
 The location columns (see `location`) and `caption_similarity` (see `caption_similarity`) join the same rows:
 `locate` and `compare_captions` compute them and write the table.
 
@@ -148,9 +149,9 @@ def read_flags(api: HubApi, fs: HubFs) -> pl.DataFrame:
     paths = hub.list_files(api, f"{FLAGS_DIR}/")
     if not paths:
         return pl.DataFrame(schema=FLAGS_SCHEMA)
-    return unset(
-        pl.concat([pl.DataFrame(table) for table in hub.read_each(fs, paths)], how="diagonal_relaxed")
-    )
+    read = pl.concat([pl.DataFrame(table) for table in hub.read_each(fs, paths)], how="diagonal_relaxed")
+    # Up to v4.1.3 the table names its shards `data/<source>/...`, unlike every other table.
+    return unset(read.with_columns(pl.col("shard").str.strip_prefix("data/")))
 
 
 def pack(flags: pl.DataFrame, work: Path) -> list[tuple[Path, str]]:
@@ -186,7 +187,8 @@ def _checked(fs: HubFs, shards: list[str]) -> list[pl.DataFrame]:
     for start in range(0, len(shards), hub.READ_BATCH):
         batch = shards[start : start + hub.READ_BATCH]
         frames.extend(
-            check(table, shard) for table, shard in zip(hub.read_each(fs, batch), batch, strict=True)
+            check(table, shard)
+            for table, shard in zip(hub.read_each(fs, [f"data/{s}" for s in batch]), batch, strict=True)
         )
     return frames
 
@@ -204,7 +206,7 @@ def sweep(api: HubApi, fs: HubFs, work: Path) -> pl.DataFrame:
 
     Returns the full table, with `is_360` decided.
     """
-    shards = hub.list_shards(api)
+    shards = [path.removeprefix("data/") for path in hub.list_shards(api)]
     read = read_flags(api, fs)
     flags = read.filter(pl.col("shard").is_in(shards))  # a resharded or removed shard leaves no stale rows
     for batch in _batches(_pending(flags, shards), changed=flags.height < read.height):
