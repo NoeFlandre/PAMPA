@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from itertools import product
 from pathlib import Path
 from typing import Annotated
@@ -9,6 +10,7 @@ from typing import Annotated
 import polars as pl
 import typer
 from huggingface_hub import CommitOperationAdd, HfApi
+from pampa_common.crosscheck import crosscheck
 from pampa_common.log import say
 
 from pampa_assessment import hub, root_files, settings
@@ -24,6 +26,7 @@ from pampa_assessment.cli.hub_io import (
 )
 from pampa_assessment.cli.options import PullRequest, Snapshot
 from pampa_assessment.configs import method_tables
+from pampa_assessment.crosscheck import checks
 from pampa_assessment.held_out import held_out_scores, read_answers, write_held_out
 from pampa_assessment.layout import (
     KNN_DIR,
@@ -41,6 +44,23 @@ from pampa_assessment.root_card import (
 )
 
 app = typer.Typer()
+
+
+@app.command("crosscheck", help="Check that a release's tables agree with each other and with its card")
+def _crosscheck(
+    folder: Annotated[Path, typer.Option(help="Where to download the release, or where it already is")],
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset")] = "main",
+) -> None:
+    with tempfile.TemporaryDirectory() as scratch:
+        legends = load_legends(Path(scratch))
+    crosscheck(
+        folder,
+        checks(legends),
+        lambda patterns: hub.snapshot(
+            settings.RESULTS_DATASET, patterns, revision=revision, local_dir=folder
+        ),
+        embeddings=False,
+    )
 
 
 @app.command("redraw-maps", help="Redraw every published map, in one pull request")

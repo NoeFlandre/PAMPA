@@ -56,7 +56,7 @@ LEGEND_ROWS = [
 ]
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def legend_table() -> pl.DataFrame:
     return pl.DataFrame(
         LEGEND_ROWS,
@@ -69,7 +69,7 @@ def legend_table() -> pl.DataFrame:
     )
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def legend(legend_table: pl.DataFrame) -> Legend:
     return load_legend(legend_table)
 

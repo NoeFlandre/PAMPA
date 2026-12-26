@@ -18,6 +18,7 @@
 - ``publish-comparison``: push every pool and the root card, then tag the release.
 - ``refresh-card``: redraw the root card's charts, the results table and the folder cards
   from the pools already on the Hub, as a pull request; the root card's text is kept.
+- ``crosscheck``: check that a release's tables agree with each other and with its card.
 - ``folder-cards``: rewrite every pool folder's short card from the Hub, as a pull request.
 - ``card-translated``: splice the translated runs' section into the live root card.
 
