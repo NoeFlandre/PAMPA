@@ -1,35 +1,44 @@
-"""``python -m pampa_common.dispatch run CONFIG``: the dispatcher loop; ``free-gpus``: count free GPUs."""
+"""``python -m pampa_common.dispatch CONFIG``: the launcher of a project described by a TOML file (`free`)."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from pampa_common.dispatch import config, oarnodes
-from pampa_common.dispatch.loop import Dispatcher
+from pampa_common.dispatch import free
+from pampa_common.dispatch.grid import Grid
+from pampa_common.dispatch.launcher import Launcher
+from pampa_common.dispatch.policy import paris_now
+from pampa_common.dispatch.relay import STATE_DIR
 
-STATE_DIR = Path.home() / ".cache" / "pampa-dispatch"
+POLL_S = 300.0
 
 
 def parser() -> argparse.ArgumentParser:
-    """Return the command line's parser: ``run CONFIG`` and ``free-gpus --site SITE``."""
-    out = argparse.ArgumentParser(prog="python -m pampa_common.dispatch")
-    commands = out.add_subparsers(dest="command", required=True)
-    run = commands.add_parser("run", help="keep jobs running until the project reports nothing pending")
-    run.add_argument("config", type=Path)
-    run.add_argument("--dry-run", action="store_true", help="one cycle, print placements only")
-    run.add_argument("--state", type=Path, help="state file (default: ~/.cache/pampa-dispatch/<name>.json)")
-    free = commands.add_parser("free-gpus", help="count free GPUs from oarnodes output on stdin")
-    free.add_argument("--site", required=True)
+    """Return the command line's parser."""
+    out = argparse.ArgumentParser(prog="python -m pampa_common.dispatch", description=__doc__)
+    out.add_argument("config", type=Path)
+    out.add_argument("--dry-run", action="store_true", help="one cycle, print what it would submit")
+    out.add_argument(
+        "--hours", type=float, default=11.5, help="stop after this long, for the next job to go on"
+    )
     return out
 
 
-def main(argv: list[str] | None = None) -> None:
-    """Run one command of the dispatcher's command line."""
+def main(argv: list[str] | None = None) -> int:
+    """Run the launcher. Its exit status is the one `relay` reads."""
     args = parser().parse_args(argv)
-    if args.command == "free-gpus":
-        print(oarnodes.run(args.site))  # noqa: T201 (a command's result on standard output)
-        return
-    settings = config.load(args.config)
-    state = args.state or STATE_DIR / f"{settings.name}.json"
-    Dispatcher(settings, state, dry_run=args.dry_run).run()
+    project = free.load(args.config)
+    state = Path.home() / STATE_DIR
+    launcher = Launcher(
+        project.name,
+        [pool.site for pool in project.pools],
+        free.Filler(project),
+        Grid(),
+        state_file=state / f"{project.name}.json",
+        status_file=state / f"{project.name}.status.json",
+    )
+    if args.dry_run:
+        print("\n".join(launcher.preview(paris_now())))  # noqa: T201 (a command's result on standard output)
+        return 0
+    return launcher.run(budget_s=args.hours * 3600, poll_s=POLL_S)

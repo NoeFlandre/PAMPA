@@ -1,7 +1,7 @@
-"""``python -m pampa_common.dispatch``: the dispatcher's command line."""
+"""``python -m pampa_common.dispatch``: the launcher's command line."""
 
 import sys
 
 from pampa_common.dispatch.cli import main
 
-main(sys.argv[1:])
+sys.exit(main())

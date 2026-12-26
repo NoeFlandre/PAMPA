@@ -1,194 +1,105 @@
-"""Placement policy for short Grid'5000 jobs. Pure: the I/O loop is ``pampa_common.dispatch.loop``.
+"""When and in which queue a job may run: the Grid'5000 usage policy, for every launcher.
 
-Rules followed (Grid'5000 usage policy):
-- A job of one hour or less is exempt from the daytime quota when submitted less than 10 minutes
-  before it starts. Every job is one hour and is submitted only when its GPU is already free.
-- Default queue: a job cannot cross 09:00 or 19:00 Paris time, checked every day (stricter than the
-  weekend rule).
-  Observed: a default-queue job submitted at 08:27 on a Saturday was scheduled to start at 09:03.
-- Jobs are spread over sites and capped per site, in total and in the besteffort queue. The caps count
-  every job of the user, whichever dispatcher submitted it.
+https://www.grid5000.fr/w/Grid5000:UsagePolicy and https://www.grid5000.fr/w/Production, as of 2026-11:
 
-Turing GPUs have no bf16: they take only work marked fp16_ok, and run it in float16.
+* Abaca (production) queue: no daily quota, jobs at any time.
+* Default queue: on working days from 09:00 to 19:00 (Paris time) usage is capped per cluster and jobs must
+  not cross 09:00 or 19:00. A job of one hour or less is exempt from the cap when it is submitted less than 10
+  minutes before it starts. Public holidays are treated as working days, which is the stricter reading.
+* Besteffort queue: jobs run on idle resources and are killed when others need them.
+
+Two launching plans follow it. `free` submits one-hour jobs onto GPUs that are free now (`crosses_boundary`).
+`feed` submits long workers that wait in the queue (`slot`, `must_cancel`).
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from typing import TYPE_CHECKING
+from time import time as unix_time
 from zoneinfo import ZoneInfo
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-
-PARIS = ZoneInfo("Europe/Paris")  # the usage policy's clock
-JOB_MINUTES = 60
-BOUNDARY_HOURS = (9, 19)
-
-
-@dataclass(frozen=True)
-class Limits:
-    """Caps on the user's jobs: per site, in total, in besteffort, per work item; units per job."""
-
-    per_site: int = 24
-    total: int = 60
-    besteffort: int = 4
-    per_item: int = 6
-    items_per_job: int = 4
+PARIS = ZoneInfo("Europe/Paris")
+SATURDAY = 5  # date.weekday(): Monday is 0
+DAY_START = time(9)
+DAY_END = time(19)
+MIN_WALLTIME = timedelta(hours=1)
+SUBMIT_MARGIN = timedelta(minutes=30)  # a long default-queue job is submitted to end this long before 09:00
+CANCEL_MARGIN = timedelta(minutes=10)  # and cancelled, still waiting, this long before it could cross
 
 
 @dataclass(frozen=True)
-class GpuPool:
-    """Free GPUs of one cluster, with their memory and dtype."""
+class Pool:
+    """The GPUs of one cluster, and the queue they are used through: "abaca", "default" or "besteffort"."""
 
     site: str
     cluster: str
+    gpu_model: str
     memory_gb: int
-    free: int
+    queue: str
     bf16: bool = True
-    besteffort: bool = False
+    exotic: bool = False
 
-
-@dataclass(frozen=True)
-class Pending:
-    """New jobs wanted for one work item."""
-
-    key: str
-    memory_gb: int
-    fp16_ok: bool = False
-    jobs: int = 1
-
-
-@dataclass(frozen=True)
-class Placement:
-    """One job to submit: its work item, cluster, dtype, queue and shard."""
-
-    key: str
-    site: str
-    cluster: str
-    dtype: str = "bfloat16"
-    queue: str = "default"
-    shard_index: int = 0
-    shard_count: int = 1
-
-
-def jobs_for(remaining: int, limits: Limits) -> int:
-    """Parallel jobs for one work item: one per ``items_per_job`` remaining units, at most ``per_item``."""
-    return max(1, min(limits.per_item, math.ceil(remaining / limits.items_per_job)))
+    @property
+    def place(self) -> str:
+        """Its name in the logs and in the health record: `site/cluster`."""
+        return f"{self.site}/{self.cluster}"
 
 
 def paris_now() -> datetime:
-    """The current time in Paris, the clock of the 09:00 and 19:00 boundaries."""
-    return datetime.now(PARIS)
+    """The current time in Paris, the clock of the usage policy."""
+    return datetime.fromtimestamp(unix_time(), PARIS)
 
 
-def crosses_boundary(start: datetime, minutes: int = JOB_MINUTES) -> bool:
-    """True when a job starting at ``start`` would straddle a 09:00 or 19:00 boundary."""
-    end = start + timedelta(minutes=minutes)
-    day = datetime.combine(start.date(), time(), start.tzinfo)
-    while day <= end:  # pragma: no mutate (day == end is a midnight, before any boundary)
-        for hour in BOUNDARY_HOURS:
-            boundary = day.replace(hour=hour)
-            if start < boundary < end:
-                return True
-        day += timedelta(days=1)
-    return False
+def crosses_boundary(start: datetime, walltime: timedelta) -> bool:
+    """Whether a job from `start` would run over a 09:00 or a 19:00, weekends included.
 
-
-@dataclass
-class _Budget:
-    """Running counts for one ``choose_placements`` call: free GPUs, jobs per site and in total."""
-
-    limits: Limits
-    free: dict[tuple[str, str], int]
-    per_site: dict[str, int]
-    total: int
-    besteffort_total: int
-
-    def has_room(self, pool: GpuPool) -> bool:
-        """True when ``pool`` has a free GPU and neither its site nor the besteffort cap is full."""
-        return (
-            self.free[(pool.site, pool.cluster)] > 0
-            and self.per_site.get(pool.site, 0) < self.limits.per_site
-            and (not pool.besteffort or self.besteffort_total < self.limits.besteffort)
-        )
-
-    def full(self) -> bool:
-        """True when the total cap is reached."""
-        return self.total >= self.limits.total
-
-    def take(self, pool: GpuPool) -> None:
-        """Count one more job on ``pool``."""
-        self.free[(pool.site, pool.cluster)] -= 1
-        self.per_site[pool.site] = self.per_site.get(pool.site, 0) + 1
-        self.total += 1
-        self.besteffort_total += pool.besteffort
-
-
-def _fits(pool: GpuPool, item: Pending) -> bool:
-    """True when the work fits in the GPU memory and the GPU's dtype suits it."""
-    return pool.memory_gb >= item.memory_gb and (pool.bf16 or item.fp16_ok)
-
-
-def _preference(pool: GpuPool) -> tuple[bool, bool, int, str, str]:
-    """Sort key, smallest first: default queue, then bf16, then the smallest GPU so large ones stay free."""
-    return (pool.besteffort, not pool.bf16, pool.memory_gb, pool.site, pool.cluster)
-
-
-def _eligible(item: Pending, pools: Sequence[GpuPool], budget: _Budget) -> list[GpuPool]:
-    """Pools that fit the work and still have room for one more job."""
-    return [pool for pool in pools if _fits(pool, item) and budget.has_room(pool)]
-
-
-def _placement(item: Pending, pool: GpuPool, slot: int) -> Placement:
-    return Placement(
-        item.key,
-        pool.site,
-        pool.cluster,
-        "bfloat16" if pool.bf16 else "float16",
-        "besteffort" if pool.besteffort else "default",
-        slot,
-        item.jobs,
-    )
-
-
-def _place_batch(item: Pending, pools: Sequence[GpuPool], budget: _Budget) -> list[Placement]:
-    """Place up to ``item.jobs`` jobs for one item, one per slot, until a cap or the pools stop it."""
-    placements: list[Placement] = []
-    for slot in range(item.jobs):
-        options = [] if budget.full() else _eligible(item, pools, budget)
-        if not options:
-            break
-        best = min(options, key=_preference)
-        placements.append(_placement(item, best, slot))
-        budget.take(best)
-    return placements
-
-
-def choose_placements(
-    pending: Sequence[Pending],
-    pools: Sequence[GpuPool],
-    *,
-    limits: Limits,
-    running_per_site: Mapping[str, int],
-    running_besteffort: int = 0,
-) -> list[Placement]:
-    """Assign pending work, in priority order, to free GPUs.
-
-    Each item gets up to ``Pending.jobs`` new jobs, one per free GPU, each with its own shard index.
-    bf16 GPUs are preferred, then the smallest GPU that fits, so large GPUs stay free. Turing GPUs only
-    take fp16-tolerant work.
+    Stricter than the policy: a default-queue job submitted at 08:27 on a Saturday was once scheduled for
+    09:03.
     """
-    budget = _Budget(
-        limits=limits,
-        free={(pool.site, pool.cluster): pool.free for pool in pools},
-        per_site=dict(running_per_site),
-        total=sum(running_per_site.values()),
-        besteffort_total=running_besteffort,
-    )
-    placements: list[Placement] = []
-    for item in pending:
-        placements.extend(_place_batch(item, pools, budget))
-    return placements
+    local, end = start.astimezone(PARIS), start + walltime
+    days = [local.date() + timedelta(days=n) for n in range(walltime.days + 2)]
+    boundaries = [datetime.combine(day, hour, tzinfo=PARIS) for day in days for hour in (DAY_START, DAY_END)]
+    return any(start < boundary < end for boundary in boundaries)
+
+
+def restricted(now: datetime) -> bool:
+    """Whether `now` is in the default queue's restricted time: working days, 09:00 to 19:00, Paris."""
+    local = now.astimezone(PARIS)
+    return local.weekday() < SATURDAY and DAY_START <= local.time() < DAY_END
+
+
+def next_restricted_start(now: datetime) -> datetime:
+    """The first 09:00 of a working day after `now`, in Paris time."""
+    local = now.astimezone(PARIS)
+    day = local.date() if local.time() < DAY_START else local.date() + timedelta(days=1)
+    while day.weekday() >= SATURDAY:
+        day += timedelta(days=1)
+    return datetime.combine(day, DAY_START, tzinfo=PARIS)
+
+
+def _default_walltime(now: datetime, walltime: timedelta) -> timedelta | None:
+    """The walltime of a default-queue job submitted now, at most `walltime`, or None when none may be."""
+    if restricted(now):
+        return None
+    left = next_restricted_start(now) - now.astimezone(PARIS) - SUBMIT_MARGIN
+    allowed = min(walltime, timedelta(minutes=int(left.total_seconds() // 60)))
+    return allowed if allowed >= min(MIN_WALLTIME, walltime) else None
+
+
+def slot(queue: str, now: datetime, walltime: timedelta) -> tuple[str, timedelta]:
+    """The queue and the walltime of a job submitted now on a cluster of `queue`, wanting `walltime`.
+
+    A default-queue cluster is used through besteffort while its own queue is closed to the job.
+    """
+    if queue != "default":
+        return queue, walltime
+    allowed = _default_walltime(now, walltime)
+    return ("besteffort", walltime) if allowed is None else ("default", allowed)
+
+
+def must_cancel(queue: str, walltime: timedelta, now: datetime) -> bool:
+    """Whether a waiting job must be cancelled: a default-queue job that could still cross 09:00."""
+    if queue != "default":
+        return False
+    return restricted(now) or now + walltime > next_restricted_start(now) - CANCEL_MARGIN

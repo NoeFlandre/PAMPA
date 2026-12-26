@@ -85,7 +85,10 @@ extend = "../ruff.toml"
 "tests/test_inputs.py" = ["S607"]  # runs git to make a repository
 "tests/test_image_sh.py" = ["S106", "S603", "S607"]  # runs the script's shell with fake tokens
 "src/pampa_common/inputs.py" = ["S603", "S607"]  # runs git to list the code
-"src/pampa_common/dispatch/oar.py" = ["S603", "S607"]  # runs ssh to the frontends on purpose
+"src/pampa_common/dispatch/{grid,relay}.py" = ["S603", "S607"]  # run ssh and the launcher on purpose
+"src/pampa_common/dispatch/status.py" = ["T201"]  # its output is a report for a person
+"tests/test_dispatch_grid.py" = ["S607"]  # runs the frontend's Python
+"tests/test_dispatch_worksite.py" = ["S311"]  # seeds that make a test repeatable
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
 "shared/fake_hub.py" = ["SLF001", "ANN401"]  # its routes name its own methods; it passes requests through
@@ -165,7 +168,9 @@ datasets = []
     "columns", "datasets", "name", "others", "package", "project", "source", "tool",
 ]
 "the configs of a dataset card" = ["config_name", "path"]
-"the settings of a dispatcher" = ["sites"]
+"the settings of a launcher" = ["cluster", "gpu_model", "site", "sites"]
+"the progress report of a launcher" = ["total"]
+"the environment of a job" = ["OAR_JOB_ID"]
 "the ends of a check" = ["failed", "held", "skipped"]
 "the parts of a shard's name" = ["count", "index"]
 "the parts of a temporary file's name" = ["machine", "process"]

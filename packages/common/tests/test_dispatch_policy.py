@@ -1,170 +1,95 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pampa_common.dispatch.policy import (
-    PARIS,
-    GpuPool,
-    Limits,
-    Pending,
-    choose_placements,
-    crosses_boundary,
-    jobs_for,
-    paris_now,
-)
+from pampa_common.dispatch import policy
+from pampa_common.dispatch.policy import PARIS
 
-LIMITS = Limits()
+HOUR = timedelta(hours=1)
+FOUR = timedelta(hours=4)
+
+
+def at(day, hour, minute=0, second=0):
+    return datetime(2026, 11, day, hour, minute, second, tzinfo=PARIS)  # 13 is a Friday, 14 a Saturday
 
 
 @pytest.mark.parametrize(
     ("start", "expected"),
     [
-        (datetime(2026, 11, 13, 11, 30, tzinfo=PARIS), False),
-        (datetime(2026, 11, 13, 18, 30, tzinfo=PARIS), True),
-        (datetime(2026, 11, 13, 8, 30, tzinfo=PARIS), True),
-        (datetime(2026, 11, 13, 9, 0, tzinfo=PARIS), False),
-        (datetime(2026, 11, 13, 18, 0, tzinfo=PARIS), False),
-        (datetime(2026, 11, 13, 19, 30, tzinfo=PARIS), False),
-        (datetime(2026, 11, 13, 23, 30, tzinfo=PARIS), False),
+        (at(13, 11, 30), False),
+        (at(13, 18, 30), True),
+        (at(13, 8, 30), True),
+        (at(13, 8, 0, 30), True),
+        (at(13, 8), False),
+        (at(13, 9), False),
+        (at(13, 18), False),
+        (at(13, 19, 30), False),
+        (at(13, 23, 30), False),
+        (at(14, 8, 30), True),
+        (datetime(2026, 11, 13, 7, 30, tzinfo=UTC), True),
+        (datetime(2026, 11, 13, 8, 30, tzinfo=UTC), False),
     ],
 )
-def test_crosses_boundary(start, expected):
-    assert crosses_boundary(start) is expected
-
-
-@pytest.mark.parametrize(
-    "start",
-    [datetime(2026, 11, 13, 8, 0, 30, tzinfo=PARIS), datetime(2026, 11, 13, 8, 0, 0, 500, tzinfo=PARIS)],
-)
-def test_a_job_starting_within_the_minute_before_the_hour_crosses_it(start):
-    assert crosses_boundary(start)
-
-
-def test_crosses_boundary_keeps_the_time_zone():
-    assert crosses_boundary(datetime(2026, 11, 13, 8, 30, tzinfo=UTC))
-    assert not crosses_boundary(datetime(2026, 11, 13, 11, 30, tzinfo=UTC))
+def test_a_one_hour_job_crosses_a_boundary(start, expected):
+    assert policy.crosses_boundary(start, HOUR) is expected
 
 
 def test_a_long_job_crosses_the_next_mornings_boundary():
-    assert crosses_boundary(datetime(2026, 11, 13, 23, 30, tzinfo=PARIS), minutes=10 * 60)
+    assert policy.crosses_boundary(at(13, 23, 30), timedelta(hours=10))
 
 
-def _pool(site, cluster, memory, free, *, bf16=True, besteffort=False):
-    return GpuPool(site, cluster, memory, free, bf16=bf16, besteffort=besteffort)
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [
+        (at(13, 9), True),
+        (at(13, 18, 59), True),
+        (at(13, 19), False),
+        (at(13, 8, 59), False),
+        (at(14, 12), False),
+    ],
+)
+def test_working_days_are_restricted_from_nine_to_seven(now, expected):
+    assert policy.restricted(now) is expected
 
 
-def _place(pending, pools, per_site=None, besteffort=0, limits=LIMITS):
-    return choose_placements(
-        pending, pools, limits=limits, running_per_site=per_site or {}, running_besteffort=besteffort
-    )
+@pytest.mark.parametrize(
+    ("now", "expected"),
+    [(at(12, 8), at(12, 9)), (at(12, 9), at(13, 9)), (at(13, 20), at(16, 9)), (at(15, 3), at(16, 9))],
+)
+def test_the_next_restricted_time_skips_the_weekend(now, expected):
+    assert policy.next_restricted_start(now) == expected
 
 
-def test_big_work_only_goes_to_a_gpu_large_enough():
-    pools = [_pool("nancy", "gres", 48, 5), _pool("nancy", "granite", 96, 1)]
-    placements = _place([Pending("big", 80)], pools)
-    assert [(p.key, p.cluster) for p in placements] == [("big", "granite")]
+@pytest.mark.parametrize(
+    ("queue", "now", "walltime", "expected"),
+    [
+        ("abaca", at(13, 10), FOUR, ("abaca", FOUR)),
+        ("besteffort", at(13, 22), FOUR, ("besteffort", FOUR)),
+        ("default", at(12, 22), FOUR, ("default", FOUR)),
+        ("default", at(12, 10), FOUR, ("besteffort", FOUR)),
+        ("default", at(12, 6), FOUR, ("default", timedelta(hours=2, minutes=30))),
+        ("default", at(12, 7, 30), FOUR, ("default", HOUR)),
+        ("default", at(12, 7, 31), FOUR, ("besteffort", FOUR)),
+        ("default", at(12, 8, 10), timedelta(minutes=20), ("default", timedelta(minutes=20))),
+    ],
+)
+def test_the_queue_and_the_walltime_of_a_job_submitted_now(queue, now, walltime, expected):
+    assert policy.slot(queue, now, walltime) == expected
 
 
-def test_memory_equal_to_the_need_fits():
-    assert _place([Pending("w", 48)], [_pool("nancy", "gres", 48, 1)])[0].cluster == "gres"
+@pytest.mark.parametrize(
+    ("queue", "now", "expected"),
+    [
+        ("abaca", at(12, 10), False),
+        ("besteffort", at(12, 10), False),
+        ("default", at(12, 10), True),
+        ("default", at(12, 4, 50), False),
+        ("default", at(12, 4, 51), True),
+    ],
+)
+def test_a_waiting_default_job_that_could_cross_nine_is_cancelled(queue, now, expected):
+    assert policy.must_cancel(queue, FOUR, now) is expected
 
 
-def test_best_fit_keeps_large_gpus_for_large_work():
-    pools = [_pool("nancy", "granite", 96, 1), _pool("nancy", "gres", 48, 1)]
-    assert _place([Pending("small", 16)], pools)[0].cluster == "gres"
-
-
-def test_ties_are_broken_by_site_then_cluster():
-    pools = [_pool("sophia", "b", 48, 1), _pool("nancy", "b", 48, 1), _pool("nancy", "a", 48, 1)]
-    assert [(p.site, p.cluster) for p in _place([Pending("w", 8, jobs=3)], pools)] == [
-        ("nancy", "a"),
-        ("nancy", "b"),
-        ("sophia", "b"),
-    ]
-
-
-def test_per_site_cap_applies_and_counts_running_jobs():
-    pools = [_pool("nancy", "gres", 48, 30), _pool("sophia", "musa", 96, 30)]
-    placements = _place([Pending("w", 8, jobs=60)], pools, per_site={"nancy": 20})
-    assert sum(p.site == "nancy" for p in placements) == LIMITS.per_site - 20
-    assert sum(p.site == "sophia" for p in placements) == LIMITS.per_site
-
-
-def test_total_cap_counts_running_jobs_and_stops_mid_batch():
-    pools = [_pool("nancy", "gres", 96, 30)]
-    placements = _place([Pending("w", 24, jobs=10)], pools, per_site={"sophia": 55})
-    assert len(placements) == LIMITS.total - 55
-
-
-def test_no_free_gpu_no_placement():
-    assert _place([Pending("a", 8)], [_pool("nancy", "gres", 48, 0)]) == []
-
-
-def test_free_gpus_are_used_up_one_per_job():
-    assert len(_place([Pending("w", 8, jobs=5)], [_pool("nancy", "gres", 96, 2)])) == 2
-
-
-def test_default_queue_is_preferred_over_besteffort():
-    pools = [_pool("sophia", "esterel45", 96, 5, besteffort=True), _pool("nancy", "gres", 48, 5)]
-    placement = _place([Pending("big", 40)], pools)[0]
-    assert (placement.cluster, placement.queue) == ("gres", "default")
-
-
-def test_besteffort_used_when_default_is_full():
-    pools = [_pool("sophia", "esterel45", 96, 5, besteffort=True)]
-    assert _place([Pending("big", 40)], pools)[0].queue == "besteffort"
-
-
-def test_turing_pool_takes_only_fp16_work():
-    pools = [_pool("nancy", "grue", 16, 5, bf16=False)]
-    assert _place([Pending("bf16-only", 8, fp16_ok=False)], pools) == []
-    assert _place([Pending("small", 8, fp16_ok=True)], pools)[0].dtype == "float16"
-
-
-def test_bf16_pools_preferred_over_turing():
-    pools = [_pool("nancy", "grue", 16, 5, bf16=False), _pool("nancy", "gres", 48, 5)]
-    placement = _place([Pending("small", 8, fp16_ok=True)], pools)[0]
-    assert (placement.cluster, placement.dtype) == ("gres", "bfloat16")
-
-
-def test_besteffort_is_capped_and_counts_running_besteffort_jobs():
-    pools = [_pool("sophia", "esterel36", 40, 20, besteffort=True)]
-    assert len(_place([Pending("w", 8, jobs=10)], pools)) == LIMITS.besteffort
-    assert len(_place([Pending("w", 8, jobs=10)], pools, besteffort=1)) == LIMITS.besteffort - 1
-
-
-def test_items_are_placed_in_order_with_shard_indexes():
-    pools = [_pool("nancy", "gres", 96, 4)]
-    placements = _place([Pending("a", 24, jobs=3), Pending("b", 24, jobs=3)], pools)
-    assert [(p.key, p.shard_index, p.shard_count) for p in placements] == [
-        ("a", 0, 3),
-        ("a", 1, 3),
-        ("a", 2, 3),
-        ("b", 0, 3),
-    ]
-
-
-def test_jobs_for_scales_with_remaining_units():
-    limits = Limits(per_item=6, items_per_job=4)
-    assert jobs_for(0, limits) == 1
-    assert jobs_for(1, limits) == 1
-    assert jobs_for(4, limits) == 1
-    assert jobs_for(5, limits) == 2
-    assert jobs_for(22, limits) == 6
-
-
-def test_a_site_with_no_running_job_starts_from_zero():
-    limits = Limits(per_site=1)
-    assert len(_place([Pending("w", 8, jobs=3)], [_pool("nancy", "gres", 48, 5)], limits=limits)) == 1
-
-
-def test_running_besteffort_defaults_to_none():
-    pools = [_pool("sophia", "esterel", 48, 5, besteffort=True)]
-    placements = choose_placements(
-        [Pending("w", 8, jobs=3)], pools, limits=Limits(besteffort=1), running_per_site={}
-    )
-    assert len(placements) == 1
-
-
-def test_the_clock_is_paris_time():
-    assert paris_now().tzinfo is PARIS
+def test_the_clock_is_the_one_of_paris():
+    assert policy.paris_now().tzinfo is PARIS
