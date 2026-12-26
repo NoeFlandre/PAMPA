@@ -228,7 +228,7 @@ def _counts(sources: list[dict[str, Any]], rows: list[dict[str, Any]]) -> dict[s
     }
 
 
-def main(*, limit: int = LIMIT) -> None:  # pragma: no cover
+def main(*, limit: int = LIMIT) -> None:
     """Download the Mapillary sample through the Graph API."""
     token_path = Path(os.environ.get("MLY_TOKEN_FILE", TOKEN_FILE)).expanduser()
     token = token_path.read_text(encoding="utf-8").strip()

@@ -88,7 +88,7 @@ PROFILES = {
 }
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     profile = PROFILES[sys.argv[1]]
     print(
         profile.venv,

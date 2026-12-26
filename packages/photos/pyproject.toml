@@ -132,7 +132,8 @@ extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, w
 "space/photos_explorer/ui.py" = ["FBT001"]
 
 [tool.ty.environment]
-extra-paths = ["space"]  # the Space reads what `pampa_photos explorer` writes; tests check both ends
+# The Space reads what `pampa_photos explorer` writes: tests check both ends. The rehearsals' data serve twice.
+extra-paths = ["space", "tests/rehearsal"]
 
 [tool.ty.analysis]
 # Imported only inside the GPU steps: the `embed` group (torch, transformers) and the Grid'5000 caption
@@ -240,7 +241,7 @@ ignore-imports = true
 ignore-signatures = true
 
 [tool.pytest.ini_options]
-pythonpath = [".", "src", "tests", "space"]
+pythonpath = [".", "src", "tests", "tests/rehearsal", "space"]
 testpaths = ["tests"]
 norecursedirs = [".*", "__pycache__"]
 filterwarnings = ["error"]  # a warning is a bug: a deprecation today is a failure tomorrow

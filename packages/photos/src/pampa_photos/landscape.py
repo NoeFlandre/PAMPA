@@ -79,7 +79,7 @@ def write_atomic(frame: pl.DataFrame, path: Path) -> None:
         frame.write_parquet(temporary, compression="zstd")
 
 
-def main() -> None:  # pragma: no cover
+def main() -> None:
     """Command line: download the landscape subset and write its manifest."""
     work = work_root()
     path = hub.download_file(SUBSET_REPO, SUBSET_FILE, work / "landscape")

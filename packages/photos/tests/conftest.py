@@ -9,6 +9,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from fakes import TESTLAND
 from huggingface_hub import constants
 from pampa_common import countries, worldmap
 from pampa_common.retry import Pacer
@@ -58,17 +59,6 @@ def pytest_configure() -> None:
     os.environ["CODE_COMMIT"] = "0123abc"  # the commit a job exports (dispatch.sh), named in the footers
     constants.HF_HUB_OFFLINE = True
     constants.HF_TOKEN_PATH = os.devnull
-
-
-# One square country, Testland, on [0, 10] x [0, 10]: tests place their photos without downloading borders.
-TESTLAND = countries.borders_from(
-    [
-        {
-            "properties": {"ADMIN": "Testland", "CONTINENT": "Europe"},
-            "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]},
-        }
-    ]
-)
 
 
 @pytest.fixture(autouse=True)

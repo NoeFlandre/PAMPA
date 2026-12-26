@@ -50,9 +50,7 @@ def caption_map(
     )
 
 
-def run(
-    api: HubApi, fs: HubFs, source: str, work: Path, model: str = layout.GEMMA
-) -> Path:  # pragma: no cover
+def run(api: HubApi, fs: HubFs, source: str, work: Path, model: str = layout.GEMMA) -> Path:
     """Map, variance and axis ends of one platform, written to the Hub. Returns the local map file."""
     photos = maps.platform_photos(api, fs, source)
     cells, means = maps.cell_means(api, fs, photos, f"caption_embeddings/{model}/{source}/", DIM)
@@ -72,7 +70,7 @@ def run(
     return png
 
 
-def main(*, source: str, model: str = layout.GEMMA) -> None:  # pragma: no cover
+def main(*, source: str, model: str = layout.GEMMA) -> None:
     """Draw the caption PCA map of one source, and commit it."""
     api, fs = hub.connect()
     png = run(api, fs, source, work_root(), model)

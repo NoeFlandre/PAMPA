@@ -56,7 +56,7 @@ class Encoder(Protocol):  # pragma: no mutate block (signatures only)
         """One unit-length embedding per image, as rows of an array."""
 
 
-class SiglipEncoder:  # pragma: no cover
+class SiglipEncoder:
     """SigLIP2 image encoder in bfloat16, on the first CUDA device when there is one, else on CPU."""
 
     def __init__(self, name: str = MODEL, revision: str = REVISION) -> None:
