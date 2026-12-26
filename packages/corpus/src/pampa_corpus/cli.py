@@ -21,12 +21,11 @@ from pampa_corpus import (
     rebuild,
 )
 from pampa_corpus.bucket import Bucket
-from pampa_corpus.build import pipeline
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import attach, repair
 from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as labelling
-from pampa_corpus.publish import figures, pareto, report
+from pampa_corpus.publish import figures, pareto
 from pampa_corpus.relevance_benchmark import card as relevance_card
 from pampa_corpus.translate import fill, recheck
 from pampa_corpus.translate import jobs as translation
@@ -37,11 +36,6 @@ Work = Annotated[Path, typer.Option(help="Scratch directory for staged data.")]
 Out = Annotated[Path, typer.Option(help="Directory holding the publishable dataset.")]
 Workers = Annotated[int, typer.Option(help="Parallel memory-heavy jobs.")]
 Regions = Annotated[list[str] | None, typer.Option("--region", help="Geofabrik stems; default: all.")]
-
-
-def _echo_card(work: Path, out: Path) -> None:
-    """Write the dataset card of ``out``, and print its path."""
-    typer.echo(report.build_card(pipeline.Layout(work, out), REPO))
 
 
 Scratch = Annotated[Path, typer.Option(help="Node-local scratch directory.")]
@@ -57,10 +51,11 @@ def translate_plan(
     scratch: Scratch = Path("/tmp/pampa-plan"),
     workers: Workers = 8,
     unit: Annotated[list[str] | None, typer.Option(help="Plan only this unit (repeatable).")] = None,
-    pr: Annotated[int | None, typer.Option(help="Plan this pull request's untranslated rows.")] = None,
+    *,
+    pr: Release,
 ) -> None:
-    """Route every row of the release and upload the texts to translate to the bucket (CPU job)."""
-    translation.plan_all(scratch, workers, unit, hub.pull_request_revision(REPO, pr) if pr else None)
+    """Route the untranslated rows of a pull request, upload the texts to translate (CPU job)."""
+    translation.plan_all(scratch, workers, unit, hub.pull_request_revision(REPO, pr))
 
 
 @app.command("translate-fill")
@@ -93,18 +88,6 @@ def translate_work(
 ) -> None:
     """Translate work shards on this node's GPU until the time budget runs out (GPU job)."""
     typer.echo(f"{translation.translate(scratch, offset, minutes * 60)} shards translated")
-
-
-@app.command("translate-assemble")
-def translate_assemble(
-    work: Work = Path("/tmp/pampa-work"),
-    out: Out = Path("/tmp/pampa-out"),
-    scratch: Scratch = Path("/tmp/pampa-assemble"),
-) -> None:
-    """Copy the release, add the translation columns, write the card, open a pull request (CPU job)."""
-    translation.assemble_all(out, work, scratch)
-    _echo_card(work, out)
-    typer.echo(translation.propose(out))
 
 
 @app.command("translate-upload-model")

@@ -1,9 +1,9 @@
 """Translate what a pull request of the dataset adds without English: v4.0's new and edited rows.
 
-The rows of ``data/`` whose ``translation`` is null are planned as a whole release is (``jobs.plan_all``
-with the pull request's commit: ``plan.rows`` skips the rows already translated) and translated by the same
-GPU jobs. ``fill_all`` then rewrites each data file holding such rows with their four columns, leaves the
-other rows and files as they are, and commits the rewritten files to the pull request at once.
+The rows of ``data/`` whose ``translation`` is null are planned (``jobs.plan_all``:
+``plan.rows`` skips the rows already translated), then translated by the GPU jobs. ``fill_all`` then rewrites
+each data file holding such rows with their four columns, leaves the other rows and files as they are, and
+commits the rewritten files to the pull request at once.
 """
 
 import shutil

@@ -6,17 +6,7 @@ import polars as pl
 import pytest
 
 from pampa_corpus.hub import Revision
-from pampa_corpus.translate import assemble, jobs, plan, route
-
-
-def _pinned_release(monkeypatch):
-    """The Hub is asked for the commit of the release tag, which is ``sha``."""
-
-    def revision_of(repo, ref):
-        assert (repo, ref) == (jobs.REPO, jobs.RELEASE)
-        return "sha"
-
-    monkeypatch.setattr(jobs.hub, "revision_of", revision_of)
+from pampa_corpus.translate import jobs, plan
 
 
 def _shard(path, rows):
@@ -67,48 +57,9 @@ def test_fetch_and_upload_model(bucket, tmp_path):
     assert (folder / "model.bin").read_bytes() == b"w"
 
 
-def test_assemble_unit_rewrites_its_shards_with_the_results(bucket, tmp_path):
-    out = tmp_path / "out"
-    _shard(out / "data/wikipedia/fra_Latn/train-0.parquet", [("1", "Salut", "fra_Latn", "wikipedia")])
-    _shard(out / "data/wikipedia/deu_Latn/train-0.parquet", [("2", "Hallo", "deu_Latn", "wikipedia")])
-    result = pl.DataFrame(
-        {"key": [route.key("fra_Latn", "Salut")], "text_en": ["Hi"], "translation_flags": [[]]},
-        schema={"key": pl.Binary, "text_en": pl.String, "translation_flags": pl.List(pl.String)},
-    )
-    result.write_parquet(tmp_path / "r.parquet")
-    pl.DataFrame(schema={"id": pl.String, "detected": pl.String}).write_parquet(tmp_path / "o.parquet")
-    bucket.data["results/fra_Latn/00000.parquet"] = (tmp_path / "r.parquet").read_bytes()
-    bucket.data["routes/fra_Latn.parquet"] = (tmp_path / "o.parquet").read_bytes()
-    assert jobs.assemble_unit("fra_Latn", out, bucket, tmp_path / "scratch") == 1
-    assert pl.read_parquet(out / "data/wikipedia/fra_Latn/train-0.parquet")["text_en"].to_list() == ["Hi"]
-    assert "text_en" not in pl.read_parquet(out / "data/wikipedia/deu_Latn/train-0.parquet").columns
-    assert list((tmp_path / "scratch").iterdir()) == []
-
-
-def test_summary_adds_up_the_plans(bucket, tmp_path):
-    bucket.data["plan/a.json"] = b'{"distinct": 2}'
-    bucket.data["plan/b.json"] = b'{"distinct": 3}'
-    assert jobs.summary(bucket, tmp_path, Revision("sha")) == {
-        "distinct": 5,
-        "model": "facebook/nllb-200-3.3B",
-        "revision": "1a07f7d195896b2114afcb79b7b57ab512e7b43e",
-        "threshold": route.THRESHOLD,
-        "release": "sha",
-    }
-
-
 def test_planned_units(bucket):
     bucket.data.update({"plan/fra_Latn.json": b"", "plan/unlabelled.json": b""})
     assert jobs.planned(bucket) == {"fra_Latn", "unlabelled"}
-
-
-def test_propose_leaves_polygons_out(tmp_path, monkeypatch):
-    seen = []
-    monkeypatch.setattr(
-        jobs.hub, "propose", lambda out, repo, title, drop: seen.append((out, repo, title, drop)) or "url"
-    )
-    assert jobs.propose(tmp_path) == "url"
-    assert seen == [(tmp_path, jobs.REPO, jobs.PR_TITLE, ("polygons",))]
 
 
 def test_plan_unit_paths_and_report(bucket, tmp_path, monkeypatch):
@@ -132,26 +83,6 @@ def test_plan_unit_paths_and_report(bucket, tmp_path, monkeypatch):
         "write": [folder / "out"],
     }
     assert printed == [("planned fra_Latn",)]
-
-
-def test_assemble_unit_reads_what_it_downloaded(bucket, tmp_path, monkeypatch):
-    out = tmp_path / "out"
-    _shard(out / "data/wikipedia/fra_Latn/train-0.parquet", [("1", "Salut", "fra_Latn", "wikipedia")])
-    result = pl.DataFrame(
-        {"key": [route.key("fra_Latn", "Salut")], "text_en": ["Hi"], "translation_flags": [[]]},
-        schema={"key": pl.Binary, "text_en": pl.String, "translation_flags": pl.List(pl.String)},
-    )
-    result.write_parquet(tmp_path / "r.parquet")
-    pl.DataFrame(schema={"id": pl.String, "detected": pl.String}).write_parquet(tmp_path / "o.parquet")
-    bucket.data["results/fra_Latn/00000.parquet"] = (tmp_path / "r.parquet").read_bytes()
-    bucket.data["routes/fra_Latn.parquet"] = (tmp_path / "o.parquet").read_bytes()
-    loaded, read, load, read_parquet = [], [], assemble.load_translations, pl.read_parquet
-    monkeypatch.setattr(assemble, "load_translations", lambda paths: loaded.append(paths) or load(paths))
-    monkeypatch.setattr(jobs.pl, "read_parquet", lambda path: read.append(path) or read_parquet(path))
-    jobs.assemble_unit("fra_Latn", out, bucket, tmp_path / "scratch")
-    folder = tmp_path / "scratch" / "fra_Latn"
-    assert loaded == [[folder / "results/fra_Latn/00000.parquet"]]
-    assert read == [folder / "results/fra_Latn/00000.parquet", folder / "routes/fra_Latn.parquet"]
 
 
 class _Identify:
@@ -201,7 +132,6 @@ def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch)
     bucket.data["plan/deu_Latn.json"] = b"{}"
     done = []
     _Pool.made = []
-    _pinned_release(monkeypatch)
     monkeypatch.setattr(jobs, "Bucket", lambda: bucket)
     monkeypatch.setattr(jobs, "ProcessPoolExecutor", _Pool)
     listed = []
@@ -210,17 +140,14 @@ def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch)
     monkeypatch.setattr(
         jobs, "_plan_in_process", lambda unit, rev, scratch: done.append((unit, rev, scratch))
     )
-    jobs.plan_all(tmp_path, 3)
+    jobs.plan_all(tmp_path, 3, None, Revision("sha"))
     assert bucket.calls == [("create",)]
     assert _Pool.made == [(3, jobs._init_identify)]
     assert listed == [(jobs.REPO, "sha")]
     assert done == [("fra_Latn", "sha", tmp_path), ("unlabelled", "sha", tmp_path)]
     done.clear()
-    jobs.plan_all(tmp_path, 1, ["deu_Latn", "ita_Latn"])
+    jobs.plan_all(tmp_path, 1, ["deu_Latn", "ita_Latn"], Revision("sha"))
     assert done == [("ita_Latn", "sha", tmp_path)]
-    done.clear()
-    jobs.plan_all(tmp_path, 1, ["ita_Latn"], Revision("pr-sha"))
-    assert done == [("ita_Latn", "pr-sha", tmp_path)]
 
 
 def test_translate_runs_a_worker_with_the_downloaded_model(tmp_path, monkeypatch):
@@ -244,43 +171,3 @@ def test_translate_runs_a_worker_with_the_downloaded_model(tmp_path, monkeypatch
     assert (bucket, rest) == ("bucket", [tmp_path, 2, 60.0])
     assert transform.func is jobs.worker.translate_shard
     assert transform.args == (("nllb", ("bucket", tmp_path, "model")), "labels")
-
-
-def test_assemble_all_needs_every_shard_translated(bucket, tmp_path, monkeypatch):
-    bucket.data["work/a/0.parquet"] = b""
-    _pinned_release(monkeypatch)
-    monkeypatch.setattr(jobs, "Bucket", lambda: bucket)
-    monkeypatch.setattr(jobs.release, "fetch_corpus", lambda *args: pytest.fail("fetched"))
-    with pytest.raises(RuntimeError, match=r"^work shards are left: translation is not finished$"):
-        jobs.assemble_all(tmp_path / "out", tmp_path / "work", tmp_path / "scratch")
-
-
-def test_assemble_all_assembles_each_unit_then_writes_the_summary(bucket, tmp_path, monkeypatch):
-    out, work, scratch = tmp_path / "out", tmp_path / "work", tmp_path / "scratch"
-    work.mkdir()
-    calls, printed = [], []
-    _pinned_release(monkeypatch)
-    monkeypatch.setattr(jobs, "Bucket", lambda: bucket)
-    monkeypatch.setattr(jobs.release, "fetch_corpus", lambda *args: calls.append(("fetch", *args)))
-    monkeypatch.setattr(
-        jobs.hub,
-        "list_files",
-        lambda repo, rev: calls.append(("list", repo, rev)) or ["data/w/fra_Latn/a.parquet"],
-    )
-    monkeypatch.setattr(jobs, "assemble_unit", lambda *args: calls.append(("unit", *args)) or 2)
-    monkeypatch.setattr(jobs, "summary", lambda *args: calls.append(("summary", *args)) or {"distinct": 1})
-    monkeypatch.setattr(jobs, "say", lambda *a: printed.append(a))
-    jobs.assemble_all(out, work, scratch)
-    assert calls == [
-        ("fetch", jobs.REPO, "sha", out, work),
-        ("list", jobs.REPO, "sha"),
-        ("unit", "fra_Latn", out, bucket, scratch),
-        ("unit", "unlabelled", out, bucket, scratch),
-        ("summary", bucket, scratch, "sha"),
-    ]
-    assert printed == [
-        ("fra_Latn: 2 shards",),
-        ("unlabelled: 2 shards",),
-    ]
-    assert (work / "translation.json").read_text() == '{\n  "distinct": 1\n}'
-    assert [p.name for p in work.iterdir()] == ["translation.json"]

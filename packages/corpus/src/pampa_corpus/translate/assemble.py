@@ -1,19 +1,9 @@
-"""Add the translation columns to a copy of the published shards, leaving every existing column as it is.
-
-Each shard is read with pyarrow, routed as the plan routed it (same code, same GlotLID overrides), joined
-to the translations by key, and written again under its own name with the four new columns appended, its
-row groups and schema metadata kept. The new file is read back and its original columns compared to the
-old ones before it replaces it.
-"""
+"""The translation columns of a table: rows routed as the plan did, joined to their translations by key."""
 
 from pathlib import Path
 
 import polars as pl
-import pyarrow as pa
-import pyarrow.parquet as pq
-from pampa_common.files import replacing
 
-from pampa_corpus.build.write import COMPRESSION
 from pampa_corpus.translate import route
 
 NEW_COLUMNS = ("text_en", "translation", "translation_language", "translation_flags")
@@ -46,42 +36,6 @@ def translation_columns(
         .then("translation_flags")
         .otherwise(pl.lit([], dtype=pl.List(pl.String))),
     )
-
-
-def with_translations(table: pa.Table, columns: pl.DataFrame) -> pa.Table:
-    """``table`` with ``columns`` appended; its own columns and schema metadata untouched."""
-    out = table
-    # pragma: no mutate start (both from the same frame)
-    for name, column in zip(columns.columns, columns.to_arrow().columns, strict=True):
-        # pragma: no mutate end
-        out = out.append_column(name, column)
-    return out.replace_schema_metadata(table.schema.metadata)
-
-
-def same_originals(old: pa.Table, new: pa.Table) -> bool:
-    """True when ``new`` starts with exactly ``old``'s columns and values, then the new columns."""
-    head = new.select(old.column_names)
-    return bool(
-        new.column_names == [*old.column_names, *NEW_COLUMNS]
-        and head.equals(old)
-        and new.num_rows == old.num_rows,
-    )
-
-
-def rewrite(path: Path, overrides: pl.DataFrame, translations: pl.DataFrame) -> None:
-    """Replace the shard at ``path`` with its translated version, after checking it."""
-    old = pq.read_table(path)
-    # pragma: no mutate start (no rows: any size)
-    row_group = pq.ParquetFile(path).metadata.row_group(0).num_rows if old.num_rows else 1
-    # pragma: no mutate end
-    present = [name for name in route.COLUMNS if name in old.column_names]
-    columns = translation_columns(pl.DataFrame(old.select(present)), overrides, translations)
-    with replacing(path) as tmp:
-        pq.write_table(
-            with_translations(old, columns), tmp, row_group_size=row_group, compression=COMPRESSION
-        )
-        if not same_originals(old, pq.read_table(tmp)):
-            raise RuntimeError(f"{path}: original columns changed")
 
 
 def load_translations(paths: list[Path]) -> pl.DataFrame:
