@@ -39,7 +39,7 @@ def source_files(
 
 
 @contextmanager
-def _downloaded(names: list[str], revision: str) -> Generator[list[Path]]:
+def downloaded(names: list[str], revision: str) -> Generator[list[Path]]:
     """Files of the source dataset, downloaded together and deleted at the end to free the disk."""
     folder = hub.snapshot(settings.SOURCE_DATASET, names, revision=revision)
     paths = [folder / name for name in names]
@@ -56,14 +56,24 @@ def read_source(
     revision: str = settings.SOURCE_DATASET_REVISION,
 ) -> pl.DataFrame:
     """Read the given columns of source dataset files, then delete the downloads."""
-    with _downloaded(names, revision) as paths:
+    with downloaded(names, revision) as paths:
         return pl.read_parquet(paths, columns=columns)
 
 
+# Files on the disk at once while ``kept_rows`` reads a folder: 3 GB of the corpus' vectors, not all 47 GB.
+FILES_AT_ONCE = 8
+
+
 def kept_rows(names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
-    """Return the wanted rows of source files; only those are read into memory."""
-    with _downloaded(names, revision) as paths:
-        return pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).collect()
+    """Return the wanted rows of source files; only those are read into memory.
+
+    The files are downloaded, read and deleted a few at a time, so a folder larger than the disk can be read.
+    """
+    kept = []
+    for start in range(0, len(names), FILES_AT_ONCE):
+        with downloaded(names[start : start + FILES_AT_ONCE], revision) as paths:
+            kept.append(pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).collect())
+    return pl.concat(kept)
 
 
 POLYGON_SHAPES = "polygons/shapes/"
