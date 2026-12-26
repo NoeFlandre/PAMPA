@@ -34,7 +34,7 @@ class Nllb:
         if tokenizer is None:  # pragma: no cover (needs the model files)
             from transformers import AutoTokenizer
 
-            tokenizer = AutoTokenizer.from_pretrained(model)
+            tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=True)
         self.translator, self.tokenizer, self.batch_tokens = translator, tokenizer, batch_tokens
 
     def _ids(self, texts: Sequence[str], language: str) -> list[list[int]]:

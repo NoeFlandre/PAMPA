@@ -110,7 +110,7 @@ def test_nllb_loads_the_model_on_the_gpu_in_float16(monkeypatch, tmp_path):
     assert (nllb.translator, nllb.tokenizer) == ("t", "k")
     assert loaded == [
         ("translator", (str(tmp_path),), {"device": "cuda", "compute_type": "float16"}),
-        ("tokenizer", (tmp_path,), {}),
+        ("tokenizer", (tmp_path,), {"local_files_only": True}),
     ]
 
 

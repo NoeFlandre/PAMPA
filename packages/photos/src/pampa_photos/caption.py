@@ -451,7 +451,7 @@ class VllmCaptioner:  # pragma: no cover
     def __init__(self, prompt: str, model_dir: Path, sizes: Tuning) -> None:
         from transformers import AutoProcessor
 
-        self._processor = AutoProcessor.from_pretrained(str(model_dir))
+        self._processor = AutoProcessor.from_pretrained(str(model_dir), local_files_only=True)
         self._llm = load_engine(model_dir, sizes)
         text = self._processor.apply_chat_template(
             [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}],
@@ -511,7 +511,9 @@ class LfmCaptioner:  # pragma: no cover
     def __init__(self, prompt: str, model_dir: Path, sizes: Tuning) -> None:
         from transformers import AutoProcessor
 
-        self._processor = AutoProcessor.from_pretrained(str(model_dir), trust_remote_code=True)
+        self._processor = AutoProcessor.from_pretrained(
+            str(model_dir), trust_remote_code=True, local_files_only=True
+        )
         self._llm = load_engine(model_dir, sizes)
         self._text = self._processor.apply_chat_template(
             [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": prompt}]}],

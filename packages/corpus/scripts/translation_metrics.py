@@ -17,7 +17,8 @@ its ``source``, ``hypothesis`` and ``reference``. A script with its own locked e
 (``translation_metrics.py.lock``), not part of ``pampa-corpus``: COMET pins numpy below 2, transformers
 below 5 and huggingface-hub below 1, which the package cannot share.
 
-* COMET-22: ``Unbabel/wmt22-comet-da``, reference-based, batches of 64.
+* COMET-22: ``Unbabel/wmt22-comet-da``, reference-based, batches of 64. It reads the configuration and the
+  tokenizer of ``FacebookAI/xlm-roberta-large``.
 * MetricX-24: ``google/metricx-24-hybrid-xl-v2p6`` with the ``google/mt5-xl`` tokenizer, reference-based.
   The input is built as upstream's ``predict.py`` builds it (``source: ... candidate: ... reference: ...``,
   at most 1,536 tokens, its last token dropped), and scored by ``MT5ForRegression`` below, upstream's model
@@ -36,14 +37,18 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import torch
 import transformers
-from comet import download_model, load_from_checkpoint
+from comet.models import RegressionMetric
+from huggingface_hub import snapshot_download  # noqa: TID251 (its own environment, without pampa_corpus)
 from torch import nn
 from transformers.models.mt5 import modeling_mt5
 
-COMET, COMET_BATCH = "Unbabel/wmt22-comet-da", 64
-METRICX, METRICX_TOKENIZER, METRICX_BATCH, METRICX_LENGTH = (
-    "google/metricx-24-hybrid-xl-v2p6", "google/mt5-xl", 32, 1536,
-)  # fmt: skip
+# Each model at the commit that scored the published rows on 18 and 19 December 2026: none has changed since.
+COMET, COMET_REVISION = "Unbabel/wmt22-comet-da", "2760a223ac957f30acfb18c8aa649b01cf1d75f2"
+XLMR, XLMR_REVISION = "FacebookAI/xlm-roberta-large", "c23d21b0620b635a76227c604d44e43a9f0ee389"
+XLMR_FILES = ["config.json", "sentencepiece.bpe.model", "tokenizer.json", "tokenizer_config.json"]
+METRICX, METRICX_REVISION = "google/metricx-24-hybrid-xl-v2p6", "f6e7f99a655582f28cb998dd3e6ca86b4217430d"
+MT5, MT5_REVISION = "google/mt5-xl", "63fc6450d80515b48e026b69ef2fbbd426433e84"
+COMET_BATCH, METRICX_BATCH, METRICX_LENGTH = 64, 32, 1536
 SCORE_TOKEN = 250089  # <extra_id_10>, whose logit is the score
 
 
@@ -79,13 +84,23 @@ class MT5ForRegression(modeling_mt5.MT5PreTrainedModel):
 
 @cache
 def _comet() -> Any:  # noqa: ANN401 (COMET's model class)
-    return load_from_checkpoint(download_model(COMET))
+    # As ``comet.load_from_checkpoint`` does, but with XLM-R's configuration and tokenizer at a fixed commit.
+    folder = Path(snapshot_download(COMET, revision=COMET_REVISION))
+    return RegressionMetric.load_from_checkpoint(
+        folder / "checkpoints" / "model.ckpt",
+        load_pretrained_weights=False,
+        map_location=torch.device("cpu"),
+        strict=False,
+        local_files_only=True,
+        pretrained_model=snapshot_download(XLMR, revision=XLMR_REVISION, allow_patterns=XLMR_FILES),
+    )
 
 
 @cache
 def _metricx() -> tuple[Any, MT5ForRegression]:
-    tokenizer = transformers.AutoTokenizer.from_pretrained(METRICX_TOKENIZER, use_fast=False)
-    return tokenizer, MT5ForRegression.from_pretrained(METRICX, torch_dtype="auto").to("cuda").eval()
+    tokenizer = transformers.AutoTokenizer.from_pretrained(MT5, revision=MT5_REVISION, use_fast=False)
+    model = MT5ForRegression.from_pretrained(METRICX, revision=METRICX_REVISION, torch_dtype="auto")
+    return tokenizer, model.to("cuda").eval()
 
 
 def comet(rows: list[dict[str, str]]) -> list[float]:
