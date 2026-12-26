@@ -1,19 +1,28 @@
-"""The commands of one run, on a pool answered already: the controller, the scores and the publication."""
+"""The commands of one run, on a pool answered already: the launcher, the scores and the publication."""
 
 from __future__ import annotations
 
 import json
 import shutil
-import subprocess
+from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import polars as pl
 import pytest
+from pampa_common.dispatch.grid import GridError
+from pampa_common.dispatch.launcher import HAND_OVER
+from pampa_common.dispatch.relay import STATE_DIR
 from pools import root_of
 
 from pampa_assessment import settings
 from pampa_assessment.cli import answering
 from pampa_assessment.layout import LLM_METRICS, LLM_PREDICTIONS
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from pampa_common.dispatch.oar import Job, Request
 
 POOL = "eunis/sentences/yes/lfm25"
 RESULTS = settings.RESULTS_DATASET
@@ -28,62 +37,71 @@ def root(every_pool, tmp_path, monkeypatch):
 
 
 class Sites:
-    """The Grid'5000 sites as the controller sees them: Sophia is down, the others are idle.
+    """The Grid'5000 sites as the launcher sees them: Sophia is down, the others are idle and take no job.
 
     The last item is not in yet: it reaches an outbox after the first look at them.
     """
 
     def __init__(self, root: Path) -> None:
-        self.results = root / "results"
         self.late = root.parent / LATE
-        (self.results / LATE).rename(self.late)
-        self.looks = 0
+        (root / "results" / LATE).rename(self.late)
+        self.looks: Counter[str] = Counter()
 
-    def run(self, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
-        """Answer one command of the controller, as `subprocess.run` does."""
-        if "sophia" in command[-2]:
-            raise subprocess.CalledProcessError(255, command)
-        if command[0] == "rsync":
-            self._collect()
-        seen = {"queue": [], "claimed": {}, "outbox": [], "jobs": {}}
-        return subprocess.CompletedProcess(command, 0, json.dumps(seen))
+    def jobs(self, site: str) -> list[Job]:
+        """No job of the user, on the sites that answer."""
+        if site == "sophia":
+            raise GridError("sophia: no answer")
+        return []
 
-    def _collect(self) -> None:
-        self.looks += 1
-        if self.looks > len(settings.CLUSTERS):
-            shutil.copy(self.late, self.results)
+    def folder(self, site: str, root: str, command: str, items: Sequence[str] = ()) -> dict[str, Any]:
+        """An empty folder of work, but for the last item in the outbox from the second look on."""
+        assert (root, command, items) == ("gr-eval", "snapshot", ())
+        self.looks[site] += 1
+        return {"outbox": [LATE] if self.looks[site] > 1 else []}
+
+    def pull(self, site: str, source: str, dest: Path) -> None:
+        """Copy the last item."""
+        shutil.copy(self.late, dest)
+
+    def submit(self, site: str, request: Request) -> None:
+        """Every job is refused."""
 
 
 @pytest.fixture
 def sites(root, monkeypatch):
     """`Sites` in place of ssh and rsync."""
     made = Sites(root)
-    monkeypatch.setattr(subprocess, "run", made.run)
-    monkeypatch.setattr(answering, "CYCLE_SECONDS", 0)
+    monkeypatch.setattr(answering, "Grid", lambda: made)
     return made
 
 
-def test_control_waits_for_the_last_item_then_scores_and_publishes(results, sites, root, run):
+def dispatch(root: Path, minutes: float, *options: str) -> tuple[object, ...]:
+    """The launcher's command, without a wait between two looks."""
+    named = ("--root", root, "--name", "run", "--budget-minutes", minutes, "--poll-seconds", 0)
+    return "dispatch", *named, *options
+
+
+def test_the_launcher_waits_for_the_last_item_then_scores_and_publishes(results, sites, root, run):
     opened = len(results.pull_requests(RESULTS))
-    run("control", "--root", root, "--hours", 1)
-    status = json.loads((root / "status.json").read_text())
-    assert (status["finished"], status["done"]) == (True, settings.LIMIT)
-    assert "sophia" in status["unreachable"]
+    run(*dispatch(root, 60))
+    status = json.loads((root.parent / STATE_DIR / "run.status.json").read_text())
+    assert (status["done"], status["total"]) == (5, 5)
+    assert status["silent"] == ["sophia"]
     assert (root / "PUBLISHED").exists()
     assert len(results.pull_requests(RESULTS)) == opened + 1
 
 
-def test_control_can_score_without_publishing(results, sites, root, run):
+def test_the_launcher_can_score_without_publishing(results, sites, root, run):
     opened = len(results.pull_requests(RESULTS))
-    run("control", "--root", root, "--hours", 1, "--no-publish")
+    run(*dispatch(root, 60, "--no-publish"))
     assert (root / "COLLECTED").exists()
     assert len(results.pull_requests(RESULTS)) == opened
 
 
-def test_control_stops_when_its_time_is_over(results, sites, root, run):
-    run("control", "--root", root, "--hours", 0)
-    assert not (root / "status.json").exists()
-    assert sites.looks == 0
+def test_the_launcher_stops_when_its_time_is_over(results, sites, root, run):
+    run(*dispatch(root, 0), code=HAND_OVER)
+    assert not (root / "COLLECTED").exists()
+    assert not sites.looks
 
 
 def test_fetch_takes_the_published_answers_back_to_be_scored_again(results, root, run):

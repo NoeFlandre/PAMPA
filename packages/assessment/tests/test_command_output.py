@@ -5,7 +5,6 @@ ended. A command's result (a commit URL, a metrics table, the site JSON) stays p
 What the other commands write is checked where they run from start to finish (``tests/rehearsal``).
 """
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -14,7 +13,7 @@ from unittest.mock import MagicMock
 import polars as pl
 import pytest
 
-from pampa_assessment import embedding, engine, siteops, status
+from pampa_assessment import embedding, engine
 from pampa_assessment.cli import answering, neighbours
 
 TIME = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
@@ -81,45 +80,3 @@ def test_a_knn_run_prints_its_summary_and_metrics(tmp_path: Path, capsys: pytest
     neighbours._write(tmp_path, {"metrics": metrics}, summary)
 
     assert capsys.readouterr().out == f"{summary}\n{metrics}\n"
-
-
-def test_siteops_prints_one_json_line_that_sites_sh_parses(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    oarstat = tmp_path / "bin" / "oarstat"
-    oarstat.parent.mkdir()
-    oarstat.write_text("""#!/bin/sh\ntest "$*" = "-u -J" && echo '{"7": {"state": "Running"}}'\n""")
-    oarstat.chmod(0o755)
-    monkeypatch.setenv("PATH", str(oarstat.parent), prepend=":")
-
-    assert siteops.main([str(tmp_path), "enqueue", "1,2"]) == 0
-    assert siteops.main([str(tmp_path), "snapshot"]) == 0
-
-    assert capsys.readouterr().out == (
-        '{"enqueued": [1, 2]}\n'
-        '{"queue": [1, 2], "claimed": {}, "outbox": [], "jobs": {"7": {"state": "Running"}}}\n'
-    )
-
-
-def test_status_prints_the_dashboard_or_says_there_is_none(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    path = tmp_path / "status.json"
-    assert status.main([str(path)]) == 0
-    assert capsys.readouterr().out == f"no status yet at {path}\n"
-
-    state = {
-        "updated": "2026-01-01T00:00:00",
-        "done": 1,
-        "total": 2,
-        "rate_per_hour": 10,
-        "eta_hours": None,
-        "sites": {},
-        "clusters": {},
-        "blocked": [],
-        "unreachable": [],
-        "finished": False,
-    }
-    path.write_text(json.dumps(state))
-    assert status.main([str(path)]) == 0
-    assert capsys.readouterr().out == status.render(state) + "\n"

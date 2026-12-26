@@ -18,13 +18,12 @@ from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.testing import CliRunner
 
 from pampa_assessment import cli
-from pampa_assessment.cli import runs
+from pampa_assessment.cli import answering, runs
 from pampa_assessment.cli.hub_io import uploads_of
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
 from pampa_assessment.pipeline import Generation, build_rows
 from pampa_assessment.record import RunRecord
-from pampa_assessment.workqueue import result_name
 from support import CONFIG, make_order
 from test_golden import check_golden
 
@@ -74,6 +73,30 @@ def test_usage_errors_exit_2(args: list[str]) -> None:
     assert CliRunner().invoke(cli.app, args).exit_code == 2
 
 
+@pytest.mark.parametrize(("status", "finished"), [(0, [False]), (3, [])])
+def test_dispatch_finishes_the_run_once_every_answer_is_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int, finished: list[bool]
+) -> None:
+    asked: list[Any] = []
+    ended: list[bool] = []
+
+    class Launcher:
+        def run(self, *, budget_s: float, poll_s: float) -> int:
+            asked.append((budget_s, poll_s))
+            return status
+
+    def launcher(name: str, root: Path, _grid: object, home: Path) -> Launcher:
+        asked.append((name, root, home))
+        return Launcher()
+
+    monkeypatch.setattr(answering.launch, "launcher", launcher)
+    monkeypatch.setattr(answering, "finish", lambda _root, *, publish: ended.append(publish))
+    args = ["dispatch", "--root", str(tmp_path), "--name", "run", "--budget-minutes", "2", "--no-publish"]
+    assert CliRunner().invoke(cli.app, args).exit_code == status
+    assert asked == [("run", tmp_path, Path.home()), (120, 60)]
+    assert ended == finished
+
+
 def test_every_command_is_listed_in_help() -> None:
     group = typer.main.get_command(cli.app)
     assert isinstance(group, TyperGroup)
@@ -98,7 +121,7 @@ def _root(tmp_path: Path, legend_table: pl.DataFrame, record: dict[str, Any]) ->
         CONFIG,
         "t",
     )
-    rows.write_parquet(root / "results" / result_name(0))
+    rows.write_parquet(root / "results" / "item-00000.parquet")
     rows.select("id", "text").write_parquet(root / "pool.parquet")
     make_order(1000).write_parquet(root / "order.parquet")
     legend_table.write_parquet(root / "legend.parquet")

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pampa_common.dispatch.worksite import WorkSite
 
 from pampa_assessment.contracts import ContractError
 from pampa_assessment.legend import Legend
@@ -19,8 +20,7 @@ from pampa_assessment.pipeline import Generation
 from pampa_assessment.pool import add_cells
 from pampa_assessment.publish import RunInputs, finalize, operations
 from pampa_assessment.sampling import round_robin
-from pampa_assessment.worker import Limits, WorkerJob, work
-from pampa_assessment.workqueue import enqueue
+from pampa_assessment.worker import Limits, WorkerJob, item_name, work
 from support import CONFIG
 
 SENTENCES = 300
@@ -61,13 +61,13 @@ def _pool() -> pl.DataFrame:
 def _run(tmp_path: Path, legend: Legend) -> Path:
     """Order, enqueue and answer every item, then score and write the run's ``final`` folder."""
     order = round_robin(_pool(), seed=7)
-    queue = tmp_path / "queue"
-    enqueue(queue, list(range(SENTENCES // ITEM_SIZE)))
-    job = WorkerJob(order, legend, CyclingEngine(), queue, "1", CONFIG, item_size=ITEM_SIZE)
+    site = WorkSite(tmp_path / "site")
+    site.enqueue(item_name(index) for index in range(SENTENCES // ITEM_SIZE))
+    job = WorkerJob(order, legend, CyclingEngine(), site, "1", CONFIG, item_size=ITEM_SIZE)
     limits = Limits(deadline=float("inf"), idle_seconds=0, claim_count=3)
     assert len(work(job, limits, lambda: 0.0, lambda _: None, lambda: "t")) == SENTENCES // ITEM_SIZE
     final = tmp_path / "final"
-    finalize(queue / "outbox", final, RunInputs(legend, SENTENCES, landuse="yes"), prefixes=(100, 300))
+    finalize(site.root / "outbox", final, RunInputs(legend, SENTENCES, landuse="yes"), prefixes=(100, 300))
     return final
 
 

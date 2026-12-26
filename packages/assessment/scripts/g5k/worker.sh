@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# OAR GPU worker, submitted by the controller (one GPU, walltime WALLTIME_MIN).
+# OAR GPU worker, submitted by the launcher (one GPU): worker.sh WALLTIME_MINUTES
 # Copies the model to the node and runs from the image, then answers items of this
 # site's queue until the queue stays empty or the walltime nears its end.
 set -euo pipefail
+WALLTIME_MIN="${1:?usage: worker.sh WALLTIME_MINUTES}"
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
-WALLTIME_MIN=180
 
 SCRATCH=/tmp
 if [ "$(df --output=avail -k /tmp | tail -n 1)" -lt 25000000 ]; then SCRATCH=/dev/shm; fi

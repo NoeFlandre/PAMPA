@@ -25,7 +25,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `prepare-photos`: Build the photo pool and order
 * `photo-root`: Set up one captioner's run
 * `work`: Answer queued items on one GPU
-* `control`: Run the controller loop
+* `dispatch`: Run the launcher of a run, then score and...
 * `knn-vectors`: Keep the sample's vectors
 * `sample-shapes`: Keep the polygons of the sample, for its...
 * `knn-embed`: Embed the sample sentences with no stored...
@@ -238,20 +238,22 @@ $ pampa-assessment work [OPTIONS]
 * `--gpu <str>`: [required]
 * `--help`: Show this message and exit.
 
-## `pampa-assessment control`
+## `pampa-assessment dispatch`
 
-Run the controller loop
+Run the launcher of a run, then score and publish it
 
 **Usage**:
 
 ```console
-$ pampa-assessment control [OPTIONS]
+$ pampa-assessment dispatch [OPTIONS]
 ```
 
 **Options**:
 
 * `--root <path>`: The run root  [required]
-* `--hours <float>`: [required]
+* `--name <str>`: The launcher's name, the first part of its jobs' names  [required]
+* `--budget-minutes <float>`: Stop after this long  [required]
+* `--poll-seconds <float>`: The time between two looks at the sites  [default: 60.0]
 * `--publish / --no-publish`: Publish when every item is in, else only score (COLLECTED)  [default: publish]
 * `--help`: Show this message and exit.
 

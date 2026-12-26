@@ -7,7 +7,7 @@ import signal
 
 import polars as pl
 from corpus import LIMIT
-from lines import cpu, gpu
+from lines import cpu, gpu, launcher
 
 from pampa_assessment import settings
 
@@ -15,9 +15,9 @@ GEMMA = "GR_ROOT=gr-eval-gemma ROUND=gemma4-e4b-p2fb4856"
 
 
 def answer(grid, name):
-    """Answer every sentence of a root, with the controller: scored, not published (HOLD)."""
+    """Answer every sentence of a root, with the launcher: scored, not published (HOLD)."""
     (grid.cluster.home() / name / "HOLD").touch()
-    grid.job(cpu("controller.sh", f"GR_ROOT={name}"))
+    grid.job(launcher(name))
     assert (grid.cluster.home() / name / "COLLECTED").exists()
 
 
@@ -87,3 +87,20 @@ def test_a_site_that_cannot_be_deployed_is_named(deployed):
     script = deployed.code / "packages" / "assessment" / "scripts" / "g5k" / "deploy.sh"
     done = deployed.cluster.shell(f"bash {script} login main")
     assert "NOT deployed to rennes" in done.stdout, done.stdout
+
+
+def test_two_runs_at_once_keep_to_their_own_workers(deployed):
+    deployed.job(cpu("prepare.sh llm"))
+    deployed.job(cpu("prepare.sh llm", GEMMA))
+    homes = {name: deployed.cluster.home() / name for name in ("gr-eval", "gr-eval-gemma")}
+    for name, home in homes.items():
+        (home / "HOLD").touch()
+        deployed.cluster.submit(launcher(name))
+    deployed.cluster.run_queue()
+    for name, home in homes.items():
+        assert (home / "COLLECTED").exists()
+        assert pl.read_parquet(home / "results" / "*.parquet")["id"].n_unique() == LIMIT
+        own = [job for job in deployed.cluster.jobs() if job.name.startswith(f"pampa-assessment-{name}.")]
+        workers = [job for job in own if not job.name.endswith(".launcher")]
+        assert workers
+        assert all(f"{name}/code/scripts/g5k/worker.sh" in job.command for job in workers)
