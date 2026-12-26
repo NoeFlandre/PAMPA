@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
+from pampa_common import pinned
 
 from pampa_photos import hub, layout
 
@@ -74,8 +75,16 @@ NOT_PHOTO_PHRASES = (
     r"is not real-world photography",
 )
 NOT_PHOTO = "|".join(NOT_PHOTO_PHRASES)
-LAND_URL = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/{}.geojson"
-LAND_LAYERS = ("ne_10m_land", "ne_10m_minor_islands")
+LAND_LAYERS = (  # each layer's file and its SHA-256
+    (
+        "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson",
+        "1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416",
+    ),
+    (
+        "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_minor_islands.geojson",
+        "8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f",
+    ),
+)
 COLUMNS = pl.Schema(
     {
         "bad_location": pl.Boolean,
@@ -271,17 +280,8 @@ def read_caption_flags(folder: Path) -> pl.DataFrame:
 
 
 def download_land(work: Path) -> list[Path]:  # pragma: no cover
-    """The Natural Earth layers, downloaded once into `work`."""
-    from urllib.request import urlretrieve
-
-    work.mkdir(parents=True, exist_ok=True)
-    paths = []
-    for layer in LAND_LAYERS:
-        path = work / f"{layer}.geojson"
-        if not path.exists():
-            urlretrieve(LAND_URL.format(layer), path)  # noqa: S310 (a fixed https URL)
-        paths.append(path)
-    return paths
+    """The pinned Natural Earth layers, downloaded once into `work`."""
+    return [pinned.fetch(url, sha256, work) for url, sha256 in LAND_LAYERS]
 
 
 def compute(work: Path, now: datetime) -> pl.DataFrame:  # pragma: no cover

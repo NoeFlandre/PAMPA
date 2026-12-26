@@ -17,6 +17,7 @@ import polars as pl
 import pyarrow as pa
 import pytest
 from fakes import FakeHub
+from pampa_common import pinned
 from photos_explorer.corpus import Corpus
 from PIL import Image
 
@@ -103,7 +104,8 @@ def dataset(hub_root, write_table, tmp_path, monkeypatch):
     code = tmp_path / "code"
     code.mkdir()
     (code / "app.py").write_text("")
-    monkeypatch.setattr(explorer, "LANDMARKS_ATTRIBUTION", str(attribution))
+    monkeypatch.setattr(explorer, "LANDMARKS_ATTRIBUTION", attribution.as_uri())
+    monkeypatch.setattr(explorer, "LANDMARKS_ATTRIBUTION_SHA256", pinned.checksum(attribution))
     monkeypatch.setattr(explorer, "SPACE_CODE", code)
     monkeypatch.setattr(explorer.hub, "fetch_bytes", lambda path, **_: (hub_root / path).read_bytes())
 
