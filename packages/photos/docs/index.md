@@ -6,7 +6,7 @@ and describes each one: SigLIP2 embeddings, a landscape score, and a one-paragra
 
 - [How it's built](pipeline.md): every step of the pipeline, in order, and how it writes to the Hub.
 - [Commands](commands.md): every command and its options.
-- [Running on Grid'5000](grid5000.md): settings, the caption dispatcher and the other heavy jobs.
+- [Running on Grid'5000](grid5000.md): settings, the caption launcher and the other heavy jobs.
 - [Development](development.md): the standards every change must meet, and the layout of the code.
 - [API reference](reference.md): the package's modules.
 - [Grid'5000 jobs](abaca.md): the container images and the queue, site and quota facts all packages share.

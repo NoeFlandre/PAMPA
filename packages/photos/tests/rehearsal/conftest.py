@@ -12,7 +12,7 @@ IMAGE = "noeflandre/pampa-photos"
 
 @pytest.fixture
 def dataset(grid):
-    """The grid with the dataset published, and `~/pampa` on Nancy. The dispatcher copies it elsewhere."""
+    """The grid with the dataset published, and `~/pampa` on Nancy. The launcher copies it elsewhere."""
     grid.clone("pampa-repo", "nancy")
     home = grid.cluster.home("nancy")
     (home / "pampa").symlink_to("pampa-repo/packages/photos")

@@ -3,10 +3,10 @@ import re
 import numpy as np
 import pyarrow.parquet as pq
 from fakes import FakeHub
+from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.layout import read_provenance
 
 from pampa_photos import caption_embed
-from pampa_photos.g5k.worksite import WorkSite
 
 INSTRUCTION = "Instruct: Identify the land use or land cover described\nQuery: "
 

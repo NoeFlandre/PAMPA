@@ -15,7 +15,6 @@ import json
 import os
 import shutil
 import signal
-import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -26,7 +25,6 @@ from cluster import TOKEN, Cluster
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
-    from datetime import tzinfo
 
 Files = dict[str, str]  # path in the repository -> SHA-256 of its content
 MAIN = "main"
@@ -596,17 +594,6 @@ def _local_tiles(module: Any) -> None:
     module.tile_url = lambda key: str(web / key)
 
 
-def _fake_dates(module: Any) -> None:
-    """The dates it reads move with the fake clock, as `time.time` does."""
-
-    class Date(datetime):
-        @classmethod
-        def now(cls, tz: tzinfo | None = None) -> Date:
-            return cls.fromtimestamp(time.time(), tz)
-
-    module.datetime = Date
-
-
 def _from_noon(module: Any) -> None:
     """The dispatcher's clock starts at noon: in the hour before 09:00 or 19:00 it submits no one-hour job."""
     noon = datetime.now(module.PARIS).replace(hour=12, minute=0)
@@ -629,5 +616,4 @@ PATCHES: dict[str, Callable[[Any], None]] = {
     "pampa_common.pinned": _web,
     "pampa_common.worldmap": _no_land,
     "pampa_assessment.worldcover": _local_tiles,
-    "pampa_photos.g5k.dispatch": _fake_dates,
 }

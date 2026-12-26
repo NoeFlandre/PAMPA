@@ -19,12 +19,12 @@ from typing import TYPE_CHECKING, Any, Protocol
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 
 from pampa_photos import caption, hub, layout, shards
 from pampa_photos.config import work_root
 from pampa_photos.embed import normalise
-from pampa_photos.g5k.worksite import WorkSite
 from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
@@ -182,7 +182,7 @@ def work_queue(
     """Embed the caption shards claimed from a site's queue, as the caption workers do with photo shards.
 
     Each shard is read from captions/<model>/ on the Hub and its embeddings are written to the site's outbox;
-    the dispatcher publishes them. Stops when the deadline passes or the queue stays empty for idle_s.
+    the launcher publishes them. Stops when the deadline passes or the queue stays empty for idle_s.
     """
     done, idle = 0, 0.0
     while deadline is None or time.monotonic() < deadline:

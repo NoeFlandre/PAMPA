@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 # A script or source file that a command, a script or a constant names from a site's home, as in
-# "bash pampa/scripts/g5k/start.sh" or PYTHONPATH=pampa/src.
+# "bash pampa/scripts/g5k/dispatch.sh start" or PYTHONPATH=pampa/src.
 FROM_HOME = re.compile(r"(?:bash |python3 |PYTHONPATH=|\")([A-Za-z_]+)/((?:scripts/g5k|src)(?:/[\w./-]*)?)")
 FILES = [
     ROOT / "docs/grid5000.md",

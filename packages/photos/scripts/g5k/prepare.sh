@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares the caption environment of one captioner on a site, in a CPU job the dispatcher submits there:
+# Prepares the caption environment of one captioner on a site, in a CPU job the launcher submits there:
 #   ~/<venv>/venv.tar.zst   the captioner's virtualenv, unpacked by each worker on its node
 #   ~/<venv>/model          the model files named by the captioner's model file (pampa_photos/g5k/models.py)
 # then writes FINGERPRINT to ~/pampa-work/READY. About 20 GB in all, under the 25 GB home quota.

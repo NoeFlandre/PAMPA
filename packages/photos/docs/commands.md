@@ -270,7 +270,7 @@ $ pampa-photos caption [OPTIONS]
 
 ## `pampa-photos dispatch`
 
-Keep caption workers running on Grid'5000 until done (exit 3: budget spent, 4: an older one runs).
+Keep caption workers running on Grid'5000 until done (exit 3: budget spent).
 
 **Usage**:
 
@@ -280,16 +280,13 @@ $ pampa-photos dispatch [OPTIONS]
 
 **Options**:
 
-* `--site <str>`: the site this dispatcher runs on  [required]
-* `--job-id <str>`: the OAR job of this dispatcher  [required]
+* `--site <str>`: the site this launcher runs on  [required]
 * `--budget-minutes <float>`: stop after this many minutes  [required]
 * `--stage <path>`: local folder for the collected captions  [required]
+* `--code-commit <str>`: commit of the code  [env var: CODE_COMMIT; required]
 * `--model gemma|lfm|lfm-embed`: the captioner  [default: lfm]
 * `--poll-seconds <float>`: seconds between two cycles  [default: 60.0]
 * `--code-dir <path>`: the code checkout (default: ~/pampa)
-* `--status <path>`: progress report (default: ~/pampa-work/status.json)
-* `--code-commit <str>`: commit of the code  [env var: CODE_COMMIT; default: unknown]
-* `--abaca-only / --no-abaca-only`: workers on the Abaca queue only  [default: no-abaca-only]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-embed`
