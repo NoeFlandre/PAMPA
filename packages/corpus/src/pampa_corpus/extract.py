@@ -7,7 +7,7 @@ are not ``area=no`` and relations of ``type=multipolygon`` or ``type=boundary``,
 them (an open way, a ring of fewer than three distinct nodes, a self-intersecting ring are not areas), which
 is what ``geofabrik.export_command`` writes. A source then keeps a polygon when its tag rule (``description``,
 ``website`` or ``wiki``, on the tags) and its shape rule (on the OSM type and the geometry) both hold. A
-geometry that does not decode is dropped by every source.
+geometry that does not decode, has no area or has a ring wider than half the globe is dropped by every source.
 
     pampa-corpus extract --source website albania-latest.osm.pbf website/albania-latest.parquet
 
@@ -33,7 +33,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import ParseResult, unquote, urlparse
 
 import polars as pl
 import shapely
@@ -137,9 +137,17 @@ def _title(language: str | None, value: str) -> bool:
     return bool(title) and not title.startswith(":")
 
 
+def _parsed(url: str) -> ParseResult:
+    """The parts of a URL, all empty when it cannot be read: a "[" that opens no IPv6 address."""
+    try:
+        return urlparse(url)
+    except ValueError:
+        return urlparse("")
+
+
 def _url_language(value: str) -> str | None:
     """``_from_url``: the language of a ``https://<lang>[.m].wikipedia.org/wiki/...`` URL."""
-    url = urlparse(value)
+    url = _parsed(value)
     host = (url.hostname or "").lower()
     if not url.scheme or not host.endswith(".wikipedia.org") or not url.path.startswith("/wiki/"):
         return None
@@ -147,6 +155,27 @@ def _url_language(value: str) -> str | None:
 
 
 # --- the shape rules -------------------------------------------------------------------------------------
+
+
+HALF_TURN = 180  # degrees of longitude
+
+
+def across_antimeridian(geometry: shapely.Geometry) -> bool:
+    """Whether a ring of ``geometry`` spans more than half the globe: one that OpenStreetMap did not split."""
+    lon = shapely.get_coordinates(geometry)[:, 0]
+    if lon.max(initial=-HALF_TURN) - lon.min(initial=HALF_TURN) <= HALF_TURN:  # nearly every one, and quick
+        return False
+    rings = shapely.get_rings(shapely.get_parts(geometry))
+    west, _, east, _ = shapely.bounds(rings).T
+    return bool((east - west > HALF_TURN).any())
+
+
+def repaired(geometry: shapely.Geometry) -> shapely.Geometry:
+    """``geometry`` when it is valid, else the polygons its lines enclose: empty when they enclose none."""
+    if geometry.is_valid:
+        return geometry
+    parts = shapely.get_parts(shapely.get_parts(shapely.make_valid(geometry)))
+    return shapely.multipolygons(parts[shapely.get_type_id(parts) == shapely.GeometryType.POLYGON])
 
 
 def description_shape(_osm_type: str, geometry: shapely.Geometry) -> bool:
@@ -159,25 +188,16 @@ def description_shape(_osm_type: str, geometry: shapely.Geometry) -> bool:
 
 
 def website_shape(osm_type: str, geometry: shapely.Geometry) -> bool:
-    """A way (see the module's notes), no ring across the antimeridian, not empty once repaired.
+    """A way (see the module's notes), not empty once repaired.
 
     ``provenance/code/osm-polygon-website-tag.bundle``: ``pipeline/extraction_handler.py``
     ``_ExtractionHandler.area`` (relations never had a candidate yet), and ``domain/geometry.py``
-    ``_check_antimeridian`` (a ring spanning more than 180 degrees of longitude) and ``_repair_geometry``
-    (an invalid geometry is repaired with ``buffer(0)``).
+    ``_repair_geometry`` (an invalid geometry is repaired with ``buffer(0)``). Its ``_check_antimeridian`` (a
+    ring spanning more than 180 degrees of longitude) is ``Rule.keeps``'s, for every source.
     """
-    if osm_type != "way" or geometry.is_empty or _across_antimeridian(geometry):
+    if osm_type != "way" or geometry.is_empty:
         return False
     return bool(geometry.is_valid) or not geometry.buffer(0).is_empty
-
-
-HALF_TURN = 180  # degrees of longitude
-
-
-def _across_antimeridian(geometry: shapely.Geometry) -> bool:
-    rings = shapely.get_rings(shapely.get_parts(geometry))
-    west, _, east, _ = shapely.bounds(rings).T
-    return bool((east - west > HALF_TURN).any())
 
 
 def wiki_shape(osm_type: str, geometry: shapely.Geometry) -> bool:
@@ -209,7 +229,9 @@ class Rule:
 
     def keeps(self, osm_type: str, tags: Tags, geometry: shapely.Geometry | None) -> bool:
         """Whether the source kept this polygon; a geometry that did not decode is ``None``."""
-        return geometry is not None and self.tags(tags) and self.shape(osm_type, geometry)
+        if geometry is None or not self.tags(tags) or not self.shape(osm_type, geometry):
+            return False
+        return not repaired(geometry).is_empty and not across_antimeridian(geometry)
 
 
 RULES: dict[Source, Rule] = {

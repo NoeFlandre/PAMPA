@@ -41,7 +41,7 @@
     <nd ref="1"/><nd ref="3"/><nd ref="2"/><nd ref="4"/><nd ref="1"/>
     <tag k="description" v="d"/><tag k="website" v="https://example.org"/><tag k="wikidata" v="Q1"/>
   </way>
-  <!-- a ring across the antimeridian: the website source rejects it -->
+  <!-- a ring across the antimeridian: every source rejects it -->
   <way id="6" version="1">
     <nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="11"/>
     <tag k="description" v="d"/><tag k="website" v="https://example.org"/><tag k="wikidata" v="Q1"/>
