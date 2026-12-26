@@ -36,7 +36,7 @@ caption-pca           PCA maps of the caption embeddings, per platform          
 maps                  two maps (counts, PCA) of each subset, landscape and platforms -> assets/maps/
 card                  dataset card, statistics computed from the index            -> README.md and stac/collection.json of the dataset
 explorer              the sample of the explorer Space, step by step or `all`    -> the Space and its data repository
-verify                every file under 50 MB, one file per shard number, each photo once -> report, exit status 1 on failure
+verify                every file under 50 MB (one copied source table excepted), one file per shard number, each photo once -> report, exit status 1 on failure
 crosscheck            the tables, card and STAC file of a version agree with each other -> report, exit status 1 on failure
 private               the images whose license does not allow sharing them, to the private repo -> the private dataset
 ```
@@ -58,10 +58,11 @@ A pull request opened that way is a draft until you publish it on the Hub.
 A step that reads main does not see an open pull request. Set `PHOTOS_PR` to continue a job that was stopped, or
 merge first. `private` writes to two datasets: merge its pull request on the private one first.
 
-Every Parquet file on the Hub stays under 50 MB so the Hub can preview it, and no folder holds more than 10,000
-files. The Hub allows 128 commits per hour, so writes are batched: `CommitBuffer` sends about 1 GB per commit, and
-the caption dispatcher is the only writer of the captions, at most one commit of up to 1,000 files every 10
-minutes. A rate-limited commit (429) waits and tries again.
+Parquet files on the Hub are kept under 50 MB so the Hub can preview them, and no folder holds more than 10,000
+files. `verify` reports every larger file except one, `sources/inaturalist/data/contrast_ge_0_04/part-00000.parquet`
+(344 MB), an exact copy of a table of its own dataset. The Hub allows 128 commits per hour, so writes are batched:
+`CommitBuffer` sends about 1 GB per commit, and the caption dispatcher is the only writer of the captions, at most one
+commit of up to 1,000 files every 10 minutes. A rate-limited commit (429) waits and tries again.
 
 `fetch` resumes: photos already on the Hub with status `ok`, or refused for good (`http_403`, `http_404`,
 `http_410`), are skipped. The captions resume from the Hub: a shard with a caption file is never captioned again.

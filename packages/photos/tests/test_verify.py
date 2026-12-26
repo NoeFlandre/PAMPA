@@ -1,7 +1,7 @@
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import verify
+from pampa_photos import landscape, verify
 
 
 def _shard(write_table, path, rows):
@@ -40,6 +40,15 @@ def test_a_file_over_the_limit_fails_the_check(hub_root, write_table, tmp_path):
     report = verify.check_dataset(hub, hub, max_bytes=1)
     assert not report.ok
     assert report.too_big == ["data/flickr/shard-00000.parquet"]
+
+
+def test_only_the_copied_source_table_may_be_over_the_limit(hub_root, write_table, tmp_path):
+    table = _shard(write_table, tmp_path / "a.parquet", [("inaturalist", "1", "ok")])
+    neighbour = landscape.SUBSET_FILE.replace("part-00000", "part-00001")
+    hub = FakeHub(hub_root, {landscape.SUBSET_FILE: table})
+    assert verify.check_dataset(hub, hub, max_bytes=1).ok
+    hub = FakeHub(hub_root, {landscape.SUBSET_FILE: table, neighbour: table})
+    assert verify.check_dataset(hub, hub, max_bytes=1).too_big == [neighbour]
 
 
 def test_a_photo_stored_twice_fails_the_check(hub_root, write_table, tmp_path):

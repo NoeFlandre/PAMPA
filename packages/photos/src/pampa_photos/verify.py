@@ -1,7 +1,7 @@
 """Verify the dataset on the Hub: file sizes, shard numbers and stored photos.
 
-Every Parquet file is under the size limit, no two files of one folder cover the same shard (or part) number,
-and every photo is stored once.
+Every Parquet file is under the size limit, except one copied source table (`COPIED_AS_IS`). No two files of
+one folder cover the same shard (or part) number, and every photo is stored once.
 
 Run:  HF_TOKEN=... python -m pampa_photos verify
 Prints a report and exits with status 1 when a check fails.
@@ -20,12 +20,16 @@ from typing import TYPE_CHECKING
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
+from pampa_photos.landscape import SUBSET_FILE
 from pampa_photos.schema import MAX_FILE_BYTES
 
 if TYPE_CHECKING:
     from pampa_photos.hub import HubApi, HubFs
 
 PROGRESS_EVERY = 500
+# The iNaturalist source table is a file for file copy of a pinned revision of its own dataset. Splitting it
+# to fit the size limit would make it differ from that source, so it is the only file allowed to be larger.
+COPIED_AS_IS = SUBSET_FILE
 
 
 @dataclass(frozen=True)
@@ -62,6 +66,11 @@ def _sizes(fs: HubFs, files: list[str]) -> dict[str, int]:
         return dict(zip(files, pool.map(lambda path: hub.file_size(fs, path), files), strict=True))
 
 
+def _too_big(sizes: dict[str, int], max_bytes: int) -> list[str]:
+    """The files over the size limit, without the table that is copied as it is."""
+    return sorted(path for path, size in sizes.items() if size > max_bytes and path != COPIED_AS_IS)
+
+
 def _numbers(path: str) -> list[tuple[str, str, int]]:
     """The (folder, unit, number) of each shard (or part) the file at `path` covers; none for other files."""
     covered = packs.parse(PurePosixPath(path).name)
@@ -86,7 +95,7 @@ def check_dataset(api: HubApi, fs: HubFs, *, max_bytes: int = MAX_FILE_BYTES) ->
     return Report(
         files=len(files),
         largest_bytes=max(sizes.values(), default=0),
-        too_big=sorted(path for path, size in sizes.items() if size > max_bytes),
+        too_big=_too_big(sizes, max_bytes),
         clashes=_clashes(files),
         stored=len(counts),
         duplicates=sum(1 for n in counts.values() if n > 1),
