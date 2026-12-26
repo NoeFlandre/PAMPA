@@ -96,6 +96,12 @@ def test_plan_credits_known_authors_and_links_their_pages():
     ]
 
 
+def test_the_plan_drops_the_index_columns_that_the_credit_replaces():
+    columns = explorer.plan(index_rows(photo_id=["0"])).columns
+    assert not {"license", "status", "author"} & set(columns)
+    assert {"license_name", "license_url", "credit", "page", "shard"} <= set(columns)
+
+
 def test_wikimedia_sources_come_from_the_landmarks_attribution_file(tmp_path):
     csv = tmp_path / "train_attribution.csv"
     csv.write_text(
@@ -252,6 +258,8 @@ def test_the_three_steps_build_the_files_of_the_space(repo, tmp_path):
         0.5,
         "Author on Flickr",
     )
+    # What thumbs.parquet and the .npy files hold is not in photos.parquet a second time.
+    assert not [c for c in photos.columns if c in {"thumb", "shard"} or c.startswith("vector")]
     assert pl.read_parquet(tmp_path / "space" / "thumbs.parquet")["photo_id"].to_list() == ["1"]
     assert np.load(tmp_path / "space" / "vectors-lfm3_vl.npy").tolist() == [[1.0, 0.0]]
     meta = json.loads((tmp_path / "space" / "meta.json").read_text())
@@ -731,7 +739,13 @@ def test_all_runs_every_step_in_one_job():
 
 
 class FakeHubAtRevisions(FakeHub):
-    """The fake hub, which also notes the revision of each listing."""
+    """The fake hub, which also notes the revision of each listing, and None for a file read without one."""
+
+    @override
+    def _local(self, path: str) -> Path:
+        if "@" not in path:
+            self.revisions.append(None)
+        return super()._local(path)
 
     @override
     def list_repo_files(
@@ -814,6 +828,35 @@ def test_build_plan_credits_the_sources_and_reads_index_parts_of_other_number_ty
     plan = explorer.build_plan(repo, repo.list_repo_files(REPO, repo_type="dataset"), REV, sources)
     row = plan.row(by_predicate=pl.col("photo_id") == "w", named=True)
     assert (row["credit"], row["page"]) == ("Jane Doe, via Wikimedia Commons", "https://c.org/w")
+
+
+@pytest.mark.usefixtures("repo")
+def test_the_counts_step_reads_index_parts_of_other_number_types(hub_root, tmp_path, write_table):
+    part = index_rows(photo_id=["w"], lat=[-20.0], lon=[30.0])
+    write_table(
+        hub_root / "index" / "part-00001.parquet",
+        part.cast({"lat": pl.Float32, "lon": pl.Float32}).to_arrow(),
+    )
+    fake = FakeHubAtRevisions(hub_root)
+    options = explorer.Options(revision=REV, out=tmp_path)
+    explorer.STEPS["counts"](cast("HfApi", fake), cast("HubFs", fake), options, (0, 1))
+    counts = pl.read_parquet(tmp_path / "counts.parquet").filter(pl.col("resolution") == explorer.RESOLUTION)
+    assert counts["photos"].to_list() == [1, 1, 1]
+
+
+def test_a_photo_scored_twice_stays_one_row_of_the_plan(repo, hub_root, write_table):
+    again = {"platform": ["flickr"], "photo_id": ["1"], "score_landscape": [0.75]}
+    write_table(hub_root / "scores" / "flickr" / "part-00010.parquet", again)
+    plan = explorer.build_plan(repo, repo.list_repo_files(REPO, repo_type="dataset"), REV)
+    assert sorted(plan["photo_id"].to_list()) == ["1", "2"]
+
+
+def test_cell_means_list_the_platforms_of_a_cell_in_order():
+    platforms = ["wikimedia", "flickr", "mapillary", "inaturalist", "geograph"]
+    keys = {"platform": platforms, "photo_id": ["1"] * 5}
+    cells = pl.DataFrame({**keys, "cell": ["c1"] * 5})
+    means = cell_means(cells, pl.DataFrame(keys).with_columns(vector=pl.Series([[1.0, 0.0]] * 5)))
+    assert means["platform"].to_list() == sorted(platforms)
 
 
 def test_a_photo_listed_twice_with_other_values_counts_once():
