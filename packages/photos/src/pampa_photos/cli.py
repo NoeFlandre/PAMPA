@@ -142,14 +142,6 @@ def rewrite_cap(
     step.main(part=part, only_index=only_index)
 
 
-@app.command("inat-source-maps")
-def inat_source_maps() -> None:
-    """One-off: the maps of sources/inaturalist/ from the upstream card, at resolution 5 (PAMPA#311)."""
-    from pampa_photos import inat_source_maps as step
-
-    step.main()
-
-
 @app.command()
 def private(
     part: PartOption = NO_PART,
