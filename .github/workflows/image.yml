@@ -1,9 +1,10 @@
 # Build the runtime images of the Grid'5000 jobs (packages/<name>/Dockerfile, built from packages/ so that
 # packages/common is in reach) and push them to cr.hf.co on every push to main that changes the package or
 # common. Each image is tagged with the last commit that touched the package or common, which is what
-# scripts/g5k/image.sh looks up (IMAGE_PATHS). Pull requests that touch an image build it without pushing;
-# "Run workflow" pushes the images of any branch, to try a change on Grid'5000 before merging. An image is
-# published only after its `test` stage has loaded everything its jobs need. .github/images.json lists the images.
+# scripts/g5k/image.sh looks up (IMAGE_PATHS). Pull requests build the images they touch, without pushing
+# them (.github/scripts/changed-images.sh). "Run workflow" pushes the images of any branch, to try a change on
+# Grid'5000 before merging. An image is published only after its `test` stage has loaded everything its jobs need.
+# .github/images.json lists the images.
 name: Image
 
 on:
@@ -44,20 +45,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          # A pull request is checked out merged into main, its first parent. On main, a merge can hold any number of commits.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
       - id: images
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" != workflow_dispatch ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            mapfile -t files < <(git diff --name-only "$BASE" HEAD)
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"  # alone, so that a failure stops the job
+            mapfile -t files <<< "$changed"
+            images="$(bash .github/scripts/changed-images.sh build "${files[@]}")"
+          elif [ "$EVENT" = push ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            changed="$(git diff --no-renames --name-only "$BASE" HEAD)"  # alone, so that a failure stops the job
+            mapfile -t files <<< "$changed"
+            images="$(bash .github/scripts/changed-images.sh publish "${files[@]}")"
           else
-            files=(.github)  # by hand, a new branch or a forced push: every image
+            images="$(jq -c . .github/images.json)"  # by hand, a new branch or a forced push: every image
           fi
-          packages="$(bash .github/scripts/changed-packages.sh "${files[@]}")"
-          images="$(jq -c --argjson packages "$packages" \
-            'map(select(.package as $p | $packages | index($p)))' .github/images.json)"
           echo "images=$images" >> "$GITHUB_OUTPUT"
 
   image:
