@@ -10,7 +10,7 @@ from string import Template
 from typing import Any
 
 import polars as pl
-from pampa_common import front_matter
+from pampa_common import card, front_matter
 from pampa_common.layout import glossary
 from pampa_common.skeleton import missing_legends
 
@@ -33,7 +33,6 @@ ENGLISH_PARTS = ("files", "method")
 THEMES_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/themes.md")
 THEME_PARTS = ("files", "method")
 _PART = re.compile(r"^<!-- (\w+) -->\n", re.MULTILINE)
-_CHANGELOG_ROW = re.compile(r"^\| (v\d+(?:\.\d+)*) \| \d{4}-\d{2}-\d{2} \|", re.MULTILINE)  # a changelog row
 
 
 def fmt(n: int) -> str:
@@ -70,20 +69,11 @@ def area_text(areas: pl.DataFrame) -> str:
 Column = tuple[str, Callable[[Any], str]]
 
 
-def _line(cells: list[str]) -> str:
-    return f"| {' | '.join(cells)} |"
-
-
-def _align(formatter: Callable[[Any], str]) -> str:
-    return "---" if formatter is str else "---:"
-
-
 def table(df: pl.DataFrame, columns: dict[str, Column]) -> str:
-    """Markdown table; text columns left-aligned, the rest right-aligned."""
-    specs = list(columns.values())
-    header = [_line([head for head, _ in specs]), f"|{'|'.join(_align(f) for _, f in specs)}|"]
-    rows = (_line([f(row[c]) for c, (_, f) in columns.items()]) for row in df.iter_rows(named=True))
-    return "\n".join([*header, *rows])
+    """Markdown table of ``columns`` (heading, formatter). A first column printed as is aligns left."""
+    headings, formatters = zip(*columns.values(), strict=True)
+    rows = ([f(row[c]) for c, (_, f) in columns.items()] for row in df.iter_rows(named=True))
+    return card.table(headings, rows, left=int(formatters[0] is str))
 
 
 def _config(name: str, path: str | list[str]) -> dict[str, Any]:
@@ -334,7 +324,7 @@ def licenses(ctx: Context) -> list[str]:
 
 def version() -> str:
     """The release the card describes: its changelog's newest row, e.g. ``v4.0.2``."""
-    return str(_CHANGELOG_ROW.findall(TEMPLATE.read_text())[0])
+    return card.newest_version(TEMPLATE.read_text())
 
 
 def _front_matter(ctx: Context) -> str:

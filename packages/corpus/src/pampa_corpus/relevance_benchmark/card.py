@@ -8,6 +8,7 @@ from importlib.resources import files
 from pathlib import Path
 
 import polars as pl
+from pampa_common.card import table
 
 ASSETS = files("pampa_corpus.relevance_benchmark").joinpath("assets")
 LABELLER = "LiquidAI/LFM2.5-2.6B+DSpark-throughput-b16"  # the run whose settings label the corpus (ADR 0003)
@@ -29,28 +30,22 @@ BEST = {
 
 def results_table(runs: pl.DataFrame) -> str:
     """One row per run, highest balanced accuracy first, the corpus's labeller in bold."""
-    lines = [
-        "| Run | " + " | ".join(METRICS.values()) + " | Unparsed |",
-        "|---|" + "---:|" * (len(METRICS) + 1),
-    ]
+    rows = []
     for r in runs.sort("balanced_accuracy_macro", "run", descending=[True, False]).iter_rows(named=True):
         name = f"**{r['run']}**" if r["run"] == LABELLER else r["run"]
         cells = [f"{r[c]:.4f}" for c in METRICS] + [f"{r['unparsed_rate_macro']:.1%}"]
-        lines.append(f"| {name} | " + " | ".join(cells) + " |")
-    return "\n".join(lines)
+        rows.append([name, *cells])
+    return table(["Run", *METRICS.values(), "Unparsed"], rows)
 
 
 def thresholds_table(runs: pl.DataFrame) -> str:
     """Each scoring model's best metrics, each at its threshold, highest best MCC first."""
-    lines = [
-        "| Model | " + " | ".join(f"{label} @ threshold" for label in BEST.values()) + " | ROC-AUC |",
-        "|---|" + "---:|" * (len(BEST) + 1),
-    ]
+    rows = []
     scoring = runs.filter(pl.col("best_mcc").is_not_null()).sort("best_mcc", "run", descending=[True, False])
     for r in scoring.iter_rows(named=True):
         cells = [f"{r[c]:g} @ {r[f'{c}_threshold']:g}" for c in BEST] + [f"{r['roc_auc_macro']:g}"]
-        lines.append(f"| {r['run']} | " + " | ".join(cells) + " |")
-    return "\n".join(lines)
+        rows.append([r["run"], *cells])
+    return table(["Model", *(f"{label} @ threshold" for label in BEST.values()), "ROC-AUC"], rows)
 
 
 def write(folder: Path) -> Path:
