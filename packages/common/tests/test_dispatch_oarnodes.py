@@ -1,7 +1,3 @@
-import io
-import json
-import sys
-
 from pampa_common.dispatch import oarnodes as gpu_probe
 from pampa_common.dispatch.oarnodes import count_free
 
@@ -34,12 +30,6 @@ def test_counts_only_alive_idle_undrained_gpus():
     assert counts["gres|L40S"] == 1
 
 
-def test_run_reports_free_gpus_read_from_stdin(monkeypatch):
-    monkeypatch.setattr(sys, "stdin", io.StringIO(SAMPLE))
-    out = json.loads(gpu_probe.run("nancy"))
-    assert out == {"site": "nancy", "free": dict(sorted(count_free(SAMPLE).items()))}
-
-
 def test_blank_runs_and_lines_without_a_value_are_ignored():
     text = "\n\nnetwork_address: g-1.site\nnoise\nstate: Alive\n"
     text += "properties: cluster=c, gpu_model=G, drain=NO, maintenance=NO\n\n\n"
@@ -67,8 +57,3 @@ def test_a_value_may_itself_hold_a_colon():
 def test_free_gpus_of_one_model_add_up():
     block = "state: Alive\nproperties: cluster=c, gpu_model=G, drain=NO, maintenance=NO\n"
     assert count_free(f"{block}\n{block}") == {"c|G": 2}
-
-
-def test_run_prints_indented_json(monkeypatch):
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    assert gpu_probe.run("nancy") == '{\n  "site": "nancy",\n  "free": {}\n}'

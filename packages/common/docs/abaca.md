@@ -2,7 +2,7 @@
 
 How the PAMPA jobs run on Grid'5000's abaca GPU queue: the container images they run from, and the queue,
 site and quota facts behind the job scripts. Each package's docs link to this one page. GPU jobs are placed
-by the [dispatcher](https://noeflandre.github.io/PAMPA/common/dispatch/) (`pampa_common.dispatch`).
+by the [launcher](https://noeflandre.github.io/PAMPA/common/dispatch/) (`pampa_common.dispatch`).
 
 ## Container images
 

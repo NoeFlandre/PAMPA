@@ -1,107 +1,114 @@
-"""OAR commands on the Grid'5000 frontends, over ssh.
+"""OAR, the batch scheduler of Grid'5000: the jobs `oarstat` shows and the lines `oarsub` takes.
 
-Read-only commands (``oarnodes``, ``oarstat``, ``usagepolicycheck``) plus ``oarsub`` and ``oardel`` for the
-dispatcher's own jobs.
+A launcher's jobs are named `<launcher>.<role>`: the cluster of a worker, `prepare` for the job that prepares
+a site, `launcher` for the launcher itself. The name alone tells whose job it is, so launchers can share a
+site and a launcher that lost its state finds its jobs again. Standard library only: the nodes run it with
+their own Python.
 """
 
 from __future__ import annotations
 
 import json
 import re
-import shlex
-import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from pampa_common.dispatch.oarnodes import count_free
-
 if TYPE_CHECKING:
-    from collections import Counter
-    from collections.abc import Mapping
+    from datetime import timedelta
 
+PREPARE = "prepare"
+LAUNCHER = "launcher"
 OAR_ID = re.compile(r"OAR_JOB_ID=(\d+)")
-# States of a job that holds or will soon hold resources; Hold, Error and Terminated do not.
-ACTIVE_STATES = frozenset({"Waiting", "toLaunch", "Launching", "Running", "Finishing", "toAckReservation"})
+WAITING_STATES = frozenset({"Waiting", "Hold", "toLaunch", "toAckReservation"})
+ENDED_STATES = frozenset({"Terminated", "Error", "toError"})
 
 
 @dataclass(frozen=True)
 class Job:
-    """One of the user's OAR jobs on a site."""
+    """One job of the user that has not ended, whichever tool submitted it."""
 
     id: int
     name: str
     state: str
-    besteffort: bool
+    queue: str
+    walltime_s: int = 0
+
+    @property
+    def waiting(self) -> bool:
+        """Whether the job has not started yet."""
+        return self.state in WAITING_STATES
+
+    @property
+    def launches(self) -> bool:
+        """Whether it is a launcher: it runs on a CPU for the others, so it takes no room from them."""
+        return self.name.endswith(f".{LAUNCHER}")
+
+    def role(self, launcher: str) -> str | None:
+        """What the job does for `launcher` (a cluster, `prepare` or `launcher`), None for another's job."""
+        name, _, role = self.name.rpartition(".")
+        return role if name == launcher else None
 
 
-def ssh(site: str, command: str) -> str:
-    """Run a command on a site's frontend; return its output without the login banner's lines."""
-    result = subprocess.run(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=25", site, command],
-        capture_output=True,
-        text=True,
-        timeout=300,  # at most five minutes, without a prompt
-        check=False,
-    )
-    return "\n".join(line for line in result.stdout.splitlines() if "bashrc" not in line)
+@dataclass(frozen=True)
+class Request:
+    """A job to submit. `resources` is OAR's (`gpu=1`), `where` its property filter."""
 
+    name: str
+    command: str
+    queue: str
+    resources: str
+    where: str
+    walltime: timedelta
+    logs: str
+    exotic: bool = False
+    after: int | None = None
 
-def free_gpus(site: str) -> Counter[str]:
-    """Free GPUs per ``cluster|gpu_model`` on a site."""
-    return count_free(ssh(site, "oarnodes 2>/dev/null"))
+    def argv(self) -> list[str]:
+        """The arguments of `oarsub`. The logs go to `<logs>/<job id>.{out,err}`, from the home folder."""
+        minutes = int(self.walltime.total_seconds() // 60)
+        return [
+            "oarsub",
+            "-q",
+            self.queue,
+            *(["-t", "exotic"] if self.exotic else []),
+            *([] if self.after is None else ["-a", str(self.after)]),
+            "-n",
+            self.name,
+            "-p",
+            self.where,
+            "-l",
+            f"{self.resources},walltime={minutes // 60}:{minutes % 60:02d}",
+            "-O",
+            f"{self.logs}/%jobid%.out",
+            "-E",
+            f"{self.logs}/%jobid%.err",
+            self.command,
+        ]
 
 
 def parse_jobs(text: str) -> list[Job]:
-    """Active jobs from ``oarstat -u -J`` output."""
-    try:
-        raw = json.loads(text)
-    except json.JSONDecodeError:
-        return []
-    jobs = [_job(entry) for entry in raw.values()]
-    return [job for job in jobs if job.state in ACTIVE_STATES]
+    """The jobs that have not ended in the output of `oarstat -u -J`, which is empty when there is none."""
+    raw = json.loads(text) if text.strip() else {}
+    jobs = [_job(int(number), entry) for number, entry in raw.items()]
+    return [job for job in jobs if job.state not in ENDED_STATES]
 
 
-def _job(entry: dict[str, Any]) -> Job:
+def _job(number: int, entry: dict[str, Any]) -> Job:
     return Job(
-        int(entry["id"]), entry.get("name") or "", entry["state"], "besteffort" in entry.get("types", [])
+        number, entry.get("name") or "", entry["state"], _queue(entry), int(entry.get("walltime") or 0)
     )
 
 
-def user_jobs(site: str) -> list[Job]:
-    """The user's active jobs on a site, whichever tool submitted them."""
-    return parse_jobs(ssh(site, "oarstat -u -J 2>/dev/null"))
-
-
-def cancel(site: str, job_id: int) -> None:
-    """Delete one of the user's jobs."""
-    ssh(site, f"oardel {job_id} >/dev/null 2>&1")
-
-
-def submit_command(
-    name: str, cluster: str, queue: str, *, minutes: int, env: Mapping[str, str], command: str
-) -> str:
-    """The ``oarsub`` line for one single-GPU job; logs go to ``$HOME/jobs``."""
-    variables = " ".join(f"{key}={shlex.quote(value)}" for key, value in sorted(env.items()))
-    queue_flag = " -q besteffort" if queue == "besteffort" else ""
-    return (
-        f"mkdir -p $HOME/jobs && oarsub -n {name} -p \"cluster='{cluster}'\"{queue_flag} "
-        f"-l gpu=1,walltime={minutes // 60}:{minutes % 60:02d} "
-        f'-O "$HOME/jobs/{name}.%jobid%.out" -E "$HOME/jobs/{name}.%jobid%.err" '
-        f"{shlex.quote(f'{variables} {command}')}"
+def _queue(entry: dict[str, Any]) -> str:
+    """The queue of a job. The production queues (abaca, production, p1 to p4) are all "abaca"."""
+    if "besteffort" in entry.get("types", []):
+        return "besteffort"
+    return {None: "default", "default": "default", "besteffort": "besteffort"}.get(
+        entry.get("queue"), "abaca"
     )
 
 
-def submit(site: str, line: str) -> int | None:
-    """Submit an ``oarsub`` line on a site; return the job id, or None when OAR refused it."""
-    match = OAR_ID.search(ssh(site, line))
+def submitted_id(output: str) -> int | None:
+    """The id of the job that `oarsub` printed, or None when it refused the job."""
+    match = OAR_ID.search(output)
     return int(match.group(1)) if match else None
-
-
-def ready(site: str, check: str) -> bool:
-    """True when ``check`` succeeds on the site's frontend (its code checkout exists, say)."""
-    return "ready" in ssh(site, f"{check} && echo ready")
-
-
-def usage(site: str) -> str:
-    """The last line of the site's usage-policy check, for the log."""
-    return ssh(site, "usagepolicycheck --sites " + site + " 2>&1 | tail -1")
