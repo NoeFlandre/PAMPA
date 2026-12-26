@@ -29,3 +29,25 @@ git bundle in the Corpus dataset at tag v4.0.2, under
 
 Until they were removed, all ten sat side by side under `upstream/`:
 [`upstream/` at its last commit](https://github.com/NoeFlandre/PAMPA/tree/9a0f244d19950dd91b845ece9c567d640f125c4c/upstream).
+
+# Provenance of the outside inputs
+
+[`inputs.csv`](inputs.csv) lists the models, test sets, maps and files that the code reads from other people, and the
+commits of our own datasets that it reads. Each has the version or checksum that the code locks, its size, its licence
+and where we hold a copy. A file that no longer matches is refused. The outputs made from them are in our datasets, so
+losing an input stops a rerun but loses no published data.
+
+The rest is locked elsewhere:
+
+- **Python and Node libraries**: each `uv.lock`, `package-lock.json` and `translation_metrics.py.lock` holds their
+  versions and hashes.
+- **OpenStreetMap**: the 386 Geofabrik extracts are kept in
+  [osm-geofabrik-raw-pbf-extracts](https://huggingface.co/datasets/NoeFlandre/osm-geofabrik-raw-pbf-extracts), with their
+  checksums.
+- **Web pages, Wikipedia articles and photos**: they were collected once and are kept in the Corpus and Photos datasets.
+- **GitHub Actions**: each workflow names the commit of the actions it runs.
+
+**The models that scored the translation benchmark.** The code did not name their versions when it scored the published
+rows, on 18 and 19 December 2026. COMET-22 had last changed on 26 February 2025, MetricX-24 on 12 December 2024, mT5-XL
+on 24 January 2023 and XLM-R large on 19 February 2024. The commits that `inputs.csv` lists are therefore the ones that
+were read.

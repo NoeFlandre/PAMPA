@@ -19,7 +19,8 @@ from pampa_assessment.comparison.figures import WHITE, by_k_chart
 from pampa_assessment.root_card import ROOT_POOLS, SMALL_FILES, hub_variant
 
 REPO = "NoeFlandre/PAMPA-Assessment"
-REVISION = "7694a1d"  # Hub PR #16: nearest neighbours trained on the 100k sample only
+# Hub PR #16: nearest neighbours trained on the 100k sample only.
+REVISION = "7694a1d0a2b2e218404f905914b83ee2c50491b8"
 PNG_DPI = 200
 
 

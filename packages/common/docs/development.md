@@ -12,6 +12,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Function risk | `make crap` | every function CRAP < 6 |
 | Mutation | `make mutate`, nightly | score at or above `MUTATION_FLOOR` (Makefile), which only goes up |
 | Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
+| Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
 | Docs | `make docs` | `mkdocs build --strict` |
 
 ## Rehearsing the Grid'5000 jobs

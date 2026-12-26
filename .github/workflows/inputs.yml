@@ -1,0 +1,39 @@
+# Every week, check that each model, map and file that PAMPA reads from outside (inputs.csv) is still online and has
+# not changed (pampa_common.inputs). A job fails only when one is gone or changed, and its summary names it with the
+# code that reads it. A pull request that changes the list or the check runs it too. The checks on pull requests
+# (`make workflows`) compare the list with the code.
+name: Inputs
+
+on:
+  schedule:
+    - cron: "53 5 * * 1"  # Mondays, 05:53 UTC
+  pull_request:
+    paths:
+      - .github/workflows/inputs.yml
+      - inputs.csv
+      - packages/common/src/pampa_common/inputs.py
+      - packages/common/src/pampa_common/pinned.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/common/uv.lock
+      - run: uv sync --locked
+        working-directory: packages/common
+      - run: make --silent inputs | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash  # with pipefail, so that a failed check fails the step
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit

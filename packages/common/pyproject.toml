@@ -79,7 +79,9 @@ extend = "../ruff.toml"
 [tool.ruff.lint.per-file-ignores]
 "{tests/**,shared/{test_*,serving}.py,tools/**/test_*.py}" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
 "tests/test_pages.py" = ["S607"]  # runs git to make a repository
+"tests/test_inputs.py" = ["S607"]  # runs git to make a repository
 "tests/test_image_sh.py" = ["S106", "S603", "S607"]  # runs the script's shell with fake tokens
+"src/pampa_common/inputs.py" = ["S603", "S607"]  # runs git to list the code
 "src/pampa_common/dispatch/oar.py" = ["S603", "S607"]  # runs ssh to the frontends on purpose
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package

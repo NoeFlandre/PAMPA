@@ -13,6 +13,7 @@ packages/photos/space                         a Space is a project of its own, a
 # Models, downloaded at a fixed revision by the image or the environment that runs them.
 packages/assessment/scripts/g5k/knn.sh
 packages/assessment/scripts/g5k/prepare.sh
+packages/corpus/scripts/translation_metrics.py
 packages/photos/scripts/g5k/prepare.sh
 
 # `hf auth token` gives the token that pushes the images.
