@@ -8,13 +8,13 @@ import h3
 import polars as pl
 import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.skeleton import CardStructureError
 
 from pampa_assessment import publish
 from pampa_assessment.contracts import ContractError
 from pampa_assessment.publish import (
     HERO,
     SKELETON,
-    CardStructureError,
     comparison_operations,
     legacy_deletions,
     locked,
