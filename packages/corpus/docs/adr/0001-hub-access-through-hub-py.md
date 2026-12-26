@@ -1,6 +1,6 @@
 # 0001. All Hub access goes through `pampa_corpus.hub`
 
-Status: Accepted (2026-12-08)
+Status: Replaced on 2026-12-26 by [`pampa_common.hub`, the one door to the Hub](https://noeflandre.github.io/PAMPA/common/adr/0001-one-door-to-the-hub/)
 
 ## Context
 

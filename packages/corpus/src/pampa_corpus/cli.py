@@ -418,9 +418,14 @@ def geofabrik_count(
 def geofabrik_map(
     cells: Annotated[Path, typer.Option(help="The directory geofabrik-count wrote.")],
     out: Annotated[Path, typer.Option(help="The PNG to write.")] = Path("polygons_map.png"),
+    publish: Annotated[bool, typer.Option(help="Open a pull request with the map on the extracts.")] = False,
 ) -> None:
     """Draw the polygons of every Geofabrik extract per H3 cell, each OSM object once."""
     typer.echo(f"{geofabrik.draw(cells, out):,} polygons")
+    if publish:
+        typer.echo(
+            hub.publish_file(geofabrik.EXTRACTS, geofabrik.MAP, out, "Map of the polygons per H3 cell")
+        )
 
 
 @app.command("extract")

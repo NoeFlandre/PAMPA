@@ -41,6 +41,7 @@ OSMIUM_CONFIG = files("pampa_corpus").joinpath("osmium-export.json")
 CHUNK_BYTES = 1 << 26  # osmium's output is parsed 64 MiB at a time
 OSM_TYPE = pl.Enum(["way", "relation"])  # an area is a closed way or a multipolygon relation
 SCHEMA = {"osm_type": OSM_TYPE, "osm_id": pl.Int64, "cell": pl.UInt64}
+MAP = "assets/polygons_map.png"  # the map of the extracts' card, as draw writes it
 INDEX = "extracts.csv"  # one row per extract, as INDEX_SCHEMA
 INDEX_SCHEMA = {
     "file": pl.String, "geofabrik_region": pl.String, "continent": pl.String, "size_bytes": pl.Int64,

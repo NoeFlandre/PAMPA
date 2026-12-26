@@ -210,11 +210,19 @@ def test_draw_and_the_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(
         geofabrik.worldmap, "counts_map", lambda *a, **k: labels.append(a[3]) or counts_map(*a, **k)
     )
-    result = runner.invoke(cli.app, ["geofabrik-map", "--cells", str(cells), "--out", str(png)])
+    sent = []
+    monkeypatch.setattr(hub, "publish_file", lambda *args: sent.append(args) or "url")
+    drawing = ["geofabrik-map", "--cells", str(cells), "--out", str(png)]
+    result = runner.invoke(cli.app, drawing)
     assert result.exit_code == 0, result.output
     assert result.output == "2 polygons\n"
+    assert sent == []
+    result = runner.invoke(cli.app, [*drawing, "--publish"])
+    assert result.output == "2 polygons\nurl\n"
+    message = "Map of the polygons per H3 cell"
+    assert sent == [(geofabrik.EXTRACTS, "assets/polygons_map.png", png, message)]
     assert png.read_bytes()[:4] == b"\x89PNG"
-    assert labels == ["Polygons per H3 cell (resolution 5). Light grey: land with no polygon."]
+    assert labels == ["Polygons per H3 cell (resolution 5). Light grey: land with no polygon."] * 2
     assert np.isfinite(geofabrik.cell_counts(cells.glob("*.parquet"))[1]).all()
 
 

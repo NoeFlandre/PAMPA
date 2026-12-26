@@ -255,8 +255,9 @@ class Hub:
         revision: str | None = None,
         dest: Path | None = None,
         workers: int = 8,
+        repo_type: str = "dataset",
     ) -> Path:
-        """Download the files of a dataset that match ``patterns``, each once; return their folder.
+        """Download the files of a repository that match ``patterns``, each once; return their folder.
 
         A failed download runs again and skips the files already there. Read the files from the folder
         afterwards: a step then makes one request per file, not one per read.
@@ -265,7 +266,7 @@ class Hub:
             _read(
                 lambda: snapshot_download(
                     repo,
-                    repo_type="dataset",
+                    repo_type=repo_type,
                     revision=revision,
                     allow_patterns=list(patterns),
                     local_dir=dest,

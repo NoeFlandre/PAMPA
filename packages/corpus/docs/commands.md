@@ -667,6 +667,7 @@ $ pampa-corpus geofabrik-map [OPTIONS]
 
 * `--cells <path>`: The directory geofabrik-count wrote.  [required]
 * `--out <path>`: The PNG to write.  [default: polygons_map.png]
+* `--publish / --no-publish`: Open a pull request with the map on the extracts.  [default: no-publish]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus extract`

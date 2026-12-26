@@ -1,6 +1,5 @@
 import json
 import runpy
-import typing
 from pathlib import Path
 
 import h3
@@ -9,7 +8,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from huggingface_hub.utils import filter_repo_objects
+from fake_hub import serve
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
@@ -227,75 +226,59 @@ def test_the_command_asks_for_the_release(monkeypatch):
     assert "Missing option" in result.output
 
 
-class SpaceApi:
-    """Records the Hub calls of explorer-publish."""
-
-    calls: typing.ClassVar[list[tuple[str, str, object]]] = []
-    folders: typing.ClassVar[list[str | None]] = []
-
-    def create_repo(self, repo_id, **options):
-        self.calls.append(("create", repo_id, options.get("repo_type")))
-
-    def upload_folder(self, **options):
-        self.calls.append(("upload", options["repo_id"], options.get("delete_patterns")))
-        self.folders.append(options.get("path_in_repo"))
-        assert options["create_pr"] is True  # never main
-        return type("Info", (), {"pr_url": f"https://hf.co/{options['repo_id']}/pr"})()
+@pytest.fixture
+def fake_hub(monkeypatch):
+    """A fake Hub that holds an older build of the explorer's data."""
+    with serve(monkeypatch) as fake:
+        fake.publish(explorer.DATA_REPO, {"README.md": b"the corpus", "explorer/old.npy": b""})
+        yield fake
 
 
-def test_publish_without_data_sends_only_the_app(tmp_path, monkeypatch):
+def _space(folder: Path) -> Path:
+    folder.mkdir()
+    (folder / "app.py").write_text("app")
+    (folder / "Makefile").write_text("not sent")
+    return folder
+
+
+def test_publish_without_data_sends_only_the_app(fake_hub, tmp_path):
     # A change to the Space's code reaches the Space without rebuilding its data on Grid'5000.
-    SpaceApi.calls, SpaceApi.folders = [], []
-    monkeypatch.setattr(hub, "HfApi", SpaceApi)
-    result = CliRunner().invoke(cli.app, ["explorer-publish", "--app", str(tmp_path)])
+    result = CliRunner().invoke(cli.app, ["explorer-publish", "--app", str(_space(tmp_path / "space"))])
     assert result.exit_code == 0, result.output
-    assert SpaceApi.calls == [
-        ("create", explorer.SPACE, "space"),
-        ("upload", explorer.SPACE, list(explorer.APP)),
-    ]
+    assert fake_hub.files(explorer.SPACE, "refs/pr/1", "spaces") == {"app.py": b"app"}
+    assert fake_hub.pulls(explorer.DATA_REPO) == []
 
 
-def test_publish_sends_the_files_shared_by_both_explorers():
+def test_publish_sends_the_files_shared_by_both_explorers(fake_hub):
     # A Space is complete on its own. The upload follows a link to a file, not a link to a folder, so each
     # shared file has its own link.
-    sent = filter_repo_objects(
-        [path.relative_to(SPACE_APP).as_posix() for path in SPACE_APP.glob("**/*") if path.is_file()],
-        allow_patterns=list(explorer.APP),
-        ignore_patterns=hub.BYTECODE,
-    )
+    hub.publish_space(SPACE_APP, explorer.SPACE, explorer.APP)
+    sent = fake_hub.files(explorer.SPACE, "refs/pr/1", "spaces")
     shared = (SPACE_APP / "explorer_base" / "page.py").resolve().parent
     files = {
         f"explorer_base/{p.relative_to(shared).as_posix()}" for p in shared.rglob("*.*") if p.suffix != ".pyc"
     }
     assert files
-    assert files <= set(sent)
+    assert files <= sent.keys()
 
 
-def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(tmp_path, monkeypatch):
-    SpaceApi.calls, SpaceApi.folders = [], []
-    calls, folders = SpaceApi.calls, SpaceApi.folders
-    monkeypatch.setattr(hub, "HfApi", SpaceApi)
+def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(fake_hub, tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     (data / "manifest.json").write_text(
         json.dumps({"revision": "b9975a6eb6a3", "resolution": 4, "sentences": 7})
     )
-    app_dir = tmp_path / "space"
-    app_dir.mkdir()
+    app_dir = _space(tmp_path / "space")
     result = CliRunner().invoke(cli.app, ["explorer-publish", "--data", str(data), "--app", str(app_dir)])
     assert result.exit_code == 0, result.output
     assert explorer.DATA_REPO == "NoeFlandre/PAMPA-Corpus"  # the explorer's data is a folder of the corpus
-    assert folders[0] == explorer.DATA_FOLDER == "explorer"
-    assert calls == [
-        ("create", explorer.DATA_REPO, "dataset"),
-        ("upload", explorer.DATA_REPO, ["*.parquet", "*.npy", "*.faiss"]),  # files of an older build go
-        ("create", explorer.SPACE, "space"),
-        ("upload", explorer.SPACE, list(explorer.APP)),
-    ]
-    assert "sample of 7 relevant" in (data / "README.md").read_text()
-    assert result.output.splitlines() == [  # in the order to merge them
-        f"https://hf.co/{explorer.DATA_REPO}/pr",
-        f"https://hf.co/{explorer.SPACE}/pr",
+    sent = fake_hub.files(explorer.DATA_REPO, "refs/pr/1")
+    assert sent.keys() == {"README.md", "explorer/README.md", "explorer/manifest.json"}  # the old build goes
+    assert sent["README.md"] == b"the corpus"
+    assert b"sample of 7 relevant" in sent["explorer/README.md"]
+    assert [line for line in result.output.splitlines() if line.startswith("https")] == [  # in merge order
+        f"https://huggingface.co/datasets/{explorer.DATA_REPO}/discussions/1",
+        f"https://huggingface.co/spaces/{explorer.SPACE}/discussions/1",
     ]
 
 
@@ -457,14 +440,14 @@ def test_the_data_card_names_every_file_the_build_writes():
         assert f"`{name}`" in card
 
 
-def test_publish_data_never_pushes_data_that_breaks_its_contracts(tmp_path, monkeypatch):
-    monkeypatch.setattr(hub, "HfApi", lambda: pytest.fail("the Hub was called"))
+def test_publish_data_never_pushes_data_that_breaks_its_contracts(fake_hub, tmp_path):
     (tmp_path / "manifest.json").write_text(
         json.dumps({"revision": "b9975a6", "resolution": 4, "sentences": 1})
     )
     pl.DataFrame({"id": [1], "lat": [91.0], "lon": [0.0]}).write_parquet(tmp_path / "sentences.parquet")
     with pytest.raises(contracts.ContractError, match=r"sentences\.parquet: lat: 1 outside \[-90, 90\]"):
         explorer.publish_data(tmp_path)
+    assert fake_hub.requests == []
 
 
 def test_cap_of_no_group_is_one():
@@ -528,26 +511,17 @@ def test_place_pca_of_two_places_has_one_axis_and_pads_the_colours():
     assert colours["g"].to_list() == colours["b"].to_list() == [0, 0]
 
 
-def test_publish_data_checks_each_file_as_its_own_table(tmp_path, monkeypatch):
+def test_publish_data_checks_each_file_as_its_own_table(fake_hub, tmp_path):
     """cells, sentences, places...: separate tables, so their schemas may differ."""
-    sent = []
-
-    class Api:
-        def create_repo(self, *args, **options):
-            pass
-
-        def upload_folder(self, **options):
-            sent.append(options["path_in_repo"])
-            return type("Info", (), {"pr_url": "https://hf.co/pr/1"})()
-
-    monkeypatch.setattr(hub, "HfApi", Api)
     (tmp_path / "manifest.json").write_text(
         json.dumps({"revision": "b9975a6", "resolution": 4, "sentences": 1})
     )
     pl.DataFrame({"cell": ["a"], "n": [1]}).write_parquet(tmp_path / "cells.parquet")
     pl.DataFrame({"id": [1], "lat": [1.0], "lon": [2.0]}).write_parquet(tmp_path / "sentences.parquet")
     explorer.publish_data(tmp_path)
-    assert sent == ["explorer"]
+    assert {"explorer/cells.parquet", "explorer/sentences.parquet"} <= fake_hub.files(
+        explorer.DATA_REPO, "refs/pr/1"
+    ).keys()
 
 
 def test_build_keeps_to_its_target_and_can_rebuild_into_a_new_nested_folder(release, tmp_path):

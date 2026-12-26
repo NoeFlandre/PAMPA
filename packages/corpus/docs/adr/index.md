@@ -5,7 +5,7 @@ never edited to change its decision. A new record replaces it and says which one
 
 | # | Decision | Status |
 | --- | --- | --- |
-| [0001](0001-hub-access-through-hub-py.md) | All Hub access goes through `pampa_corpus.hub` | Accepted |
+| [0001](0001-hub-access-through-hub-py.md) | All Hub access goes through `pampa_corpus.hub` | Replaced by [`pampa_common.hub`](https://noeflandre.github.io/PAMPA/common/adr/0001-one-door-to-the-hub/) |
 | [0002](0002-jobs-run-from-container-images.md) | Grid'5000 jobs run from container images on the Hugging Face registry | Accepted |
 | [0003](0003-lfm-relevance-judge.md) | LFM2.5 with its DSpark draft judges land-use relevance | Accepted |
 | [0004](0004-repair-failed-labels.md) | Failed labels are repaired in their round, and say how they were reached | Accepted |

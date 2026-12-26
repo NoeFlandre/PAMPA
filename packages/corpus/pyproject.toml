@@ -19,9 +19,8 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "pampa-common[maps,places]",
+    "pampa-common[hub,maps,places]",
     "h3>=4.5.0",
-    "huggingface-hub>=1.5.0",
     "langcodes>=3.5.1",
     "language-data>=1.4.0",
     "matplotlib>=3.11.2",
@@ -147,16 +146,10 @@ nd = "nd"  # a way's node reference in OSM XML (tests/data/extract.osm)
 
 [tool.ruff]
 extend = "../ruff.toml"
+extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, which checks it
 
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true  # **kwargs passed through to matplotlib
-
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-# Hub downloads go through pampa_corpus.hub, which pins a revision, downloads whole files once and backs off on
-# 429: never a file read byte range by byte range, nor one request per file in a loop of its own.
-"huggingface_hub.hf_hub_download".msg = "Use pampa_corpus.hub.download (or hub.snapshot for many files)."
-"huggingface_hub.snapshot_download".msg = "Use pampa_corpus.hub.snapshot."
-"huggingface_hub.HfFileSystem".msg = "Download with pampa_corpus.hub, then read the local files."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG", "TID251", "TID252"]
@@ -164,7 +157,6 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 "space/**" = ["TID251"]  # the Space is its own project: it reads its data repository with huggingface_hub
 # Gradio hands an event's inputs to its handler positionally.
 "space/corpus_explorer/ui.py" = ["PLR0917", "FBT001"]
-"src/pampa_corpus/hub.py" = ["TID251"]
 # Typer reads the options from the signature; the scratch folders are node-local /tmp on Grid'5000.
 "src/pampa_corpus/cli.py" = ["FBT001", "FBT002", "PLR0917", "S108"]
 # Grid'5000 jobs: progress goes to the job's output.
@@ -211,8 +203,6 @@ ignore_names = [
     "_little_land",
     # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
     "_offline_borders",
-    # tests/test_hub.py: a fake Hub error's answer, which pampa_common.retry reads
-    "response",
 ]
 
 [tool.pylint.similarities]
@@ -288,17 +278,6 @@ type = "forbidden"
 source_modules = ["pampa_corpus.publish"]
 forbidden_modules = ["pampa_corpus.hub", "pampa_corpus.bucket", "pampa_corpus.workqueue", "huggingface_hub"]
 allow_indirect_imports = true  # the release's constants live beside its Hub reads
-
-[[tool.importlinter.contracts]]
-name = "The Hub is reached through pampa_corpus.hub (and the bucket through pampa_corpus.bucket)"
-type = "forbidden"
-source_modules = [
-    "pampa_corpus.cli", "pampa_corpus.embedding", "pampa_corpus.explorer", "pampa_corpus.pca", "pampa_corpus.next_release",
-    "pampa_corpus.translate", "pampa_corpus.workqueue", "pampa_corpus.build", "pampa_corpus.normalize",
-    "pampa_corpus.geofabrik", "pampa_corpus.extract", "pampa_corpus.rebuild", "pampa_corpus.label",
-]
-forbidden_modules = ["huggingface_hub"]
-allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "GPU libraries are imported only by the GPU workers"
