@@ -10,6 +10,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Tests | `make test` | 100 % line and branch coverage |
 | Function risk | `make crap` | every function CRAP < 6 |
 | Mutation | `make mutate`, nightly | score at or above `MUTATION_FLOOR` (Makefile), which only goes up |
+| Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
 | Docs | `make docs` | `mkdocs build --strict` |
 
 ## Releasing
