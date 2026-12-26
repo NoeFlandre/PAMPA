@@ -6187,6 +6187,7 @@ requires-dist = [
     { name = "duckdb", marker = "extra == 'examples'", specifier = ">=1.4.0" },
     { name = "h3", marker = "extra == 'maps'", specifier = ">=4.1.0" },
     { name = "huggingface-hub", marker = "extra == 'examples'", specifier = ">=1.5.0" },
+    { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=1.5.0" },
     { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.5.0" },
     { name = "matplotlib", marker = "extra == 'maps'", specifier = ">=3.10.0" },
     { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.0.0" },
@@ -6196,7 +6197,7 @@ requires-dist = [
     { name = "radon", marker = "extra == 'tools'", specifier = ">=6.0.1" },
     { name = "shapely", marker = "extra == 'places'", specifier = ">=2.2.0" },
 ]
-provides-extras = ["tools", "examples", "maps", "places"]
+provides-extras = ["hub", "tools", "examples", "maps", "places"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -18,11 +18,13 @@ classifiers = [
     "Typing :: Typed",
 ]
 requires-python = ">=3.11"
-# The runtime modules (retry, dispatch, sync) are stdlib only, so the jobs' images gain no dependency.
+# Only what a package asks for with an extra: a job's image gains nothing that it does not use.
 dependencies = []
 
 [project.optional-dependencies]
-# The development checks: CRAP (radon) and the dataset-card check (polars, huggingface_hub).
+# The one door to the Hugging Face Hub (pampa_common.hub), whose storage buckets need 1.5.
+hub = ["huggingface-hub>=1.5.0"]
+# The development checks: CRAP (radon) and the dataset-card check (polars, the Hub).
 tools = ["huggingface-hub>=1.5.0", "polars>=2.0.0", "radon>=6.0.1"]
 # The weekly check of the code examples a reader runs (pampa_common.examples).
 examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.5.0"]
@@ -77,7 +79,8 @@ extend = "../ruff.toml"
 "tests/test_image_sh.py" = ["S106", "S603", "S607"]  # runs the script's shell with fake tokens
 "src/pampa_common/dispatch/oar.py" = ["S603", "S607"]  # runs ssh to the frontends on purpose
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
-"shared/*.py" = ["INP001"]  # a file the Spaces link to, not part of the package
+"shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
+"shared/fake_hub.py" = ["SLF001", "ANN401"]  # its routes name its own methods; it passes requests through
 "tools/**/*.py" = ["INP001"]  # stand-alone scripts, not part of the package
 
 [tool.ty.environment]
