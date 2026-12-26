@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 import yaml
 from fakes import FakeHub
-from pampa_common.skeleton import changes, missing_legends, skeleton
+from pampa_common.skeleton import CardStructureError, changes, missing_legends, skeleton
 from tables import card_index
 from test_card_landscape import SCORES, THRESHOLDS
 
@@ -252,13 +252,13 @@ def test_main_without_upload_writes_the_card_only(tmp_path, monkeypatch, hub_roo
 
 
 def test_main_refuses_to_upload_a_card_whose_structure_changed(tmp_path, monkeypatch, hub_root):
-    with pytest.raises(card.CardStructureError, match=r"\+\| platform \|"):
+    with pytest.raises(CardStructureError, match=r"\+\| platform \|"):
         _main(tmp_path, monkeypatch, hub_root, no_upload=False, frozen="{generated}\n")
 
 
 def test_main_refuses_to_upload_a_table_without_a_legend(tmp_path, monkeypatch, hub_root):
     bare = f"{TEMPLATE}\n{{status_table}}\n"
-    with pytest.raises(card.CardStructureError, match=r"no legend: \| status \| photos \|"):
+    with pytest.raises(CardStructureError, match=r"no legend: \| status \| photos \|"):
         _main(tmp_path, monkeypatch, hub_root, no_upload=False, frozen=bare, template=bare)
 
 
