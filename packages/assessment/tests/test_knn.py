@@ -251,12 +251,12 @@ def test_read_vectors_joins_the_shards_into_one_table(tmp_path: Path) -> None:
 
 
 def test_matrix_reads_variable_list_vectors_as_a_float_array() -> None:
-    from pampa_assessment.knn import _matrix
+    from pampa_assessment.knn import matrix
 
     frame = pl.DataFrame({"vector": [[1.0, 2.0], [3.0, 4.0]]})
-    matrix = _matrix(frame)
-    assert matrix.shape == (2, 2)
-    assert matrix.dtype == np.float32
+    array = matrix(frame)
+    assert array.shape == (2, 2)
+    assert array.dtype == np.float32
 
 
 def test_every_test_text_without_a_vector_is_counted(legend: Legend) -> None:

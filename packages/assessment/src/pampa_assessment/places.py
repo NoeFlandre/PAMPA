@@ -44,7 +44,7 @@ def bucket(sentences: int) -> str:
 
 def to_places(sentences: pl.DataFrame) -> pl.DataFrame:
     """Return one row per polygon: its mean vector, gold classes and sentence count."""
-    ordered = sentences.sort("polygon_id")
+    ordered = sentences.sort("polygon_id", maintain_order=True)
     places = ordered.group_by("polygon_id", maintain_order=True).agg(
         pl.col("gold_identifiers").first(), pl.len().alias("sentences")
     )
