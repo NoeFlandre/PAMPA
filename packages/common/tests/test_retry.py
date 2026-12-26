@@ -10,17 +10,18 @@ from pampa_common import retry
 
 
 class Answer:
-    def __init__(self, status: int, retry_after: str | None = None) -> None:
+    def __init__(self, status: int, retry_after: str | None = None, rate_limit: str | None = None) -> None:
         self.status_code = status
-        self.headers = {} if retry_after is None else {"Retry-After": retry_after}
+        sent = {"Retry-After": retry_after, "RateLimit": rate_limit}
+        self.headers = {name: value for name, value in sent.items() if value is not None}
 
 
 class HttpError(Exception):
     """Shaped as a Hub error: the server's answer is ``response``."""
 
-    def __init__(self, status: int, retry_after: str | None = None) -> None:
+    def __init__(self, status: int, retry_after: str | None = None, rate_limit: str | None = None) -> None:
         super().__init__(f"HTTP {status}")
-        self.response = Answer(status, retry_after)
+        self.response = Answer(status, retry_after, rate_limit)
 
 
 class UrlError(Exception):
@@ -29,6 +30,24 @@ class UrlError(Exception):
     def __init__(self, code: int) -> None:
         super().__init__(f"HTTP {code}")
         self.code = code
+
+
+class OfflineModeIsEnabled(ConnectionError):  # noqa: N818 (the name huggingface_hub gives it)
+    """The Hub is switched off: no request will ever be made."""
+
+
+def not_found(cause: Exception) -> FileNotFoundError:
+    """As huggingface_hub reports a download that failed because of ``cause``: a file missing on the disk."""
+    error = FileNotFoundError("cannot find the requested files in the local cache")
+    error.__cause__ = cause
+    return error
+
+
+def not_sent(cause: Exception) -> RuntimeError:
+    """As huggingface_hub reports a large file whose upload failed because of ``cause``."""
+    error = RuntimeError("Error while uploading 'a.parquet' to the Hub.")
+    error.__cause__ = cause
+    return error
 
 
 class DroppedError(OSError):
@@ -86,6 +105,13 @@ class ConnectError(TransportError):
         (HttpError(412), False),
         (ValueError("a bug"), False),
         (FileNotFoundError("data/missing.parquet"), False),
+        (not_found(HttpError(503)), True),
+        (not_found(ConnectError("connection refused")), True),
+        (not_found(HttpError(404)), False),
+        (not_sent(HttpError(500)), True),
+        (not_sent(HttpError(403)), False),
+        (RuntimeError("a bug"), False),
+        (OfflineModeIsEnabled("HF_HUB_OFFLINE=1"), False),
     ],
 )
 def test_only_a_missing_answer_a_rate_limit_or_a_server_error_is_transient(error, expected):
@@ -102,8 +128,25 @@ def test_a_transient_failure_is_waited_out_doubling_from_the_first_wait():
 
 def test_the_server_sets_the_wait_when_it_says_so():
     slept: list[float] = []
-    assert retry.retry(Failing(HttpError(429, retry_after="17")), sleep=slept.append) == "ok"
-    assert slept == [17.0]
+    reported = not_sent(HttpError(429, retry_after="18"))
+    assert retry.retry(Failing(HttpError(429, retry_after="17"), reported), sleep=slept.append) == "ok"
+    assert slept == [17.0, 18.0]
+
+
+@pytest.mark.parametrize(
+    ("error", "wait"),
+    [
+        (HttpError(429, rate_limit='"resolvers";r=0;t=55'), 56.0),  # one more second, the reset is rounded
+        (HttpError(429, rate_limit='"api";r=12;t=55'), 1.0),  # another limit refused the request
+        (HttpError(503, rate_limit='"api";r=0;t=55'), 1.0),
+        (HttpError(429, retry_after="17", rate_limit='"api";r=0;t=55'), 17.0),
+        (HttpError(429, retry_after="Wed, 21 Oct 2026 07:28:00 GMT"), 1.0),
+    ],
+)
+def test_a_rate_limit_is_waited_out_until_it_resets(error, wait):
+    slept: list[float] = []
+    assert retry.retry(Failing(error), sleep=slept.append) == "ok"
+    assert slept == [wait]
 
 
 def test_the_wait_never_passes_the_cap():
