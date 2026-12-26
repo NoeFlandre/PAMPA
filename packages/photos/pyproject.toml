@@ -269,7 +269,8 @@ source_paths = ["src/pampa_photos/"]
 pytest_add_cli_args_test_selection = ["tests/"]
 also_copy = ["scripts/", "space/", "dataset/", "docs/", ".github/", "Dockerfile", "README.md"]  # read by the tests
 # These tests read the source text (statement order, imports), which mutmut rewrites; they kill no mutant.
-pytest_add_cli_args = ["--ignore=tests/test_run_as_script.py"]
+# The rehearsed jobs run in processes mutmut does not see.
+pytest_add_cli_args = ["--ignore=tests/test_run_as_script.py", "--ignore=tests/rehearsal"]
 # Mutate only the lines the tests run: what coverage excludes (`pragma: no cover`, omitted files)
 # has no test that could kill its mutants.
 mutate_only_covered_lines = true

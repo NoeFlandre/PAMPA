@@ -22,6 +22,7 @@ What `make check` enforces, and where each rule is set (`pyproject.toml` unless 
 | Workflows | zizmor (`make workflows` at the root) | least-privilege permissions, no persisted checkout credentials, pinned actions |
 | Shell scripts | ShellCheck (`make workflows` at the root) | every `.sh` of the repository, following the files it sources |
 | Tests | pytest | 100% branch coverage; any warning fails |
+| Job scripts | `make rehearse` | every script of `scripts/g5k/` runs on a [fake Grid'5000](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#rehearsing-the-grid5000-jobs), and a killed job loses nothing |
 | CRAP | `pampa_common.crap` | every function under 6 |
 | Docs | mkdocs | `--strict` |
 
@@ -76,6 +77,6 @@ Job scripts (`scripts/g5k/`) name no machine path. The Hub token comes from `HF_
 | --- | --- | --- |
 | `PAMPA_REPO` | `~/pampa-repo` | `site_setup.sh`: the clone of the PAMPA repository a site runs |
 | `PAMPA_SRC` | `~/pampa-src` | `site_setup.sh`: a link to the clone's `packages/corpus` |
-| `ORIGIN`, `BRANCH`, `REPO_URL` | `nancy.grid5000.fr`, `main`, this repository | `site_setup.sh` |
+| `BRANCH`, `REPO_URL` | `main`, this repository | `site_setup.sh` |
 
 Every job writes its scratch files to node-local `/tmp/pampa-<job id>`, deleted when the job ends.

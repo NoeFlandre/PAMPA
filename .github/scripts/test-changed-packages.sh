@@ -21,6 +21,7 @@ expect "$all" packages/common/a-new-file
 expect "$all" packages/corpus/a packages/common/pyproject.toml
 expect '["common"]' packages/common/tests/test_retry.py packages/common/uv.lock packages/common/docs/index.md
 expect '["common","corpus"]' packages/common/tools/hero/hero.mjs packages/corpus/a
+expect '["common","corpus"]' packages/common/scripts/dispatch_job.sh
 # files that no package reads: the `repository` job of ci.yml checks them on every change
 expect '[]' README.md PROVENANCE.md docs/index.html figures/preprint/build.py Makefile .github/workflows/audit.yml
 expect '["photos"]' README.md packages/photos/src/a.py

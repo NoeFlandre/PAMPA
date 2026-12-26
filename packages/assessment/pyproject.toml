@@ -192,6 +192,7 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/"]
 pytest_add_cli_args_test_selection = ["tests/"]
+pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
 also_copy = ["scripts/", "Dockerfile"]  # read by the job-script and image tests
 # polars' thread pool does not survive fork(): fork workers from a clean server instead.
 process_isolation = "forkserver"

@@ -10,8 +10,9 @@ packages_of() {
     # The other packages install common, inherit its files and link to them (shared/, docs/abaca.md), but none
     # reads these.
     packages/common/docs/abaca.md) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
-    packages/common/docs/* | packages/common/scripts/* | packages/common/tests/* | packages/common/tools/* | \
-      packages/common/uv.lock) PACKAGES_OF=(common) ;;
+    packages/common/scripts/*) PACKAGES_OF=(common corpus) ;;  # corpus rehearses its jobs with the dispatcher
+    packages/common/docs/* | packages/common/tests/* | packages/common/tools/* | packages/common/uv.lock)
+      PACKAGES_OF=(common) ;;
     packages/common/*) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
     packages/*/*) PACKAGES_OF=("${1#packages/}"); PACKAGES_OF=("${PACKAGES_OF[0]%%/*}") ;;
     # No package reads these: the `repository` job of ci.yml checks them on every change.

@@ -7,9 +7,9 @@
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
-.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test crap mutate docs
+.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate docs
 
-CHECK := lint type test crap $(if $(HAS_SPACE),space) docs
+CHECK := lint type test crap rehearse $(if $(HAS_SPACE),space) docs
 LINT := spelling dead-code duplicates $(if $(LIBRARY),,imports) deps
 
 sync:
@@ -55,7 +55,13 @@ type:
 	uv run ty check --error-on-warning src tests
 
 test:
-	uv run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+	uv run pytest -q --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+
+# Apart from `test`: the jobs run in processes of their own, where no coverage is measured. Four files at a time,
+# each printed once it is done.
+rehearse:  ## Every Grid'5000 job script, on a fake Grid'5000 with a fake Hub (common/shared/rehearsal)
+	printf '%s\n' tests/rehearsal/test_*.py | xargs -P 4 -I{} \
+	  sh -c 'out=$$(uv run pytest -q {} 2>&1); status=$$?; echo "{}: $$out"; exit $$status'
 
 crap: test
 	uv run python -m pampa_common.crap coverage.json 6
