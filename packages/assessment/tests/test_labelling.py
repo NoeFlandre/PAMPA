@@ -9,6 +9,8 @@ from shapely.geometry import box
 from pampa_assessment.labelling import (
     NODATA,
     WGS84,
+    _boxes_overlap,
+    _inside,
     centroid_label,
     label_polygon,
     point_codes,
@@ -151,3 +153,57 @@ def test_label_table_breaks_a_tie_on_the_lowest_code() -> None:
         ["way/1"], [Label(codes=(20, 40), shares=(0.5, 0.5), method="polygon")], "x", {20: "a", 40: "b"}
     )
     assert table["max_x_share_code"].to_list() == [20]
+
+
+def test_a_point_on_an_edge_belongs_to_the_pixel_it_opens() -> None:
+    """The west and north edges are inside the raster, the east and south ones are not."""
+    from rasterio.coords import BoundingBox
+
+    bounds = BoundingBox(left=0, bottom=0, right=10, top=10)
+    assert _inside(0, 5, bounds)
+    assert _inside(5, 10, bounds)
+    assert not _inside(10, 5, bounds)
+    assert not _inside(5, 0, bounds)
+
+
+def test_boxes_overlap_only_when_they_share_an_area() -> None:
+    from rasterio.coords import BoundingBox
+
+    bounds = BoundingBox(left=0, bottom=0, right=10, top=10)
+    assert _boxes_overlap((9, 9, 11, 11), bounds)
+    assert _boxes_overlap((-1, -1, 1, 1), bounds)
+    beside = [(10, 4, 11, 5), (-1, 4, 0, 5), (4, 10, 5, 11), (4, -1, 5, 0)]
+    assert not any(_boxes_overlap(box, bounds) for box in beside)
+
+
+def test_a_polygon_between_pixel_centres_says_so(raster_path: Path) -> None:
+    import rasterio
+
+    with rasterio.open(raster_path) as src:
+        assert polygon_shares(box(7.1, 7.1, 7.2, 7.2), src).reason == "no_pixel_centre"
+
+
+def test_the_nodata_value_given_is_the_one_used(raster_path: Path) -> None:
+    import rasterio
+
+    with rasterio.open(raster_path) as src:
+        assert label_polygon(box(6.1, 6.1, 7.9, 7.9), src, nodata=2).reason == "all_nodata"
+        assert label_polygon(box(7.1, 7.1, 7.2, 7.2), src, nodata=2).reason == "nodata"
+
+
+def test_a_large_polygon_is_read_at_a_coarser_scale(tmp_path: Path) -> None:
+    import rasterio
+
+    data = np.full((10, 10), 2, dtype=np.uint16)
+    data[::2, ::2] = 1  # a quarter of the pixels: a coarser read cannot see the pattern
+    with rasterio.open(write_raster(tmp_path / "eunis.tif", data)) as src:
+        whole = box(0, 0, 10, 10)
+        assert label_polygon(whole, src).shares == (0.25, 0.75)
+        assert len(label_polygon(whole, src, max_pixels=25).codes) == 1
+
+
+def test_label_table_takes_the_lowest_code_of_a_tie_in_any_order() -> None:
+    from pampa_assessment.labelling import Label, label_table
+
+    tie = Label(codes=(40, 20), shares=(0.5, 0.5), method="polygon")
+    assert label_table(["way/1"], [tie], "x", {20: "a", 40: "b"})["max_x_share_code"].to_list() == [20]

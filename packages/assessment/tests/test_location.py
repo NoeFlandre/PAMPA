@@ -315,3 +315,40 @@ def test_run_located_writes_the_baseline_of_a_root(
     summary = json.loads((tmp_path / "location" / "summary.json").read_text())
     assert summary["test_sentences"] == 2
     assert summary["nearest_km"] > 100
+
+
+def test_location_section_introduces_and_captions_both_tables() -> None:
+    texts = pl.concat([gap_rows(0.9, 0.8).with_columns(level=pl.lit(2, pl.Int64)), gap_rows(0.37, 0.30)])
+    macro = pl.col("metric") == "macro_f1"
+    texts = texts.with_columns(gap=pl.when(macro).then(pl.lit(0.055)).otherwise("gap"))
+    pools = {"a": Located(texts, gap_rows(0.48, 0.40), 1234.0), "b": Located(gap_rows(0.4, 0.5), None, 3.0)}
+    head = "By text, micro F1 | By location, micro F1 | Words add, micro F1 | Words add, macro F1"
+    section = location_section(pools)
+    per_text, per_place = section.split("\n\n### Per text\n\n")[1].split("\n\n### Per place\n\n")
+    assert per_text == (
+        "Each pool's test texts, by what they say and by where they are:\n\n"
+        f"| Pool | {head} | Nearest |\n|---|---|---|---|---|---|\n"
+        "| `a` | 0.370 | 0.300 | +0.070 [+0.060, +0.080] | +0.055 [+0.060, +0.080] | 1,234 km |\n"
+        "| `b` | 0.400 | 0.500 | -0.100 [-0.110, -0.090] | -0.100 [-0.110, -0.090] | 3 km |\n\n"
+        "*Table: one row per pool; F1 at level 1 (0 to 1); the gap with its 95% paired bootstrap interval in "
+        "brackets; the median distance to the closest training text, in km.*"
+    )
+    assert per_place.startswith(
+        "The same test on places, each place's point the mean of its texts' points (sentence pools only):\n\n"
+        f"| Pool | {head} |\n|---|---|---|---|---|\n"
+        "| `a` | 0.480 | 0.400 | +0.080 [+0.070, +0.090] | +0.080 [+0.070, +0.090] |\n\n"
+        "*Table: one row per sentence pool; F1 at level 1 (0 to 1); the gap with its 95% paired bootstrap "
+        "interval in brackets.*\n\n"
+    )
+    assert section.endswith("\n\n")
+    assert not section.endswith("X\n\n")
+
+
+def test_run_located_can_run_again_and_makes_missing_folders(tmp_path: Path, legend: Legend) -> None:
+    pool = capital_pool()
+    area = frozenset(parent_cell(c) for c in pool.filter(pl.col("id").is_in(["p1", "r1"]))["cell"])
+    sets = build_sets(pool, sphere_vectors(pool), legend=legend, area=area, by_text=False)
+    root = tmp_path / "new" / "root"
+    first = run_located(sets, legend, root, places=True, ks=(1,))
+    assert run_located(sets, legend, root, places=True, ks=(1,)) == first
+    assert json.loads((root / "location_places" / "summary.json").read_text())["test_places"] == 2

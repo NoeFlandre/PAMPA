@@ -1,5 +1,7 @@
 """The root card's section on translated sentences and its splice into the card."""
 
+from dataclasses import replace
+
 import polars as pl
 import pytest
 from pampa_common.skeleton import missing_legends
@@ -9,6 +11,8 @@ from pampa_assessment.comparison import Variant, splice_section
 from pampa_assessment.legend import Legend
 from pampa_assessment.scoring import score_prefixes, summarize
 from pampa_assessment.translated_card import (
+    _takeaway,
+    language_table,
     splice,
     translation_section,
 )
@@ -128,3 +132,60 @@ def test_section_without_language_scores_has_no_language_table(
 ) -> None:
     text = translation_section(runs, {})
     assert "per source language" not in text
+
+
+def test_the_takeaway_sets_each_translated_run_against_the_english_of_its_own_labeller(
+    legend: Legend,
+) -> None:
+    def scored_run(sentences: str, labelling_round: str, score: float) -> Variant:
+        run = make_run(legend, sentences, f"eunis/sentences/{sentences}/x", labelling_round)
+        # Another sample size and another level, which the sentence must not read.
+        rows = [(1, 1, 0.9), (3, 2, 0.8), (3, 1, score)]
+        metrics = pl.DataFrame(rows, schema=["prefix", "level", "micro_f1"], orient="row")
+        return replace(run, metrics=metrics.with_columns(macro_f1="micro_f1"))
+
+    runs = [
+        scored_run("translated", settings.DEFAULT_ROUND, 0.11),
+        scored_run("translated", GEMMA, 0.12),
+        scored_run("matched", GEMMA, 0.13),
+        scored_run("matched", settings.DEFAULT_ROUND, 0.14),
+    ]
+    assert _takeaway(runs) == (
+        "In the LFM2.5-2.6B pool, translated sentences reach micro F1 0.110 at level 1, "
+        "English sentences of the same cells 0.140; "
+        "in the Gemma 4 E4B-it pool, translated sentences reach micro F1 0.120 at level 1, "
+        "English sentences of the same cells 0.130."
+    )
+
+
+def test_the_language_table_has_its_intro_and_ends_the_section(runs: list[Variant]) -> None:
+    text = translation_section(runs, LANGUAGES)
+    assert (
+        ".\n\nLanguage model, micro / macro F1 at level 1, per source language "
+        "(the most common ones; all in each folder's `llm/languages.parquet`):\n\n| Language |"
+    ) in text
+    assert "### EUNIS habitats\n\n" in text
+    assert text.endswith("*\n\n")
+    assert "XX" not in text
+
+
+def test_languages_keep_the_order_of_the_first_run(legend: Legend) -> None:
+    run = make_run(legend, "translated", "eunis/sentences/translated/gemma4")
+    names = ["zul", "fra", "abk", "deu", "ita"]
+    scores = pl.DataFrame(
+        {
+            "language": names,
+            "level": [1] * 5,
+            "sentences": [1] * 5,
+            "micro_f1": [0.5] * 5,
+            "macro_f1": [0.5] * 5,
+        }
+    )
+    rows = language_table([(run, scores)]).splitlines()[2:]
+    assert [row.split("`")[1] for row in rows] == names
+
+
+def test_a_rule_in_the_text_does_not_end_the_front_matter() -> None:
+    card = CARD.replace("Scores.", "Scores.\n\n---\n\nMore.")
+    section = "## Translated sentences\n\nNew.\n\n"
+    assert splice(card, section) == card.replace("## Limitations", f"{section}## Limitations")

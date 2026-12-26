@@ -1,4 +1,5 @@
 import json
+import shlex
 from pathlib import Path
 
 from pampa_assessment.controller import Job
@@ -81,3 +82,37 @@ def test_workers_of_a_pool_root_read_that_root() -> None:
 
 def test_home_relative_gives_the_root_the_sites_use() -> None:
     assert home_relative(Path("/home/u/gr-eval-no"), Path("/home/u")) == "gr-eval-no"
+
+
+def test_submit_sends_one_whole_oarsub_line_to_the_site() -> None:
+    runner = FakeRunner({"oarsub": "OAR_JOB_ID=12"})
+    assert Grid(runner).submit("rennes", "abacus27")
+    ((ssh, host, line),) = runner.commands
+    assert (ssh, host) == ("ssh", "rennes.grid5000.fr")
+    assert shlex.split(line) == [
+        *("oarsub", "-q", "abaca", "-n", "gr-w-abacus27.gr-eval"),
+        *("-p", "cluster='abacus27'", "-l", "gpu=1,walltime=3:00"),
+        *("-O", "pampa-logs/PAMPA-Assessment/%jobid%.out"),
+        *("-E", "pampa-logs/PAMPA-Assessment/%jobid%.err"),
+        "GR_ROOT=gr-eval bash gr-eval/code/scripts/g5k/worker.sh",
+    ]
+
+
+def test_cancel_moves_and_queue_calls_reach_the_site_they_name() -> None:
+    runner = FakeRunner()
+    grid = Grid(runner)
+    grid.cancel("sophia", [1])
+    apply_items(grid, "nancy", "enqueue", [4])
+    grid.siteops("rennes", "snapshot")
+    siteops = "PYTHONPATH=gr-eval/code/src python3 -m pampa_assessment.siteops gr-eval"
+    assert runner.commands == [
+        ["ssh", "sophia.grid5000.fr", "oardel 1"],
+        ["ssh", "nancy.grid5000.fr", f"{siteops} enqueue 4"],
+        ["ssh", "rennes.grid5000.fr", f"{siteops} snapshot"],
+    ]
+
+
+def test_collect_never_overwrites_a_result_nor_copies_a_partial_file(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    Grid(runner).collect("sophia", tmp_path)
+    assert runner.commands[0][:-2] == ["rsync", "-a", "--ignore-existing", "--exclude=.*"]

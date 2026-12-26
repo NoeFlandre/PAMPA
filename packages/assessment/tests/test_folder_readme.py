@@ -6,10 +6,11 @@ from dataclasses import replace
 import polars as pl
 
 from pampa_assessment import settings
-from pampa_assessment.card import WORLDCOVER_RECORD, KnnResults
+from pampa_assessment.card import LEGEND_RECORD, WORLDCOVER_RECORD, KnnResults
 from pampa_assessment.comparison import Variant
 from pampa_assessment.folder_readme import folder_readme
 from pampa_assessment.knn import CARD_K
+from pampa_assessment.layout import FOLDERS
 from pampa_assessment.scoring import Summary
 
 SUMMARY = Summary(
@@ -153,3 +154,67 @@ def test_the_card_links_the_dataset_card_and_its_sources() -> None:
     card = folder_readme(pool(), FILES)
     assert f"https://huggingface.co/datasets/{settings.RESULTS_DATASET}" in card
     assert f"https://huggingface.co/datasets/{settings.SOURCE_DATASET}" in card
+
+
+def test_the_whole_card_of_a_photo_pool_reads_in_one_minute() -> None:
+    photo = pool(unit="photo", landuse="photos", captioner="lfm3_vl", balanced=None)
+    results = f"https://huggingface.co/datasets/{settings.RESULTS_DATASET}"
+    scale = "from 0 to 1, higher is better. Brackets give the 95% bootstrap interval."
+    assert folder_readme(photo, ["README.md", "summary.json"]) == (
+        "# EUNIS habitats from LFM3-VL-2B photo captions\n\n"
+        "This folder scores 100,000 captions that LFM3-VL-2B wrote for "
+        f"[PAMPA Photos](https://huggingface.co/datasets/{settings.PHOTO_DATASET}). "
+        f"A caption's true class is the [EUNIS habitat map]({LEGEND_RECORD}) class of the map pixel under "
+        f"its photo. The [dataset card]({results}) explains the method and compares every pool.\n\n"
+        "## Results\n\n"
+        f"Level-1 F1 on the 18,530 captions of the held-out regions, {scale}\n\n"
+        "| Method | Micro F1 | Macro F1 |\n|---|---|---|\n"
+        "| Majority class (`URBAN`) | 0.282 [0.272, 0.292] | 0.038 [0.028, 0.048] |\n"
+        "| Nearest neighbours by location only | 0.314 | 0.185 |\n"
+        f"| Nearest neighbours by text, k = {CARD_K} | 0.364 [0.354, 0.374] | 0.186 [0.176, 0.196] |\n"
+        "| Language model, zero-shot | 0.333 [0.323, 0.343] | 0.204 [0.194, 0.214] |\n\n"
+        "The language model scores above the majority class on macro F1 (0.204 against 0.038). "
+        "Nearest neighbours by text score above location only on micro F1 (0.364 against 0.314).\n\n"
+        "## Files\n\n"
+        "| File or folder | What it holds |\n|---|---|\n"
+        f"| `summary.json` | {FOLDERS['summary.json']} |\n"
+    )
+
+
+def test_only_a_matched_pool_says_that_it_shares_the_cells_of_the_translated_one() -> None:
+    shared = (
+        "This folder scores 100,000 English sentences of the "
+        f"[PAMPA Corpus](https://huggingface.co/datasets/{settings.SOURCE_DATASET}) that Gemma 4 E4B-it "
+        "labelled as describing land use. They come from the same cells as the translated sentences. "
+        "A sentence's true classes"
+    )
+    assert shared in folder_readme(pool(sentences="matched"), FILES)
+    alone = folder_readme(pool(), FILES)
+    assert "labelled as describing land use. A sentence's true classes" in alone
+
+
+def test_a_pool_without_a_pair_goes_from_the_takeaways_to_the_files() -> None:
+    card = folder_readme(pool(balanced=None), FILES)
+    assert "Against" not in card
+    assert "on micro F1 (0.364 against 0.314).\n\n## Files\n" in card
+    # Photo pools have no pair, even when a balanced table is there.
+    assert "Against" not in folder_readme(pool(unit="photo", landuse="photos", captioner="gemma4"), FILES)
+
+
+def test_a_reading_without_scores_is_left_out() -> None:
+    card = folder_readme(pool(location=None), FILES)
+    assert "| Nearest neighbours by location only |" not in card
+    assert "Nearest neighbours by text score" not in card
+    assert "The language model scores above the majority class" in card
+
+
+def test_equal_scores_are_not_above() -> None:
+    same = LOCATION.with_columns(location=pl.lit(0.364))
+    assert "score below location only on micro F1 (0.364 against 0.364)" in folder_readme(
+        pool(location=same), FILES
+    )
+
+
+def test_the_majority_class_is_the_one_of_the_held_out_texts() -> None:
+    summary = replace(SUMMARY, baseline_class="FOREST")
+    assert "| Majority class (`URBAN`) |" in folder_readme(pool(summary=summary), FILES)

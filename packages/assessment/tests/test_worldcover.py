@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import box
@@ -170,3 +171,83 @@ def test_tile_key_groups_points_by_three_degree_tile() -> None:
     keys = frame.select(tile_key()).to_series().to_list()
     assert keys[0] == keys[1]
     assert len(set(keys)) == 3
+
+
+def test_the_legend_table_has_the_columns_and_types_of_the_eunis_one() -> None:
+    import polars as pl
+
+    table = legend_table()
+    levels = [f"EUNIS{level}{suffix}" for suffix in ("", "_name") for level in (1, 2, 3)]
+    assert table.columns == ["Code", *levels]
+    assert table.schema["EUNIS2"] == table.schema["EUNIS3"] == pl.String
+    assert table.row(4) == (50, "BUILT_UP", None, None, "Built-up", None, None)
+
+
+def test_tile_corner_reads_three_digits_of_longitude() -> None:
+    assert tile_corner("ESA_WorldCover_10m_2021_v200_N00W120_Map.tif") == (0, -120)
+    corner = tile_corner("ESA_WorldCover_10m_2021_v200_N48E003_Map.tif")
+    assert [type(value) for value in corner] == [int, int]
+
+
+def test_vrt_puts_each_tile_at_whole_pixels_of_the_world_map() -> None:
+    text = vrt([(81, -180, "a.tif"), (45, 3, "b.tif")], tile_pixels=PIXELS)
+    assert '<DstRect xOff="0" yOff="0" xSize="30" ySize="30"/>' in text
+    assert '<DstRect xOff="1830" yOff="360" xSize="30" ySize="30"/>' in text
+    assert "</SimpleSource><SimpleSource>" in text
+
+
+def test_gold_keeps_a_class_at_exactly_a_tenth() -> None:
+    assert gold_codes(Label(codes=(10, 30), shares=(0.9, 0.1), method="polygon")) == [10, 30]
+
+
+def test_read_shape_keeps_one_row_and_one_column() -> None:
+    assert read_shape(5, 0, None) == (5, 1)
+    assert read_shape(100, 100, 10_000) == (100, 100)
+    assert read_shape(1, 10_000, 100) == (1, 1000)
+    assert read_shape(10_000, 1, 100) == (1000, 1)
+
+
+def test_with_gold_numbers_positions_as_the_order_does() -> None:
+    import polars as pl
+
+    from pampa_assessment.worldcover import with_gold
+
+    order = pl.DataFrame({"id": ["a"], "position": [7]})
+    kept = with_gold(order, [Label(codes=(10,), shares=(1.0,), method="polygon")], limit=1)
+    assert kept.schema["position"] == pl.Int64
+
+
+def test_tile_key_is_the_row_then_the_column_of_the_tile() -> None:
+    import polars as pl
+
+    from pampa_assessment.worldcover import tile_key
+
+    frame = pl.DataFrame({"lat": [0.0, 2.9, 3.0, -0.5], "lon": [-180.0, -177.1, -177.0, 179.9]})
+    keys = frame.select(tile_key())
+    assert keys.columns == ["tile"]
+    assert keys["tile"].to_list() == [0, 0, 1_001, -1_000 + 119]
+
+
+def test_label_corpus_reads_the_polygons_tile_by_tile(monkeypatch: pytest.MonkeyPatch) -> None:
+    import polars as pl
+
+    from pampa_assessment import worldcover
+
+    asked: list[tuple[list[bytes], int]] = []
+
+    def label(wkbs: list[bytes], _path: str, workers: int) -> list[Label]:
+        asked.append((wkbs, workers))
+        return [Label(reason="all_nodata") for _ in wkbs]
+
+    monkeypatch.setattr(worldcover, "label_wkb", label)
+    shapes = pl.DataFrame(
+        {
+            "polygon_id": ["d", "c", "b", "a"],
+            "lat": [1.0, 0.5, 2.0, 2.0],
+            "lon": [4.0, 1.0, 2.0, 1.0],
+            "geometry": [b"d", b"c", b"b", b"a"],
+        }
+    )
+    table = worldcover.label_corpus(shapes, "map.vrt", workers=3)
+    assert asked == [([b"c", b"a", b"b", b"d"], 3)]
+    assert table["polygon_id"].to_list() == ["d", "c", "b", "a"]

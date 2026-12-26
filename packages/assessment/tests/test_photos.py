@@ -16,6 +16,7 @@ from pampa_assessment.photos import (
     texts_of,
     with_gold,
 )
+from pampa_assessment.sampling import round_robin
 from support import photo_order, write_raster
 
 
@@ -214,3 +215,58 @@ def test_caption_folder_is_the_name_of_the_captioner_model() -> None:
         "gemma4": "gemma-4-E4B-it",
         "lfm3_vl": "LFM3-VL-2B",
     }
+
+
+def test_for_captioner_keeps_every_column_the_workers_read() -> None:
+    order = photo_order()
+    assert for_captioner(order, "gemma4").to_dicts() == [
+        {
+            "id": "flickr/1",
+            "text": "gemma words",
+            "region": "flickr",
+            "polygon_id": "flickr/1",
+            "cell": "8a",
+            "lat": 46.0,
+            "lon": 7.0,
+            "gold_codes": [4001],
+            "round": 0,
+            "position": 0,
+        }
+    ]
+
+
+def test_labelled_head_drops_the_code_and_keeps_the_position_type() -> None:
+    head = pl.DataFrame({"id": ["a"], "position": [5]})
+    kept = labelled_head(head, [10], limit=1)
+    assert kept.columns == ["position", "id", "gold_codes"]
+    assert kept.schema["position"] == pl.Int64
+
+
+def test_a_photo_indexed_or_captioned_twice_keeps_its_first_row(tmp_path: Path) -> None:
+    keys = {"platform": ["mapillary", "flickr", "flickr"], "photo_id": ["1", "1", "1"]}
+    pl.DataFrame(
+        {**keys, "lat": [1.0, 2.0, 2.0], "lon": [3.0, 4.0, 4.0], "status": ["ok"] * 3}
+    ).write_parquet(tmp_path / "index__shard-00000.parquet")
+    pl.DataFrame({**keys, "caption": ["x", "y", "z"], "finish_reason": ["stop"] * 3}).write_parquet(
+        tmp_path / "captions__gemma-4-E4B-it__flickr__shard-00000.parquet"
+    )
+    index = stored_index(tmp_path).sort("lat")
+    assert index.columns == ["platform", "photo_id", "lat", "lon", "status"]
+    assert index.rows() == [("mapillary", "1", 1.0, 3.0, "ok"), ("flickr", "1", 2.0, 4.0, "ok")]
+    captions = captions_of(tmp_path, "gemma4")
+    assert captions.columns == ["platform", "photo_id", "caption", "finish_reason"]
+    assert captions["caption"].to_list() == ["x", "y"]
+
+
+def test_eligible_pool_keeps_where_each_photo_is() -> None:
+    photos = pl.DataFrame(
+        {"platform": ["flickr"], "photo_id": ["1"], "lat": [46.0], "lon": [7.0], "code": [4001]}
+    )
+    assert eligible_pool(photos).select("lat", "lon").row(0) == (46.0, 7.0)
+
+
+def test_sampled_order_follows_the_seed() -> None:
+    pool = pl.DataFrame({"id": [f"flickr/{i}" for i in range(9)], "cell": ["8a"] * 9})
+    for seed in (1, 2):
+        order = sampled_order(pool, pool.select("id", text="id"), seed=seed, limit=4)
+        assert order["id"].to_list() == round_robin(pool, seed)["id"].to_list()[:4]

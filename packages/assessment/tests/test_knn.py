@@ -257,3 +257,34 @@ def test_matrix_reads_variable_list_vectors_as_a_float_array() -> None:
     matrix = _matrix(frame)
     assert matrix.shape == (2, 2)
     assert matrix.dtype == np.float32
+
+
+def test_every_test_text_without_a_vector_is_counted(legend: Legend) -> None:
+    """The refusal says how many: the sample below has two such texts, both in the test area."""
+    sample = pl.DataFrame(
+        {
+            "id": ["p1", "p2", "r1"],
+            "cell": [cell("paris"), cell("paris"), cell("rome")],
+            "text": ["a lake", "a wood", "a square"],
+            "gold_codes": [[1101], [1101], [0]],
+        }
+    )
+    vectors = pl.DataFrame({"id": ["r1"], "vector": [[1.0, 0.0]]}).cast({"vector": pl.Array(pl.Float32, 2)})
+    with pytest.raises(ValueError, match=r"^2 test texts have no vector: run knn-embed first$"):
+        build_sets(sample, vectors, legend=legend, area=frozenset({parent_cell(cell("paris"))}))
+
+
+def test_build_sets_shares_a_vector_between_copies_of_a_text_by_default(legend: Legend) -> None:
+    sample = pl.DataFrame(
+        {
+            "id": ["p1", "r1", "r2"],
+            "cell": [cell("paris"), cell("rome"), cell("rome")],
+            "text": ["a lake", "a square", "a square"],
+            "gold_codes": [[1101], [0], [0]],
+        }
+    )
+    vectors = pl.DataFrame({"id": ["p1", "r1"], "vector": [[1.0, 0.0], [0.0, 1.0]]}).cast(
+        {"vector": pl.Array(pl.Float32, 2)}
+    )
+    sets = build_sets(sample, vectors, legend=legend, area=frozenset({parent_cell(cell("paris"))}))
+    assert sorted(sets.train["id"].to_list()) == ["r1", "r2"]
