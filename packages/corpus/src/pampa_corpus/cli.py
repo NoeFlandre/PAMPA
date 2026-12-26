@@ -360,7 +360,7 @@ def repair_residual(
 
 @app.command("explorer-build")
 def explorer_build(
-    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")] = "v2.3",
+    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")],
     scratch: Scratch = Path("/tmp/pampa-explorer"),
     out: Out = Path("space/data"),
     target: Annotated[int, typer.Option(help="Sentences in the sample.")] = explorer.SAMPLE,
