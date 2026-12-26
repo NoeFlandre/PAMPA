@@ -84,6 +84,10 @@ jobs:
         if: matrix.package == 'corpus'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends osmium-tool
       - run: uv sync --locked
+      - name: Chromium (corpus, photos), for the robot visitor of the explorers
+        if: matrix.package == 'corpus' || matrix.package == 'photos'
+        working-directory: packages/${{ matrix.package }}/space
+        run: env -u UV_PYTHON uv run --locked playwright install --with-deps --only-shell chromium
       - run: make check
       - name: Coverage summary
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"

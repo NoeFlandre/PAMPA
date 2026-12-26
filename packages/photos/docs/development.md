@@ -22,6 +22,7 @@ make card      # the dataset card on the Hub against the Hub files
 | Job scripts | `make rehearse` | every script of `scripts/g5k/` runs on a [fake Grid'5000](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#rehearsing-the-grid5000-jobs), and a killed job loses nothing |
 | Properties | Hypothesis (`tests/test_properties.py`) | rules that hold for any input: every cell the map shows keeps a photo of each of its platforms, the cap keeps exactly its quota, counts and caption means cover every photo |
 | End to end | `tests/test_end_to_end.py`, `space/tests/test_smoke.py` | every explorer step on a tiny dataset through to a dry-run publish, and every cell the Space then shows lists a photo; the Space's page is served and a click on a cell reaches its panel through Gradio |
+| Browser | `space/tests/test_browser.py`, `space/tests/test_crowd.py` | a robot visitor uses the whole explorer in Chromium, at computer and phone sizes, and five visitors use it at once. Both files are shared with the Corpus Explorer. Bigger crowds on the real data: `packages/common/tools/visitors/` |
 | Differential | `space/tests/test_differential.py` | the Space's pooled place means and PCA colours, rewritten for speed, match the code they replaced on random inputs |
 | Risk | `pampa_common.crap` | CRAP score below 6 for every function, the Space's too |
 | Data | `contracts.py`, at run time | before any commit, and before the explorer sample is sent: photos named and unique, licensed, stored photos on the globe, landscape scores in [0, 1] |

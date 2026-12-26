@@ -22,6 +22,9 @@ uv sync
 make check
 ```
 
+The checks of `corpus` and `photos` open their explorer in a real browser. Install it once, from the package's
+`space/` folder, with `uv run playwright install chromium`.
+
 Each package under `packages/` has its own `pyproject.toml`, `uv.lock` and `Makefile`, and depends on
 `packages/common` by path, so a change to common lands in the same pull request as its users. `make check` in a
 package runs everything CI runs for it; `make check` at the root runs every package and the workflow checks.

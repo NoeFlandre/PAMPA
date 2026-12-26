@@ -42,6 +42,10 @@ other and with the card: sentences, labels, polygons, places, texts, Explorer fi
   on each. A new shared file needs a link in each Space.
 * **Smoke test** (`space/tests/test_smoke.py`): the Space serves the page on a local port and answers a click on
   a map cell.
+* **Browser tests** (`space/tests/test_browser.py`): a robot visitor uses the whole explorer in Chromium, at
+  computer and phone sizes, and any error in the browser fails it. `space/tests/test_crowd.py` sends five
+  visitors at once. Both are shared with the Photos Explorer. Bigger crowds on the real data are sent by hand
+  (`packages/common/tools/visitors/`).
 * **Differential tests** (`space/tests/test_differential.py`): code rewritten for speed is checked against the
   code it replaced, kept in the test as the reference, on the same random inputs (the explorer's pooling and
   PCA colours, #61).
