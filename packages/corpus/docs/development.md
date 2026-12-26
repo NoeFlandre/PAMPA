@@ -37,6 +37,9 @@ other and with the card: sentences, labels, polygons, places, texts, Explorer fi
 (`pampa_corpus.crosscheck`). Run it before each new version, as [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) says.
 
 * **Tests** are written first and run on small synthetic tables shaped like the upstream files; no network.
+* **The two explorers share code**: `space/explorer_base/` holds links to `packages/common/shared/explorer_base/`
+  (the layout, the events, the map, the style). A change there changes both Spaces, and needs one pull request
+  on each. A new shared file needs a link in each Space.
 * **Smoke test** (`space/tests/test_smoke.py`): the Space serves the page on a local port and answers a click on
   a map cell.
 * **Differential tests** (`space/tests/test_differential.py`): code rewritten for speed is checked against the

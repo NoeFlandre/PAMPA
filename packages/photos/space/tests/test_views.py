@@ -1,8 +1,8 @@
 import base64
 
-import polars as pl
 import pytest
 
+from explorer_base import headers
 from photos_explorer import views
 from photos_explorer.corpus import Corpus
 
@@ -44,26 +44,23 @@ def test_a_link_that_is_not_web_is_not_kept(corpus):
     assert "javascript:" not in views.card(row, b"x")
 
 
-def test_cards_show_the_photos_or_say_there_are_none(corpus):
-    rows = corpus.sentences.head(2)
-    assert views.cards(corpus, rows).count('class="gx-card gx-photo"') == 2
-    assert "No photo matches" in views.cards(corpus, rows.head(0))
-
-
 def test_the_headers_count_in_the_same_words_as_the_corpus(corpus):
     header = views.cell_header({"relevant": 20, "sampled": 3, "flickr": 10, "mapillary": 10}, 2)
     assert "20 photos in this cell" in header
     assert "Flickr 10" in header
     assert "Showing 2 of the 3 sampled here" in header
-    assert "1 closest photo" in views.results_header("beach", 1, 1)
-    assert "beach" in views.results_header("beach", 1, 1)
-    assert "1 place that read alike" in views.similar_header({"relevant": 2}, 1)
-    assert "vs" in views.compare_header("a", "b", 3)
+    assert "1 closest photo" in headers.results_header("beach", 1, 1, views.WORDS)
+    assert "beach" in headers.results_header("beach", 1, 1, views.WORDS)
+    assert "1 place that read alike" in headers.similar_header({"relevant": 2}, 1, views.WORDS)
+    assert "vs" in headers.compare_header("a", "b", 3, views.WORDS)
 
 
-def test_columns_are_two_blocks(corpus):
-    assert views.columns("L", "R") == '<div class="gx-columns"><div>L</div><div>R</div></div>'
+def test_columns_are_two_blocks():
+    assert headers.columns("L", "R") == '<div class="gx-columns"><div>L</div><div>R</div></div>'
 
 
-def test_cards_of_an_empty_frame_of_search_hits_are_empty_text(corpus):
-    assert views.cards(corpus, pl.DataFrame(schema={"row": pl.UInt32})).startswith('<p class="gx-empty">')
+def test_cards_are_listed_or_replaced_by_a_message_in_plain_text():
+    assert (
+        headers.cards(["<article>1</article>"], "none") == '<div class="gx-cards"><article>1</article></div>'
+    )
+    assert headers.cards([], "none <here>") == '<p class="gx-empty">none &lt;here&gt;</p>'

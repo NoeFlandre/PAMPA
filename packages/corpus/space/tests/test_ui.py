@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import gradio as gr
@@ -8,6 +9,7 @@ from conftest import COARSE, LYON, PARIS, cell, cell_at, vector
 from corpus_explorer import ui
 from corpus_explorer.corpus import Corpus
 from explorer_base import page
+from explorer_base.explorer import AUTO, HINT, K
 
 QUERIES = {
     "vines": vector(0, 0),
@@ -84,7 +86,7 @@ def test_the_page_wires_the_map_search_and_panel(explorer):
     assert json.loads(world.value)["cells"] == [list(row) for row in explorer.corpus.layers()]
     pick = next(d for d in demo.fns.values() if d.name == "pick")
     event = gr.EventData(world, {"cell": cell(LYON)})
-    _, panel, chosen = pick.fn({}, [], [], None, event)
+    _, panel, chosen = pick.fn(event, {}, None, [], [])
     assert "Le Rhône" in panel
     assert chosen == cell(LYON)
     chip = next(d for d in demo.fns.values() if d.name == "<lambda>")
@@ -162,17 +164,17 @@ def test_the_map_gets_every_cell_and_language_name(explorer):
     world = next(b for b in demo.blocks.values() if getattr(b, "elem_id", None) == "gx-world")
     assert world.props["names"] == {"fra_Latn": "French", "eng_Latn": "English"}
     similar = next(d for d in demo.fns.values() if d.name == "similar")
-    _, panel = similar.fn([], [], None, gr.EventData(world, {"cell": cell(PARIS)}))
+    _, panel = similar.fn(gr.EventData(world, {"cell": cell(PARIS)}), None, [], [])
     assert "read alike" in panel
 
 
 def test_clear_puts_the_plain_map_back_and_forgets_the_search_and_selection(explorer):
     explorer.search("rhone", [], [], k=2)
     world, panel, scores, selected, query, other = explorer.clear([], [])
-    assert json.loads(world) == json.loads(ui.map_value(explorer.corpus))
+    assert json.loads(world) == json.loads(explorer.world())
     assert json.loads(world)["matches"] == []
     assert json.loads(world)["selected"] is None
-    assert panel == ui.HINT
+    assert panel == HINT
     assert scores == {}
     assert selected is None
     assert (query, other) == ("", "")
@@ -187,14 +189,14 @@ def test_the_page_has_a_clear_button_that_resets_the_search(explorer):
 
 
 def test_the_map_state_carries_the_filtered_layers_and_names_their_pca(explorer):
-    state = json.loads(ui.map_value(explorer.corpus, ["website"], []))
+    state = json.loads(explorer.world(["website"], []))
     paris, lyon = (
         [cell(PARIS), 70, "#ff0000", "fra_Latn", "website"],
         [cell(LYON), 40, "#000000", "fra_Latn", "website"],
     )
     assert state["cells"] == [paris, lyon]
     assert state["pca_label"] == "Website"
-    assert json.loads(ui.map_value(explorer.corpus))["pca_label"] == "all sentences"
+    assert json.loads(explorer.world())["pca_label"] == "all sentences"
 
 
 @pytest.mark.parametrize(
@@ -250,10 +252,10 @@ def test_surprise_with_no_place_in_the_filters_says_so(explorer):
 
 
 def test_the_map_names_its_resolution_and_counts_at_it(explorer):
-    state = json.loads(ui.map_value(explorer.corpus, resolution=COARSE))
+    state = json.loads(explorer.world(resolution=COARSE))
     assert state["resolution"] == COARSE
     assert sum(c[1] for c in state["cells"]) == 160
-    assert json.loads(ui.map_value(explorer.corpus))["resolution"] == 4
+    assert json.loads(explorer.world())["resolution"] == 4
 
 
 def test_a_coarse_cell_lists_the_sentences_inside_it(explorer):
@@ -263,7 +265,7 @@ def test_a_coarse_cell_lists_the_sentences_inside_it(explorer):
 
 
 def test_places_like_this_work_at_any_detail(explorer):
-    world, panel = explorer.similar(cell_at(PARIS, COARSE), [], [], COARSE)
+    world, panel = explorer.similar(cell_at(PARIS, COARSE), [], [], resolution=COARSE)
     assert json.loads(world)["resolution"] == COARSE
     assert "read alike" in panel
 
@@ -281,11 +283,11 @@ def test_the_zoom_sets_the_detail_when_it_is_automatic(explorer):
 
 
 def test_the_detail_choice_pins_a_size_and_redraws_at_once_or_leaves_it_to_the_zoom(explorer):
-    pinned = explorer.detail(str(COARSE), "", "", None, [], [])
+    pinned = explorer.detail(str(COARSE), "", "", None, K, [], [])
     resolution, auto, world, *_ = pinned
     assert (resolution, auto) == (COARSE, False)
     assert json.loads(world)["resolution"] == COARSE
-    resolution, auto, *redraw = explorer.detail(ui.AUTO, "", "", None, [], [])
+    resolution, auto, *redraw = explorer.detail(AUTO, "", "", None, K, [], [])
     assert auto is True
     assert all(isinstance(out, type(gr.skip())) for out in (resolution, *redraw))
 
@@ -293,6 +295,8 @@ def test_the_detail_choice_pins_a_size_and_redraws_at_once_or_leaves_it_to_the_z
 def test_the_page_offers_only_the_search_as_an_api(explorer):
     api = ui.blocks(explorer).get_api_info()
     assert list(api["named_endpoints"]) == ["/search"]
+    inputs = [p["parameter_name"] for p in api["named_endpoints"]["/search"]["parameters"]]
+    assert inputs == ["query", "other", "sources", "languages", "k"]
     assert api["unnamed_endpoints"] == {}
 
 
@@ -301,3 +305,19 @@ def test_the_method_names_the_judge_of_relevance(explorer):
     assert "[`LiquidAI/LFM2.5-2.6B`](https://huggingface.co/LiquidAI/LFM2.5-2.6B)" in method
     assert "Gemma" in method
     assert explorer.corpus.manifest["model"] in method
+
+
+def test_every_event_reaches_the_explorer_through_gradio_with_its_inputs_in_order(explorer):
+    demo = ui.blocks(explorer)
+
+    def panel_after(name: str, *inputs) -> str:
+        event = next(fn for fn in demo.fns.values() if fn.name == name)
+        return asyncio.run(demo.process_api(block_fn=event, inputs=list(inputs), state=None))["data"][1]
+
+    detail = explorer.corpus.resolution
+    matches = panel_after("search", "rhone", "", ["website"], ["fra_Latn"], detail, 10)
+    assert "2 closest sentences in 2 places" in matches
+    assert "Le Rhône" in matches
+    assert "Wheat fields" in panel_after("refresh", "rhone", "", None, detail, 10, ["wikipedia"], [])
+    assert "Wheat fields" in panel_after("surprise", detail, [], ["eng_Latn"])
+    assert panel_after("clear", detail, ["website"], []) == HINT

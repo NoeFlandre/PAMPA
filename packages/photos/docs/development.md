@@ -53,7 +53,7 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/maps.py`, `card.py`, `stac.py`, `verify.py` | maps, dataset card, its STAC Collection, checks on the Hub |
 | `src/pampa_photos/crosscheck.py` | the checks across the tables of a version, run before it is published |
 | `src/pampa_photos/explorer.py`, `attribution.py` | the sample of the explorer Space; licenses and credits of the photos shown |
-| `space/` | the [explorer Space](https://huggingface.co/spaces/NoeFlandre/PAMPA-Photos-Explorer): map, search, caption comparison (its own README) |
+| `space/` | the [explorer Space](https://huggingface.co/spaces/NoeFlandre/PAMPA-Photos-Explorer): map, search, caption comparison (its own README). `space/explorer_base/` holds links to what it shares with the Corpus Explorer, in `packages/common/shared/explorer_base/` |
 | `src/pampa_photos/shape.py` | the 360° check: `is_360` and its edge score in `flags/` |
 | `src/pampa_photos/cap.py` | density cap |
 | `scripts/g5k/` | job scripts: dispatcher, worker, site preparation, CPU steps; `caption-env/` (vLLM) |
