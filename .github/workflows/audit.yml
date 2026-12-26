@@ -1,6 +1,9 @@
 # Every night, compare the locked libraries of each package and Space with the public list of known security
 # flaws (`make audit`). Pull requests that change a lock run it too. A flaw we accept is listed with its reason
 # in the package's pyproject.toml, under [tool.uv.audit].
+# The `images` jobs do the same for the system packages of the container images: they build each image's `system`
+# stage and scan it with Grype. They fail on a serious flaw that has a fix, and list the milder ones. To fix one,
+# move APT_DAY forward in the Dockerfile. .github/grype.yaml lists what the scan leaves out, and why.
 name: Audit
 
 on:
@@ -10,6 +13,9 @@ on:
     paths:
       - packages/**/pyproject.toml
       - packages/**/uv.lock
+      - packages/*/Dockerfile
+      - .github/images.json
+      - .github/grype.yaml
       - .github/workflows/audit.yml
   workflow_dispatch:
 
@@ -33,3 +39,47 @@ jobs:
         with:
           version: "0.11.32"
       - run: make -C packages/${{ matrix.package }} audit
+
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: images
+        run: echo "images=$(jq -c . .github/images.json)" >> "$GITHUB_OUTPUT"
+
+  images:
+    name: image (${{ matrix.package }}, ${{ matrix.flavour }})
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.images) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the system packages of the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: packages
+          file: packages/${{ matrix.package }}/Dockerfile
+          target: system
+          build-args: ${{ matrix.build-args }}
+          load: true
+          tags: system:scan
+      - name: Known flaws that have a fix
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: system:scan
+          config: .github/grype.yaml
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
