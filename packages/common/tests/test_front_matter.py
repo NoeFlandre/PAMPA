@@ -1,5 +1,9 @@
 """``pampa_common.front_matter``: a card's YAML header in block style, without a YAML dependency."""
 
+import yaml
+from hypothesis import given
+from hypothesis import strategies as st
+
 from pampa_common import front_matter
 
 
@@ -39,7 +43,7 @@ def test_text_that_yaml_would_read_otherwise_is_quoted():
 
 
 def test_numbers_and_empty_lists():
-    assert front_matter.dump({"n": 3, "f": False, "tags": []}) == "n: 3\nf: false\ntags: []"
+    assert front_matter.dump({"rows": 3, "f": False, "tags": []}) == "rows: 3\nf: false\ntags: []"
 
 
 def test_nested_mapping():
@@ -54,3 +58,23 @@ def test_a_list_keeps_every_mapping():
 
 def test_quoted_text_keeps_its_accents_and_its_last_space():
     assert front_matter.dump({"a": "été: chaud", "b": "word "}) == 'a: "été: chaud"\nb: "word "'
+
+
+_TEXT = st.text(max_size=12) | st.sampled_from(["no", "a\n", "x: y", "- a", "<<", "\x85", "\u2028", "\ufeff"])
+_VALUES = st.recursive(
+    _TEXT | st.booleans() | st.integers(),
+    lambda inner: st.lists(inner, max_size=3) | st.dictionaries(_TEXT, inner, max_size=3),
+    max_leaves=6,
+).filter(lambda value: not _nested_lists(value))
+
+
+def _nested_lists(value: object) -> bool:
+    """A list directly in a list: no card has one."""
+    children = list(value.values()) if isinstance(value, dict) else value if isinstance(value, list) else []
+    in_list = isinstance(value, list) and any(isinstance(child, list) for child in children)
+    return in_list or any(map(_nested_lists, children))
+
+
+@given(st.dictionaries(_TEXT, _VALUES, min_size=1, max_size=3))
+def test_yaml_reads_back_any_keys_and_values(meta):
+    assert yaml.safe_load(front_matter.dump(meta)) == meta
