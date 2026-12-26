@@ -10,7 +10,7 @@ $(PACKAGES):
 	$(MAKE) -C packages/$@ check
 
 audit:  ## Known security flaws in every package's locked libraries (needs the network)
-	set -e; for package in $(PACKAGES); do $(MAKE) -C packages/$$package audit; done
+	failed=0; for package in $(PACKAGES); do $(MAKE) -C packages/$$package audit || failed=1; done; exit $$failed
 
 # Not part of `check`: a site that is down must not fail a pull request. The Readers workflow runs both every week.
 links:  ## Open every link of the website, the READMEs and the dataset cards (needs the network)
@@ -21,6 +21,7 @@ examples:  ## Run the code examples of the same pages, reading only first rows (
 
 workflows:  ## The CI scripts' tests; the packages' versions and job scripts agree; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
+	bash .github/scripts/test-changed-images.sh
 	bash .github/scripts/test-package-files.sh
 	bash .github/scripts/test-name-images.sh
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows

@@ -16,6 +16,7 @@
   {
     "package": "corpus",
     "flavour": "vllm",
+    "same_system_as": "label",
     "prefix": "vllm-",
     "image": "pampa-corpus",
     "build-args": "FLAVOUR=vllm\nEXTRAS=--extra vllm"

@@ -2,8 +2,9 @@
 # flaws (`make audit`). Pull requests that change a lock run it too. A flaw we accept is listed with its reason
 # in the package's pyproject.toml, under [tool.uv.audit].
 # The `images` jobs do the same for the system packages of the container images: they build each image's `system`
-# stage and scan it with Grype. They fail on a serious flaw that has a fix, and list the milder ones. To fix one,
-# move APT_DAY forward in the Dockerfile. .github/grype.yaml lists what the scan leaves out, and why.
+# stage and scan it with Grype. A pull request scans only the images whose Dockerfile it changes. They fail on a
+# serious flaw that has a fix, and list the milder ones. To fix one, move APT_DAY forward in the Dockerfile.
+# .github/grype.yaml lists what the scan leaves out, and why.
 name: Audit
 
 on:
@@ -23,44 +24,41 @@ permissions:
   contents: read
 
 jobs:
-  audit:
-    name: audit (${{ matrix.package }})
+  libraries:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [assessment, common, corpus, photos]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.32"
-      - run: make -C packages/${{ matrix.package }} audit
-
-  list:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       images: ${{ steps.images.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2  # a pull request is checked out merged into main: main is the first parent
       - id: images
-        run: echo "images=$(jq -c . .github/images.json)" >> "$GITHUB_OUTPUT"
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          files=(.github/images.json)  # every night and by hand: every image
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"  # alone, so that a failure stops the job
+            mapfile -t files <<< "$changed"
+          fi
+          echo "images=$(bash .github/scripts/changed-images.sh scan "${files[@]}")" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - run: make audit
 
   images:
     name: image (${{ matrix.package }}, ${{ matrix.flavour }})
-    needs: list
+    needs: libraries
+    if: ${{ !cancelled() && needs.libraries.outputs.images != '' && needs.libraries.outputs.images != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.list.outputs.images) }}
+        include: ${{ fromJSON(needs.libraries.outputs.images) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
