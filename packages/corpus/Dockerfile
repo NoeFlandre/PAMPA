@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Runtime images of the Grid'5000 jobs (scripts/g5k), pushed by CI (.github/workflows/image.yml) to
 # cr.hf.co/noeflandre/pampa-corpus, tagged with the commit they were built from. Three flavours, as the
 # label and vllm extras cannot share an environment with the others (see the conflicts in pyproject.toml):
@@ -10,18 +9,33 @@
 #   docker build --build-arg FLAVOUR=jobs --build-arg EXTRAS="--extra embed" -t pampa-corpus -f packages/corpus/Dockerfile packages   # from the repository root
 ARG FLAVOUR=jobs
 
-FROM ghcr.io/astral-sh/uv:0.11.32 AS uv
+FROM rust:1.100.1-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS rust
 
-FROM python:3.13-slim-trixie AS jobs-base
+FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
 
-FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS label-base
+FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS jobs-base
+
+FROM nvidia/cuda:12.9.1-devel-ubuntu24.04@sha256:020bc241a628776338f4d4053fed4c38f6f7f3d7eb5919fecb8de313bb8ba47c AS label-base
 ENV UV_PYTHON_INSTALL_DIR=/opt/python UV_PYTHON_PREFERENCE=only-managed CUDA_HOME=/usr/local/cuda \
     SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv uv python install 3.13
 
 FROM label-base AS vllm-base
 
-FROM ${FLAVOUR}-base AS base
+# The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
+# same versions. When the nightly Audit workflow reports a flaw with a fix, move the day forward.
+# The CUDA image's own list of NVIDIA packages keeps no past days: without it, the toolkit stays as it came.
+# osmium-tool (jobs): the polygons and headers of the Geofabrik extracts (pampa-corpus geofabrik-count, geofabrik-index).
+FROM ${FLAVOUR}-base AS system
+ARG FLAVOUR
+ARG APT_DAY=20261226T000000Z
+RUN rm -f /etc/apt/sources.list.d/cuda.list \
+    && echo "APT::Snapshot \"$APT_DAY\";" > /etc/apt/apt.conf.d/50snapshot \
+    && apt-get update && apt-get upgrade -y \
+    && { [ "$FLAVOUR" != jobs ] || apt-get install -y --no-install-recommends osmium-tool; } \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM system AS base
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH
@@ -40,13 +54,15 @@ RUN --mount=type=bind,source=corpus/pyproject.toml,target=pyproject.toml \
 # pkg-config) build the packages that have no wheel (outlines-core, cuda-tile).
 FROM base AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates curl libssl-dev pkg-config \
-    && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+        build-essential ca-certificates libssl-dev pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=lock /pylock.toml /pylock.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv venv /opt/venv \
-    && PATH="/root/.cargo/bin:$PATH" uv pip install --python /opt/venv -r /pylock.toml
+    --mount=from=rust,source=/usr/local/rustup,target=/usr/local/rustup \
+    --mount=from=rust,source=/usr/local/cargo,target=/usr/local/cargo,rw \
+    export RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH="/usr/local/cargo/bin:$PATH" \
+    && uv venv /opt/venv \
+    && uv pip install --python /opt/venv -r /pylock.toml
 
 # The package and packages/common, as wheels: a small layer of their own on each commit.
 FROM base AS wheel
@@ -59,9 +75,6 @@ RUN uv build --wheel --out-dir /dist common && uv build --wheel --out-dir /dist 
 
 FROM base AS runtime
 ARG FLAVOUR
-# osmium-tool (jobs): the polygons and headers of the Geofabrik extracts (pampa-corpus geofabrik-count, geofabrik-index).
-RUN [ "$FLAVOUR" != jobs ] || { apt-get update && apt-get install -y --no-install-recommends osmium-tool \
-    && rm -rf /var/lib/apt/lists/*; }
 COPY --from=deps /opt/venv /opt/venv
 RUN --mount=from=wheel,source=/dist,target=/dist uv pip install --python /opt/venv --no-deps /dist/*.whl
 # CTranslate2 (jobs) loads cuBLAS and cuDNN from the nvidia-* wheels.
