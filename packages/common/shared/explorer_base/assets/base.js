@@ -1,0 +1,194 @@
+// The world map of both explorers: a MapLibre dark basemap with deck.gl H3 hexagons on top. Runs as the
+// `js_on_load` of a gr.HTML component (`element`, `props`, `trigger` and `watch` come from Gradio), followed by
+// the app's own map.js, which calls `start` with what differs.
+//
+// `props.value` (JSON) carries the cells of the layers the filters keep, one row per cell: [cell, count, PCA
+// colour or null, ..., main source]; the PCA label; and the search, selection and comparison.
+//
+// The layer buttons colour the cells by density (log scale, additive blending: dense places glow), by PCA, by
+// source or by a layer of the app. On top: a search's matches, the places that read like the selected one, or a
+// comparison of two queries, each with a dot per cell so they show at world zoom; and the selected cell.
+// "Places like this" triggers `similar`. The app triggers `pick` on a click and `zoom` on a zoom.
+const { MapboxOverlay, H3HexagonLayer, ScatterplotLayer } = deck;
+const RAMP = [[14, 30, 18], [28, 62, 30], [52, 98, 40], [94, 146, 56], [156, 207, 106], [238, 244, 196]];
+const MATCH = [232, 194, 90];
+const ALIKE = [243, 235, 181];
+const FIRST = [156, 207, 106];
+const SECOND = [232, 194, 90];
+const GLOW = { blend: true, blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" };
+
+const box = element.querySelector(".gx-map");
+const OPENING_ZOOM = Number(box.dataset.zoom);
+const map = new maplibregl.Map({
+  container: box,
+  style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
+  center: [10, 28], zoom: OPENING_ZOOM, minZoom: 1, maxZoom: 9,
+  attributionControl: { compact: true }, renderWorldCopies: false,
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
+map.addControl(overlay);
+
+// What differs between the apps, given to `start`:
+//   sources  each source's name and colour, by its key in the cells
+//   unit     what a cell counts, in the singular
+//   density  what more of it is called, in the legend
+//   pca      the legend of the PCA layer, given the PCA label
+//   tooFew   why the PCA layer is off
+//   layers   the app's own layers, by name: `colour` of a cell given its alpha, `note` in its tooltip, `legend`
+let app;
+let layer = "density";
+let labels;
+let top = 1;
+let cells = [];
+let shown = {};  // the map's state: `props.value`, parsed once per redraw
+
+const share = (n) => Math.min(1, Math.log1p(n) / Math.log1p(top));
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const center = (cell) => h3.cellToLatLng(cell).reverse();
+
+function ramp(n) {
+  const x = share(n) * (RAMP.length - 1);
+  const i = Math.min(RAMP.length - 2, Math.floor(x));
+  return RAMP[i].map((a, j) => Math.round(a + (RAMP[i + 1][j] - a) * (x - i)));
+}
+
+function colour(d) {
+  const alpha = Math.round(110 + 145 * share(d[1]));
+  if (layer === "pca") return d[2] ? [...rgb(d[2]), 235] : [0, 0, 0, 0];
+  if (layer === "source") return [...app.sources[d.at(-1)][1], alpha];
+  if (app.layers[layer]) return app.layers[layer].colour(d, alpha);
+  return [...ramp(d[1]), alpha];
+}
+
+// The new state, its cells (the layers the filters keep), and the colour scale's top (the 99th percentile of
+// their counts). A layer button only re-renders the state it already has.
+function refreshState() {
+  try { shown = JSON.parse(props.value || "{}"); } catch { shown = {}; }
+  cells = shown.cells || [];
+  const sorted = cells.map((d) => d[1]).sort((a, b) => a - b);
+  top = sorted[Math.floor(sorted.length * 0.99)] || 1;
+}
+
+function tooltip({ object, layer: shown }) {
+  if (!object || !shown) return null;
+  const n = (v, unit) => `${v.toLocaleString()} ${unit}${v === 1 ? "" : "s"}`;
+  if (shown.id === "cells") {
+    const note = layer === "source" ? `mostly ${app.sources[object.at(-1)][0]}` : app.layers[layer]?.note(object);
+    return { text: n(object[1], app.unit) + (note ? ` · ${note}` : ""), className: "gx-tooltip" };
+  }
+  if (shown.id.startsWith("matches")) return { text: n(object[1], "match"), className: "gx-tooltip" };
+  return null;
+}
+
+// One overlay: hexagons, and a glowing dot on each so they show at world zoom.
+function overlayLayers(id, data, fill, radius) {
+  return [
+    new H3HexagonLayer({
+      id, data, beforeId: labels, getHexagon: (d) => d[0], getFillColor: fill, stroked: true,
+      getLineColor: [255, 255, 255, 120], lineWidthMinPixels: 1, extruded: false, pickable: true, parameters: GLOW,
+    }),
+    new ScatterplotLayer({
+      id: `${id}-dots`, data, getPosition: (d) => center(d[0]), getRadius: radius, radiusUnits: "pixels",
+      getFillColor: fill, stroked: true, getLineColor: [255, 255, 255, 200], lineWidthMinPixels: 1,
+      pickable: true, parameters: GLOW,
+    }),
+  ];
+}
+
+// PCA is offered when the filters keep two places to colour; otherwise its button is off and the map shows density.
+function offerPca() {
+  const off = !cells.some((d) => d[2]);
+  const button = element.querySelector('.gx-layers button[data-layer="pca"]');
+  button.disabled = off;
+  button.title = off ? app.tooFew : "";
+  if (off && layer === "pca") switchLayer("density");
+}
+
+function switchLayer(name) {
+  layer = name;
+  element.querySelectorAll(".gx-layers button").forEach((b) => b.classList.toggle("on", b.dataset.layer === name));
+}
+
+function render() {
+  offerPca();
+  const { matches = [], similar = [], compare = [], selected } = shown;
+  const busy = matches.length + similar.length + compare.length > 0;
+  const most = matches.reduce((m, d) => Math.max(m, d[1]), 1);
+  const widest = compare.reduce((m, d) => Math.max(m, Math.abs(d[1])), 1e-6);
+  const lean = (d) => [...(d[1] >= 0 ? FIRST : SECOND), Math.round(80 + 175 * Math.abs(d[1]) / widest)];
+  overlay.setProps({
+    getTooltip: tooltip,
+    layers: [
+      new H3HexagonLayer({
+        id: "cells", data: cells, beforeId: labels, getHexagon: (d) => d[0], getFillColor: colour,
+        stroked: false, extruded: false, pickable: true, opacity: busy ? 0.25 : 0.9,
+        parameters: layer === "density" ? GLOW : {}, updateTriggers: { getFillColor: layer },
+      }),
+      ...overlayLayers("matches", matches, (d) => [...MATCH, Math.round(110 + 145 * Math.sqrt(d[1] / most))],
+        (d) => 3 + 7 * Math.sqrt(d[1] / most)),
+      ...overlayLayers("similar", similar, (d) => [...ALIKE, Math.round(60 + 195 * Math.max(0, d[1]))], 5),
+      ...overlayLayers("compare", compare, lean, (d) => 3 + 6 * Math.abs(d[1]) / widest),
+      new H3HexagonLayer({
+        id: "selected", data: selected ? [[selected]] : [], getHexagon: (d) => d[0], filled: false, stroked: true,
+        extruded: false, getLineColor: [255, 255, 255, 255], lineWidthMinPixels: 2.5,
+      }),
+    ],
+  });
+  element.querySelector(".gx-alike").hidden = !selected || compare.length > 0;
+  legend(matches.length > 0, similar.length > 0, compare.length > 0, shown.pca_label);
+}
+
+function swatch(colour, text, round) {
+  return `<span class="gx-swatch${round ? " gx-round" : ""}" style="background: rgb(${colour.join(",")})"></span>` +
+    `<span>${text}</span>`;
+}
+
+function legend(matches, similar, compare, pcaLabel) {
+  const parts = {
+    density: `<span class="gx-ramp"></span><span>fewer → more ${app.density}</span>`,
+    pca: `<span>${app.pca(pcaLabel)}</span>`,
+    source: Object.values(app.sources).map(([text, colour]) => swatch(colour, text)).join(""),
+  };
+  let html = parts[layer] ?? app.layers[layer].legend();
+  if (matches) html += swatch(MATCH, "search matches", true);
+  if (similar) html += swatch(ALIKE, "places alike", true);
+  if (compare) html += swatch(FIRST, "first query", true) + swatch(SECOND, "second query", true);
+  element.querySelector(".gx-legend").innerHTML = html;
+}
+
+// Moves to a surprise place, or to the matches of a new search when the visitor would see none of them.
+function focus() {
+  const { focus: move, selected, matches = [], compare = [] } = shown;
+  if (!move) return;
+  if (selected) map.flyTo({ center: center(selected), zoom: Math.max(map.getZoom(), 5), speed: 1.4 });
+  else showMatches([...matches, ...compare].map((d) => center(d[0])));
+}
+
+// Zooms out over the first match, unless a match is in view already.
+function showMatches(places) {
+  const view = map.getBounds();
+  if (!places.length || places.some((place) => view.contains(place))) return;
+  map.flyTo({ center: places[0], zoom: Math.min(map.getZoom(), OPENING_ZOOM), speed: 1.4 });
+}
+
+element.querySelectorAll(".gx-layers button").forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.disabled) return;
+    switchLayer(button.dataset.layer);
+    render();
+  });
+});
+element.querySelector(".gx-alike").addEventListener("click", () => trigger("similar", { cell: shown.selected }));
+
+// Draws the map for `differences` (see `app`), once it has loaded and at every new state.
+function start(differences) {
+  app = { layers: {}, ...differences };
+  map.on("load", () => {
+    labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+    refreshState();
+    render();
+    focus();
+  });
+  watch("value", () => { refreshState(); render(); focus(); });
+}
