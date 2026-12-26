@@ -15,6 +15,7 @@
 
 /* Filters: sources as pills, beside the language picker and the number of matches. */
 #gx-filters { align-items: stretch; gap: 0.75rem; }
+#gx-filters .form > :last-child { min-width: 210px !important; }  /* the slider, with its two ends */
 #gx-sources .wrap { gap: 0.4rem; }
 #gx-sources label {
   border-radius: 999px !important; border: 1px solid #232a36 !important; background: #0b0e14 !important;
@@ -47,8 +48,13 @@
   background-repeat: no-repeat !important; background-position: center !important;
 }
 
+/* The credits of the basemap, under the legend: MapLibre's are dark on white, and the page's text is light. */
+#gx-world .maplibregl-ctrl-attrib { background: rgba(11, 14, 20, 0.82); color: #b9bfcc; font-size: 0.7rem; }
+#gx-world .maplibregl-ctrl-attrib a { color: #b9bfcc; }
+#gx-world .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
 .gx-legend {
-  position: absolute; left: 12px; bottom: 12px; right: 60px; display: flex; flex-wrap: wrap; align-items: center;
+  position: absolute; left: 12px; bottom: 44px; right: 60px; display: flex; flex-wrap: wrap; align-items: center;
   gap: 0.35rem 0.45rem; width: fit-content; padding: 0.35rem 0.7rem; border-radius: 14px;
   background: rgba(11, 14, 20, 0.82); border: 1px solid #232a36; font-size: 0.75rem; color: #b9bfcc;
   pointer-events: none;
@@ -66,7 +72,7 @@
   background: rgba(11, 14, 20, 0.85); border: 1px solid #232a36;
 }
 .gx-layers button, .gx-alike {
-  border: 0; border-radius: 999px; padding: 0.3rem 0.8rem; font: 600 0.8rem Inter, system-ui, sans-serif;
+  margin: 0 !important; border: 0; border-radius: 999px; padding: 0.3rem 0.8rem; font: 600 0.8rem Inter, system-ui, sans-serif;
   color: #b9bfcc; background: transparent; cursor: pointer;
 }
 .gx-layers button:hover { color: #e6e8ee; }
@@ -91,7 +97,7 @@
 .gx-en { margin: 0.35rem 0 0; color: #b9bfcc; font-style: italic; line-height: 1.4; }
 .gx-card footer { margin-top: 0.5rem; font-size: 0.8rem; color: #8b93a4; }
 .gx-card a { color: #9ccf6a; }
-.gx-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.gx-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
 .gx-first { color: #9ccf6a; }
 .gx-second { color: #e8c25a; }
 .gx-score {
@@ -100,4 +106,15 @@
 }
 .gx-badge { border-radius: 999px; padding: 0.05rem 0.5rem; font-weight: 600; color: #0b0e14; }
 
-@media (max-width: 900px) { #gx-world .gx-map { height: 420px; } }
+/* Phones and narrow windows: one thing under the other, each as wide as the screen. */
+@media (max-width: 900px) {
+  #gx-world .gx-map { height: 420px; }
+  #gx-main, #gx-search, #gx-search .form, #gx-filters .form { flex-direction: column; }
+  #gx-main > *, #gx-search > *, #gx-search .form > *, #gx-filters .form > * { width: 100% !important; min-width: 0 !important; flex: 0 0 auto !important; }
+  #gx-hero h1 { font-size: 1.5rem; }
+  #gx-chips { flex-wrap: nowrap; overflow-x: auto; }  /* one line, swiped sideways */
+  #gx-chips .gx-try-box { width: auto !important; }
+  .gx-alike { top: 56px; left: 12px; right: auto; }  /* under the layer buttons: there is no room beside them */
+  .gx-legend { bottom: 56px; }
+  .gx-columns { grid-template-columns: minmax(0, 1fr); }
+}

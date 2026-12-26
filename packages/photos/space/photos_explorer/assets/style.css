@@ -14,3 +14,10 @@
 .gx-thumb { width: 144px; height: 108px; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
 .gx-model { color: #9ccf6a; font-weight: 600; margin-right: 0.3rem; }
 .gx-photo .gx-text { padding-right: 2.5rem; font-size: 0.92rem; }
+
+@media (max-width: 900px) {
+  .gx-photo { flex-direction: column; }
+  .gx-photo > div { width: 100%; }
+  .gx-thumb { width: 100%; height: auto; max-height: 220px; }
+  .gx-photo .gx-score { background: rgba(11, 14, 20, 0.82); border-radius: 999px; padding: 0.1rem 0.5rem; }
+}
