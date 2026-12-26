@@ -30,10 +30,11 @@ const SOURCES = {
 const GLOW = { blend: true, blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" };
 
 const box = element.querySelector(".gx-map");
+const OPENING_ZOOM = Number(box.dataset.zoom);
 const map = new maplibregl.Map({
   container: box,
   style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  center: [10, 28], zoom: Number(box.dataset.zoom), minZoom: 1, maxZoom: 9,
+  center: [10, 28], zoom: OPENING_ZOOM, minZoom: 1, maxZoom: 9,
   attributionControl: { compact: true }, renderWorldCopies: false,
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
@@ -172,9 +173,19 @@ function legend(matches, similar, compare, pcaLabel) {
   element.querySelector(".gx-legend").innerHTML = html;
 }
 
+// Moves to a surprise place, or to the matches of a new search when the visitor would see none of them.
 function focus() {
-  const { focus: cell } = state();
-  if (cell) map.flyTo({ center: center(cell), zoom: Math.max(map.getZoom(), 5), speed: 1.4 });
+  const { focus: move, selected, matches = [], compare = [] } = state();
+  if (!move) return;
+  if (selected) map.flyTo({ center: center(selected), zoom: Math.max(map.getZoom(), 5), speed: 1.4 });
+  else showMatches([...matches, ...compare].map((d) => center(d[0])));
+}
+
+// Zooms out over the first match, unless a match is in view already.
+function showMatches(places) {
+  const view = map.getBounds();
+  if (!places.length || places.some((place) => view.contains(place))) return;
+  map.flyTo({ center: places[0], zoom: Math.min(map.getZoom(), OPENING_ZOOM), speed: 1.4 });
 }
 
 element.querySelectorAll(".gx-layers button").forEach((button) => {
