@@ -121,8 +121,11 @@ def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:  # pragma
 @app.command("root-files", help="Write the root CITATION.cff and STAC Collection into a download")
 def _root_files(
     snapshot: Snapshot, version: Annotated[str, typer.Option(help="The dataset version, as v2.2")]
-) -> None:  # pragma: no cover
-    folders = [*snapshot.glob(f"*/sentences/*/*/{PREDICTIONS}"), *snapshot.glob(f"*/photos/*/{PREDICTIONS}")]
+) -> None:
+    folders = [
+        *snapshot.glob(f"*/sentences/*/*/{LLM_PREDICTIONS}"),
+        *snapshot.glob(f"*/photos/*/{LLM_PREDICTIONS}"),
+    ]
     points = pl.concat([pl.scan_parquet(path).select("lat", "lon") for path in folders])
     for path in root_files.write(snapshot, points, version):
         say(str(path))
