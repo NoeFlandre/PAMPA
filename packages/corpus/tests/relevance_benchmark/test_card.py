@@ -1,4 +1,6 @@
+import os
 import re
+from pathlib import Path
 
 import polars as pl
 
@@ -27,13 +29,17 @@ def _folder(tmp_path):
     return tmp_path
 
 
-def test_the_card_fills_every_placeholder(tmp_path):
+SNAPSHOT = Path(__file__).parents[1] / "data" / "relevance_card_snapshot.md"
+
+
+def test_the_card_fills_every_placeholder_as_the_snapshot(tmp_path):
+    """Every table and number of the card. Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change."""
     path = card.write(_folder(tmp_path))
     assert path == tmp_path / "README.md"
     text = path.read_text()
-    runs = pl.read_parquet(tmp_path / "runs.parquet")
-    assert card.results_table(runs) in text
-    assert card.thresholds_table(runs) in text
+    if os.environ.get("UPDATE_SNAPSHOTS"):
+        SNAPSHOT.write_text(text)
+    assert text == SNAPSHOT.read_text()
     assert set(re.findall(r"\{[a-z_]+\}", text)) == {"{base}"}  # the example's f-strings
     assert "| `runs.parquet` | run | 3 |" in text
     assert "(`thresholds`, 1,200 rows)" in text
