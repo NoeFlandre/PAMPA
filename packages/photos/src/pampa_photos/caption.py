@@ -246,8 +246,8 @@ def caption_images(captioner: Captioner, photos: list[Photo], settings: Settings
 
 
 def prepare(table: pa.Table) -> list[Photo]:
-    """The decoded photos of one photo shard that have an image."""
-    return [(p, i, embed.decode(data)) for p, i, data in embed.ok_photos(table)]
+    """The decoded photos of one photo shard that have a readable image."""
+    return embed.readable_photos(embed.ok_photos(table))
 
 
 def caption_batch(captioner: Captioner, batch: Batch, settings: Settings) -> list[pa.Table]:

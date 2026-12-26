@@ -1,14 +1,19 @@
 import io
 import re
+import struct
+import zlib
 
 import numpy as np
 import pyarrow.parquet as pq
+import pytest
 from fakes import FakeHub
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from pampa_common.layout import read_provenance
 from PIL import Image, ImageFile
 from tables import photo_table, put
 
-from pampa_photos import embed, shards
+from pampa_photos import caption, embed, landscape_mosaic, shape, shards
 
 
 def _jpeg(color=(10, 20, 30)) -> bytes:
@@ -67,11 +72,6 @@ def test_ok_photos_keeps_only_ok_rows_that_have_an_image():
     assert embed.ok_photos(table) == [("flickr", "1", jpeg)]
 
 
-def test_ok_photos_skips_bytes_that_are_not_an_image():
-    table = photo_table([("flickr", "1", "ok", _jpeg()), ("flickr", "2", "ok", b"not an image")])
-    assert [(p, i) for p, i, _ in embed.ok_photos(table)] == [("flickr", "1")]
-
-
 def test_embed_table_has_one_unit_vector_per_stored_image():
     table = photo_table(
         [
@@ -127,8 +127,8 @@ def test_run_embeds_only_the_shards_without_an_embedding_file(tmp_path, hub_root
 
 def test_features_are_32_bit_floats_with_or_without_photos():
     photos = [("flickr", "1", _jpeg())]
-    assert embed.encode_photos(FakeEncoder(), photos).dtype == np.float32
-    assert embed.encode_photos(FakeEncoder(), []).dtype == np.float32
+    assert embed.encode_photos(FakeEncoder(), photos)[1].dtype == np.float32
+    assert embed.encode_photos(FakeEncoder(), [])[1].dtype == np.float32
 
 
 def test_run_takes_the_first_shard_first_and_says_what_it_embedded(tmp_path, hub_root, capsys):
@@ -209,3 +209,64 @@ def test_run_reverse_takes_the_last_shard_first(tmp_path, hub_root):
 def test_the_image_model_is_pinned_to_a_commit():
     # The embeddings and landscape scores come from this exact revision of the model, not whatever is on main.
     assert re.fullmatch(r"[0-9a-f]{40}", embed.REVISION)
+
+
+def _bomb() -> bytes:
+    """A PNG whose header claims 30,000 x 15,000 pixels, more than PIL agrees to open."""
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 4)).save(buf, format="PNG")
+    png = bytearray(buf.getvalue())
+    png[16:24] = struct.pack(">II", 30_000, 15_000)
+    png[29:33] = struct.pack(">I", zlib.crc32(png[12:29]))
+    return bytes(png)
+
+
+def _undecodable() -> bytes:
+    """A WebP whose header is whole and whose pixels are not."""
+    buf = io.BytesIO()
+    Image.linear_gradient("L").resize((64, 32)).convert("RGB").save(buf, format="WEBP")
+    webp = bytearray(buf.getvalue())
+    webp[40:] = b"\xff" * (len(webp) - 40)
+    return bytes(webp)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [_bomb(), _undecodable(), b"", b"not an image", b"\x89PNG\r\n\x1a\n"],
+    ids=["bomb", "undecodable", "empty", "text", "cut"],
+)
+def test_one_broken_photo_does_not_stop_its_shard(data):
+    table = photo_table([("flickr", "1", "ok", data), ("flickr", "2", "ok", _jpeg())])
+    assert embed.embed_table(FakeEncoder(), table)["photo_id"].to_pylist() == ["2"]
+    assert [(p, i) for p, i, _ in caption.prepare(table)] == [("flickr", "2")]
+    assert landscape_mosaic._tile(data) is None
+    assert shape.edge_score(data) is None
+
+
+def test_a_shard_of_broken_photos_has_an_empty_embedding_table():
+    encoder = FakeEncoder()
+    assert embed.embed_table(encoder, photo_table([("flickr", "1", "ok", _bomb())])).num_rows == 0
+    assert encoder.batches == []
+
+
+def _damaged(data: bytes, cut: int, flips: list[tuple[int, int]]) -> bytes:
+    damaged = bytearray(data[: cut % len(data) + 1])
+    for at, value in flips:
+        damaged[at % len(damaged)] = value
+    return bytes(damaged)
+
+
+@pytest.mark.filterwarnings("ignore")  # PIL warns about odd files and goes on
+@settings(deadline=None)
+@given(
+    st.sampled_from(["JPEG", "PNG", "WEBP", "GIF", "TIFF", "BMP", "PPM"]),
+    st.integers(0, 10_000),
+    st.lists(st.tuples(st.integers(0, 200), st.integers(0, 255)), max_size=6),
+)
+def test_any_damaged_image_is_decoded_or_left_out(kind, cut, flips):
+    buf = io.BytesIO()
+    Image.linear_gradient("L").resize((32, 16)).convert("RGB").save(buf, format=kind)
+    data = _damaged(buf.getvalue(), cut, flips)
+    image = embed.readable(data)
+    assert image is None or image.mode == "RGB"
+    assert shape.dimensions(data) is None or min(shape.dimensions(data) or ()) > 0

@@ -21,13 +21,14 @@ from typing import TYPE_CHECKING, Protocol
 import numpy as np
 import pyarrow as pa
 from pampa_common.log import say
-from PIL import Image, ImageFile, UnidentifiedImageError
+from PIL import Image, ImageFile
 
 from pampa_photos import hub, shards
 from pampa_photos.config import work_root
 from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
     from pampa_photos.hub import HubApi, HubFs
@@ -92,23 +93,26 @@ def decode(image: bytes) -> Image.Image:
     return Image.open(io.BytesIO(image)).convert("RGB")
 
 
+# What PIL raises on bytes it cannot read: a broken header or pixels, or a size no photo has.
+UNREADABLE = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
+
+
+def readable(image: bytes) -> Image.Image | None:
+    """The photo as an RGB image, or None when its bytes cannot be read: it must not stop a job."""
+    try:
+        return decode(image)
+    except UNREADABLE:
+        return None
+
+
 def normalise(features: np.ndarray) -> np.ndarray:
     """Each row scaled to unit length (a zero row stays zero)."""
     norms = np.linalg.norm(features, axis=1, keepdims=True)
     return features / np.clip(norms, 1e-12, None)
 
 
-def is_image(image: bytes) -> bool:
-    """Whether PIL identifies the bytes as an image: only the header is read, so a cut-short photo counts."""
-    try:
-        Image.open(io.BytesIO(image)).close()
-    except UnidentifiedImageError:
-        return False
-    return True
-
-
 def ok_photos(table: pa.Table) -> list[tuple[str, str, bytes]]:
-    """(platform, photo_id, image bytes) of the photos of a shard that have an image and are images."""
+    """(platform, photo_id, image bytes) of the photos of a shard that have an image."""
     images = table["image"].to_pylist()
     return [
         (p, i, image["bytes"])
@@ -119,33 +123,44 @@ def ok_photos(table: pa.Table) -> list[tuple[str, str, bytes]]:
             images,
             strict=True,
         )
-        if s == "ok" and image is not None and is_image(image["bytes"])
+        if s == "ok" and image is not None
     ]
 
 
-def encode_photos(encoder: Encoder, photos: list[tuple[str, str, bytes]]) -> np.ndarray:
-    """Unit-length features of the photos, computed BATCH images at a time. Shape (len(photos), DIM).
+def readable_photos(
+    photos: list[tuple[str, str, bytes]], each: Callable[..., Iterable[Image.Image | None]] = map
+) -> list[tuple[str, str, Image.Image]]:
+    """(platform, photo_id, image) of the readable photos, decoded with ``each``, such as a pool's ``map``."""
+    images = each(readable, [data for _, _, data in photos])
+    return [(p, i, image) for (p, i, _), image in zip(photos, images, strict=True) if image is not None]
 
-    The images of a batch are decoded in parallel threads; the features are the same as decoding one by one.
+
+def encode_photos(
+    encoder: Encoder, photos: list[tuple[str, str, bytes]]
+) -> tuple[list[tuple[str, str]], np.ndarray]:
+    """(platform, photo_id) of the readable photos and their unit-length features, shape (photos, DIM).
+
+    The features are computed at most BATCH images at a time. The images of a batch are decoded in parallel
+    threads, and the features are the same as decoding one by one.
     """
-    if not photos:
-        return np.zeros((0, DIM), dtype=np.float32)
-    batches = []
+    keys: list[tuple[str, str]] = []
+    batches = [np.zeros((0, DIM), dtype=np.float32)]
     with ThreadPoolExecutor(max_workers=DECODE_WORKERS) as pool:
         for start in range(0, len(photos), BATCH):
-            images = list(pool.map(decode, [data for _, _, data in photos[start : start + BATCH]]))
-            batches.append(normalise(encoder(images).astype(np.float32)))
-    return np.concatenate(batches)
+            batch = readable_photos(photos[start : start + BATCH], pool.map)
+            if batch:
+                keys += [(platform, i) for platform, i, _ in batch]
+                batches.append(normalise(encoder([image for *_, image in batch]).astype(np.float32)))
+    return keys, np.concatenate(batches)
 
 
 def embed_table(encoder: Encoder, table: pa.Table) -> pa.Table:
-    """The embedding table of one photo shard, with one row per photo that has an image."""
-    photos = ok_photos(table)
-    vectors = encode_photos(encoder, photos)
+    """The embedding table of one photo shard, with one row per photo that has a readable image."""
+    keys, vectors = encode_photos(encoder, ok_photos(table))
     embedding = pa.FixedSizeListArray.from_arrays(pa.array(vectors.ravel(), pa.float32()), DIM)
     columns = {
-        "platform": [p for p, _, _ in photos],
-        "photo_id": [i for _, i, _ in photos],
+        "platform": [p for p, _ in keys],
+        "photo_id": [i for _, i in keys],
         VECTOR: embedding,
     }
     return stamped(pa.table(columns, schema=SCHEMA), model=MODEL, model_revision=REVISION)
