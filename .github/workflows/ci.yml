@@ -1,7 +1,12 @@
-# The checks of every package a change touches (see .github/scripts/changed-packages.sh): `make check` on each
-# supported Python, the package build, the hero drawings and the report figures' scripts. The `check` job at the
-# end passes only if every other job passed or had nothing to check: it is the one required status check.
-# Heavy jobs (labelling, embedding, publishing) run on Grid'5000, never here.
+# The checks of every package a change touches: `make check` on each supported Python and the package build, one
+# job per package. The `repository` job checks what belongs to no package. GitHub runs 20 jobs of the account at
+# once, so few jobs that do more finish sooner than many small ones.
+#
+# On a pull request, a package runs only if the change can affect it (.github/scripts/packages-of.sh). On main,
+# everything runs after each merge, so a wrong rule cannot hide a failure for long.
+#
+# The `check` job at the end passes only if every other job passed or had nothing to check: it is the one required
+# status check. Heavy jobs (labelling, embedding, publishing) run on Grid'5000, never here.
 name: CI
 
 on:
@@ -12,8 +17,9 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the push before. Each merge to main keeps its own run.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,43 +28,42 @@ jobs:
     timeout-minutes: 5
     outputs:
       packages: ${{ steps.packages.outputs.packages }}
-      tests: ${{ steps.packages.outputs.tests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2  # a pull request is checked out merged into main: main is the first parent
       - id: packages
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
           bash .github/scripts/test-changed-packages.sh
-          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            mapfile -t files < <(git diff --name-only "$BASE" HEAD)
+          if [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"  # alone, so that a failure stops the job
+            mapfile -t files <<< "$changed"
+            packages="$(bash .github/scripts/changed-packages.sh "${files[@]}")"
           else
-            files=(.github)  # a new branch or a forced push: check everything
+            packages='["assessment","common","corpus","photos"]'
           fi
-          packages="$(bash .github/scripts/changed-packages.sh "${files[@]}")"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          # common supports Python 3.11+, the others 3.13+.
-          echo "tests=$(jq -c '[.[] | . as $p | (if $p == "common" then ["3.11","3.12","3.13","3.14"] else ["3.13","3.14"] end)[] | {package: $p, python: .}]' <<< "$packages")" >> "$GITHUB_OUTPUT"
           echo "Packages to check: $packages" >> "$GITHUB_STEP_SUMMARY"
 
-  test:
-    name: make check (${{ matrix.package }}, Python ${{ matrix.python }})
+  package:
+    name: package (${{ matrix.package }})
     needs: changes
-    if: needs.changes.outputs.tests != '[]'
+    if: needs.changes.outputs.packages != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.tests) }}
+        package: ${{ fromJSON(needs.changes.outputs.packages) }}
     defaults:
       run:
         working-directory: packages/${{ matrix.package }}
     env:
-      UV_PYTHON: ${{ matrix.python }}
+      UV_PYTHON: "3.13"
+      MAKEFLAGS: --jobs=4 --output-sync=target  # the runners have 4 processors
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,20 +80,35 @@ jobs:
       - run: make check
       - name: Coverage summary
         run: uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: The wheel builds, installs and imports
+        if: ${{ !cancelled() }}
+        env:
+          MODULE: pampa_${{ matrix.package }}
+        run: |
+          uv build --out-dir dist
+          uv venv /tmp/wheel
+          uv pip install --python /tmp/wheel --no-deps dist/*.whl
+          /tmp/wheel/bin/python -c "import $MODULE"
+      # Only the types and the tests depend on the Python version. Main runs the rest again all the same.
+      - name: The other supported Pythons
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONS: ${{ matrix.package == 'common' && '3.11 3.12 3.14' || '3.14' }}
+          TARGETS: ${{ github.event_name == 'push' && 'check' || 'type crap' }}  # crap runs the tests
+        run: |
+          failed=0
+          for python in $PYTHONS; do
+            export UV_PYTHON="$python"
+            echo "Python $python: make $TARGETS"
+            # shellcheck disable=SC2086  # TARGETS is a list
+            { uv sync --locked && make $TARGETS; } ||
+              { echo "::error::make $TARGETS fails on Python $python"; failed=1; }
+          done
+          exit "$failed"
 
-  build:
-    name: build (${{ matrix.package }})
-    needs: changes
-    if: needs.changes.outputs.packages != '[]'
+  repository:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.changes.outputs.packages) }}
-    defaults:
-      run:
-        working-directory: packages/${{ matrix.package }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,65 +117,26 @@ jobs:
         with:
           version: "0.11.32"
           enable-cache: true
-          cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
-      - run: uv build --out-dir dist
-      - name: The wheel installs and imports
-        env:
-          MODULE: ${{ fromJSON('{"assessment":"pampa_assessment","common":"pampa_common","corpus":"pampa_corpus","photos":"pampa_photos"}')[matrix.package] }}
-        run: |
-          uv venv /tmp/wheel
-          uv pip install --python /tmp/wheel --no-deps dist/*.whl
-          /tmp/wheel/bin/python -c "import $MODULE"
-
-  hero:
-    name: hero drawings
-    needs: changes
-    if: needs.changes.outputs.packages != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: packages/common/tools/hero
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+          cache-dependency-glob: |
+            packages/common/uv.lock
+            packages/corpus/uv.lock
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: packages/common/tools/hero/package-lock.json
-      - run: npm ci
-      - run: npm test
-
-  figures:
-    name: report figures
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.32"
-      - run: make figures
-
-  workflows:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.11.32"
       - run: make workflows
+      - name: The report's figures
+        if: ${{ !cancelled() }}
+        run: make figures
+      - name: The hero drawings of the dataset cards
+        if: ${{ !cancelled() }}
+        working-directory: packages/common/tools/hero
+        run: npm ci && npm test
 
   check:
     if: always()
-    needs: [changes, test, build, hero, figures, workflows]
+    needs: [changes, package, repository]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed or had nothing to check
