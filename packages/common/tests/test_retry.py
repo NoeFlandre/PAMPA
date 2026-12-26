@@ -1,5 +1,6 @@
 """``pampa_common.retry``: which failures are waited out, how long, and how often."""
 
+from http.client import IncompleteRead
 from urllib.error import URLError
 
 import pytest
@@ -140,7 +141,6 @@ def test_the_server_sets_the_wait_when_it_says_so():
         (HttpError(429, rate_limit='"api";r=12;t=55'), 1.0),  # another limit refused the request
         (HttpError(503, rate_limit='"api";r=0;t=55'), 1.0),
         (HttpError(429, retry_after="17", rate_limit='"api";r=0;t=55'), 17.0),
-        (HttpError(429, retry_after="Wed, 21 Oct 2026 07:28:00 GMT"), 1.0),
     ],
 )
 def test_a_rate_limit_is_waited_out_until_it_resets(error, wait):
@@ -205,3 +205,34 @@ def test_pacer_spaces_the_calls_of_one_process():
     for _ in range(3):
         pacer.wait()
     assert slept == [0.4, 0.4]
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"),
+    [
+        ("soon", 2.0),
+        ("", 2.0),
+        ("nan", 2.0),
+        ("-5", 0.0),
+        ("inf", retry.MAX_WAIT_S),
+        ("Thu, 01 Jan 1970 00:01:30 GMT", 90.0),
+        ("Thu, 01 Jan 1970 00:01:30 -0000", 90.0),
+    ],
+)
+def test_a_retry_after_that_is_a_date_or_unreadable_still_gives_a_wait(monkeypatch, retry_after, wait):
+    monkeypatch.setattr(retry.time, "time", lambda: 0.0)
+    slept: list[float] = []
+    call = Failing(HttpError(429, retry_after=retry_after))
+    assert retry.retry(call, sleep=slept.append, first_s=2.0) == "ok"
+    assert slept == [wait]
+
+
+@given(st.text())
+def test_no_retry_after_header_stops_the_retry(retry_after):
+    slept: list[float] = []
+    assert retry.retry(Failing(HttpError(429, retry_after=retry_after)), sleep=slept.append) == "ok"
+    assert 0 <= slept[0] <= retry.MAX_WAIT_S
+
+
+def test_an_answer_cut_short_is_transient():
+    assert retry.transient(IncompleteRead(b"half", 10))

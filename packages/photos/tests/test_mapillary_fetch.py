@@ -2,6 +2,7 @@ import io
 import json
 import urllib.error
 from email.message import Message
+from http.client import BadStatusLine, IncompleteRead
 from urllib.parse import parse_qsl
 
 import polars as pl
@@ -370,3 +371,23 @@ def test_run_numbers_its_shards_after_the_stored_ones_and_places_each_photo(tmp_
     assert tables[2].select(["country", "continent"]).to_pylist() == [
         {"country": "Squareland", "continent": "Asia"}
     ]
+
+
+@pytest.mark.parametrize("error", [IncompleteRead(b"half", 10), ConnectionResetError(), BadStatusLine("x")])
+def test_fetch_photo_retries_a_dropped_or_cut_answer_then_leaves_it_for_later(monkeypatch, error):
+    calls = []
+
+    def dropped(url):
+        calls.append(url)
+        raise error
+
+    monkeypatch.setattr(fetch, "graph_thumb_url", lambda token, pid: "https://cdn/x.jpg")
+    monkeypatch.setattr(fetch, "image_bytes", dropped)
+    assert fetch.fetch_photo("tok", "1", UNPACED, sleep=_no_wait) is None
+    assert len(calls) == fetch.RETRIES
+
+
+@pytest.mark.parametrize("answer", [b"null", b"[]", b"{}", b"{", b"\xff"])
+def test_fetch_photo_leaves_a_broken_graph_answer_for_later(monkeypatch, answer):
+    monkeypatch.setattr(fetch.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(answer))
+    assert fetch.fetch_photo("tok", "1", UNPACED, sleep=_no_wait) is None
