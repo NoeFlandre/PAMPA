@@ -9,7 +9,7 @@ from fake_hub import CUT, serve
 from pampa_common import card_check as module
 from pampa_common.card_check import Config, column_tables, patterns, snippets, table_files, types, unmatched
 from pampa_common.skeleton import skeleton
-from pampa_common.tables import WITH_TYPE, Column, Dataset, Field, Table, card_table
+from pampa_common.tables import Column, Dataset, Field, Table
 
 CARD = """---
 configs:
@@ -70,7 +70,13 @@ DATASET = Dataset(
         Table("all", ("data/*/*.parquet",), "One row per sentence", (ROW, PLACE)),
         Table("labels", ("labels/*.parquet",), "One row per label", (ROW, DECISION)),
     ),
-    (card_table((ROW, PLACE), WITH_TYPE), card_table((DECISION,), ("column", "meaning"))),
+    (
+        (
+            "| Field | Type | Description |\n|---|---|---|\n"
+            "| `id` | string | the row |\n| `lat`, `lon` | float | where (`way/1`) |"
+        ),
+        "| column | meaning |\n|---|---|\n| `decision` | `yes` or `no` |",
+    ),
 )
 
 

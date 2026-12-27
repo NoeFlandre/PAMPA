@@ -659,6 +659,7 @@ def test_a_table_that_does_not_say_which_code_made_it_is_refused_before_it_is_se
         "data/new.parquet: it does not say which code made it. Write it with pampa_common.parquet",
         "data/changed.parquet: it does not say which code made it. Write it with pampa_common.parquet",
     ]
+    assert refused.value.do == "Fix what each line says, then run the command again."
     assert fake.messages(DATA) == []
     hub.Hub().create_commit("me/data", adds[:2], commit_message="Two")
     assert fake.messages(DATA) == ["Two"]
@@ -680,6 +681,22 @@ def test_an_older_table_sent_again_as_it_is_passes_and_a_space_is_free(fake, tmp
     with pytest.warns(UserWarning, match="data file"):
         hub.Hub().create_commit("me/space", [old()], commit_message="Demo", repo_type="space")
     assert fake.messages("me/space", kind="spaces") == ["Demo"]
+
+
+def test_an_older_table_that_only_the_pull_request_holds_passes_there(fake, monkeypatch, tmp_path):
+    local = tmp_path / "old.parquet"
+    pl.DataFrame({"x": [1]}).write_parquet(local)
+    pull = hub.Hub().open_pull_request(DATA, "Shared")
+    with monkeypatch.context() as before_the_rule:
+        before_the_rule.setattr(made_by, "problems", lambda _: {})
+        hub.Hub().create_commit(
+            DATA, [CommitOperationAdd("data/old.parquet", local)], commit_message="One", revision=pull
+        )
+
+    again = [CommitOperationAdd("data/old.parquet", local), _add("x.txt")]
+    hub.Hub().create_commit(DATA, again, commit_message="Two", revision=pull)
+
+    assert fake.messages(DATA) == ["One", "Two"]
 
 
 # --- The limits, the time and the token -------------------------------------------------------------------
