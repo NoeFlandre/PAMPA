@@ -236,7 +236,7 @@ def _kinds(raw: str | None) -> set[str]:
 def license_kinds(index: pl.DataFrame) -> dict[str, str]:
     """Stored photos with a private image, and those under a NonCommercial or NoDerivatives license."""
     stored = index.filter(pl.col("status") == "ok")
-    kinds = {raw: _kinds(raw) for raw in stored["license"].unique().to_list()}
+    kinds = {raw: _kinds(raw) for raw in stored["license"].unique().sort().to_list()}
     names = {"private_images": "private", "nc_photos": "nc", "nd_photos": "nd"}
     return {
         name: f"{stored.filter(pl.col('license').is_in([r for r, k in kinds.items() if kind in k])).height:,}"

@@ -80,6 +80,6 @@ def main() -> None:
     manifest = countries.place(build_manifest(raw, parse_cluster_samples(text)))
     work = work_root()
     work.mkdir(parents=True, exist_ok=True)
-    manifest.write_parquet(work / "manifest.parquet", compression="zstd")
-    say(manifest.group_by("platform").len().sort("len", descending=True))
+    save(work / "manifest.parquet", manifest.write_parquet, compression="zstd")
+    say(manifest.group_by("platform").len().sort("len", "platform", descending=True))
     say("total candidates:", manifest.height)
