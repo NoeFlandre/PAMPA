@@ -200,3 +200,12 @@ def test_equal_scores_are_not_above() -> None:
 def test_the_majority_class_is_the_one_of_the_held_out_texts() -> None:
     summary = replace(SUMMARY, baseline_class="FOREST")
     assert "| Majority class (`URBAN`) |" in folder_readme(pool(summary=summary), FILES)
+
+
+def test_two_scores_are_compared_by_themselves_not_by_the_ends_of_their_intervals() -> None:
+    close = {**MODEL, "macro_f1": 0.204, "baseline_macro_f1": 0.200}
+    card = folder_readme(pool(held_out=score_frame(sentences=18_530, **close)), FILES)
+    assert "scores above the majority class on macro F1 (0.204 against 0.200)." in card
+    close |= {"baseline_macro_f1": 0.208}
+    card = folder_readme(pool(held_out=score_frame(sentences=18_530, **close)), FILES)
+    assert "scores below the majority class on macro F1 (0.204 against 0.208)." in card

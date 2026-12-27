@@ -266,3 +266,25 @@ def test_the_command_downloads_a_revision_and_fails_on_a_broken_promise(
     assert options == {"revision": "refs/pr/7", "dest": release}
     (release / "README.md").write_text("")
     assert CliRunner().invoke(cli.app, command).exit_code == 1
+
+
+def test_an_answer_cut_short_is_read_again_as_one(release: Path, legend: Legend) -> None:
+    file = release / NO / "llm/predictions.parquet"
+    pl.read_parquet(file).with_columns(_first("finish_reason", pl.lit("length"))).write_parquet(file)
+    found = _found(release, legend, list(BREAKS)[1])
+    assert set(found["id"]) == {"s0"}
+    assert found.filter(pl.col("column") == "parse_error")["again"].to_list() == ["truncated"]
+
+
+@pytest.mark.parametrize("kept", ["published", "again"])
+def test_a_row_of_scores_that_only_one_side_has_is_found(release: Path, legend: Legend, kept: str) -> None:
+    file = release / YES / "knn/metrics.parquet"
+    rows = pl.read_parquet(file)
+    more = pl.concat([rows, rows.head(1).with_columns(k=pl.lit(99, dtype=rows.schema["k"]))])
+    (more if kept == "published" else rows.slice(1)).write_parquet(file)
+    found = _found(release, legend, "every score is the one its answers give")
+    k = "99" if kept == "published" else str(rows["k"][0])
+    assert found.height
+    assert set(found["k"]) == {k}
+    assert found.drop_nulls(kept).height
+    assert found["again" if kept == "published" else "published"].null_count() == found.height
