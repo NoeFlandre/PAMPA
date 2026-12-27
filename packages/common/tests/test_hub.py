@@ -337,6 +337,11 @@ def test_a_folder_joins_the_pull_request_it_names_and_reads_what_it_holds(fake, 
     assert {name for name in fake.files(DATA, pull) if name.startswith("data/")} == {"data/d.parquet"}
 
 
+def test_a_folder_is_sent_to_a_place_whose_name_starts_and_ends_with_a_capital_x(fake, tmp_path):
+    hub.Hub().upload_folder(_folder(tmp_path, "d.txt"), DATA, commit_message="D", path_in_repo="XX/X")
+    assert "XX/X/d.txt" in fake.files(DATA, "refs/pr/1")
+
+
 def test_a_folder_that_names_no_pull_request_gets_one_of_its_own(fake, tmp_path):
     door = hub.Hub({DATA: hub.Hub().open_pull_request(DATA, "Shared")})
     info = door.upload_folder(_folder(tmp_path, "x.txt"), DATA, commit_message="Alone")
@@ -644,3 +649,9 @@ def test_a_deletion_is_made_once(bucket, failure, batches):
     assert api.held == {}
     assert [(call[0], call[1]) for call in api.calls] == [("batch", "me/b")] * batches
     assert api.buckets == {"me/b"}
+
+
+def test_only_the_repository_of_a_path_takes_the_pull_request():
+    inside = f"datasets/{DATA}/copies/datasets/{DATA}/a.parquet"
+    at = hub.Hub({DATA: "refs/pr/1"})._at(inside)
+    assert at == f"datasets/{DATA}@refs/pr/1/copies/datasets/{DATA}/a.parquet"

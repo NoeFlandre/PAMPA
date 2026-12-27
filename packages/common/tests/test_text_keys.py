@@ -3,7 +3,7 @@
 import polars as pl
 
 from pampa_common.digest import sha256_text
-from pampa_common.text_keys import text_key
+from pampa_common.text_keys import _hashed, text_key
 
 
 def test_each_text_gets_its_hash_and_a_missing_text_none():
@@ -21,3 +21,7 @@ def test_another_column_can_be_the_text_in_a_stream():
     assert rows.select(key=text_key("text_en")).collect(engine="streaming")["key"].to_list() == [
         sha256_text("b")
     ]
+
+
+def test_the_keys_are_text_even_when_every_text_is_missing():
+    assert _hashed(pl.Series([None], dtype=pl.String)).dtype == pl.String

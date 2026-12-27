@@ -53,8 +53,8 @@ def test_a_typed_card_line_refuses_columns_of_two_types():
 
 
 def test_a_table_refuses_a_column_described_twice():
-    with pytest.raises(ValueError, match="rows describes id twice"):
-        Table("rows", ("*.parquet",), "x", (ID, ID))
+    with pytest.raises(ValueError, match="rows describes id, lat, lon twice"):
+        Table("rows", ("*.parquet",), "x", (ID, ID, PLACE, PLACE))
 
 
 HELD = {"id": "string", "lat": "float64", "lon": "float64", "kind": "list[string]", "run": "int32"}
@@ -83,7 +83,7 @@ def test_a_described_column_that_the_file_lacks_is_reported():
 
 
 def test_a_table_is_found_by_its_columns():
-    assert DATASET.holding(["more", *HELD]) is ROWS
+    assert DATASET.holding(["more", *HELD]) is DATASET.holding(HELD) is ROWS
     assert DATASET.holding(["id", "lat"]) is None
 
 
@@ -113,8 +113,10 @@ def test_the_docs_page_lists_every_column():
 
 def test_the_docs_page_drops_links_to_sections_of_the_card():
     linked = Field("See [Photos](#photos) or [x](https://x.org)", Column("id", "string"))
-    table = Table("rows", ("*.parquet",), "One row", (linked,))
-    assert "| See Photos or [x](https://x.org) |" in tables.page(Dataset("me/data", (table,)))
+    table = Table("rows", ("a/*.parquet", "b/*.parquet"), "One row", (linked,))
+    page = tables.page(Dataset("me/data", (table,)))
+    assert "| See Photos or [x](https://x.org) |" in page
+    assert "One row. Files: `a/*.parquet`, `b/*.parquet`." in page
 
 
 def test_the_command_writes_the_page(monkeypatch, tmp_path):

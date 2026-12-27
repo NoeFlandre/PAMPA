@@ -26,11 +26,11 @@ def check(tmp_path, monkeypatch, capsys):
     """Checks a repository with these packages in each folder's lock, and these exceptions."""
     monkeypatch.chdir(tmp_path)
 
-    def run(locks, exceptions=""):
+    def run(locks, exceptions="", project=PROJECT):
         names = []
         for folder, packages in locks.items():
             (tmp_path / folder).mkdir(parents=True)
-            (tmp_path / folder / "pyproject.toml").write_text(PROJECT)
+            (tmp_path / folder / "pyproject.toml").write_text(project)
             (tmp_path / folder / "uv.lock").write_text("version = 1\n" + "".join(packages))
             names.append(f"{folder}/uv.lock\n")
         (tmp_path / "exceptions.txt").write_text(EXCEPTIONS + exceptions)
@@ -57,6 +57,16 @@ def test_two_versions_fail_and_the_message_names_the_locks_and_the_cure(check):
         "polars: 2.10.0 in b, 2.2.0 in a c. Choose one and run `uv lock --upgrade-package polars==VERSION` "
         "in the other folders, or list the exception and its reason in exceptions.txt\n"
     )
+
+
+def test_each_library_that_differs_has_its_line(check):
+    locks = {name: [package("polars", version), package("vllm", version)] for name, version in ("a1", "b2")}
+    assert [line.split(":")[0] for line in check(locks)[1].splitlines()] == ["polars", "vllm"]
+
+
+def test_a_project_that_asks_for_nothing_has_nothing_to_compare(check):
+    locks = {"a": [package("polars", "1")], "b": [package("polars", "2")]}
+    assert check(locks, project='[project]\nname = "x"\n')[0] == 0
 
 
 def test_two_versions_in_one_lock_fail(check):
