@@ -3,7 +3,7 @@ import json
 import polars as pl
 import pytest
 
-from pampa_corpus import lengths
+from pampa_corpus import hub, lengths
 
 
 def _write(root, table: str, frame: pl.DataFrame) -> None:
@@ -81,3 +81,20 @@ def test_write_saves_the_table_as_json(tmp_path):
     data = json.loads(text)
     assert data["revision"] == "abc"
     assert data["units"][0]["source"] == "Wikipedia"
+
+
+def test_main_downloads_the_tables_of_the_version_it_is_given(tmp_path, monkeypatch):
+    asked = []
+
+    def snapshot(repo, revision, folder, patterns):
+        asked.append((repo, revision, folder, patterns))
+        texts = pl.DataFrame({"section_id": ["s"], "text": ["A section"]})
+        _write(folder / "texts", "wikipedia/sections", texts)
+        return folder
+
+    monkeypatch.setattr(hub, "snapshot", snapshot)
+    out = lengths.main("v5", tmp_path / "lengths.json", tmp_path / "work")
+    patterns = [f"texts/{unit.table}/*" for unit in lengths.UNITS]
+    assert asked == [(lengths.REPO, hub.Revision("v5"), tmp_path / "work", patterns)]
+    said = json.loads(out.read_text(encoding="utf-8"))
+    assert (said["revision"], [unit["unit"] for unit in said["units"]]) == ("v5", ["section"])
