@@ -66,6 +66,11 @@ def test_matched_order_keeps_only_the_cells_of_the_other_sample() -> None:
     assert order["position"].to_list() == [0, 1, 2, 3, 4]
 
 
+def test_matched_order_stops_at_its_limit() -> None:
+    order = matched_order(make_pool(), make_pool(), seed=7)
+    assert matched_order(make_pool(), make_pool(), seed=7, limit=2).equals(order.head(2))
+
+
 def test_stable_key_never_changes() -> None:
     """The published sampling orders depend on it: it is the first 8 bytes of SHA-256("seed:value")."""
     assert stable_key(42, "way/1") == int.from_bytes(sha256(b"42:way/1").digest()[:8], "big")

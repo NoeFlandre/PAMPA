@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from pampa_assessment.siteops import execute, parse_names, parse_numbers
+from pampa_assessment.siteops import _oarstat, execute, parse_names, parse_numbers
 from pampa_assessment.workqueue import claim, snapshot
 
 
@@ -15,6 +15,16 @@ def test_parsers_ignore_empty_parts() -> None:
     assert parse_numbers("1,2,") == [1, 2]
     assert parse_numbers("") == []
     assert parse_names("7,,8") == ["7", "8"]
+
+
+def test_the_jobs_are_what_oarstat_prints_even_when_it_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program = tmp_path / "oarstat"
+    program.write_text('#!/bin/sh\nprintf "%s" "$*"\nexit 1\n')
+    program.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/bin:/usr/bin")
+    assert _oarstat() == "-u -J"
 
 
 def test_commands_change_the_queue_and_report(tmp_path: Path) -> None:
