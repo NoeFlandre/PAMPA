@@ -153,13 +153,13 @@ STEPS = {
         make_corpus,
         prepare_corpus,
         50_000_000,
-        Limit(16, 60),
+        Limit(6.5, 15),
     ),
     "prepare-translated": Step(
-        "The translated pool and its English one", make_corpus, prepare_translated, 50_000_000, Limit(16, 60)
+        "The translated pool and its English one", make_corpus, prepare_translated, 50_000_000, Limit(6, 10)
     ),
-    "prepare-photos": Step("The pool of the photos", make_photos, prepare_photos, 9_000_000, Limit(16, 60)),
+    "prepare-photos": Step("The pool of the photos", make_photos, prepare_photos, 9_000_000, Limit(5.5, 10)),
     "knn": Step(
-        "The nearest neighbours on the processor", make_root, nearest_neighbours, 100_000, Limit(16, 60)
+        "The nearest neighbours on the processor", make_root, nearest_neighbours, 100_000, Limit(2.5, 10)
     ),
 }

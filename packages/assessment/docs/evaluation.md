@@ -245,6 +245,9 @@ on tables with the row counts of the full datasets and no download:
 
 The times leave the maps out: reading a photo's or a polygon's classes on them comes on top.
 
+Every week, `make limits` runs `prepare`, `prepare-translated`, `prepare-photos` and both searches on made-up data, and
+fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
+
 A published pool's nearest neighbours can be checked without its run root:
 
 ```bash
