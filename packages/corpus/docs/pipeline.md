@@ -204,6 +204,8 @@ pampa-corpus rebuild-check --revision v5.3 --region andorra --neighbour cataluna
 pampa-corpus rebuild-check --revision v5.3 --carried 80  # the whole Corpus: all the extracts, 150 GB of disk
 ```
 
+On Grid'5000, `scripts/g5k/rebuild_check_job.sh v5.3` runs the second one.
+
 For one region it reads only that region's rows, and the few columns of `texts/` that the rebuild uses. On v5.3, the
 263 polygons and 16,686 sentences of Andorra come out as published. 25 of the polygons are also in an extract of the
 two neighbours, and Andorra keeps them because its extract is the smallest. The check has not been run on the whole
