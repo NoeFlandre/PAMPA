@@ -6,6 +6,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 from fakes import FakeHub
 from pampa_common import worldmap
 
@@ -85,7 +86,7 @@ def test_principal_axes_weight_the_mean_by_the_weights():
     assert np.allclose(mean, [1.5, 0.0])
 
 
-def test_cell_means_averages_the_embeddings_of_each_cell(tmp_path, hub_root):
+def test_cell_means_averages_the_embeddings_of_each_cell(tmp_path, hub_root, steps):
     files = {
         f"{OUT_PREFIX}part-00000.parquet": _embedding_file(
             tmp_path / "a.parquet", LANDSCAPE, ["1", "2", "3"], [1.0, 3.0, 5.0]
@@ -98,6 +99,7 @@ def test_cell_means_averages_the_embeddings_of_each_cell(tmp_path, hub_root):
     by_cell = dict(zip(cells.tolist(), means, strict=True))
     assert np.allclose(by_cell[PARIS], 2.0)
     assert np.allclose(by_cell[TOKYO], 5.0)
+    assert "batches of embedding files averaged: started, 1 to do" in steps()
 
 
 def test_platform_photos_gives_each_stored_photo_its_cell_and_its_rank_in_the_cell(hub_root, write_table):
@@ -183,13 +185,14 @@ def test_subset_uploads_maps_the_landscape_subset_then_each_platform(
     assert all(path.read_bytes()[:8] == PNG for path, _ in uploads)
 
 
-def test_platform_photos_gives_the_cell_an_unsigned_integer_type(hub_root, write_table):
+def test_platform_photos_gives_the_cell_an_unsigned_integer_type(hub_root, write_table, steps):
     shard = write_table(
         hub_root / "data/flickr/shard-00001.parquet",
         {"photo_id": ["a"], "lat": [48.85], "lon": [2.35], "status": ["ok"]},
     )
     api = FakeHub(hub_root, {"data/flickr/shard-00001.parquet": shard})
     assert maps.platform_photos(api, api, "flickr").schema["h3_cell"] == pl.UInt64
+    assert "flickr shards read: started, 1 to do" in steps()
 
 
 def test_subset_maps_names_its_subset_in_both_captions(hub_root, tmp_path, monkeypatch):
@@ -261,3 +264,57 @@ def test_photo_pca_caption_describes_the_resolution_5_average_of_all_photos():
     assert "resolution 5" in text
     assert "resolution 4" not in text
     assert "first 50" not in text
+
+
+def test_principal_axes_are_those_of_the_weighted_covariance_most_spread_first():
+    rng = np.random.default_rng(0)
+    matrix, weights = rng.normal(size=(40, 4)) * [1, 5, 2, 9] + 3, rng.uniform(1, 9, size=40)
+    _, axes = maps.principal_axes(matrix, 3, weights)
+    values, vectors = np.linalg.eigh(np.cov(matrix.T, aweights=weights))
+    assert np.all(np.diff(values) > 0)
+    assert np.abs(axes.T @ vectors[:, ::-1][:, :3]) == pytest.approx(np.eye(3), abs=1e-6)
+
+
+def test_the_pca_map_of_a_subset_weighs_its_cells_by_their_photos(monkeypatch):
+    photos = pl.DataFrame({"photo_id": ["1", "2", "3"], "h3_cell": [PARIS, PARIS, TOKYO]})
+    drawn = []
+    hub: Any = None
+    monkeypatch.setattr(maps, "counts_map", lambda *args: drawn.append(args))
+    monkeypatch.setattr(maps, "pca_map", lambda *args: drawn.append(args))
+    monkeypatch.setattr(maps, "cell_means", lambda *_: ("cells", "means"))
+    maps.subset_maps(hub, hub, "flickr", photos=photos, prefix="embeddings/flickr/", label=LABEL)
+    photos_of = dict(zip(sorted([PARIS, TOKYO]), [2, 1] if PARIS < TOKYO else [1, 2], strict=True))
+    (cells, counts, _, _), (*_, weights) = drawn
+    assert dict(zip(cells.tolist(), counts.tolist(), strict=True)) == photos_of
+    assert weights.tolist() == counts.tolist()
+
+
+@pytest.mark.parametrize(
+    ("source", "made", "message"),
+    [
+        (LANDSCAPE, "landscape", f"Add the maps of {LANDSCAPE}"),
+        ("flickr", "flickr", "Add the maps of flickr"),
+        (None, "every subset", "Add the maps of each subset"),
+    ],
+)
+def test_the_command_commits_the_maps_of_the_source_asked_for(tmp_path, monkeypatch, source, made, message):
+    asked: list[Any] = []
+
+    def download(*args):
+        asked.append(args)
+        columns = {name: ["1"] for name in (*maps.SUBSET_COLUMNS, "another")}
+        pl.DataFrame(columns).write_parquet(tmp_path / "subset.parquet")
+        return tmp_path / "subset.parquet"
+
+    monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
+    monkeypatch.setattr(maps.hub, "connect", lambda: ("api", "fs"))
+    monkeypatch.setattr(maps.hub, "download_file", download)
+    monkeypatch.setattr(maps.hub, "commit", lambda *args: asked.append(args))
+    monkeypatch.setattr(maps, "platform_uploads", lambda _api, _fs, name: name)
+    for name, uploads in (("landscape_uploads", "landscape"), ("subset_uploads", "every subset")):
+        monkeypatch.setattr(maps, name, lambda _api, _fs, subset, uploads=uploads: (uploads, subset.columns))
+    maps.main(source=source)
+    downloaded, (api, uploads, deletes, said) = asked
+    assert downloaded == (maps.SUBSET_REPO, maps.SUBSET_FILE, tmp_path / "work" / "landscape")
+    assert (api, deletes, said) == ("api", [], message)
+    assert uploads == (made if source == "flickr" else (made, list(maps.SUBSET_COLUMNS)))

@@ -372,6 +372,32 @@ def test_the_nearest_coast_can_be_across_the_antimeridian():
     assert location.sea_km(np.array([0.0]), np.array([179.9]), west)[0] == pytest.approx(tenth, rel=1e-6)
 
 
+def test_the_other_side_of_the_antimeridian_is_nearer_away_from_the_equator():
+    """At 60 degrees north a degree of longitude is half as long. The land on this side is just farther."""
+    land = shapely.MultiPolygon([shapely.box(-180, 59, -178, 61), shapely.box(170, 59, 172.9, 61)])
+    km = location.sea_km(np.array([60.0]), np.array([176.5]), land)[0]
+    assert km == pytest.approx(3.5 * location.KM_PER_DEGREE / 2, rel=1e-3)
+
+
+def test_the_flags_are_made_from_one_download_of_the_index_and_the_captions(tmp_path, monkeypatch):
+    asked = []
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(location.hub, "head", lambda: "refs/pr/4")
+    monkeypatch.setattr(location.hub, "download_folders", lambda *args: asked.append(args) or tmp_path)
+    for name in ("stored_photos", "read_caption_flags", "load_land"):
+        monkeypatch.setattr(location, name, lambda given, name=name: (name, given))
+    monkeypatch.setattr(location, "download_land", lambda folder: folder)
+    monkeypatch.setattr(location, "location_flags", lambda *args: args)
+    captions = f"captions/{location.CAPTIONER}"
+    assert location.compute(tmp_path, now) == (
+        ("stored_photos", tmp_path / "index"),
+        ("read_caption_flags", tmp_path / captions),
+        ("load_land", tmp_path / "land"),
+        now,
+    )
+    assert asked == [(["index", captions], tmp_path / "location-hub", "refs/pr/4")]
+
+
 def test_timestamps_written_in_two_ways_are_one_track():
     seconds = pl.DataFrame(
         {
