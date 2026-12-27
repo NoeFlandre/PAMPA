@@ -37,6 +37,8 @@ It supports Python 3.11 and later.
 | `pampa_common.doc_names` | Fail when the documentation names a command, an option, a file or a `make` target that does not exist (`make doc-names` at the root) | stdlib |
 | `pampa_common.card` | What the three dataset cards share: their tables, the version they describe, and the image the job ran from | stdlib |
 | `pampa_common.skeleton` | Lock a dataset card's structure (headings, table columns) in a snapshot, and check that every table and figure has an intro and a `*Table:*`/`*Figure:*` caption. `require` refuses a card that breaks either rule | stdlib |
+| `pampa_common.steps` | The list of how each file of the datasets is made, `steps.toml`, and the check that it agrees with the repository (`make workflows` at the root) | stdlib |
+| `pampa_common.next_steps` | What is out of date in a new version of a dataset, and the steps to run, in order (`make next-steps`) | `[tools]` extra |
 | `pampa_common.inputs` | Check that each outside input of `inputs.csv` is locked in the code (`make workflows` at the root), still online and unchanged (`make inputs`) | `[tools]` extra |
 | `pampa_common.page_flaws` | Known security flaws in the libraries that a web page loads by link, which no lock file lists (`make audit` at the root) | `[tools]` extra |
 | `pampa_common.pinned` | Download a file from outside the Hub once, or list the files of a public S3 folder, and refuse them if they changed | stdlib |
