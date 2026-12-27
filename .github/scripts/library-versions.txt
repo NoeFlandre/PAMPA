@@ -1,0 +1,10 @@
+# The libraries that may have another version in one lock file than in the others (pampa_common.versions):
+# library, folder, version and reason. * stands for every folder, or every version.
+
+huggingface-hub  packages/corpus  1.33.0    SGLang 0.5.20 needs transformers 5.12.1, which refuses version 2
+cuda-tile        packages/corpus  1.6.0rc5  the version of the SGLang environment, the others follow vLLM
+
+# The engines of the GPU jobs. Only a run on a GPU can show that another version gives the same results.
+vllm             *                *         each job keeps the version of its own runs
+torch            *                *         vLLM and SGLang each need one exact version, and ZeroGPU supports none after 2.13
+transformers     *                *         vLLM and SGLang each accept only a few versions
