@@ -64,24 +64,16 @@ def test_a_refused_key_says_where_the_key_is(fake, status):
     assert do == "Check the name, and that your key gives access to it (HF_TOKEN, or the file ~/.hf_token)."
 
 
+WAIT = "Wait a few minutes, then run the command again."
+
+
 @pytest.mark.parametrize(
     ("failure", "why", "do"),
     [
-        (
-            429,
-            "Hugging Face is too busy or down (error 429).",
-            "Wait a few minutes, then run the command again.",
-        ),
-        (
-            500,
-            "Hugging Face is too busy or down (error 500).",
-            "Wait a few minutes, then run the command again.",
-        ),
-        (
-            503,
-            "Hugging Face is too busy or down (error 503).",
-            "Wait a few minutes, then run the command again.",
-        ),
+        *[
+            (status, f"Hugging Face is too busy or down (error {status}).", WAIT)
+            for status in (429, 500, 503)
+        ],
         (CUT, "Hugging Face did not answer.", "Check the network, then run the command again."),
     ],
 )
@@ -266,15 +258,11 @@ def test_a_known_failure_is_four_lines(capsys, monkeypatch):
 SHORT = "pampa-x fill failed.\n  Why: Work is left.\n  Next: Run embed-work.\n"
 
 
-def test_the_details_come_before_the_message(capsys, monkeypatch):
-    text = run(capsys, monkeypatch, details=True)
-    assert text.startswith("Traceback (most recent call last)")
-    assert text.endswith("\n" + SHORT)
-
-
-@pytest.mark.parametrize("job", ["OAR_JOB_ID", "CI"])
-def test_the_log_of_a_job_always_has_the_details(capsys, monkeypatch, job):
-    text = run(capsys, monkeypatch, job=job)
+@pytest.mark.parametrize("asked", [{"details": True}, {"job": "OAR_JOB_ID"}, {"job": "CI"}])
+def test_the_details_come_before_the_message_when_asked_for_and_in_the_log_of_a_job(
+    capsys, monkeypatch, asked
+):
+    text = run(capsys, monkeypatch, **asked)
     assert text.startswith("Traceback (most recent call last)")
     assert text.endswith("\n" + SHORT)
 

@@ -141,10 +141,6 @@ def test_a_frontend_that_stays_silent_is_an_error(relay, grid, pauses):
     assert len(pauses) == module.TRIES - 1
 
 
-def test_the_site_is_read_from_the_name_of_the_machine():
-    assert module.this_site() == "nancy"
-
-
 OPTIONS = ["p", "--script", "bash launcher.sh", "--logs", "logs"]
 
 
@@ -170,7 +166,7 @@ def test_the_name_of_the_machine_is_asked_once_and_not_for_long(monkeypatch):
         return subprocess.CompletedProcess(argv, 0, stdout="gres-1.nancy.grid5000.fr\n")
 
     monkeypatch.setattr(module.subprocess, "run", run)
-    module.this_site()
+    assert module.this_site() == "nancy"
     options = {"capture_output": True, "text": True, "check": True, "timeout": 60}
     assert asked == [(["hostname", "-f"], options)]
 

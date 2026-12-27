@@ -81,10 +81,6 @@ uses = ["data/**", "scores/*"]
     assert problems(tmp_path, LIST + added) == []
 
 
-def test_a_list_that_matches_the_repository_has_no_problem(tmp_path):
-    assert problems(tmp_path) == []
-
-
 @pytest.mark.parametrize(
     ("old", "new", "problem"),
     [

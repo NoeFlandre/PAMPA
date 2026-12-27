@@ -40,17 +40,18 @@ def test_code_blocks_comments_and_table_lines_are_not_words(check):
     assert check("one\n" + block + listed + comment + "| --- | : |\n" * LIMIT)[0] == 0
 
 
-def test_words_after_a_code_block_still_count(check):
-    assert check("```\ncode\n```\n" + "word " * (LIMIT + 1) + "\n```\ncode\n```\n")[0] == 1
-
-
-def test_a_long_page_that_says_why_passes(check):
-    assert check("<!-- long page: one table -->\n" + "word " * (LIMIT + 1))[0] == 0
-
-
-@pytest.mark.parametrize("reason", ["<!-- long page: -->", "<!-- long page:   -->", "<!-- long page -->"])
-def test_the_reason_may_not_be_empty(check, reason):
-    assert check(f"{reason}\n" + "word " * (LIMIT + 1))[0] == 1
+@pytest.mark.parametrize(
+    ("start", "status"),
+    [
+        ("<!-- long page: one table -->", 0),
+        ("<!-- long page: -->", 1),
+        ("<!-- long page:   -->", 1),
+        ("<!-- long page -->", 1),
+        ("```\ncode\n```", 1),
+    ],
+)
+def test_only_a_reason_lets_a_long_page_pass(check, start, status):
+    assert check(f"{start}\n" + "word " * (LIMIT + 1) + "\n```\ncode\n```\n")[0] == status
 
 
 def test_a_page_that_only_tells_how_to_give_a_reason_gives_none(check):

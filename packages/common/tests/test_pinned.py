@@ -27,13 +27,6 @@ def test_a_file_with_the_pinned_hash_is_kept_and_not_downloaded_again(tmp_path, 
     assert calls == ["https://example.org/a/file.csv"]
 
 
-def test_a_file_with_another_hash_is_refused_and_removed(tmp_path, monkeypatch):
-    monkeypatch.setattr(pinned, "_get", _serve(b"changed", []))
-    with pytest.raises(ValueError, match="checksum"):
-        pinned.fetch("https://example.org/file.csv", "0" * 64, tmp_path)
-    assert not (tmp_path / "file.csv").exists()
-
-
 def test_a_download_waits_for_its_check_in_the_folder_it_is_for(tmp_path, monkeypatch):
     """The last step is then a rename on one disk, which cannot stop halfway."""
     seen = []

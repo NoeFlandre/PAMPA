@@ -34,9 +34,10 @@ def test_a_command_runs_on_the_frontend_of_the_site():
 
 
 @pytest.mark.parametrize("error", [failed(255, "no route\n"), subprocess.TimeoutExpired(["ssh"], 300)])
-def test_a_site_that_does_not_answer_raises(error):
-    with pytest.raises(GridError, match=r"no route|timed out"):
-        Grid(Runner(error=error)).jobs("nancy")
+@pytest.mark.parametrize("ask", [lambda grid: grid.jobs("nancy"), lambda grid: grid.submit("nancy", REQUEST)])
+def test_a_site_that_does_not_answer_raises(ask, error):
+    with pytest.raises(GridError, match=r"no route|timed out|no answer to a submission"):
+        ask(Grid(Runner(error=error)))
 
 
 def test_the_jobs_of_a_site_are_read_and_an_unreadable_list_raises():
@@ -78,12 +79,6 @@ def test_a_job_is_submitted_with_its_log_folder():
 def test_a_refused_job_has_no_id_and_is_no_silence():
     assert Grid(Runner(error=failed(1, "not enough resources"))).submit("nancy", REQUEST) is None
     assert Grid(Runner("nothing")).submit("nancy", REQUEST) is None
-
-
-@pytest.mark.parametrize("error", [failed(255), subprocess.TimeoutExpired(["ssh"], 300)])
-def test_a_submission_without_an_answer_raises(error):
-    with pytest.raises(GridError, match="nancy"):
-        Grid(Runner(error=error)).submit("nancy", REQUEST)
 
 
 def test_jobs_are_cancelled_together():
