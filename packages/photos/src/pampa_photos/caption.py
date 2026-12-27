@@ -31,7 +31,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -65,9 +65,31 @@ POLL_S = 15
 READ_ATTEMPTS = 5
 READ_FIRST_WAIT_S = 30
 MAX_SHARDS_PER_BATCH = 16
-Row = dict[str, Any]
 Photo = tuple[str, str, Image.Image]
 Batch = list[tuple[str, list[Photo]]]
+
+
+class CaptionRow(TypedDict):
+    """The caption of one photo and the settings that produced it, with the columns of `SCHEMA`."""
+
+    platform: str
+    photo_id: str
+    caption: str
+    prompt_version: str
+    prompt_sha256: str
+    model: str
+    model_revision: str
+    code_commit: str
+    temperature: float
+    top_p: float
+    top_k: float
+    image_budget: int
+    seed: int
+    max_new_tokens: int
+    n_new_tokens: int
+    finish_reason: str
+    generated_at: str
+
 
 SCHEMA = pa.schema(
     [
@@ -169,7 +191,7 @@ class Settings:
     model_revision: str = MODEL_REVISION
     sampling: Mapping[str, float] = field(default_factory=lambda: GEMMA_SAMPLING)
 
-    def row(self, platform: str, photo_id: str, seed: int, budget: int, done: Completion) -> Row:
+    def row(self, platform: str, photo_id: str, seed: int, budget: int, done: Completion) -> CaptionRow:
         """The caption row of one photo, with the settings that produced it."""
         return {
             "platform": platform,
@@ -232,7 +254,7 @@ def _generate_with_retries(
         budget = min(settings.cap, 2 * budget)
 
 
-def caption_images(captioner: Captioner, photos: list[Photo], settings: Settings) -> list[Row]:
+def caption_images(captioner: Captioner, photos: list[Photo], settings: Settings) -> list[CaptionRow]:
     """The caption rows of decoded (platform, photo_id, image) photos, in the same order."""
     if not photos:
         return []
