@@ -1,4 +1,5 @@
 import json
+import re
 
 import numpy as np
 import polars as pl
@@ -269,3 +270,44 @@ def test_the_summary_is_readable_json_in_a_new_folder(tmp_path):
 def test_the_summary_of_no_photos_is_zero():
     empty = caption_agreement.summary(_scores([], []))
     assert empty == {"photos": 0, "mean": 0.0, "random_mean": 0.0, "platforms": []}
+
+
+def test_the_command_measures_one_revision_and_says_which(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    class Hub:
+        def revision(self, repo, name):
+            asked.append((repo, name))
+            return "abc123"
+
+    def download(work, revision):
+        asked.append((work, revision))
+        return tmp_path
+
+    def download_folders(folders, into, revision):
+        asked.append((folders, into, revision))
+        (tmp_path / "index").mkdir()
+        points = {"platform": ["flickr"], "photo_id": ["0"], "lat": [1.0], "lon": [2.0]}
+        pl.DataFrame(points).write_parquet(tmp_path / "index" / "part-00000.parquet")
+        return tmp_path
+
+    module, work = caption_agreement, tmp_path / "work"
+    monkeypatch.setattr(module.hub, "Hub", Hub)
+    monkeypatch.setattr(module.hub, "head", lambda: "refs/pr/4")
+    monkeypatch.setattr(module.hub, "download_folders", download_folders)
+    monkeypatch.setattr(module.caption_similarity, "download", download)
+    monkeypatch.setattr(module, "work_root", lambda: work)
+    monkeypatch.setattr(module, "measure", lambda _: _scores(["flickr"], [0.9], [0.5]))
+    monkeypatch.setattr(module.maps, "ASSETS", tmp_path / "card" / "assets")
+    for drawing in ("histogram", "similarity_map"):
+        monkeypatch.setattr(module, drawing, lambda *_: None)
+    module.main()
+    assert asked == [
+        (module.hub.REPO, "refs/pr/4"),
+        (work, "abc123"),
+        (["index"], work / "caption-agreement-hub", "abc123"),
+    ]
+    written = json.loads((tmp_path / "card" / layout.CAPTION_AGREEMENT).read_text(encoding="utf-8"))
+    assert written["revision"] == "abc123"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d", written["measured"])
+    assert "caption agreement: 1 photos, mean 0.900, random pairs 0.500" in capsys.readouterr().out
