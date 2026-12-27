@@ -30,7 +30,8 @@ hundred bytes each, so the same build scales from the sample to the whole corpus
 """
 
 import json
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -38,8 +39,7 @@ from typing import TYPE_CHECKING, Any
 import h3
 import numpy as np
 import polars as pl
-import pyarrow.compute as pc
-import pyarrow.dataset as ds
+import pyarrow.parquet as pq
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
 if TYPE_CHECKING:
@@ -71,6 +71,7 @@ PLACE_MIN = 5  # sampled sentences a cell needs for a mean vector
 PLACE_DIMS = 128  # principal components kept to compare places
 REDUCED_DIMS = 64  # principal axes kept per place, source and language, for the PCA of any filter's places
 SEP = "|"  # between a group's cell, source and language
+GROUP_SCHEMA = {"key": pl.String, "embedded": pl.Int64}
 
 
 def vector_id[T: (int, pl.Expr)](row: T, kind: int) -> T:
@@ -78,11 +79,15 @@ def vector_id[T: (int, pl.Expr)](row: T, kind: int) -> T:
     return 2 * row + kind
 
 
-def relevant(release: Path) -> pl.LazyFrame:
-    """The release's rows labelled relevant by the current round, with their ``text_sha256``."""
+def relevant(release: Path, scratch: Path) -> pl.LazyFrame:
+    """The release's rows labelled relevant by the current round, with their ``text_sha256``.
+
+    ``scratch`` keeps the hashes found for each row (``attach.beside``).
+    """
     labels = pl.scan_parquet(release / attach.folder(attach.CURRENT) / "decisions.parquet")
     yes = labels.filter(pl.col("decision") == "yes").select("id", "text_sha256")
-    return pl.scan_parquet(release / "data" / "*" / "*" / "*.parquet").join(yes, on="id")
+    rows = attach.beside(attach.data_files(release), [yes], scratch / "relevant")
+    return rows.filter(pl.col("text_sha256").is_not_null())
 
 
 def _with_cells(rows: pl.DataFrame, resolution: int = RESOLUTION, column: str = "cell") -> pl.DataFrame:
@@ -139,36 +144,24 @@ def cap(sizes: np.ndarray, target: int) -> int:
     return low
 
 
-def sample(rows: pl.LazyFrame, embeddings: Path, target: int = SAMPLE) -> pl.DataFrame:
+def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SAMPLE) -> pl.DataFrame:
     """At most ``cap`` texts with a vector per (cell, source), the smallest ``id``s; sorted by ``id``.
 
     A text written more than once counts once, at the row with its smallest ``id``; texts shorter than
-    ``MIN_CHARS`` are left out.
+    ``MIN_CHARS`` are left out. They pass through a file of ``scratch``, because polars would keep in memory
+    every text it read to find them.
     """
     embedded = pl.scan_parquet(embeddings / "*.parquet").select(text_sha256=KEY_COLUMN["embeddings"])
-    pool = (
-        rows.filter(pl.col("text").str.len_chars() >= MIN_CHARS)
-        .join(embedded, on="text_sha256", how="semi")
-        .select("id", "text_sha256", "source", "lat", "lon")
-        .collect(engine="streaming")
-    )
-    pool = _with_cells(pool.sort("id").unique("text_sha256", keep="first"))
+    long = rows.filter(pl.col("text").str.len_chars() >= MIN_CHARS)
+    texts = stats.smallest_ids(long.select("id", "text_sha256", "source", "lat", "lon"), "text_sha256")
+    pool = texts.lazy().join(embedded, on="text_sha256", how="semi").select("id", "source", "lat", "lon")
+    del texts
+    pool = _with_cells(pool.collect(engine="streaming"))
     keep = cap(pool.group_by("cell", "source").len()["len"].to_numpy(), target)
     chosen = pool.filter(pl.col("id").rank("ordinal").over("cell", "source") <= keep).select("id", "cell")
-    picked = rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS)
-    return picked.collect(engine="streaming").sort("id")
-
-
-def _fetch(folder: Path, keys: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """The vectors of ``folder`` for ``keys`` (``vector``: index id, ``key``: text hash), as float32."""
-    column = KEY_COLUMN[folder.name]
-    wanted = pc.field(column).isin(keys["key"].unique().to_arrow())
-    table = ds.dataset(folder, format="parquet").to_table(columns=[column, "vector"], filter=wanted)
-    found = pl.DataFrame({"key": table[column].to_numpy(zero_copy_only=False)}).with_row_index("at")
-    order = keys.join(found, on="key").sort("vector")
-    column = table["vector"].combine_chunks()
-    flat = column.flatten().to_numpy(zero_copy_only=False).reshape(len(column), column.type.list_size)
-    return order["vector"].to_numpy(), flat[order["at"].to_numpy()].astype(np.float32)
+    path = scratch / "sample.parquet"
+    rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet(path)
+    return pl.read_parquet(path).sort("id")
 
 
 def _keys(sentences: pl.DataFrame, column: str, kind: int) -> pl.DataFrame:
@@ -180,13 +173,46 @@ def _keys(sentences: pl.DataFrame, column: str, kind: int) -> pl.DataFrame:
     return numbered.select(vector=vector_id(pl.col("row"), kind).cast(pl.Int64), key=key)
 
 
-def vectors(sentences: pl.DataFrame, release: Path) -> tuple[np.ndarray, np.ndarray]:
-    """Index ids and vectors of the sample: each row's text vector, and its translation's when translated."""
-    parts = [
-        _fetch(release / "embeddings", _keys(sentences, "text", TEXT)),
-        _fetch(release / "embeddings_en", _keys(sentences, "text_en", ENGLISH)),
-    ]
-    return np.concatenate([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
+def _found(folder: Path, keys: pl.DataFrame) -> pl.DataFrame:
+    """The rows of ``keys`` whose ``key`` has a vector in ``folder``, sorted by index id (``vector``)."""
+    held = pl.scan_parquet(folder / "*.parquet").select(key=KEY_COLUMN[folder.name])
+    return keys.lazy().join(held, on="key", how="semi").sort("vector").collect(engine="streaming")
+
+
+def _copy(folder: Path, found: pl.DataFrame, into: np.ndarray) -> None:
+    """The vector of each row of ``found`` (``_found``), in its order, into the rows of ``into``."""
+    rows = found.select("key").with_row_index("row")
+    for shard in sorted(folder.glob("*.parquet")):
+        keys, held = themes.read_vectors(shard)
+        match = keys.rename("key").to_frame().with_row_index("at").join(rows, on="key")
+        into[match["row"].to_numpy()] = held[match["at"].to_numpy()]
+
+
+def on_disk(path: Path, rows: int, dims: int) -> np.ndarray:
+    """A float32 matrix in the file ``path``: the system keeps in memory only the part that fits."""
+    return np.lib.format.open_memmap(path, mode="w+", dtype=np.float32, shape=(rows, dims))
+
+
+def vectors(sentences: pl.DataFrame, release: Path, path: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Index ids and vectors of the sample: each row's text vector, then the translated ones' translation's.
+
+    The vectors are float32, on disk in ``path``: 12 GB for the sample of a release.
+    """
+    texts, english = release / "embeddings", release / "embeddings_en"
+    found = {
+        texts: _found(texts, _keys(sentences, "text", TEXT)),
+        english: _found(english, _keys(sentences, "text_en", ENGLISH)),
+    }
+    ids = np.concatenate([rows["vector"].to_numpy() for rows in found.values()])
+    schema = pq.read_schema(next(texts.glob("*.parquet")))
+    matrix, start = on_disk(path, len(ids), schema.field("vector").type.list_size), 0
+    for folder, rows in found.items():
+        _copy(folder, rows, matrix[start : start + rows.height])
+        start += rows.height
+    return ids, matrix
+
+
+ADDED = 1 << 16  # vectors added to the index at a time: FAISS copies them to rotate them
 
 
 def index(vectors: np.ndarray, ids: np.ndarray, factory: str = FACTORY) -> "faiss.Index":
@@ -196,7 +222,9 @@ def index(vectors: np.ndarray, ids: np.ndarray, factory: str = FACTORY) -> "fais
     built = faiss.index_factory(vectors.shape[1], factory, faiss.METRIC_INNER_PRODUCT)
     picks = np.random.default_rng(0).permutation(len(vectors))[:TRAIN]
     built.train(vectors[np.sort(picks)])
-    built.add_with_ids(vectors, ids.astype(np.int64))
+    for start in range(0, len(vectors), ADDED):
+        part = slice(start, start + ADDED)
+        built.add_with_ids(vectors[part], ids[part].astype(np.int64))
     return built
 
 
@@ -207,17 +235,26 @@ def read_index(path: Path) -> "faiss.Index":
     return faiss.read_index(str(path))
 
 
-def principal_axes(vectors: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def principal_axes(vectors: np.ndarray, path: Path) -> tuple[np.ndarray, np.ndarray]:
     """The mean of ``vectors`` and their first ``REDUCED_DIMS`` principal axes, as columns.
 
     The axes past the vectors' own dimension are zero, so ``(v - mean) @ axes`` always has ``REDUCED_DIMS``
-    values.
+    values. The centred vectors are on disk, in ``path``.
     """
     centre = vectors.mean(axis=0)
-    centred = vectors - centre
+    centred = np.subtract(vectors, centre, out=on_disk(path, *vectors.shape))
     _, axes = np.linalg.eigh(centred.T @ centred)  # ascending: the main axes are the last ones
     kept = axes[:, ::-1][:, :REDUCED_DIMS]
     return centre, np.pad(kept, ((0, 0), (0, REDUCED_DIMS - kept.shape[1]))).astype(np.float32)
+
+
+def _square(rows: np.ndarray) -> np.ndarray:
+    """A small matrix with the singular values and axes of ``rows``, or ``rows`` if there are few.
+
+    ``svd`` starts with the same step on a tall matrix, so the axes are the same to the last bit. But it also
+    makes a second matrix as large as ``rows``, which takes 2 GB for the smallest places.
+    """
+    return np.linalg.qr(rows.astype(np.float64), mode="r") if len(rows) > 2 * rows.shape[1] else rows
 
 
 def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.ndarray]:
@@ -228,9 +265,10 @@ def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.n
     if len(cells) < MIN_PLACES:
         empty = pl.DataFrame(schema={"cell": pl.String, **dict.fromkeys("rgb", pl.UInt8)})
         return empty, np.zeros((0, PLACE_DIMS), np.float16)
-    means = means / np.linalg.norm(means, axis=1, keepdims=True)
-    centred = means - means.mean(axis=0)
-    _, spread, axes = np.linalg.svd(centred, full_matrices=False)
+    centred = means / np.linalg.norm(means, axis=1, keepdims=True)
+    centred -= centred.mean(axis=0)
+    _, spread, axes = np.linalg.svd(_square(centred), full_matrices=False)
+    axes = axes.astype(centred.dtype)
     kept = min(PLACE_DIMS, int((spread > 1e-6 * spread[0]).sum()))  # no axis along which places do not differ
     scores = centred @ axes[:kept].T
     first = np.pad(scores[:, :3], ((0, 0), (0, max(0, 3 - scores.shape[1]))))
@@ -240,17 +278,30 @@ def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.n
     return colours, unit.astype(np.float16)
 
 
+def short_key(sha256: str) -> pl.Expr:
+    """The first half of a column of SHA-256, as a number: 16 bytes a row in memory instead of 80."""
+    return pl.col(sha256).str.slice(0, 32).str.to_integer(base=16, dtype=pl.UInt128)
+
+
 def texts_of(rows: pl.LazyFrame) -> pl.DataFrame:
     """Each relevant text once per place, source and language it is written in.
 
-    Columns ``text_sha256``, ``lat``, ``lon``, ``source`` and ``language``. ``first`` marks where the text
-    counts in the unfiltered means: the row of its smallest ``id``. So a text written at several places counts
-    once there, and in every place, source and language for the filters.
+    Columns ``key`` (``short_key``), ``lat``, ``lon``, ``source`` and ``language``. ``first`` marks where the
+    text counts in the unfiltered means: the row of its smallest ``id``. So a text written at several places
+    counts once there, and in every place, source and language for the filters.
     """
     keys = ["text_sha256", "lat", "lon", "source", "language"]
-    texts = rows.group_by(keys).agg(pl.col("id").min())
     first = pl.col("id") == pl.col("id").min().over("text_sha256")
-    return texts.with_columns(first=first).drop("id").collect(engine="streaming")
+    names = pl.col("source", "language").cast(pl.Categorical)
+    return stats.in_parts(
+        rows,
+        "text_sha256",
+        lambda part: (
+            part.group_by(keys)
+            .agg(pl.col("id").min())
+            .select(short_key("text_sha256").alias("key"), "lat", "lon", names, first=first)
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -262,40 +313,48 @@ class PlaceMeans:
     reduced: np.ndarray  # each group's mean vector on the main axes (float16, row for row with ``groups``)
 
 
-class _Running:
-    """Running sums and counts of vectors per key (a cell, or a cell, source and language) and resolution."""
+TEXTS_AT_A_TIME = 50_000  # vectors in memory as float32 at a time
+SUMS_AT_A_TIME = 4096  # keys whose sums are allocated together
 
-    def __init__(self, resolutions: Sequence[int]) -> None:
-        self.sums: dict[int, dict[str, np.ndarray]] = {r: {} for r in resolutions}
-        self.counts: dict[int, dict[str, int]] = {r: {} for r in resolutions}
 
-    def add(self, resolution: int, keys: np.ndarray, vectors: np.ndarray) -> None:
-        """Add the vectors of each key, in one shard."""
-        sums, counts = self.sums[resolution], self.counts[resolution]
-        names, slots, sizes = np.unique(keys, return_inverse=True, return_counts=True)
-        block = np.zeros((len(names), vectors.shape[1]), vectors.dtype)
-        for slot, vector in zip(slots.tolist(), vectors, strict=True):  # several times faster than reduceat
-            block[slot] += vector
-        for name, total, size in zip(names, block, sizes, strict=True):
-            sums[name] = sums.get(name, 0) + total
-            counts[name] = counts.get(name, 0) + int(size)
+class _Sums:
+    """The sum and the count of the vectors of each key, in the order the keys come.
 
-    def means(self, resolution: int) -> tuple[list[str], np.ndarray]:
-        """The mean of each key with at least ``PLACE_MIN`` vectors."""
-        sums, counts = self.sums[resolution], self.counts[resolution]
-        kept = [key for key, n in counts.items() if n >= PLACE_MIN]
-        if not kept:
-            return kept, np.zeros((0, 0), np.float32)
-        return kept, np.stack([sums[key] / counts[key] for key in kept]).astype(np.float32)
+    The sums are rows of a few large blocks, changed in place: one array per key, made again at each addition,
+    leaves holes in memory that add up to several times the sums.
+    """
 
-    def groups(self) -> tuple[pl.DataFrame, np.ndarray]:
-        """Every key at every resolution, split into cell, source and language, with its count and mean."""
-        items = [(r, key, n) for r, counts in self.counts.items() for key, n in counts.items()]
-        schema = {"resolution": pl.Int64, "cell": pl.String, "source": pl.String, "language": pl.String}
-        rows = [(r, *key.split(SEP), n) for r, key, n in items]
-        groups = pl.DataFrame(rows, schema={**schema, "embedded": pl.Int64}, orient="row")
-        means = np.array([self.sums[r][key] / n for r, key, n in items], np.float32)
-        return groups, means.reshape(len(items), REDUCED_DIMS).astype(np.float16)
+    def __init__(self, dims: int) -> None:
+        self.dims = dims
+        self.rows: dict[str, int] = {}
+        self.counts: list[int] = []
+        self.blocks: list[np.ndarray] = []
+
+    def add(self, names: list[str], totals: np.ndarray, sizes: list[int]) -> None:
+        """Add to each of ``names`` its total of some vectors, and how many they are."""
+        for name, total, size in zip(names, totals, sizes, strict=True):
+            row = self._row(name)
+            self.blocks[row // SUMS_AT_A_TIME][row % SUMS_AT_A_TIME] += total
+            self.counts[row] += size
+
+    def _row(self, name: str) -> int:
+        """The row of ``name`` in the sums, a new one if it is new."""
+        row = self.rows.setdefault(name, len(self.rows))
+        if row == len(self.counts):
+            self.counts.append(0)
+            if row % SUMS_AT_A_TIME == 0:
+                self.blocks.append(np.zeros((SUMS_AT_A_TIME, self.dims), np.float32))
+        return row
+
+    def means(self, least: int, dtype: type[np.floating]) -> tuple[list[str], np.ndarray]:
+        """The keys with at least ``least`` vectors, and their means."""
+        kept = [name for name, n in zip(self.rows, self.counts, strict=True) if n >= least]
+        parts = [np.zeros((0, self.dims), dtype)]
+        for start, block in enumerate(self.blocks):
+            sizes = np.array(self.counts[start * SUMS_AT_A_TIME :][:SUMS_AT_A_TIME], np.float32)
+            enough = sizes >= least
+            parts.append((block[: len(sizes)][enough] / sizes[enough, None]).astype(dtype))
+        return kept, np.concatenate(parts)
 
 
 def place_means(
@@ -306,41 +365,109 @@ def place_means(
 ) -> PlaceMeans:
     """The mean embedding of the relevant texts in each cell, at each resolution, from every embedded text.
 
-    ``texts`` is ``texts_of`` the relevant rows; ``embeddings`` holds the vectors, keyed by ``text_sha256``.
+    ``texts`` is ``texts_of`` the relevant rows. ``embeddings`` holds the vectors, keyed by ``text_sha256``.
     The places' means are full vectors, each text counted once. The groups' (cell, source, language) means
     are on the main axes, ``(v - centre) @ axes`` for ``projection = (centre, axes)``: a filter's places pool
     them, weighted by ``embedded``.
     """
-    places, groups = _Running(resolutions), _Running(resolutions)
-    for shard in sorted(embeddings.glob("*.parquet")):
-        found = pl.read_parquet(shard).join(texts, on="text_sha256", how="inner")
-        if found.height:
-            _add_shard(found, projection, places, groups)
-    return PlaceMeans({r: places.means(r) for r in resolutions}, *groups.groups())
+    shards = sorted(embeddings.glob("*.parquet"))
+    dims = pq.read_schema(shards[0]).field("vector").type.list_size
+    places = {r: _Sums(dims) for r in resolutions}
+    groups = {r: _Sums(REDUCED_DIMS) for r in resolutions}
+    for shard in shards:
+        keys, held = themes.read_vectors(shard)
+        rows = keys.to_frame().select(short_key(keys.name).alias("key")).with_row_index("at")
+        found = rows.join(texts, on="key")
+        _add_shard(found, held, projection, places, groups)
+    means = {r: places.pop(r).means(PLACE_MIN, np.float32) for r in resolutions}
+    return PlaceMeans(means, *_named(groups))
+
+
+def _named(groups: dict[int, _Sums]) -> tuple[pl.DataFrame, np.ndarray]:
+    """Every group at every resolution, split into cell, source and language, with its count and mean."""
+    split = pl.col("key").str.split_exact(SEP, 2).struct.rename_fields(["cell", "source", "language"])
+    names, means = [], []
+    for resolution, sums in groups.items():
+        keys, block = sums.means(1, np.float16)
+        rows = pl.DataFrame({"key": keys, "embedded": sums.counts}, GROUP_SCHEMA)
+        at = pl.lit(resolution, pl.Int64).alias("resolution")
+        names.append(rows.select(at, split, "embedded").unnest("key"))
+        means.append(block)
+    return pl.concat(names), np.concatenate(means)
+
+
+class _Addition:
+    """Vectors on their way to ``sums``, summed first by their ``keys``, one key for each vector."""
+
+    def __init__(self, sums: _Sums, keys: np.ndarray) -> None:
+        names, slots, sizes = np.unique(keys, return_inverse=True, return_counts=True)
+        self.sums, self.names, self.sizes = sums, names.tolist(), sizes.tolist()
+        self.slots = iter(slots.tolist())
+        self.totals = np.zeros((len(names), sums.dims), np.float32)
+
+    def take(self, vectors: np.ndarray) -> None:
+        """Sum the next vectors."""
+        for vector, slot in zip(vectors, self.slots, strict=False):  # several times faster than reduceat
+            self.totals[slot] += vector
+
+    def finish(self) -> None:
+        """Add what was taken to ``sums``."""
+        self.sums.add(self.names, self.totals, self.sizes)
+
+
+def _add(additions: Sequence[_Addition], pieces: Iterable[np.ndarray]) -> None:
+    """Take vectors that come in ``pieces``, each piece read once for all the ``additions``."""
+    for vectors in pieces:
+        for addition in additions:
+            addition.take(vectors)
+    for addition in additions:
+        addition.finish()
+
+
+def _pieces(held: np.ndarray, at: np.ndarray) -> Iterator[np.ndarray]:
+    """The rows ``at`` of the vectors ``held``, as float32, ``TEXTS_AT_A_TIME`` at a time."""
+    for start in range(0, len(at), TEXTS_AT_A_TIME):
+        yield held[at[start : start + TEXTS_AT_A_TIME]].astype(np.float32)
+
+
+def _cells(spots: np.ndarray, resolutions: Iterable[int]) -> dict[int, np.ndarray]:
+    """The H3 cell of each latitude and longitude, at each resolution."""
+    unique, where = np.unique(spots, axis=0, return_inverse=True)
+    return {r: np.array([h3.latlng_to_cell(*spot, r) for spot in unique])[where.ravel()] for r in resolutions}
 
 
 def _add_shard(
-    found: pl.DataFrame, projection: tuple[np.ndarray, np.ndarray], places: _Running, groups: _Running
+    found: pl.DataFrame,
+    held: np.ndarray,
+    projection: tuple[np.ndarray, np.ndarray],
+    places: dict[int, _Sums],
+    groups: dict[int, _Sums],
 ) -> None:
-    """Add one embedding shard's texts, located by ``texts_of``, to every resolution's places and groups."""
-    vectors = found["vector"].to_numpy().astype(np.float32)
+    """Add one embedding shard's texts, located by ``texts_of``, to every resolution's places and groups.
+
+    ``held`` is the shard's vectors, and ``at`` in ``found`` is the row of each text's.
+    """
+    if found.is_empty():
+        return
     centre, axes = projection
-    reduced = (vectors - centre) @ axes
-    first = found["first"].to_numpy()
-    group = found.select(pl.concat_str(pl.lit(SEP), "source", pl.lit(SEP), "language")).to_series()
+    at, first = found["at"].to_numpy(), found["first"].to_numpy()
+    source, language = pl.col("source").cast(pl.String), pl.col("language").cast(pl.String)
+    group = found.select(pl.concat_str(pl.lit(""), source, language, separator=SEP)).to_series()
     group = group.to_numpy().astype(str)
-    unique, where = np.unique(found.select("lat", "lon").to_numpy(), axis=0, return_inverse=True)
-    for r in places.sums:
-        cells = np.array([h3.latlng_to_cell(lat, lon, r) for lat, lon in unique])[where.ravel()]
-        places.add(r, cells[first], vectors[first])
-        groups.add(r, np.char.add(cells, group), reduced)
+    cells = _cells(found.select("lat", "lon").to_numpy(), places)
+    _add([_Addition(places[r], names[first]) for r, names in cells.items()], _pieces(held, at[first]))
+    reduced = ((vectors - centre) @ axes for vectors in _pieces(held, at))
+    _add([_Addition(groups[r], np.char.add(names, group)) for r, names in cells.items()], reduced)
 
 
 def full_places(
     places: dict[int, tuple[list[str], np.ndarray]],
 ) -> dict[int, tuple[pl.DataFrame, np.ndarray]]:
-    """The PCA colours and vectors of every resolution's places, from their means (``PlaceMeans.places``)."""
-    return {r: _pca_places(cells, means) for r, (cells, means) in places.items()}
+    """The PCA colours and vectors of every resolution's places, from their means (``PlaceMeans.places``).
+
+    The means are taken out of ``places`` as they are used, to free their memory.
+    """
+    return {r: _pca_places(*places.pop(r)) for r in list(places)}
 
 
 def breakdown(rows: pl.LazyFrame) -> pl.DataFrame:
@@ -378,20 +505,33 @@ def with_means(counts: pl.DataFrame, means: PlaceMeans) -> tuple[pl.DataFrame, n
 def build(
     release: Path, out: Path, revision: Revision, target: int = SAMPLE, factory: str = FACTORY
 ) -> dict[str, Any]:
-    """Every file of the explorer's data into ``out``, from the release downloaded in ``release``."""
+    """Every file of the explorer's data into ``out``, from the release downloaded in ``release``.
+
+    What does not fit in memory is in a folder of ``release``, deleted at the end.
+    """
+    with tempfile.TemporaryDirectory(dir=release, prefix="explorer-") as scratch:
+        return _build(release, Path(scratch), out, revision, target=target, factory=factory)
+
+
+def _build(
+    release: Path, scratch: Path, out: Path, revision: Revision, *, target: int, factory: str
+) -> dict[str, Any]:
+    """``build``, with its folder of temporary files."""
     import faiss
 
     out.mkdir(parents=True, exist_ok=True)
-    rows = relevant(release)
-    sentences = sample(rows, release / "embeddings", target)
+    rows = relevant(release, scratch)
+    sentences = sample(rows, release / "embeddings", scratch, target)
     sentences = with_resolutions(sentences)
     sentences.write_parquet(out / "sentences.parquet")
     sampled = sentences.group_by("cell").agg(sampled=pl.len().cast(pl.Int64))
     cells = cell_counts(rows).join(sampled, on="cell", how="left").fill_null(0)
     cells.write_parquet(out / "cells.parquet")
-    ids, matrix = vectors(sentences, release)
+    ids, matrix = vectors(sentences, release, scratch / "vectors.npy")
     faiss.write_index(index(matrix, ids, factory), str(out / "index.faiss"))
-    means = place_means(texts_of(rows), release / "embeddings", principal_axes(matrix[ids % 2 == TEXT]))
+    texts = matrix[: np.count_nonzero(ids % 2 == TEXT)]  # they come first
+    projection = principal_axes(texts, scratch / "centred.npy")
+    means = place_means(texts_of(rows), release / "embeddings", projection)
     full = full_places(means.places)
     parts, alikes = [], []
     for resolution in RESOLUTIONS:

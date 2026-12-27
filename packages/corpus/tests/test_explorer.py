@@ -114,7 +114,7 @@ def test_cap_is_the_largest_per_group_size_within_the_target(sizes, target, expe
 
 
 def test_cell_counts_cover_every_relevant_sentence_per_source(release):
-    cells = explorer.cell_counts(explorer.relevant(release))
+    cells = explorer.cell_counts(explorer.relevant(release, release / "scratch"))
     columns = ["relevant", *explorer.SOURCES]
     got = {row[0]: row[1:] for row in cells.select("cell", *columns).iter_rows()}
     # relevant, website, osm_description, wikipedia, wikivoyage; a5, c3 and d1 count: they are relevant.
@@ -123,7 +123,9 @@ def test_cell_counts_cover_every_relevant_sentence_per_source(release):
 
 
 def test_sample_caps_each_cell_and_source_and_keeps_each_embedded_text_once(release):
-    sample = explorer.sample(explorer.relevant(release), release / "embeddings", target=5)
+    sample = explorer.sample(
+        explorer.relevant(release, release / "scratch"), release / "embeddings", release / "scratch", target=5
+    )
     # Paris: website 3 (a5 repeats a1, d1 is short), wikipedia 1.
     # Lyon: website 1 (c3 has no vector), description 1.
     assert sorted(sample["id"]) == ["a1", "a2", "b1", "c1", "c2"]
@@ -132,8 +134,13 @@ def test_sample_caps_each_cell_and_source_and_keeps_each_embedded_text_once(rele
 
 
 def test_vectors_give_each_sentence_its_text_vector_and_its_translation_s(release):
-    sample = explorer.sample(explorer.relevant(release), release / "embeddings", target=10)
-    ids, vectors = explorer.vectors(sample, release)
+    sample = explorer.sample(
+        explorer.relevant(release, release / "scratch"),
+        release / "embeddings",
+        release / "scratch",
+        target=10,
+    )
+    ids, vectors = explorer.vectors(sample, release, release / "vectors.npy")
     rows = dict(zip(sample["id"], range(sample.height), strict=True))
     got = {int(i): v for i, v in zip(ids, vectors, strict=True)}
     # Every row has its text vector; translated rows also the vector of their English text, by text:
@@ -150,8 +157,13 @@ def test_vectors_give_each_sentence_its_text_vector_and_its_translation_s(releas
 
 
 def test_search_finds_each_sentence_by_either_vector_and_reports_its_row(release):
-    sample = explorer.sample(explorer.relevant(release), release / "embeddings", target=10)
-    ids, vectors = explorer.vectors(sample, release)
+    sample = explorer.sample(
+        explorer.relevant(release, release / "scratch"),
+        release / "embeddings",
+        release / "scratch",
+        target=10,
+    )
+    ids, vectors = explorer.vectors(sample, release, release / "vectors.npy")
     index = explorer.index(vectors, ids, "IVF1,Flat")
     row = sample["id"].to_list().index("c2")
     for kind in (explorer.TEXT, explorer.ENGLISH):
@@ -288,10 +300,15 @@ def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(tmp_path
 
 
 def test_principal_axes_keep_the_sample_s_text_vectors_on_its_main_axes(release):
-    sample = explorer.sample(explorer.relevant(release), release / "embeddings", target=10)
-    ids, vectors = explorer.vectors(sample, release)
+    sample = explorer.sample(
+        explorer.relevant(release, release / "scratch"),
+        release / "embeddings",
+        release / "scratch",
+        target=10,
+    )
+    ids, vectors = explorer.vectors(sample, release, release / "vectors.npy")
     text = vectors[ids % 2 == explorer.TEXT]
-    centre, axes = explorer.principal_axes(text)
+    centre, axes = explorer.principal_axes(text, release / "centred.npy")
     assert axes.shape == (DIM, explorer.REDUCED_DIMS)
     centred = text - text.mean(axis=0)
     rows = (text - centre) @ axes
@@ -302,7 +319,7 @@ def test_principal_axes_keep_the_sample_s_text_vectors_on_its_main_axes(release)
 def _shard(folder: Path, name: str, rows: list[tuple[str, np.ndarray]]) -> None:
     """A shard of the embeddings: each text's key and vector."""
     folder.mkdir(parents=True, exist_ok=True)
-    keys = [r[0] for r in rows]
+    keys = [sha256_text(r[0]) for r in rows]
     vectors = np.stack([r[1] for r in rows]).astype(np.float16)
     table = pa.table({"text_sha256": keys, "vector": vector_column(vectors)})
     pq.write_table(table, folder / name)
@@ -313,9 +330,9 @@ IDENTITY = (np.zeros(8, np.float32), np.eye(8, explorer.REDUCED_DIMS, dtype=np.f
 
 def _texts(rows: list[tuple[object, ...]]) -> pl.DataFrame:
     """Texts as ``texts_of`` gives them: key, place, source, language, and whether the text counts there."""
-    return pl.DataFrame(
-        rows, schema=["text_sha256", "lat", "lon", "source", "language", "first"], orient="row"
-    )
+    texts = pl.DataFrame(rows, schema=["key", "lat", "lon", "source", "language", "first"], orient="row")
+    sha256 = pl.col("key").map_elements(sha256_text, return_dtype=pl.String)
+    return texts.with_columns(sha256.alias("key")).with_columns(explorer.short_key("key").alias("key"))
 
 
 def _paris(
@@ -331,17 +348,17 @@ def _lyon(key: str) -> tuple[object, ...]:
 def test_texts_count_once_unfiltered_and_in_every_place_source_and_language_they_are_written_in():
     rows = pl.LazyFrame(
         [
-            ("x1", "h", *PARIS, "website", "fra_Latn"),
-            ("x2", "h", *PARIS, "website", "fra_Latn"),  # the same text again, at the same place
-            ("x0", "h", *LYON, "wikipedia", "eng_Latn"),  # and elsewhere, with the smallest id
+            ("x1", "f" * 64, *PARIS, "website", "fra_Latn"),
+            ("x2", "f" * 64, *PARIS, "website", "fra_Latn"),  # the same text again, at the same place
+            ("x0", "f" * 64, *LYON, "wikipedia", "eng_Latn"),  # and elsewhere, with the smallest id
         ],
         schema=["id", "text_sha256", "lat", "lon", "source", "language"],
         orient="row",
     )
-    texts = explorer.texts_of(rows).sort("source")
+    texts = explorer.texts_of(rows).sort(pl.col("source").cast(pl.String))
     assert texts.rows() == [
-        ("h", *PARIS, "website", "fra_Latn", False),
-        ("h", *LYON, "wikipedia", "eng_Latn", True),
+        (2**128 - 1, *PARIS, "website", "fra_Latn", False),
+        (2**128 - 1, *LYON, "wikipedia", "eng_Latn", True),
     ]
 
 
@@ -405,7 +422,7 @@ def test_places_with_too_few_texts_are_left_out(tmp_path):
     means = explorer.place_means(texts, emb, IDENTITY, (explorer.RESOLUTION,))
     cells, vectors = means.places[explorer.RESOLUTION]
     assert cells == []
-    assert vectors.shape == (0, 0)
+    assert vectors.shape == (0, 8)
     assert means.groups["embedded"].to_list() == [2]  # a filter's places pool their groups: none is dropped
 
 
@@ -456,8 +473,8 @@ def test_cap_of_no_group_is_one():
 
 
 def test_a_release_with_no_text_to_sample_gives_an_empty_sample(release):
-    rows = explorer.relevant(release).with_columns(text=pl.lit("Short."))
-    sample = explorer.sample(rows, release / "embeddings", target=5)
+    rows = explorer.relevant(release, release / "scratch").with_columns(text=pl.lit("Short."))
+    sample = explorer.sample(rows, release / "embeddings", release / "scratch", target=5)
     assert sample.height == 0
     assert sample.columns == list(explorer.SENTENCE_COLUMNS)
 
@@ -544,8 +561,8 @@ def test_build_keeps_to_its_target_and_can_rebuild_into_a_new_nested_folder(rele
 
 
 def test_a_text_of_exactly_min_chars_is_sampled(release):
-    rows = explorer.relevant(release).with_columns(text=pl.lit("x" * explorer.MIN_CHARS))
-    assert explorer.sample(rows, release / "embeddings", target=5).height > 0
+    rows = explorer.relevant(release, release / "scratch").with_columns(text=pl.lit("x" * explorer.MIN_CHARS))
+    assert explorer.sample(rows, release / "embeddings", release / "scratch", target=5).height > 0
 
 
 def test_the_map_s_own_resolution_is_the_cell_column():
@@ -553,24 +570,40 @@ def test_the_map_s_own_resolution_is_the_cell_column():
     assert explorer.cell_column(explorer.RESOLUTION - 1) == f"cell_r{explorer.RESOLUTION - 1}"
 
 
-def test_principal_axes_centre_the_vectors_and_come_main_axis_first():
+def test_principal_axes_centre_the_vectors_and_come_main_axis_first(tmp_path):
     # Far from the origin, spread along x: centred, the main axis is x, not the offset's y.
     vectors = np.array([[-5.0, 100.0], [5.0, 100.0], [0.0, 100.5]])
-    centre, axes = explorer.principal_axes(vectors)
+    centre, axes = explorer.principal_axes(vectors, tmp_path / "centred.npy")
     assert np.allclose(centre, [0.0, 100.0 + 0.5 / 3])
     assert np.allclose(np.abs(axes[:, 0]), [1.0, 0.0])
     assert axes.dtype == np.float32
 
 
-def test_running_means_are_float32_and_need_place_min_vectors():
-    running = explorer._Running([4])
-    keys = np.array(["a"] * explorer.PLACE_MIN + ["b"])
-    running.add(4, keys, np.ones((len(keys), 2)))
-    kept, means = running.means(4)
-    assert kept == ["a"]
+@pytest.mark.parametrize("places", [6, 16, 17, 500])
+def test_the_axes_of_the_places_are_those_of_all_their_vectors(places):
+    rows = np.random.default_rng(0).normal(size=(places, 8)).astype(np.float32)
+    square = explorer._square(rows)
+    assert len(square) == (8 if places > 16 else places)
+    _, spread, axes = np.linalg.svd(rows, full_matrices=False)
+    _, less, same = np.linalg.svd(square, full_matrices=False)
+    assert less.astype(np.float32).tolist() == spread.tolist()
+    assert same.astype(np.float32).tolist() == axes.tolist()
+
+
+def test_means_have_the_type_asked_for_and_need_enough_vectors(monkeypatch):
+    monkeypatch.setattr(explorer, "SUMS_AT_A_TIME", 2)
+    sums = explorer._Sums(1)
+    explorer._add(
+        [explorer._Addition(sums, np.array(["b", "a", "a", "c"]))],
+        [np.array([[1.0], [2.0]]), np.array([[4.0], [5.0]])],
+    )
+    explorer._add([explorer._Addition(sums, np.array(["d", "b", "c"]))], [np.array([[7.0], [3.0], [6.0]])])
+    kept, means = sums.means(2, np.float32)
+    assert kept == ["a", "b", "c"]  # d has one vector
     assert means.dtype == np.float32
-    assert np.allclose(means, [[1.0, 1.0]])
-    assert explorer._Running([4]).means(4)[1].dtype == np.float32
+    assert means.tolist() == [[3.0], [2.0], [5.5]]
+    assert sums.counts == [2, 2, 2, 1]
+    assert explorer._Sums(1).means(1, np.float32)[1].dtype == np.float32
 
 
 def test_publish_data_writes_its_readme_and_names_the_revision(tmp_path, monkeypatch):
@@ -616,7 +649,9 @@ def test_build_numbers_the_places_of_every_resolution_in_one_run(release, tmp_pa
     monkeypatch.setattr(explorer, "PLACE_MIN", 1)
     fitted = []
     principal_axes = explorer.principal_axes
-    monkeypatch.setattr(explorer, "principal_axes", lambda v: fitted.append(v) or principal_axes(v))
+    monkeypatch.setattr(
+        explorer, "principal_axes", lambda v, path: fitted.append(v) or principal_axes(v, path)
+    )
     out = tmp_path / "space-data"
     explorer.build(release, out, revision=Revision("abc123"), target=10, factory="IVF1,Flat")
     places = pl.read_parquet(out / "places.parquet")
@@ -629,7 +664,7 @@ def test_build_numbers_the_places_of_every_resolution_in_one_run(release, tmp_pa
 
 
 def test_breakdown_places_each_row_at_its_own_resolution(release):
-    rows = explorer.breakdown(explorer.relevant(release))
+    rows = explorer.breakdown(explorer.relevant(release, release))
     assert [h3.get_resolution(cell) for cell in rows["cell"]] == rows["resolution"].to_list()
     assert rows["resolution"].unique().sort().to_list() == list(explorer.RESOLUTIONS)
 
