@@ -4,15 +4,16 @@ severity: error
 message: This write can leave half a file behind.
 note: |
   A job killed in the middle of a write leaves a file that the next run takes for a finished one.
-  Write it with pampa_common.files: save(path, frame.write_parquet), save_text(path, text), or
+  Write it with pampa_common.files: save(path, frame.write_csv), save_text(path, text), or
   `with replacing(path) as part` for anything else.
+  A table goes through pampa_common.parquet (one-way-to-write-parquet).
 files: ["packages/*/src/**"]
 ignores: ["**/tests/**", "**/test_*", "packages/common/src/pampa_common/files.py", "packages/photos/src/pampa_photos/g5k/worksite.py"]
 rule:
   kind: call
   any:
-    - has: {field: function, regex: '\.(write_text|write_bytes|write_parquet|sink_parquet|write_csv|sink_csv|write_ndjson|write_json)$'}
-    - has: {field: function, regex: '^((pq|parquet)\.write_table|(pq|parquet)\.ParquetWriter|json\.dump|np\.savez?|shutil\.copy(2|file)?)$'}
+    - has: {field: function, regex: '\.(write_text|write_bytes|write_csv|sink_csv|write_ndjson|write_json)$'}
+    - has: {field: function, regex: '^(json\.dump|np\.savez?|shutil\.copy(2|file)?)$'}
     - pattern: open($PATH, "$MODE")
     - pattern: $FILE.open("$MODE")
   not:
@@ -20,6 +21,5 @@ rule:
       - inside: {kind: with_statement, stopBy: end, has: {kind: with_clause, regex: 'replacing\('}}
       - inside: {kind: lambda, stopBy: end}  # handed to WorkSite.complete, which renames
       - has: {field: arguments, regex: '^\(buffer\b'}  # memory, not a file
-      - has: {field: function, regex: '^hub\.write_parquet$'}  # goes through replacing itself
 constraints:
   MODE: {regex: '[wax+]'}
