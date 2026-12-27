@@ -7,6 +7,25 @@ export const C = {
   light: "#98CC71",
   white: "#FFFFFF",
 };
+/** @typedef {[number, number]} Point */
+/** @typedef {[number, number, number, number]} Box left, top, width, height */
+/** @typedef {Record<string, string | number | undefined>} Attributes */
+/** @typedef {{ stroke?: string, strokeWidth?: number, fill?: string, fillStyle?: "solid" | "tint" }} Look */
+/** @typedef {{ size?: number, weight?: number, color?: string, anchor?: "start" | "middle" | "end", italic?: boolean }} Words */
+/**
+ * @typedef {{
+ *   rectangle: (x: number, y: number, width: number, height: number, o?: Look) => SVGElement,
+ *   polygon: (p: Point[], o?: Look) => SVGElement,
+ *   line: (x1: number, y1: number, x2: number, y2: number, o?: Look) => SVGElement,
+ *   path: (d: string, o?: Look) => SVGElement,
+ *   circle: (cx: number, cy: number, dia: number, o?: Look) => SVGElement,
+ *   ellipse: (cx: number, cy: number, w: number, h: number, o?: Look) => SVGElement,
+ *   curve: (p: Point[], o?: Look) => SVGElement,
+ * }} Shapes
+ */
+/** @typedef {keyof typeof CLS} ClassName */
+/** @typedef {ReturnType<typeof mkSvg>} Surface a drawing: what makes its shapes, and what adds them to it */
+/** @typedef {{ poly: (poly: Point[]) => Point[], cell: (u: number, v: number) => Box }} LandMap places on a map, given in 0 to 1 */
 const NS = "http://www.w3.org/2000/svg";
 export const FONT = "Fira Sans";
 // Strokes are drawn this much thinner than the widths the designs give, for thin, precise lines.
@@ -15,6 +34,7 @@ const STROKE = 0.7;
 const TINT = 0.6;
 
 // Example land-cover classes (WorldCover-like names, generic enough for EUNIS too), each a flat colour.
+/** @satisfies {Record<string, { name: string, o: Look }>} */
 export const CLS = {
   tree: { name: "Tree cover", o: { fill: "#6E9A4C", fillStyle: "solid" } },
   grass: { name: "Grassland", o: { fill: "#CFE7BC", fillStyle: "solid" } },
@@ -24,6 +44,7 @@ export const CLS = {
 };
 
 // Map regions in normalised coords; later = on top. Background is grassland.
+/** @type {[ClassName, Point[]][]} */
 const REGIONS = [
   [
     "tree",
@@ -68,6 +89,7 @@ const REGIONS = [
   ],
 ];
 // OSM polygon the sentence is tied to.
+/** @type {Point[]} */
 export const OSM = [
   [0.16, 0.22],
   [0.44, 0.1],
@@ -77,8 +99,10 @@ export const OSM = [
   [0.2, 0.56],
 ];
 // Photo location.
+/** @type {Point} */
 export const PHOTO = [0.85, 0.83];
 
+/** @type {(p: Point, poly: Point[]) => boolean} */
 function pip(p, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -88,34 +112,48 @@ function pip(p, poly) {
   }
   return inside;
 }
+/** @type {(p: Point) => ClassName} */
 export function classAt(p) {
+  /** @type {ClassName} */
   let c = "grass";
   for (const [k, poly] of REGIONS) if (pip(p, poly)) c = k;
   return c;
 }
 // Real shares of each class inside the OSM polygon (sampled).
+/** @type {() => [ClassName, number][]} */
 export function shares() {
-  const n = {};
+  /** @type {Map<ClassName, number>} */
+  const n = new Map();
   let tot = 0;
   for (let i = 0; i < 600; i++)
     for (let j = 0; j < 600; j++) {
+      /** @type {Point} */
       const p = [(i + 0.5) / 600, (j + 0.5) / 600];
       if (!pip(p, OSM)) continue;
       const c = classAt(p);
-      n[c] = (n[c] || 0) + 1;
+      n.set(c, (n.get(c) ?? 0) + 1);
       tot++;
     }
-  return Object.entries(n)
-    .map(([k, v]) => [k, Math.round((100 * v) / tot)])
-    .sort((a, b) => b[1] - a[1]);
+  /** @type {(count: number) => number} */
+  const share = (count) => Math.round((100 * count) / tot);
+  return [...n].sort((a, b) => share(b[1]) - share(a[1])).map(([k, count]) => [k, share(count)]);
 }
 
 // Numbers as the figures write them: 99887086 is 99.9M, 0.318 is 31.8%, 100000 is 100k, 1000 is 1,000.
+/** @type {(n: number, digits?: number) => string} */
 export const millions = (n, digits = 1) => `${(n / 1e6).toFixed(digits)}M`;
+/** @type {(n: number) => string} */
 export const thousands = (n) => `${n / 1e3}k`;
+/** @type {(share: number, digits?: number) => string} */
 export const percent = (share, digits = 0) => `${(100 * share).toFixed(digits)}%`;
+/** @type {(n: number) => string} */
 export const grouped = (n) => n.toLocaleString("en-US");
 
+/**
+ * An empty drawing of w x h pt, in the page.
+ * @param {number} w
+ * @param {number} h
+ */
 export function mkSvg(w, h) {
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("xmlns", NS);
@@ -126,20 +164,23 @@ export function mkSvg(w, h) {
   return {
     svg,
     draw: shapes(),
+    /** @type {<T extends SVGElement>(n: T) => T} */
     add: (n) => {
       svg.appendChild(n);
       return n;
     },
   };
 }
+/** @type {<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Attributes, content?: string) => SVGElementTagNameMap[K]} */
 export function el(tag, attrs, content) {
   const e = document.createElementNS(NS, tag);
-  for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
-  if (content != null) e.textContent = content;
+  for (const [k, value] of Object.entries(attrs)) if (value !== undefined) e.setAttribute(k, String(value));
+  if (content !== undefined) e.textContent = content;
   return e;
 }
 
 // Fill colour mixed with white: (1 - k) of the colour.
+/** @type {(col: string, k?: number) => string} */
 function tint(col, k = TINT) {
   const c = [1, 3, 5].map((i) => parseInt(col.slice(i, i + 2), 16));
   return (
@@ -155,17 +196,18 @@ function tint(col, k = TINT) {
 }
 // Shape options: stroke (default ink, 'none' for no outline), strokeWidth (default 0.9), and
 // fill with fillStyle 'solid' (default) or 'tint' (a light shade of the fill).
+/** @type {(o: Look, closed?: boolean) => Attributes} */
 function paint(o, closed = true) {
-  const a = {
+  return {
     stroke: o.stroke ?? C.ink,
     "stroke-width": +((o.strokeWidth ?? 0.9) * STROKE).toFixed(3),
     "stroke-linejoin": "round",
     "stroke-linecap": "round",
+    fill: closed && o.fill && o.fill !== "none" ? (o.fillStyle === "tint" ? tint(o.fill) : o.fill) : "none",
   };
-  a.fill = closed && o.fill && o.fill !== "none" ? (o.fillStyle === "tint" ? tint(o.fill) : o.fill) : "none";
-  return a;
 }
 // Catmull-Rom spline through the points, as cubic Beziers.
+/** @type {(p: Point[]) => string} */
 function spline(p) {
   let d = `M${p[0][0]},${p[0][1]}`;
   for (let i = 0; i < p.length - 1; i++) {
@@ -178,7 +220,9 @@ function spline(p) {
   return d;
 }
 // The basic shapes, as SVG elements (sizes in pt, circle and ellipse by diameter).
+/** @type {() => Shapes} */
 function shapes() {
+  /** @type {(p: Point[]) => string} */
   const pts = (p) => p.map((q) => q.join(",")).join(" ");
   return {
     rectangle: (x, y, width, height, o = {}) => el("rect", { x, y, width, height, ...paint(o) }),
@@ -191,6 +235,7 @@ function shapes() {
   };
 }
 // The web font subset lacks ≥ and →, so draw them as strokes.
+/** @type {(S: Surface, x: number, y: number, s: string, o?: Words) => SVGTextElement | SVGGElement} */
 export function text(S, x, y, s, o = {}) {
   if (!/[≥→]/.test(s)) return text1(S, x, y, s, o);
   const sz = o.size || 8,
@@ -199,6 +244,7 @@ export function text(S, x, y, s, o = {}) {
       .map((t) => t.trim())
       .filter((t) => t !== ""),
     gap = sz * 0.28;
+  /** @type {Record<string, number>} */
   const symW = { "≥": sz * 0.62 + 2 * gap, "→": sz * 1.05 + 2 * gap };
   const widths = parts.map(
     (t) =>
@@ -213,7 +259,7 @@ export function text(S, x, y, s, o = {}) {
   const tot = widths.reduce((a, b) => a + b, 0);
   let cx = o.anchor === "middle" ? x - tot / 2 : o.anchor === "end" ? x - tot : x;
   const col = o.color || C.ink,
-    sw = sz * (o.weight >= 600 ? 0.1 : 0.085);
+    sw = sz * ((o.weight ?? 400) >= 600 ? 0.1 : 0.085);
   const g = S.add(el("g", {}));
   parts.forEach((t, i) => {
     const w = widths[i];
@@ -255,6 +301,7 @@ export function text(S, x, y, s, o = {}) {
   });
   return g;
 }
+/** @type {(S: Surface, x: number, y: number, s: string, o?: Words) => SVGTextElement} */
 export function text1(S, x, y, s, o = {}) {
   return S.add(
     el(
@@ -267,16 +314,18 @@ export function text1(S, x, y, s, o = {}) {
         "font-weight": o.weight || 400,
         fill: o.color || C.ink,
         "text-anchor": o.anchor || "start",
-        "dominant-baseline": o.base || "middle",
+        "dominant-baseline": "middle",
         ...(o.italic ? { "font-style": "italic" } : {}),
       },
       s,
     ),
   );
 }
+/** @type {(poly: Point[], x: number, y: number, w: number, h: number) => Point[]} */
 const scale = (poly, x, y, w, h) => poly.map(([u, v]) => [x + u * w, y + v * h]);
 
 // Land-cover map. Returns helpers to place things in map coords.
+/** @type {(S: Surface, x: number, y: number, w: number, h: number, o?: { opacity?: number, grid?: number, veil?: number }) => LandMap} */
 export function landMap(S, x, y, w, h, o = {}) {
   const g = S.add(el("g", {}));
   const clip = `clip${document.querySelectorAll("clipPath").length + 1}`; // the same at every render
@@ -299,41 +348,35 @@ export function landMap(S, x, y, w, h, o = {}) {
     inner.appendChild(el("polygon", { points: pts.map((p) => p.join(",")).join(" "), fill: C.white }));
     inner.appendChild(S.draw.polygon(pts, { ...CLS[k].o, stroke: C.muted, strokeWidth: 0.5 }));
   }
-  if (o.grid) {
-    const n = o.grid,
-      cw = w / n,
-      rows = Math.round(h / cw),
-      ch = h / rows;
-    for (let i = 1; i < n; i++)
-      inner.appendChild(
-        el("line", {
-          x1: x + i * cw,
-          y1: y,
-          x2: x + i * cw,
-          y2: y + h,
-          stroke: C.white,
-          "stroke-width": 0.6,
-          opacity: 0.9,
-        }),
-      );
-    for (let j = 1; j < rows; j++)
-      inner.appendChild(
-        el("line", {
-          x1: x,
-          y1: y + j * ch,
-          x2: x + w,
-          y2: y + j * ch,
-          stroke: C.white,
-          "stroke-width": 0.6,
-          opacity: 0.9,
-        }),
-      );
-    g.cell = (u, v) => {
-      const i = Math.floor(u * n),
-        j = Math.floor(v * rows);
-      return [x + i * cw, y + j * ch, cw, ch];
-    };
-  }
+  // one cell, the whole map, unless a grid is asked for
+  const n = o.grid ?? 1,
+    cw = w / n,
+    rows = Math.round(h / cw),
+    ch = h / rows;
+  for (let i = 1; i < n; i++)
+    inner.appendChild(
+      el("line", {
+        x1: x + i * cw,
+        y1: y,
+        x2: x + i * cw,
+        y2: y + h,
+        stroke: C.white,
+        "stroke-width": 0.6,
+        opacity: 0.9,
+      }),
+    );
+  for (let j = 1; j < rows; j++)
+    inner.appendChild(
+      el("line", {
+        x1: x,
+        y1: y + j * ch,
+        x2: x + w,
+        y2: y + j * ch,
+        stroke: C.white,
+        "stroke-width": 0.6,
+        opacity: 0.9,
+      }),
+    );
   if (o.veil) {
     const pp = scale(OSM, x, y, w, h);
     g.appendChild(
@@ -347,16 +390,18 @@ export function landMap(S, x, y, w, h, o = {}) {
     );
   }
   g.appendChild(S.draw.rectangle(x, y, w, h, { stroke: C.ink, strokeWidth: 1 }));
-  g.at = (u, v) => [x + u * w, y + v * h];
-  g.poly = (poly) => scale(poly, x, y, w, h);
-  return g;
+  return {
+    poly: (poly) => scale(poly, x, y, w, h),
+    cell: (u, v) => [x + Math.floor(u * n) * cw, y + Math.floor(v * rows) * ch, cw, ch],
+  };
 }
+/** @type {(S: Surface, m: LandMap) => void} */
 export function osmOutline(S, m) {
   const pts = m.poly(OSM);
   S.add(el("polygon", { points: pts.map((p) => p.join(",")).join(" "), fill: C.white, opacity: 0 }));
   S.add(S.draw.polygon(pts, { stroke: C.accent, strokeWidth: 2.2 }));
-  return pts;
 }
+/** @type {(S: Surface, x: number, y: number, s?: number) => void} */
 export function pin(S, x, y, s = 1) {
   // teardrop tip at (x, y)
   const r = 4.2 * s;
@@ -364,10 +409,12 @@ export function pin(S, x, y, s = 1) {
   S.add(S.draw.path(d, { fill: C.accent, fillStyle: "solid", stroke: C.ink, strokeWidth: 0.8 }));
   S.add(el("circle", { cx: x, cy: y - 9 * s, r: 1.5 * s, fill: C.white }));
 }
+/** @type {(S: Surface, cell: Box) => void} */
 export function pixelBox(S, cell) {
   const [x, y, w, h] = cell;
   S.add(S.draw.rectangle(x, y, w, h, { stroke: C.accent, strokeWidth: 2 }));
 }
+/** @type {(S: Surface, x: number, y: number, w?: number, h?: number, o?: { lines?: number }) => void} */
 export function docIcon(S, x, y, w = 34, h = 26, o = {}) {
   S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: "solid", stroke: C.ink, strokeWidth: 1 }));
   const n = o.lines || 3;
@@ -377,6 +424,7 @@ export function docIcon(S, x, y, w = 34, h = 26, o = {}) {
     S.add(S.draw.line(x + 5, ly, x + 5 + lw, ly, { stroke: C.muted, strokeWidth: 1.1 }));
   }
 }
+/** @type {(S: Surface, x: number, y: number, w?: number, h?: number) => void} */
 export function cameraIcon(S, x, y, w = 34, h = 24) {
   S.add(
     S.draw.rectangle(x + w * 0.32, y - 4, w * 0.3, 5, {
@@ -397,6 +445,7 @@ export function cameraIcon(S, x, y, w = 34, h = 24) {
   );
   S.add(el("circle", { cx: x + w / 2, cy: y + h / 2 + 1, r: h * 0.14, fill: C.accent }));
 }
+/** @type {(S: Surface, x1: number, y1: number, x2: number, y2: number, o?: { color?: string, width?: number, curve?: Point }) => void} */
 export function arrow(S, x1, y1, x2, y2, o = {}) {
   const col = o.color || C.ink,
     sw = (o.width || 1) * STROKE;
@@ -416,6 +465,7 @@ export function arrow(S, x1, y1, x2, y2, o = {}) {
     }),
   );
 }
+/** @type {(S: Surface, x1: number, y1: number, x2: number, y2: number, o?: { color?: string, width?: number, dash?: string }) => void} */
 export function dashed(S, x1, y1, x2, y2, o = {}) {
   S.add(
     el("line", {
@@ -430,14 +480,16 @@ export function dashed(S, x1, y1, x2, y2, o = {}) {
     }),
   );
 }
+/** @type {(S: Surface, k: ClassName, x: number, y: number, w?: number, h?: number) => void} */
 export function swatch(S, k, x, y, w = 10, h = 10) {
   S.add(el("rect", { x, y, width: w, height: h, fill: C.white }));
   S.add(S.draw.rectangle(x, y, w, h, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
 }
 // Label chip: swatch + name. Returns width.
+/** @type {(S: Surface, k: ClassName, x: number, y: number, o?: { size?: number, h?: number }) => number} */
 export function chip(S, k, x, y, o = {}) {
   const label = CLS[k].name;
-  const t = text(S, 0, 0, label, { size: o.size || 7.5, weight: 500 });
+  const t = text1(S, 0, 0, label, { size: o.size || 7.5, weight: 500 });
   const tw = t.getComputedTextLength();
   t.remove();
   const h = o.h || 15,

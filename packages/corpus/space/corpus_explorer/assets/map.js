@@ -40,6 +40,7 @@ start({
 
 // The detail follows the zoom: each band of zoom asks Python for its resolution when the map shows another. A
 // comparison has one size of its own, so it stays as it is.
+/** @type {(zoom: number) => number} */
 function resolutionFor(zoom) {
   if (zoom < 3) return 2;
   if (zoom < 4.5) return 3;

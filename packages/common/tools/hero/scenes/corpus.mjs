@@ -8,6 +8,10 @@
 // the number of Geofabrik extracts its method names, so the drawing and the card never disagree.
 import { arrow, box, caption, dot, ellipse, line, polygon, title } from "../engine.mjs";
 
+/** @import { Icon, Item, Point } from "../engine.mjs" */
+
+/** @typedef {{ languages: string, regions: string }} Counts the card's counts, as it writes them */
+
 /** The published card, which gives the counts the drawing shows. */
 export const CARD_URL = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/raw/main/README.md";
 export const SIZE = { width: 1460, height: 420 };
@@ -15,6 +19,7 @@ export const SIZE = { width: 1460, height: 420 };
 // --- Icons: (x, y) is the top-left corner of each ----------------------------
 
 // An OpenStreetMap way: a closed polygon with its nodes.
+/** @type {Point[]} */
 const POLYGON = [
   [10, 40],
   [70, 0],
@@ -23,6 +28,7 @@ const POLYGON = [
   [50, 130],
   [0, 95],
 ];
+/** @type {Icon} */
 const polygonIcon = (x, y) => [
   polygon(
     POLYGON.map(([dx, dy]) => [x + dx, y + dy]),
@@ -31,12 +37,14 @@ const polygonIcon = (x, y) => [
   ...POLYGON.map(([dx, dy]) => dot(x + dx, y + dy, 12)),
 ];
 
+/** @type {Icon} */
 const websiteIcon = (x, y) => [
   box(x, y, 100, 76, "text"),
   box(x + 10, y + 22, 80, 44, "paper"),
   ...[14, 28, 42].map((dx) => ellipse(x + dx, y + 11, 8, 8, "paper", { solid: true })),
 ];
 
+/** @type {Icon} */
 const tagIcon = (x, y) => [
   polygon(
     [
@@ -60,6 +68,7 @@ const tagIcon = (x, y) => [
   ),
 ];
 
+/** @type {Icon} */
 const bookIcon = (x, y) => [
   polygon(
     [
@@ -81,6 +90,7 @@ const bookIcon = (x, y) => [
   ),
 ];
 
+/** @type {Icon} */
 const sentencesIcon = (x, y) => [
   box(x, y, 96, 120, "text"),
   box(x + 14, y + 16, 68, 88, "paper"),
@@ -88,13 +98,14 @@ const sentencesIcon = (x, y) => [
     line(
       [
         [x + 24, y + 34 + k * 17],
-        [x + 72 - (k === 3) * 20, y + 34 + k * 17],
+        [x + 72 - (k === 3 ? 20 : 0), y + 34 + k * 17],
       ],
       2,
     ),
   ),
 ];
 
+/** @type {Icon} */
 const bubbleIcon = (x, y) => [
   polygon(
     [
@@ -108,11 +119,13 @@ const bubbleIcon = (x, y) => [
   ...[-30, 0, 30].map((dx) => dot(x + 75 + dx, y + 55)),
 ];
 
+/** @type {Icon} */
 const vectorIcon = (x, y) => [
   box(x + 20, y, 110, 100, "paper"),
   ...[30, 75, 50, 90, 20, 60].map((w, k) => box(x + 30, y + 10 + k * 14, w, 10, "predict", { solid: true })),
 ];
 
+/** @type {Icon} */
 const hubIcon = (x, y) => [
   box(x, y + 20, 150, 110, "score"),
   ellipse(x + 75, y + 130, 150, 40, "score"),
@@ -126,7 +139,10 @@ const hubIcon = (x, y) => [
   ),
 ];
 
-/** The scene, with the card's ``languages`` and ``regions`` counts in its captions. */
+/**
+ * The scene, with the card's ``languages`` and ``regions`` counts in its captions.
+ * @type {(counts: Counts) => Item[]}
+ */
 export function scene({ languages, regions }) {
   return [
     // The places, and the three kinds of text linked to them.
@@ -204,8 +220,11 @@ export function scene({ languages, regions }) {
   ];
 }
 
-/** The ``languages`` count of a card's ``markdown``, from its bold headline, and its ``regions`` count, the
- * Geofabrik extracts its method takes the polygons from. */
+/**
+ * The ``languages`` count of a card's ``markdown``, from its bold headline, and its ``regions`` count, the
+ * Geofabrik extracts its method takes the polygons from.
+ * @type {(markdown: string) => Counts}
+ */
 export function cardCounts(markdown) {
   const headline = markdown.match(/^\*\*[\d,]+ sentences in ([\d,]+) languages\b/m);
   if (!headline) throw new Error("the card has no headline with its language count");
