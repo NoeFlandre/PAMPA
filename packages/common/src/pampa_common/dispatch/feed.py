@@ -12,10 +12,8 @@ queued on a site or claimed by a worker, and unassigned otherwise. Each cycle:
 * tops up the queue of every site with running workers
 * cancels the waiting workers of the sites without room for the items of one more worker, those the work left
   does not need, newest first, and default-queue workers that could cross 09:00
-* submits workers while the work left gives each `items_per_worker` items: one per cluster of a prepared
-  site, then a second one, up to `waiting_per_cluster` waiting jobs per cluster and the cap of each queue
-* submits the job that prepares a site, when the project has one, the site is not ready and its home has room.
-  Meanwhile the site gets no items.
+* submits workers while the work left gives each `items_per_worker` items: one per cluster, then a
+  second one, up to `waiting_per_cluster` waiting jobs per cluster and the cap of each queue
 
 A worker that ended without a finished item although there was work for it, or that never started, is a
 failure of its cluster.
@@ -31,7 +29,7 @@ from itertools import islice
 from typing import TYPE_CHECKING, Protocol
 
 from pampa_common.dispatch.launcher import Move, Plan, Submission
-from pampa_common.dispatch.oar import PREPARE, Request
+from pampa_common.dispatch.oar import Request
 from pampa_common.dispatch.policy import must_cancel, slot
 from pampa_common.dispatch.worksite import MAX_CRASHES
 
@@ -46,9 +44,6 @@ if TYPE_CHECKING:
     from pampa_common.dispatch.state import State, Tracked
 
     Slot = tuple[Pool, str, timedelta]  # where a worker may go, in which queue and for how long
-
-PREPARE_WALLTIME = timedelta(hours=1)
-PREPARE_PAUSE_S = 1800.0  # a site whose preparation failed is not prepared again for this long
 
 
 @dataclass(frozen=True)
@@ -71,9 +66,7 @@ class Limits:
 class Project:
     """The workers of a project: where they run, their work folder in each home, and their commands.
 
-    `worker` gives a worker's command from the minutes of its walltime. `prepare`, when given, is the command
-    of the job that makes a site ready, which then writes `version` to the folder's READY file. It adds up to
-    `prepare_gb` to the home.
+    `worker` gives a worker's command from the minutes of its walltime.
     """
 
     name: str
@@ -84,9 +77,6 @@ class Project:
     walltime: timedelta
     item_gb: float  # the size of the largest result
     worker: Callable[[int], str]
-    prepare: str = ""
-    version: str | None = None
-    prepare_gb: float = 0.0
 
 
 class Store(Protocol):  # pragma: no mutate block (signatures only)
@@ -110,7 +100,6 @@ class Shelf:
     outbox: list[str] = field(default_factory=list)
     stats: dict[str, int] = field(default_factory=dict)
     crashes: dict[str, int] = field(default_factory=dict)
-    ready: str | None = None
 
     def held(self) -> int:
         """The items claimed by its workers."""
@@ -175,22 +164,14 @@ class Feeder:
             self.store.collect(site, view.seen.outbox, now)
         for job in ended:
             if not job.cancelled:
-                judge = self._judge_preparation if job.role == PREPARE else self._judge_worker
-                judge(job, views[job.site].seen, health, now)
-
-    def _judge_preparation(self, job: Tracked, shelf: Shelf, health: Health, now: float) -> None:
-        if not self._ready(shelf):
-            health.fail(job.place, now, strikes=1, pause_s=PREPARE_PAUSE_S)
+                self._judge(job, views[job.site].seen, health, now)
 
     @staticmethod
-    def _judge_worker(job: Tracked, shelf: Shelf, health: Health, now: float) -> None:
+    def _judge(job: Tracked, shelf: Shelf, health: Health, now: float) -> None:
         if shelf.stats.get(str(job.id), 0):
             health.succeed(job.place)
         elif not job.started or shelf.queue or str(job.id) in shelf.claimed:
             health.fail(job.place, now)
-
-    def _ready(self, shelf: Shelf) -> bool:
-        return not self.project.prepare or shelf.ready == self.project.version
 
     def progress(self) -> dict[str, tuple[int, int]]:
         """Items collected and items in all, per group (`<group>/<file>`)."""
@@ -215,13 +196,10 @@ class Feeder:
         return Plan(
             done=False,
             given_up=sorted(work.given_up),
-            full=self._full(views, fed),
+            full=sorted(set(views) - set(fed)),
             moves=self._moves(views, state, work),
             cancel=cancel,
-            submit=[
-                *self._workers(fed, state, useful - len(workers), now),
-                *self._preparations(views, state, now),
-            ],
+            submit=self._workers(fed, state, useful - len(workers), now),
         )
 
     def _last(self, shelves: Mapping[str, Shelf], work: _Work, cancel: list[Tracked]) -> Plan:
@@ -257,8 +235,9 @@ class Feeder:
         moves: list[Move] = []
         for site, view in sorted(views.items()):
             shelf = view.seen
-            fed = 0 if _preparing(site, state) else _running(site, state)
-            keep = min(self.project.limits.queue_depth * fed, self._fits(view) - shelf.held())
+            keep = min(
+                self.project.limits.queue_depth * _running(site, state), self._fits(view) - shelf.held()
+            )
             moves += _reclaim(site, self.project.root, shelf, _workers_on({site}, state))
             moves += self._refill(site, shelf.queue, work.done | work.given_up, max(0, int(keep)), left)
         return moves
@@ -279,15 +258,11 @@ class Feeder:
         slots = [
             (pool, *slot(pool.queue, now, self.project.walltime))
             for pool in self.project.pools
-            if self._usable(pool, shelves, state.health, now)
+            if pool.site in shelves and state.health.ok(pool.place, now.timestamp())
         ]
         rounds = slots * self.project.limits.waiting_per_cluster
         placed = _Room(self.project.limits, state).fill(rounds, max(0, budget))
         return [self._worker(*one) for one in placed]
-
-    def _usable(self, pool: Pool, shelves: Mapping[str, Shelf], health: Health, now: datetime) -> bool:
-        shelf = shelves.get(pool.site)
-        return shelf is not None and self._ready(shelf) and health.ok(pool.place, now.timestamp())
 
     def _worker(self, pool: Pool, queue: str, walltime: timedelta) -> Submission:
         request = Request(
@@ -301,44 +276,6 @@ class Feeder:
             exotic=pool.exotic,
         )
         return Submission(pool.site, pool.cluster, request)
-
-    def _full(self, views: Mapping[str, View[Shelf]], fed: Container[str]) -> list[str]:
-        """The sites whose home has no room for one more worker, or for their preparation."""
-        return [
-            site
-            for site, view in sorted(views.items())
-            if site not in fed or not (self._ready(view.seen) or self._can_prepare(view))
-        ]
-
-    def _can_prepare(self, view: View[Shelf]) -> bool:
-        """Whether what the preparation adds fits beside the results of the items the site holds."""
-        items = len(view.seen.queue) + view.seen.held()
-        return view.spare_gb >= self.project.prepare_gb + items * self.project.item_gb
-
-    def _preparations(
-        self, views: Mapping[str, View[Shelf]], state: State, now: datetime
-    ) -> list[Submission]:
-        """The job that prepares each site that needs it and has room, unless one is there or just failed."""
-        return [
-            self._preparation(site, now)
-            for site, view in sorted(views.items())
-            if not self._ready(view.seen) and self._can_prepare(view) and _may_prepare(site, state, now)
-        ]
-
-    def _preparation(self, site: str, now: datetime) -> Submission:
-        """A CPU node, in the Abaca queue when the site has Abaca pools."""
-        queues = {pool.queue for pool in self.project.pools if pool.site == site}
-        queue, walltime = slot("abaca" if "abaca" in queues else "default", now, PREPARE_WALLTIME)
-        request = Request(
-            name=f"{self.project.name}.{PREPARE}",
-            command=self.project.prepare,
-            queue=queue,
-            resources="host=1",
-            where="gpu_count=0",
-            walltime=walltime,
-            logs=self.project.logs,
-        )
-        return Submission(site, PREPARE, request)
 
 
 class _Room:
@@ -365,20 +302,11 @@ class _Room:
 
 
 def _workers_on(sites: Container[str], state: State) -> list[Tracked]:
-    return [job for job in state.jobs if job.site in sites and job.role != PREPARE]
+    return [job for job in state.jobs if job.site in sites]
 
 
 def _running(site: str, state: State) -> int:
     return sum(job.started for job in _workers_on({site}, state))
-
-
-def _preparing(site: str, state: State) -> bool:
-    return any(job.role == PREPARE for job in state.on(site).values())
-
-
-def _may_prepare(site: str, state: State, now: datetime) -> bool:
-    """Whether no job prepares the site, and none failed to just now."""
-    return not _preparing(site, state) and state.health.ok(f"{site}/{PREPARE}", now.timestamp())
 
 
 def _reclaim(site: str, root: str, shelf: Shelf, here: list[Tracked]) -> list[Move]:

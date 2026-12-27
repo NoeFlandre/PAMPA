@@ -1,17 +1,13 @@
-import json
-from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from dispatch_fakes import CHUC, DAY, GRES, GRUSS, MUSA, NIGHT, FakeGrid, minutes
 
-from pampa_common.dispatch import feed
 from pampa_common.dispatch.feed import Feeder, Limits, Project
 from pampa_common.dispatch.health import PAUSE_S
 from pampa_common.dispatch.launcher import Launcher
 from pampa_common.dispatch.oar import Job
-from pampa_common.dispatch.state import Tracked
 
 ITEMS = [f"flickr/shard-{n:05d}.parquet" for n in range(20)]
 LIMITS = Limits(abaca=10, besteffort=2, default=3, waiting_per_cluster=2, items_per_worker=1, queue_depth=2)
@@ -42,7 +38,7 @@ def grid(tmp_path):
 
 @pytest.fixture
 def make(grid, tmp_path):
-    def make(items=ITEMS, store=None, pools=(GRES, GRUSS, MUSA), limits=LIMITS, prepare=""):
+    def make(items=ITEMS, store=None, pools=(GRES, GRUSS, MUSA), limits=LIMITS):
         project = Project(
             name="p",
             root="work",
@@ -52,8 +48,6 @@ def make(grid, tmp_path):
             walltime=timedelta(hours=4),
             item_gb=0.1,
             worker=lambda minutes: f"bash worker.sh {minutes}",
-            prepare=prepare,
-            version="v1" if prepare else None,
         )
         store = store or Store()
         store.grid = grid
@@ -274,39 +268,6 @@ def test_a_cancelled_worker_is_no_failure(make, grid):
     assert launcher.state.health.strikes == {}
 
 
-def test_a_site_that_is_not_ready_is_prepared_first(make, grid):
-    launcher = make(pools=(GRES,), prepare="bash prepare.sh v1")
-    launcher.cycle(NIGHT)
-    ((site, request),) = grid.submitted
-    assert (site, request.name, request.command) == ("nancy", "p.prepare", "bash prepare.sh v1")
-    assert (request.queue, request.resources, request.where) == ("abaca", "host=1", "gpu_count=0")
-    launcher.cycle(NIGHT)
-    assert len(grid.submitted) == 1
-    root = grid.site("nancy").root
-    root.mkdir(parents=True)
-    (root / "READY").write_text("v1")
-    grid.end("nancy")
-    launcher.cycle(NIGHT)
-    assert grid.clusters()[1:] == ["nancy/gres", "nancy/gres"]
-    assert launcher.state.health.left_alone(NIGHT.timestamp()) == []
-
-
-def test_a_failed_preparation_is_tried_again_later(make, grid):
-    launcher = make(pools=(GRES,), prepare="bash prepare.sh v1")
-    launcher.cycle(NIGHT)
-    grid.start("nancy")
-    grid.end("nancy")
-    launcher.cycle(NIGHT)
-    assert len(grid.submitted) == 1
-    launcher.cycle(NIGHT + timedelta(seconds=feed.PREPARE_PAUSE_S))
-    assert len(grid.submitted) == 2
-
-
-def test_a_site_of_the_default_queue_is_prepared_in_besteffort_by_day(make, grid):
-    make(pools=(CHUC,), prepare="bash prepare.sh v1").cycle(DAY)
-    assert [request.queue for _, request in grid.submitted] == ["besteffort"]
-
-
 def test_a_silent_site_gets_nothing_and_its_items_go_elsewhere(make, grid):
     grid.site("sophia").enqueue(ITEMS[:1])
     grid.down = {"sophia"}
@@ -382,15 +343,6 @@ def test_a_nearly_full_site_gets_nothing_new_and_its_queue_goes_to_the_others(ma
     assert "nancy/gres" in grid.clusters()
 
 
-@pytest.mark.parametrize(("room", "prepared"), [(20.5, False), (21.0, True)])
-def test_a_site_is_prepared_only_when_the_environment_fits(make, grid, room, prepared):
-    launcher = make(pools=(GRES,), prepare="bash prepare.sh")
-    launcher.planner.project = replace(launcher.planner.project, prepare_gb=20.0)
-    grid.room = {"nancy": room}
-    launcher.cycle(NIGHT)
-    assert bool(grid.submitted) is prepared
-
-
 def test_a_worker_being_cancelled_does_not_count_and_is_not_cancelled_twice(make, grid):
     launcher = make(ITEMS[:2], pools=(GRES,))
     launcher.cycle(NIGHT)
@@ -418,35 +370,6 @@ def test_a_site_holds_no_more_items_than_its_home_has_room_for(make, grid):
     grid.room = {"nancy": 1.25}  # other files came in
     launcher.cycle(NIGHT + minutes(3))
     assert len(grid.site("nancy").snapshot()["queue"]) == 1
-
-
-def test_a_preparation_leaves_room_for_the_results_of_the_items_the_site_holds(make, grid, tmp_path):
-    launcher = make(pools=(GRES,), prepare="bash prepare.sh")
-    launcher.planner.project = replace(launcher.planner.project, prepare_gb=20.0)
-    launcher.status_file = tmp_path / "status.json"
-    launcher.state.jobs.append(Tracked(7, "nancy", "gres", "abaca", 3600, NIGHT.timestamp(), 0, started=True))
-    grid.add("nancy", Job(7, "p.gres", "Running", "abaca", 3600))
-    grid.site("nancy").enqueue(ITEMS[:1])
-    grid.site("nancy").claim("7")
-    grid.room = {"nancy": 21.05}
-    launcher.cycle(NIGHT)
-    assert grid.submitted == []
-    assert json.loads((tmp_path / "status.json").read_text())["full"] == ["nancy"]
-    grid.room = {"nancy": 21.35}
-    launcher.cycle(NIGHT + minutes(1))
-    assert grid.clusters() == ["nancy/prepare"]
-
-
-def test_a_site_being_prepared_gets_no_items(make, grid):
-    launcher = make(pools=(GRES,), prepare="bash prepare.sh")
-    for number, role in ((7, "gres"), (8, "prepare")):
-        launcher.state.jobs.append(
-            Tracked(number, "nancy", role, "abaca", 3600, NIGHT.timestamp(), 0, started=True)
-        )
-        grid.add("nancy", Job(number, f"p.{role}", "Running", "abaca", 3600))
-    grid.site("nancy").enqueue(ITEMS[:1])
-    launcher.cycle(NIGHT)
-    assert grid.site("nancy").snapshot()["queue"] == []
 
 
 def test_no_worker_is_added_beyond_those_whose_results_fit(make, grid):

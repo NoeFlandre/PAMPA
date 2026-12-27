@@ -1,4 +1,4 @@
-"""What keeps failing is left alone: clusters, site preparations and work items, by name."""
+"""What keeps failing is left alone: clusters and work items, by name."""
 
 from __future__ import annotations
 

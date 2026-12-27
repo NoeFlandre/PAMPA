@@ -7,7 +7,6 @@ An item is a file name, or `<group>/<file name>`, the same for the work and for 
   outbox/<item>              its result, ready to collect (written aside, then renamed)
   stats/<job>                how many items the worker of <job> finished
   crashes/<item>             when it crashed a worker: one time per line
-  READY                      the version of the environment the site is prepared for, if the project has one
 
 The launcher fills the queue, gives the items of ended jobs back to it, and collects the outbox. An item has
 one worker at a time: a rename succeeds once. An item that crashed MAX_CRASHES workers is given up: nobody
@@ -200,10 +199,6 @@ class WorkSite:
         for item in items:
             self.outbox_file(item).unlink(missing_ok=True)
 
-    def _ready(self) -> str | None:
-        ready = self.root / "READY"
-        return ready.read_text(encoding="utf-8").strip() if ready.exists() else None
-
     def snapshot(self) -> dict[str, Any]:
         """The queue, the claims, the outbox, the workers' counts and the crashes, as JSON-ready data."""
         stats = self.root / "stats"
@@ -213,7 +208,6 @@ class WorkSite:
             "outbox": _items(self.root / "outbox"),
             "stats": {name: _count(stats / name) for name in _items(stats)},
             "crashes": {item: self._crashes(item) for item in _items(self.root / "crashes")},
-            "ready": self._ready(),
         }
 
 

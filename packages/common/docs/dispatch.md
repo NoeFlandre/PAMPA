@@ -17,8 +17,7 @@ submits it. It makes the same promises to every project:
   alone for two hours, then tried again.
 * **A home is never filled.** Each cycle reads the storage quota of every site, and always keeps 1 GB free under its
   soft limit. In the `feed` plan, a site gets a new worker or more work only if the results still to come from all
-  its work, running jobs included, fit above that 1 GB (`Project.item_gb`). A site is prepared only if its
-  environment fits too (`Project.prepare_gb`). The jobs of the `free` plan write only their logs in the home. A site
+  its work, running jobs included, fit above that 1 GB (`Project.item_gb`). The jobs of the `free` plan write only their logs in the home. A site
   without room gets nothing new, and the other sites take over what it had not started. Its running jobs finish. It
   is used again as soon as there is room.
 * **Work that always crashes is given up**, after three crashes. The rest of the run goes on, and what was given up

@@ -33,7 +33,7 @@ def test_no_output_means_no_job():
 
 @pytest.mark.parametrize(
     ("name", "role"),
-    [("eval-no.gres", "gres"), ("eval.gres", None), ("eval-no", None), ("x.eval-no.prepare", None)],
+    [("eval-no.gres", "gres"), ("eval.gres", None), ("eval-no", None), ("x.eval-no.gres", None)],
 )
 def test_the_name_of_a_job_tells_whose_it_is_and_what_it_does(name, role):
     assert Job(1, name, "Running", "abaca").role("eval-no") == role
