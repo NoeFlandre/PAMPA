@@ -196,6 +196,10 @@ class Hub:
         found = _read(lambda: self._api.repo_info(repo, revision=ref, repo_type=repo_type, timeout=TIMEOUT_S))
         return Revision(str(found.sha))
 
+    def releases(self, repo: str) -> list[str]:
+        """The releases of a dataset, by the name of their tag."""
+        return [tag.name for tag in _read(lambda: self._api.list_repo_refs(repo, repo_type="dataset")).tags]
+
     def list_repo_tree(
         self,
         repo_id: str,
