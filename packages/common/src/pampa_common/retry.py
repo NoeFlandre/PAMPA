@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 import time
+from datetime import UTC
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from http.client import IncompleteRead
@@ -28,6 +29,8 @@ MAX_WAIT_S = 300.0
 # Errors of huggingface_hub that are an OSError although trying again changes nothing: matched by name, so
 # that the library is not a dependency.
 _FINAL = {"OfflineModeIsEnabled", "LocalTokenNotFoundError"}
+# Its errors that only report another failure, which they name as their cause.
+_REPORTS = {"RevisionResolutionError"}
 # In `RateLimit: "resolvers";r=0;t=55`, no request is left (r) and the limit resets in 55 seconds (t).
 _RESET = re.compile(r";\s*r=0;\s*t=(\d+)")
 
@@ -48,9 +51,12 @@ def _failure(error: BaseException) -> BaseException:
     """The failure itself, when ``error`` only reports it.
 
     ``huggingface_hub`` reports a download that the Hub did not answer as a file missing from its cache, and
-    an upload that failed as a ``RuntimeError``. Both name the failure as their cause.
+    an upload that failed as a ``RuntimeError``. Both name the failure as their cause, and so do the errors of
+    ``_REPORTS``.
     """
-    while isinstance(error, (FileNotFoundError, RuntimeError)) and error.__cause__ is not None:
+    while error.__cause__ is not None and (
+        isinstance(error, FileNotFoundError | RuntimeError) or _named(error, _REPORTS)
+    ):
         error = error.__cause__
     return error
 
@@ -84,7 +90,8 @@ def _seconds(retry_after: str) -> float | None:
     except ValueError:
         pass
     try:
-        return parsedate_to_datetime(retry_after).timestamp() - time.time()
+        date = parsedate_to_datetime(retry_after)
+        return (date if date.tzinfo else date.replace(tzinfo=UTC)).timestamp() - time.time()
     except (ValueError, OverflowError):
         return None
 
