@@ -597,6 +597,21 @@ def rebuild_check_cmd(
         raise typer.Exit(1)
 
 
+@app.command("grow-check")
+def grow_check(
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset to compare with.")],
+    region: Annotated[str, typer.Option(help="The region whose texts are split again, such as andorra.")],
+    at_least: Annotated[
+        float, typer.Option(min=0, max=1, help="Fail when a smaller share of the sentences is the same.")
+    ] = 0.999,
+    work: Work = Path("/tmp/pampa-grow-check"),
+) -> None:
+    """Split the stored texts of a region again and compare the sentences with a release. No upload."""
+    from pampa_corpus.grow import check
+
+    marks.settle([check.check(revision, work, region, at_least)])
+
+
 @app.command("label-columns")
 def label_columns(
     folder: Annotated[Path, typer.Option(help="A local copy of the release, with data/ and labels/.")],

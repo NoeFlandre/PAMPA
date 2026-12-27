@@ -53,6 +53,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
+* `grow-check`: Split the stored texts of a region again...
 * `label-columns`: Write each model&#x27;s label beside every...
 * `crosscheck`: Check that a release&#x27;s tables agree with...
 
@@ -693,6 +694,24 @@ $ pampa-corpus rebuild-check [OPTIONS]
 * `--carried <int>`: Texts known to have no polygon in the extracts (80 in the whole Corpus).  [default: 0]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-rebuild-check]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 4]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus grow-check`
+
+Split the stored texts of a region again and compare the sentences with a release. No upload.
+
+**Usage**:
+
+```console
+$ pampa-corpus grow-check [OPTIONS]
+```
+
+**Options**:
+
+* `--revision <str>`: Tag, commit or refs/pr/N of the dataset to compare with.  [required]
+* `--region <str>`: The region whose texts are split again, such as andorra.  [required]
+* `--at-least <float range>`: Fail when a smaller share of the sentences is the same.  [default: 0.999; 0&lt;=x&lt;=1]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow-check]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus label-columns`
