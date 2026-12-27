@@ -26,6 +26,8 @@ dependencies = []
 hub = ["huggingface-hub>=1.5.0"]
 # The development checks: CRAP (radon) and the dataset-card check (polars, the Hub).
 tools = ["huggingface-hub>=1.5.0", "polars>=2.0.0", "radon>=6.0.1"]
+# Tables that say what made them (pampa_common.parquet).
+parquet = ["polars>=2.0.0", "pyarrow>=26.0.0"]
 # The weekly check of the code examples a reader runs (pampa_common.examples).
 examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.5.0"]
 # The world maps of the dataset cards: geometry (pampa_common.world) and style (pampa_common.worldmap).
@@ -49,7 +51,7 @@ ignore-until-fixed = [
 
 [dependency-groups]
 dev = [
-    "pampa-common[examples,maps,places,tools]",
+    "pampa-common[examples,maps,parquet,places,tools]",
     "deptry>=0.25.1",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",
@@ -81,12 +83,16 @@ extend = "../ruff.toml"
 [tool.ruff.lint.per-file-ignores]
 "{tests/**,shared/{test_*,serving}.py,tools/**/test_*.py}" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
 "tests/test_pages.py" = ["S607"]  # runs git to make a repository
+"tests/test_made_by.py" = ["S603", "S607"]  # runs git to make a repository
+"src/pampa_common/made_by.py" = ["S603", "S607"]  # runs git to know the commit
 "tests/test_inputs.py" = ["S607"]  # runs git to make a repository
 "tests/test_image_sh.py" = ["S106", "S603", "S607"]  # runs the script's shell with fake tokens
 "src/pampa_common/inputs.py" = ["S603", "S607"]  # runs git to list the code
 "src/pampa_common/dispatch/oar.py" = ["S603", "S607"]  # runs ssh to the frontends on purpose
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
+"tests/killed.py" = ["S603"]  # the same file, by its link
+"shared/killed.py" = ["ANN401", "S101", "S603", "INP001"]  # a test's own check: it wraps any writer
 "shared/fake_hub.py" = ["SLF001", "ANN401"]  # its routes name its own methods; it passes requests through
 # The rehearsals' stand-ins, for the tests only: they copy the untyped calls of the libraries they stand for.
 "shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
@@ -111,6 +117,7 @@ exclude = ["shared/"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
+ignore_decorators = ["@pytest.fixture"]  # pytest runs those with autouse, no test names them
 
 [tool.pylint.similarities]
 min-similarity-lines = 4
