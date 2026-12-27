@@ -7,7 +7,8 @@
 # Each step has:
 #   name     what it makes, in the words of the report
 #   makes    its files on the Hub. `*` is any name, `**` any path, `{source}` a part that `uses` repeats
-#   uses     the files of the same dataset that it reads. A step only uses what an earlier step makes
+#   uses     the files of the same dataset that it reads. A step only uses what an earlier step makes. A later step
+#            may add to those files: it names them in both `makes` and `uses`
 #   skips    values of a `{part}` that another step makes
 #   needs    what matters in those files, when it is not all of them
 #   reads    another dataset that it reads, at the version fixed in the code
