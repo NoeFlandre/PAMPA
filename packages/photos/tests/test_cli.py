@@ -9,7 +9,7 @@ from typer.main import get_command
 from typer.testing import CliRunner
 
 from pampa_photos import cli, explorer, hub
-from pampa_photos.shards import Part
+from pampa_photos.parts import Part
 
 RUNNER = CliRunner()
 

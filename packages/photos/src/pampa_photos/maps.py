@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 import h3.api.basic_int as h3_int
 import numpy as np
 import polars as pl
-from pampa_common import worldmap
 from pampa_common.log import counted, stage
 from pampa_common.world import MAP_RESOLUTION
 
@@ -30,7 +29,8 @@ from pampa_photos.contracts import STORED
 from pampa_photos.embed import DIM
 from pampa_photos.landscape import SUBSET_COLUMNS, SUBSET_FILE, SUBSET_REPO, unique_photos
 from pampa_photos.landscape_embeddings import OUT_PREFIX, float_rows
-from pampa_photos.schema import ALL_SOURCES, LANDSCAPE, VECTOR
+from pampa_photos.layout import ALL_SOURCES, LANDSCAPE
+from pampa_photos.schema import VECTOR
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -84,6 +84,8 @@ def rgb_from_scores(scores: np.ndarray, low_pct: float = 1, high_pct: float = 99
 @stage("map of the photos")
 def counts_map(cells: np.ndarray, counts: np.ndarray, path: Path, label: str) -> Path:
     """Photos per H3 cell (CELL_RESOLUTION), in log-spaced bins."""
+    from pampa_common import worldmap
+
     return worldmap.counts_map(cells, counts, path, counts_caption(label))
 
 
@@ -100,6 +102,8 @@ def pca_map(
 
     `counts` (photos per cell) weight the axes and fade thin cells; without them all cells count alike.
     """
+    from pampa_common import worldmap
+
     counts = np.full(len(cells), float(FULL_COUNT)) if counts is None else counts
     mean, axes = principal_axes(means, weights=cell_weights(counts))
     rgb = rgb_from_scores((means - mean) @ axes)

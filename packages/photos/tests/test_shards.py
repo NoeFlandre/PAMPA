@@ -5,14 +5,14 @@ import pyarrow.parquet as pq
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import shards
+from pampa_photos import parts, shards
 
 
 def test_parse_part_reads_k_over_n_and_refuses_the_rest():
-    assert shards.parse_part("1/4") == shards.Part(1, 4)
+    assert parts.parse_part("1/4") == parts.Part(1, 4)
     for bad in ["4/4", "-1/4", "x/4", "1/0", "1"]:
         with pytest.raises(ValueError, match="expected K/N"):
-            shards.parse_part(bad)
+            parts.parse_part(bad)
 
 
 def test_in_part_takes_the_shards_whose_number_is_k_modulo_n():

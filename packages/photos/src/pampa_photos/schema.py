@@ -12,11 +12,6 @@ from pampa_common.layout import code_commit, provenance
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-LANDSCAPE = "inaturalist"
-SOURCES: tuple[str, ...] = ("mapillary", "flickr", LANDSCAPE)
-# Sources of photo shards that only the caption and embedding steps know (the others skip them).
-EXTRA_SOURCES: tuple[str, ...] = ("wikimedia", "iwildcam", "snapshotusa", "wildobs", "wildlife_insights")
-ALL_SOURCES: tuple[str, ...] = (*SOURCES, *EXTRA_SOURCES)
 VECTOR = "vector"  # the column of every vectors table, its name in all the PAMPA datasets
 SHARD_IMAGE_BYTES = 40_000_000
 MAX_FILE_BYTES = 50_000_000

@@ -27,7 +27,8 @@ from pampa_photos.config import work_root
 from pampa_photos.embed import DIM, SCHEMA, normalise
 from pampa_photos.index import INDEX_PREFIX
 from pampa_photos.landscape import UPSTREAM, UPSTREAM_REVISION, upstream_file
-from pampa_photos.schema import LANDSCAPE, VECTOR
+from pampa_photos.layout import LANDSCAPE
+from pampa_photos.schema import VECTOR
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator

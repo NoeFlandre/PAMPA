@@ -1,13 +1,13 @@
 """The shards a job works on: its part of a source, the shards with no output yet, and its time budget.
 
-Several jobs share a source by parts: part K/N takes the shards whose number is K modulo N.
+Several jobs share a source by parts (``pampa_photos.parts``).
 """
 
 from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
 from pampa_common import parquet
 from pampa_common.log import say
@@ -20,21 +20,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import pyarrow as pa
-
-
-class Part(NamedTuple):
-    """Part K of N of the shards: those whose number is K modulo N."""
-
-    index: int
-    count: int
-
-
-def parse_part(text: str) -> Part:
-    """'K/N' as Part(K, N), with 0 <= K < N; a ValueError otherwise."""
-    index, _, parts = text.partition("/")
-    if not (parts.isdigit() and index.isdigit() and int(index) < int(parts) and int(parts) > 0):
-        raise ValueError(f"expected K/N with 0 <= K < N, got {text!r}")
-    return Part(int(index), int(parts))
 
 
 def in_part(name: str, part: tuple[int, int]) -> bool:
