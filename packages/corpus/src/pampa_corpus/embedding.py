@@ -28,7 +28,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TypedDict, cast
 
 import numpy as np
 import polars as pl
@@ -178,9 +178,18 @@ def _work_shards(todo: pl.DataFrame, folder: str, scratch: Path) -> list[tuple[P
     return pairs
 
 
+class FolderPlan(TypedDict):
+    """``plan/<folder>.json``: how many texts need a vector, how many vectors go, and the files to rewrite."""
+
+    needed: int
+    new: int
+    orphans: int
+    files: list[str]
+
+
 def _plan_folder(
     folder: str, files: list[Path], texts: pl.DataFrame, bucket: Bucket, scratch: Path
-) -> dict[str, Any]:
+) -> FolderPlan:
     """Queue ``folder``'s ``texts`` with no vector in ``files``, record its orphans; returns its summary."""
     key = KEY_COLUMN[folder]
     existing = pl.concat([pl.DataFrame(pq.read_table(p, columns=[key])) for p in files]).rename({key: "key"})
@@ -191,7 +200,7 @@ def _plan_folder(
     local = scratch / f"{folder}.parquet"
     parquet.save(local, dropped.select(pl.format(f"{folder}/{{}}", "file").alias("file"), "key"))
     bucket.put([(local, f"orphans/{folder}.parquet")])
-    summary = {
+    summary: FolderPlan = {
         "needed": texts.height,
         "new": todo.height,
         "orphans": dropped.height,
@@ -201,30 +210,31 @@ def _plan_folder(
     return summary
 
 
-def _planned(bucket: Bucket, folder: str, scratch: Path) -> dict[str, Any] | None:
-    """``folder``'s ``plan/<folder>.json`` when its planning is done, else None."""
-    name = f"plan/{folder}.json"
-    if not bucket.files(name):
-        return None
-    bucket.get([(name, scratch / name)])
-    return json.loads((scratch / name).read_text(encoding="utf-8"))
+def _planned(bucket: Bucket, folders: Sequence[str], scratch: Path) -> dict[str, FolderPlan]:
+    """The ``plan/<folder>.json`` of each of ``folders`` whose planning is done."""
+    done: dict[str, FolderPlan] = {}
+    for folder in folders:
+        name = f"plan/{folder}.json"
+        if bucket.files(name):
+            bucket.get([(name, scratch / name)])
+            done[folder] = cast("FolderPlan", json.loads((scratch / name).read_text(encoding="utf-8")))
+    return done
 
 
-def plan(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDERS) -> dict[str, Any]:
+def plan(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDERS) -> dict[str, FolderPlan]:
     """Queue the texts to embed and record the orphans of ``folders``; returns each one's summary.
 
     Done once per folder: a folder already planned is not planned again.
     """
     bucket.create()
-    done = {folder: _planned(bucket, folder, scratch) for folder in folders}
-    todo = [folder for folder, summary in done.items() if summary is None]
-    if todo:
+    done = _planned(bucket, folders, scratch)
+    if todo := [folder for folder in folders if folder not in done]:
         done |= _plan_folders(pr, todo, bucket, scratch)
     shutil.rmtree(scratch)
-    return done
+    return {folder: done[folder] for folder in folders}
 
 
-def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) -> dict[str, Any]:
+def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) -> dict[str, FolderPlan]:
     """Plan ``folders`` from the pull request's rows and vectors; returns each one's summary."""
     release = scratch / "release"
     hub.snapshot(REPO, hub.pull_request_revision(REPO, pr), release, [*READ, *(f"{f}/*" for f in folders)])
@@ -275,7 +285,7 @@ def _rewritten(
 
 
 def fill_folder(
-    pr: int, folder: str, scratch: Path, *, summary: Mapping[str, Any], dropped: pl.DataFrame, new: pa.Table
+    pr: int, folder: str, scratch: Path, *, summary: FolderPlan, dropped: pl.DataFrame, new: pa.Table
 ) -> None:
     """One commit of ``folder``'s files: ``dropped`` (``file``, ``key``) out, the ``new`` vectors in.
 
