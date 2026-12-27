@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 import polars as pl
+from pampa_common.log import counted, stage
 from pampa_common.vectors import unit_rows
 
 if TYPE_CHECKING:
@@ -97,7 +98,7 @@ def embed_missing(
     record = run_canary(sample, vectors, encode)
     missing = missing_texts(sample, vectors)
     parts = [vectors] if "vector" in vectors.columns else []
-    for start in range(0, missing.height, batch):
+    for start in counted(range(0, missing.height, batch), f"batches of {batch:,} texts embedded"):
         chunk = missing.slice(start, batch)
         texts = chunk["text"].to_list()
         parts.append(as_rows(chunk["id"].to_list(), encode(texts), vectors))
@@ -105,6 +106,7 @@ def embed_missing(
     return filled, {**record, "embedded": missing.height}
 
 
+@stage("check of the encoder on stored vectors")
 def run_canary(sample: pl.DataFrame, vectors: pl.DataFrame, encode: Encode) -> Canary:
     """Re-embed stored texts; return the record, or raise when they do not match."""
     canary = canary_rows(sample, vectors)

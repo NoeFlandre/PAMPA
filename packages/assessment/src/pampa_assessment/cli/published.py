@@ -11,7 +11,7 @@ import polars as pl
 import typer
 from pampa_common.crosscheck import crosscheck
 from pampa_common.hub import CommitOperationAdd, Hub
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_assessment import root_files, settings
 from pampa_assessment.balanced import PAIRS, balanced_scores, write_balanced
@@ -163,7 +163,7 @@ def _held_out(
     head = snapshot_head(snapshot, patterns, pr)
     legends = load_legends(snapshot)
     written: list[Path] = []
-    for name in ROOT_POOLS:
+    for name in counted(ROOT_POOLS, "pools scored"):
         folder = snapshot / name
         model, knn = read_answers(folder / LLM_PREDICTIONS, folder / KNN_DIR / PREDICTIONS)
         if knn is not None:
@@ -197,7 +197,7 @@ def _balanced(
     legends = load_legends(snapshot)
     written = [
         path
-        for task, labeller, pair in product(legends, LABELLERS, PAIRS)
+        for task, labeller, pair in counted(list(product(legends, LABELLERS, PAIRS)), "pairs of pools scored")
         for path in _write_balanced_pair(snapshot / task / "sentences", pair, labeller, legends[task])
     ]
     say(

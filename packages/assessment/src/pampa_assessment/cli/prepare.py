@@ -15,7 +15,7 @@ import typer
 from pampa_common import parquet, pinned
 from pampa_common.files import save, save_text
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, Hub
-from pampa_common.log import say
+from pampa_common.log import counted, say, stage
 
 from pampa_assessment import eunis, settings
 from pampa_assessment.cli.hub_io import (
@@ -134,7 +134,7 @@ def _corpus_pool(
     files = source_files("data/")
     parts = min(parts, len(files))
     with downloaded([settings.LABELLING_ROUNDS[round_]], settings.SOURCE_DATASET_REVISION) as decisions:
-        for part in range(parts):
+        for part in counted(range(parts), "parts of the Corpus read"):
             sentences = read_source(select_part(files, part, parts), SENTENCE_COLUMNS)
             ids = landuse_ids(pl.scan_parquet(decisions), landuse, sentences["id"])
             parquet.save(folder / f"part-{part:05d}.parquet", build(sentences, ids))
@@ -218,7 +218,7 @@ def _local_pools(
     files = [str(path) for path in run.source.glob("data/*/*/*.parquet")]
     kinds = (NLLB, ORIGINAL)
     parts = min(PARTS, len(files))
-    for part in range(parts):
+    for part in counted(range(parts), "parts of the Corpus read"):
         scan = pl.scan_parquet(select_part(files, part, parts)).select(
             *SENTENCE_COLUMNS, *TRANSLATION_COLUMNS
         )
@@ -326,7 +326,8 @@ def _label_part(
     if target.is_file():
         say(f"{target.name} done already")
         return
-    table = label(read_source([part], SHAPE_COLUMNS, revision))
+    with stage(f"labels of {target.name}"):
+        table = label(read_source([part], SHAPE_COLUMNS, revision))
     parquet.save(target, table)
     labelled = table[f"max_{task}_share_code"].is_not_null().sum()
     say(f"{target.name}: {table.height:,} polygons, {labelled:,} labelled")
@@ -458,7 +459,8 @@ def _prepare_photos_worldcover(
 def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder) -> None:
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
-    photos = gold_codes_of(photos, raster)
+    with stage("habitat of each photo"):
+        photos = gold_codes_of(photos, raster)
     pool = eligible_pool(photos)
     order = with_captions(round_robin(pool, settings.SEED, settings.LIMIT), *captions)
     out.mkdir(parents=True, exist_ok=True)

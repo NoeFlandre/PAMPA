@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.log import stage
 
 from pampa_assessment.balanced import BALANCED, read_balanced
 from pampa_assessment.card import KnnResults
@@ -168,6 +169,7 @@ def refresh_operations(root: Path, files: Sequence[str]) -> list[CommitOperation
     ]
 
 
+@stage("figures of the card")
 def _shown_figures(card: str, pools: list[Variant]) -> dict[str, bytes]:
     """Return the root figures ``card`` links to, drawn from ``pools``."""
     shown = set(_links(card))

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, cast
 import polars as pl
 from pampa_common import pinned
 from pampa_common.hub import CommitOperationAdd, Hub
+from pampa_common.log import counted
 
 from pampa_assessment import settings
 from pampa_assessment.configs import tagged_operations
@@ -63,7 +64,7 @@ def kept_rows(names: list[str], revision: str, key: str, wanted: pl.Series) -> p
     The files are downloaded, read and deleted a few at a time, so a folder larger than the disk can be read.
     """
     kept = []
-    for start in range(0, len(names), FILES_AT_ONCE):
+    for start in counted(range(0, len(names), FILES_AT_ONCE), f"groups of {FILES_AT_ONCE} Corpus files read"):
         with downloaded(names[start : start + FILES_AT_ONCE], revision) as paths:
             kept.append(pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).collect())
     return pl.concat(kept)

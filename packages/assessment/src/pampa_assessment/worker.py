@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common import parquet
+from pampa_common.log import stage
 
 from pampa_assessment.pipeline import build_prompts, build_rows
 
@@ -95,7 +96,8 @@ def work(
     while clock() < limits.deadline:
         items = list(islice(job.site.claims(job.job_id), limits.claim_count))
         if items:
-            process(job, items, timestamp())
+            with stage(f"answers of items {', '.join(items)}"):
+                process(job, items, timestamp())
             finished.extend(items)
             idle_since = clock()
         elif clock() - idle_since >= limits.idle_seconds:
