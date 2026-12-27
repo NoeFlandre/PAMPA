@@ -127,6 +127,12 @@ To see what a launcher would submit, without submitting anything:
 python -m pampa_common.dispatch CONFIG --dry-run
 ```
 
+To look at every site before a run (room in the home, token, jobs left, free GPUs), which only reads:
+
+```bash
+PYTHONPATH=pampa-repo/packages/common/src python3 -m pampa_common.dispatch.look
+```
+
 To stop a launcher, delete its jobs with `oardel`, the waiting one first.
 
 ## Where it comes from
