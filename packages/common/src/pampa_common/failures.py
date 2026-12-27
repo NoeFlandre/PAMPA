@@ -4,14 +4,13 @@
 or a refusal from a server, a missing file, a full disk, a missing library, and a step that raises
 ``CannotRunError``. Any other error is a bug, so it keeps its full details.
 
-The full details of every failure are shown with ``--details``, and in the log of a Grid'5000 job, where
-running the command again only to see them takes hours. Standard library only.
+The full details of every failure are shown with ``--details``, and in the log of a Grid'5000 job or
+a GitHub workflow, where running the command again only to see them is slow. Standard library only.
 """
 
 from __future__ import annotations
 
 import errno
-import os
 import re
 import shlex
 import sys
@@ -25,6 +24,7 @@ from urllib.error import URLError
 from urllib.parse import unquote, urlsplit
 
 from pampa_common import retry
+from pampa_common.log import unattended
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -190,7 +190,7 @@ def run(app: Callable[..., object], program: str) -> None:
         failure = explain(error, program)
         if failure is None:
             raise
-        detailed = DETAILS.get() or "OAR_JOB_ID" in os.environ
+        detailed = DETAILS.get() or unattended()
         if detailed:
             traceback.print_exception(error)
         sys.stderr.write(_report(failure, program, sys.argv[1:], detailed=detailed))

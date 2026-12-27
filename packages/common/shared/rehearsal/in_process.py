@@ -52,10 +52,11 @@ def runner(app: Typer) -> Callable[..., str]:
 
 
 def failure(main: Callable[[], None], program: str, *args: object) -> list[str]:
-    """The last lines a user reads when the command `args` of `program` fails, outside a job."""
+    """The last lines a user reads when the command `args` of `program` fails at a terminal."""
     written = io.StringIO()
     with pytest.MonkeyPatch.context() as patch, redirect_stderr(written):
-        patch.delenv("OAR_JOB_ID", raising=False)
+        for name in ("OAR_JOB_ID", "CI"):
+            patch.delenv(name, raising=False)
         patch.setattr(sys, "argv", [program, *map(str, args)])
         with pytest.raises(SystemExit) as stop:
             main()

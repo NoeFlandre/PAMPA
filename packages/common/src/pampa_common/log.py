@@ -11,6 +11,7 @@ logs older than ``KEEP_DAYS`` go. Stdlib only.
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,6 +22,11 @@ if TYPE_CHECKING:
 
 KEEP_DAYS = 30
 DAY_SECONDS = 86_400
+
+
+def unattended() -> bool:
+    """True in a Grid'5000 job and a GitHub workflow: nobody watches, and only the log stays."""
+    return "OAR_JOB_ID" in os.environ or "CI" in os.environ
 
 
 def say(*parts: object) -> None:
