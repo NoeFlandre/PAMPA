@@ -1,10 +1,9 @@
 """What the app shows as HTML: photo cards and the header above those of a cell.
 
-Every text from the data is escaped, and only ``http(s)`` links are kept. Thumbnails are inlined, so a card
-needs no other request.
+Every text from the data is escaped, and only ``http(s)`` links are kept. A browser asks for
+a thumbnail when its card comes on the screen.
 """
 
-import base64
 from html import escape
 
 from explorer_base.headers import Words, count, link, score
@@ -36,9 +35,8 @@ def _link(url: str | None, text: str) -> str:
     return link(url, text) or escape(text)
 
 
-def card(row: dict, thumb: bytes) -> str:
-    """One photo: its thumbnail, both captions, its platform, licence and credit, with a link to its page."""
-    image = base64.b64encode(thumb).decode()
+def card(row: dict, thumb: str) -> str:
+    """One photo: its thumbnail (at address ``thumb``), both captions, its platform, licence and credit."""
     captions = "".join(
         f'<p class="gx-text"><b class="gx-model">{name}</b> {escape(row[key] or "")}</p>'
         for key, name in CAPTIONERS.items()
@@ -46,7 +44,7 @@ def card(row: dict, thumb: bytes) -> str:
     platform = PLATFORMS.get(row["platform"], row["platform"])
     return (
         f'<article class="gx-card gx-photo">{score(row)}'
-        f'<img class="gx-thumb" alt="{escape(platform)} photo" src="data:image/webp;base64,{image}">'
+        f'<img class="gx-thumb" alt="{escape(platform)} photo" loading="lazy" src="{escape(thumb)}">'
         f"<div>{captions}"
         f'<footer><span class="gx-badge gx-{escape(row["platform"])}">{escape(platform)}</span> '
         f"{_link(row['license_url'], row['license_name'])} · {_link(row['page'], row['credit'])}"

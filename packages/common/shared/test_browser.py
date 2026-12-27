@@ -203,6 +203,15 @@ def test_a_search_shows_its_matches_even_from_far_away(visitor):
     assert south < north
 
 
+def test_the_pictures_of_a_search_come_when_they_are_on_the_screen(visitor):
+    visitor.search("a park")
+    expect(visitor.panel).to_contain_text("“a park”")
+    for picture in visitor.panel.locator("img").all():
+        picture.scroll_into_view_if_needed()
+        expect(picture).to_have_js_property("complete", True)
+        assert picture.evaluate("(image) => image.naturalWidth") > 0
+
+
 def test_a_comparison_stays_when_the_map_zooms_and_its_places_can_be_read(visitor):
     visitor.search("a park")
     expect(visitor.panel).to_contain_text("“a park”")
