@@ -33,6 +33,7 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 * `dispatch`: Keep caption workers running on Grid'5000...
 * `caption-embed`: Harrier embeddings of the captions (GPU if...
 * `caption-embed-queue`: Harrier embeddings of the caption shards...
+* `caption-check`: A worker's captions or embeddings against...
 * `caption-similarity`: Cosine of each photo's Gemma and LFM...
 * `caption-agreement`: Caption similarity against random pairs:...
 * `caption-counts`: The captioned photos per H3 cell, all...
@@ -328,6 +329,27 @@ $ pampa-photos caption-embed-queue [OPTIONS]
 * `--budget-minutes <float>`: claim no shard after this  [required]
 * `--help`: Show this message and exit.
 
+## `pampa-photos caption-check`
+
+A worker's captions or embeddings against the published ones (exit 1 when they are too far).
+
+**Usage**:
+
+```console
+$ pampa-photos caption-check [OPTIONS] {item}
+```
+
+**Arguments**:
+
+* `item <str>`: the item of the queue: <source>/<shard or pack>  [required]
+
+**Options**:
+
+* `--results <path>`: the outbox of the site: ~/pampa-work/outbox  [required]
+* `--model gemma|lfm|lfm-embed`: the worker's model  [default: gemma]
+* `--revision <str>`: tag or commit of the dataset to compare with  [default: main]
+* `--help`: Show this message and exit.
+
 ## `pampa-photos caption-similarity`
 
 Cosine of each photo's Gemma and LFM caption embeddings: writes it to the flags table.
@@ -456,7 +478,7 @@ $ pampa-photos crosscheck [OPTIONS]
 
 **Options**:
 
-* `--folder <path>`: where to download the release, or where it already is  [required]
+* `--folder <path>`: where the release is, or goes (default: crosscheck/ in PHOTOS_WORK)
 * `--revision <str>`: tag, commit or refs/pr/N of the dataset  [default: main]
 * `--embeddings`: check the vectors too (tens of GB)
 * `--help`: Show this message and exit.
@@ -485,6 +507,7 @@ $ pampa-photos explorer [OPTIONS] {counts|means|plan|thumbs|captions|assemble|pu
 * `--space <str>`: publish: the Space to update  [default: NoeFlandre/PAMPA-Photos-Explorer]
 * `--sample-repo <str>`: publish: the dataset repo of the sample  [default: NoeFlandre/PAMPA-Photos]
 * `--code-only / --no-code-only`: publish: send the code, not the sample  [default: no-code-only]
+* `--publish / --no-publish`: all: open the pull requests at the end  [default: publish]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos landscape-mosaic`

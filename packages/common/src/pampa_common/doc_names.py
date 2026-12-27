@@ -42,7 +42,7 @@ _ALLOWED = re.compile(r"^<!-- allowed names: (.*?) -->", re.MULTILINE | re.DOTAL
 _BLOCK = re.compile(r"^ *```[^\n]*\n(.*?)^ *```", re.MULTILINE | re.DOTALL)
 _INLINE = re.compile(r"(?<!`)`([^`]+?)`(?!`)")
 # Where a clone sits on Grid'5000: what follows is a path of the repository.
-_CLONE = re.compile(r"<\w+>/(?:code/)?|~/pampa-(?:repo|src)/|(?<![\w./-])pampa/")
+_CLONE = re.compile(r"<\w+>/(?:code/)?|~/pampa-(?:repo|src)/|~/gr-eval/code/|(?<![\w./-])pampa/")
 _PLACEHOLDER = re.compile(r"<[^<>\n]*>")
 
 _HEADING = re.compile(r"^###? `(pampa-[\w-]+) ([\w -]+)`$", re.MULTILINE)
