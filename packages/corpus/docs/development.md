@@ -95,7 +95,7 @@ requests that change the rebuild. `make rebuild-check` runs it by hand, in about
 ## Grid'5000 settings
 
 Job scripts (`scripts/g5k/`) name no machine path. The Hub token comes from `HF_TOKEN`, else the file
-`HF_TOKEN_PATH` (see [Grid'5000 jobs](abaca.md#container-images)). The rest:
+`HF_TOKEN_PATH` (see [Grid'5000 jobs](https://noeflandre.github.io/PAMPA/common/abaca/#container-images)). The rest:
 
 | Variable | Default | Used by |
 | --- | --- | --- |
