@@ -26,10 +26,36 @@ next major release, and the renames are listed in the card's changelog. Each pac
   (`pampa_common.layout.shard_file`). The photo tables keep a `shard` column that names the image shard each row
   points back to.
 - Times are `timestamp[us, UTC]`, text is `large_string`.
-- A derived table (embeddings, labels, captions, scores, flags) says in its Parquet footer what made it: `model`,
-  `model_revision` (a commit, never a branch or tag) and `code_commit` (the code that wrote the file), then keys of
-  its own such as `prompt_sha256` (`pampa_common.layout.provenance`).
+- Every table says in its Parquet footer what made it (`pampa_common.parquet`, see below). A derived table
+  (embeddings, labels, captions, scores, flags) also names its `model` and `model_revision` (a commit, never a branch
+  or tag), then keys of its own such as `prompt_sha256` (`pampa_common.layout.provenance`).
 - A folder that is not a viewer config (`benchmarks/`, `explorer/`) has its own `README.md`.
+
+## What made a table
+
+The footer of a Parquet file holds these texts, beside the data and not as a column:
+
+| Key | What it says |
+|---|---|
+| `code_commit` | The commit of this repository that wrote the file. `+changes` at the end: with changes not committed |
+| `command` | The command line, each full path cut to its last name |
+| `inputs` | A JSON list of what the command had read, each with its version: `owner/dataset@commit`, `models/owner/model@commit`, or an address and its checksum |
+| `earlier` | A JSON list, oldest first, of the same three keys of the files it was rewritten from. Only in a rewritten file |
+
+```python
+import polars as pl
+
+pl.read_parquet_metadata("hf://datasets/NoeFlandre/PAMPA-Assessment/results/metrics.parquet")
+```
+
+- `inputs` can name more than one table needs, since it is everything the command had read by then. It names no option
+  given by an environment variable.
+- There is no date: the same command, code and inputs give the same footer. To compare two builds, compare the rows,
+  not the files.
+- The Hub refuses nothing, `pampa_common.hub` does: a table goes to a dataset only if its `code_commit` is a commit. A
+  table that the dataset already holds, byte for byte, passes.
+- Tables published before 2027 may have no footer, only `code_commit`, or a `code_commit` column (captions, translation
+  scores). They get one with their next version.
 
 ## Model aliases
 

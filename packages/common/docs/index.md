@@ -7,9 +7,11 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
 
 - **The Hub**, with the `[hub]` extra: `hub`, the one door to the Hugging Face Hub
   ([decision](adr/0001-one-door-to-the-hub.md)).
+- **Tables**, with the `[parquet]` extra: `parquet`, the one way to write a Parquet file, which says
+  [what made it](vocabulary.md#what-made-a-table).
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy), `files` (write a
-  file whole or not at all), `log` (the jobs' progress lines and log folder), `pinned` (files from outside the Hub,
-  checked by SHA-256), `dispatch` (the [GPU dispatcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `stac` and
+  file whole or not at all), `made_by` (the code, the command and the inputs of what a process writes), `log` (the
+  jobs' progress lines and log folder), `pinned` (files from outside the Hub, checked by SHA-256), `dispatch` (the [GPU dispatcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `stac` and
   `citation` (each dataset's STAC Collection and `CITATION.cff`), `front_matter` (each card's YAML header), `tables` (the
   one description of each dataset's tables), `card` (the tables of the three dataset cards, the version they describe and the image the job ran from), `skeleton` (a card's frozen structure), `layout` (the shard
   file names and footer metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys

@@ -24,6 +24,8 @@ It supports Python 3.11 and later.
 | `pampa_common.cli` | The option parsers the command lines share | stdlib |
 | `pampa_common.crap` | Fail when a function's CRAP score reaches a threshold, except the functions frozen when a package adopted the gate | `[tools]` extra |
 | `pampa_common.mutation` | Fail when the mutation score falls below a floor that only goes up | `[tools]` extra |
+| `pampa_common.made_by` | The commit of the code, the command and the inputs of what a process writes, and whether that is enough to publish it | stdlib |
+| `pampa_common.parquet` | The one way to write a Parquet file: `save(path, table)` and `writer(path, schema)` write it whole, with what made it in its footer. `footer(file)` reads it back | `[parquet]` extra |
 | `pampa_common.card_check` | Check that a dataset card on the Hub, its code snippets included, matches the dataset's files and the description of its tables and, with `--skeleton`, its frozen structure | `[tools]` extra |
 | `pampa_common.crosscheck` | Download a version of a dataset, check that its tables and its card agree with each other, and show the rows that do not | `[tools]` extra |
 | `pampa_common.tables` | The one description of a dataset's tables: columns, types, meaning, allowed values. The card check, the card's column tables and the docs page of the tables read it | stdlib |
@@ -56,7 +58,7 @@ pampa-common = { path = "../common", editable = true }
 ```
 
 The files every package holds the same (`image.sh`, `abaca.md`, the Spaces' `explorer_base/`, the tests'
-`fake_hub.py`) are kept once, in `shared/` and `docs/`, and each package links to them; each `mkdocs.yml` starts with
+`fake_hub.py` and `killed.py`) are kept once, in `shared/` and `docs/`, and each package links to them; each `mkdocs.yml` starts with
 `INHERIT: ../common/mkdocs.base.yml`. A change to common lands in the same pull request as the changes it
 needs in the packages, and CI then checks every package.
 

@@ -7,6 +7,7 @@ code, a message, and what to write in its place.
 | Rule | What broke |
 |---|---|
 | `whole-files` | a killed job left half a file, and the next run took it for a finished one |
+| `one-way-to-write-parquet` | nobody could tell which code had made a published table |
 | `one-temporary-name` | two jobs wrote in the same temporary file |
 | `timeouts` | a server that did not answer held a job until its time was up |
 | `one-way-to-the-network` | each script had its own download, and its own missing retry |
