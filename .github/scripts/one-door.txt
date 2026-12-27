@@ -7,6 +7,7 @@ packages/common/shared/rehearsal              the fake Hub of the job rehearsals
 packages/common/src/pampa_common/examples.py  replaces a function of huggingface_hub, so that the code examples of the cards run
 packages/common/tools/inat-maps/maps.py       reads three columns of a 10 GB dataset of someone else, in place
 figures/caption-example/build.py              reads the rows of one photo with DuckDB, at a fixed revision
+figures/read_data.py                          reads a few columns of large tables, in place, at a fixed revision
 packages/corpus/space                         a Space is a project of its own, and only reads
 packages/photos/space                         a Space is a project of its own, and only reads
 

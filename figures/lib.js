@@ -52,6 +52,12 @@ function shares() {
   return Object.entries(n).map(([k, v]) => [k, Math.round(100 * v / tot)]).sort((a, b) => b[1] - a[1]);
 }
 
+// Numbers as the figures write them: 99887086 is 99.9M, 0.318 is 31.8%, 100000 is 100k, 1000 is 1,000.
+const millions = (n, digits = 1) => `${(n / 1e6).toFixed(digits)}M`;
+const thousands = (n) => `${n / 1e3}k`;
+const percent = (share, digits = 0) => `${(100 * share).toFixed(digits)}%`;
+const grouped = (n) => n.toLocaleString('en-US');
+
 function mkSvg(w, h) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('xmlns', NS);
@@ -139,7 +145,7 @@ const scale = (poly, x, y, w, h) => poly.map(([u, v]) => [x + u * w, y + v * h])
 // Land-cover map. Returns helpers to place things in map coords.
 function landMap(S, x, y, w, h, o = {}) {
   const g = S.add(el('g', {}));
-  const clip = 'clip' + Math.random().toString(36).slice(2, 8);
+  const clip = `clip${document.querySelectorAll('clipPath').length + 1}`;  // the same at every render
   const defs = S.add(el('defs', {}));
   const cp = el('clipPath', { id: clip }); cp.appendChild(el('rect', { x, y, width: w, height: h })); defs.appendChild(cp);
   const inner = el('g', { 'clip-path': `url(#${clip})`, opacity: o.opacity ?? 0.55 }); g.appendChild(inner);
@@ -212,16 +218,14 @@ function swatch(S, k, x, y, w = 10, h = 10) {
   S.add(el('rect', { x, y, width: w, height: h, fill: C.white }));
   S.add(S.draw.rectangle(x, y, w, h, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
 }
-// Label chip: swatch + name (+ optional share). Returns width.
+// Label chip: swatch + name. Returns width.
 function chip(S, k, x, y, o = {}) {
-  const label = CLS[k].name + (o.share != null ? `  ${o.share}%` : '');
+  const label = CLS[k].name;
   const t = text(S, 0, 0, label, { size: o.size || 7.5, weight: 500 });
   const tw = t.getComputedTextLength(); t.remove();
   const h = o.h || 15, w = tw + 24;
-  const off = !!o.off;
-  S.add(S.draw.rectangle(x, y, w, h, { fill: off ? C.white : C.panel, fillStyle: 'solid', stroke: off ? C.muted : C.ink, strokeWidth: 0.9 }));
+  S.add(S.draw.rectangle(x, y, w, h, { fill: C.panel, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
   swatch(S, k, x + 4, y + (h - 8) / 2, 8, 8);
-  text(S, x + 16, y + h / 2 + 0.3, label, { size: o.size || 7.5, weight: 500, color: off ? C.muted : C.ink });
-  if (off) S.add(S.draw.line(x - 2, y + h / 2, x + w + 2, y + h / 2, { stroke: C.accent, strokeWidth: 0.8 }));
+  text(S, x + 16, y + h / 2 + 0.3, label, { size: o.size || 7.5, weight: 500, color: C.ink });
   return w;
 }

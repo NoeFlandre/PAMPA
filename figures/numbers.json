@@ -1,0 +1,23 @@
+{
+  "corpus": {
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sentences": 99887086,
+    "polygons": 2603270,
+    "lfm_relevant": 31777817,
+    "gemma_relevant": 36187145
+  },
+  "photos": {
+    "revision": "2103c407fc8c5d02dbd3e270d635d469a606bc4c",
+    "photos": 8905584,
+    "platforms": 8
+  },
+  "settings": {
+    "photos_per_cell": 1000,
+    "class_min_share": 0.1,
+    "sampled_texts": 100000,
+    "sampling_resolution": 5,
+    "split_resolution": 2,
+    "test_share": 0.2,
+    "vote_share": 0.5
+  }
+}
