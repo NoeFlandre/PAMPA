@@ -28,7 +28,8 @@ updates:
         patterns: ["*"]
     # Updated by hand. The nightly Audit workflow still reports their known security flaws.
     ignore:
-      # The GPU engines, at the versions of the published runs, and the libraries they limit.
+      # The GPU engines, at the versions of the published runs, and the libraries they limit. One version for all the
+      # folders (.github/scripts/library-versions.txt lists the exceptions).
       - dependency-name: vllm
       - dependency-name: sglang
       - dependency-name: cuda-tile

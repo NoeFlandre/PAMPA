@@ -45,6 +45,12 @@ There is one exception to the shared `packages/common`. The two caption environm
 commit of `packages/common`. When a caption worker needs something new from common, `make pinned-common` fails until
 that commit moves. Merge the change to common first, then move the commit in the pull request that uses it.
 
+Each package, Space and job environment has its own `uv.lock`, and they all give a library in the same version, so the
+shared code runs with the versions it was tested with. `make workflows` fails when two locks differ. To move a library,
+run `uv lock --upgrade-package <name>==<version>` in every folder that has it. When an engine of the GPU jobs refuses
+the common version, list the exception and its reason in `.github/scripts/library-versions.txt`. The check compares the
+libraries that a `pyproject.toml` names, not those that only come with them.
+
 `make audit` compares the locked libraries with the public list of known security flaws. The Audit workflow runs it
 every night, and on pull requests that change a lock. Update the library it names with
 `uv lock --upgrade-package <name>`. If that is not possible, list the flaw under `[tool.uv.audit]` in the package's

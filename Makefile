@@ -19,7 +19,7 @@ links:  ## Open every link of the website, the READMEs and the dataset cards (ne
 examples:  ## Run the code examples of the same pages, reading only first rows (needs the network)
 	cd packages/common && uv run python -m pampa_common.examples ../..
 
-workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
+workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the lock files give each library in one version; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-not-yet-passed.sh
 	bash .github/scripts/test-changed-images.sh
@@ -29,6 +29,7 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/test-one-door.sh
 	bash .github/scripts/one-door.sh
 	cd packages/common && uv run python -m pampa_common.inputs ../..
+	git ls-files '*uv.lock' | uv run --project packages/common python -m pampa_common.versions .github/scripts/library-versions.txt
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
 	git ls-files -z '*.sh' | xargs -0 uv run --project packages/common shellcheck
 
