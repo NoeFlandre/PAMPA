@@ -9,8 +9,9 @@ check: workflows doc-names javascript figures $(PACKAGES)  ## Everything CI runs
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
 
-audit:  ## Known security flaws in every package's locked libraries (needs the network)
-	failed=0; for package in $(PACKAGES); do $(MAKE) -C packages/$$package audit || failed=1; done; exit $$failed
+audit:  ## Known security flaws in every package's locked libraries, and in those that a web page loads by link (needs the network)
+	failed=0; for package in $(PACKAGES); do $(MAKE) -C packages/$$package audit || failed=1; done; \
+	(cd packages/common && uv run python -m pampa_common.page_flaws ../..) || failed=1; exit $$failed
 
 # Not part of `check`: a site that is down must not fail a pull request. The Readers workflow runs both every week.
 links:  ## Open every link of the website, the READMEs and the dataset cards (needs the network)
