@@ -168,47 +168,25 @@ def run(
     encoder: Encoder,
     work: Path,
     *,
-    part: tuple[int, int] = (0, 1),
-    budget_s: float | None = None,
-    reverse: bool = False,
+    share: shards.Share = shards.WHOLE,
 ) -> int:
-    """Embed every photo shard of `source` in `part` that has no embedding file yet.
-
-    Shards are taken in order, or from the last one back when `reverse` is set, so two jobs on one part meet
-    in the middle. No new shard starts once `budget_s` seconds have passed (None: no limit).
-    Returns the count.
-    """
+    """Embed every photo shard of `source` in `share` that has no embedding file yet. Returns the count."""
 
     def build(path: str) -> pa.Table:
         return embed_table(encoder, hub.read_columns(fs, path, ["platform", "photo_id", "status", "image"]))
 
-    return shards.run_shards(
-        api,
-        source,
-        build=build,
+    step = shards.Step(
         listing=f"data/{source}/",
         out_folder="embeddings",
-        work=work,
         label=f"embeddings {source}",
         verb="embedded",
         commit_bytes=EMBED_COMMIT_BYTES,
-        part=part,
-        budget_s=budget_s,
-        reverse=reverse,
     )
+    return shards.run_shards(api, source, step, build, work, share=share)
 
 
-def main(
-    *,
-    source: str,
-    part: tuple[int, int] = (0, 1),
-    budget_minutes: float | None = None,
-    reverse: bool = False,
-) -> None:
+def main(*, source: str, share: shards.Share = shards.WHOLE) -> None:
     """Embed the photo shards that have no embedding yet."""
     api, fs = hub.connect()
-    budget_s = None if budget_minutes is None else budget_minutes * 60
-    embedded = run(
-        api, fs, source, SiglipEncoder(), work_root(), part=part, budget_s=budget_s, reverse=reverse
-    )
+    embedded = run(api, fs, source, SiglipEncoder(), work_root(), share=share)
     say(f"{source}: {embedded} shards embedded")

@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from pampa_photos import cli, hub
 from pampa_photos.parts import Part
 from pampa_photos.publish import explorer
+from pampa_photos.shards import Share
 
 RUNNER = CliRunner()
 
@@ -127,19 +128,19 @@ WITH_OPTIONS = [
         ],
         "caption.caption_embed",
         "main",
-        {"source": "flickr", "model": "lfm3_vl", "part": Part(1, 4), "budget_minutes": 5.0},
+        {"source": "flickr", "model": "lfm3_vl", "share": Share(Part(1, 4), 5.0)},
     ),
     (
         ["embed", "--source", "mapillary", "--part", "0/8", "--budget-minutes", "200", "--reverse"],
         "embed.images",
         "main",
-        {"source": "mapillary", "part": Part(0, 8), "budget_minutes": 200.0, "reverse": True},
+        {"source": "mapillary", "share": Share(Part(0, 8), 200.0, reverse=True)},
     ),
     (
         ["embed", "--source", "mapillary"],
         "embed.images",
         "main",
-        {"source": "mapillary", "part": Part(0, 1), "budget_minutes": None, "reverse": False},
+        {"source": "mapillary", "share": Share(Part(0, 1))},
     ),
     (["cap"], "curate.cap", "main", {"out": Path("work/cap")}),
     (["cap", "--out", "x"], "curate.cap", "main", {"out": Path("x")}),

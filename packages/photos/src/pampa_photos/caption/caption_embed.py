@@ -130,43 +130,27 @@ def run(
     work: Path,
     *,
     model: str = layout.GEMMA,
-    part: tuple[int, int] = (0, 1),
-    budget_s: float | None = None,
+    share: shards.Share = shards.WHOLE,
 ) -> int:
-    """Embed every caption shard of `source` in `part` with no embedding file yet. Returns the shards done.
-
-    No new shard starts once `budget_s` seconds have passed (None: no limit).
-    """
+    """Embed every caption shard of `source` in `share` with no embedding file yet. Returns the count."""
 
     def build(path: str) -> pa.Table:
         return embed_table(hub.read_columns(fs, path, ["platform", "photo_id", "caption"]), encoder)
 
-    return shards.run_shards(
-        api,
-        source,
-        build=build,
+    step = shards.Step(
         listing=f"captions/{model}/{source}/",
         out_folder=f"caption_embeddings/{model}",
-        work=work,
         label=f"caption embeddings {source}",
         verb="embedded",
         commit_bytes=COMMIT_BYTES,
-        part=part,
-        budget_s=budget_s,
     )
+    return shards.run_shards(api, source, step, build, work, share=share)
 
 
-def main(
-    *,
-    source: str,
-    model: str = layout.GEMMA,
-    part: tuple[int, int] = (0, 1),
-    budget_minutes: float | None = None,
-) -> None:
+def main(*, source: str, model: str = layout.GEMMA, share: shards.Share = shards.WHOLE) -> None:
     """Embed the caption shards that have no embedding yet."""
     api, fs = hub.connect()
-    budget_s = None if budget_minutes is None else budget_minutes * 60
-    done = run(api, fs, source, HarrierEncoder(), work_root(), model=model, part=part, budget_s=budget_s)
+    done = run(api, fs, source, HarrierEncoder(), work_root(), model=model, share=share)
     say(f"{source}: {done} caption shards embedded")
 
 

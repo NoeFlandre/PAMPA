@@ -9,6 +9,7 @@ from pampa_common import harrier
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.layout import read_provenance
 
+from pampa_photos import shards
 from pampa_photos.caption import caption_embed
 
 EXPLORER = Path(__file__).parents[1] / "space/photos_explorer/search.py"
@@ -137,16 +138,15 @@ def test_the_command_embeds_one_part_of_a_source_within_its_budget(tmp_path, mon
     monkeypatch.setattr(caption_embed.hub, "connect", lambda: ("api", "fs"))
     monkeypatch.setattr(caption_embed, "HarrierEncoder", lambda: "encoder")
     monkeypatch.setattr(caption_embed, "work_root", lambda: tmp_path)
-    caption_embed.main(source="flickr", model="lfm3_vl", part=(1, 4), budget_minutes=2)
+    caption_embed.main(source="flickr", model="lfm3_vl", share=shards.Share((1, 4), budget_minutes=2))
     assert asked == {
         "args": ("api", "fs", "flickr", "encoder", tmp_path),
         "model": "lfm3_vl",
-        "part": (1, 4),
-        "budget_s": 120,
+        "share": shards.Share((1, 4), 2),
     }
     assert "flickr: 3 caption shards embedded" in capsys.readouterr().out
     caption_embed.main(source="flickr")
-    assert asked["budget_s"] is None
+    assert asked["share"] == shards.WHOLE
 
 
 def test_the_queue_command_gives_the_worker_its_model_and_its_deadline(tmp_path, monkeypatch, capsys):
@@ -172,12 +172,17 @@ def test_the_queue_command_gives_the_worker_its_model_and_its_deadline(tmp_path,
 
 
 def test_a_run_names_what_it_does_and_keeps_to_its_budget(tmp_path, monkeypatch):
-    asked = {}
-    monkeypatch.setattr(caption_embed.shards, "run_shards", lambda *_, **settings: asked.update(settings))
+    asked: list[Any] = []
+
+    def run_shards(_api, _source, step, *_, share):
+        asked.extend([step, share])
+
+    monkeypatch.setattr(caption_embed.shards, "run_shards", run_shards)
     hub: Any = None
-    caption_embed.run(hub, hub, "flickr", FakeEncoder(), tmp_path, budget_s=5)
-    assert (asked["label"], asked["verb"]) == ("caption embeddings flickr", "embedded")
-    assert asked["budget_s"] == 5
+    caption_embed.run(hub, hub, "flickr", FakeEncoder(), tmp_path, share=shards.Share(budget_minutes=5))
+    step, share = asked
+    assert (step.label, step.verb) == ("caption embeddings flickr", "embedded")
+    assert share.budget_minutes == 5
 
 
 def test_the_explorer_searches_the_captions_behind_the_same_instruction():
