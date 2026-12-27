@@ -1,9 +1,9 @@
-"""How far a nearest-neighbour run is from the published one."""
+"""How far a run is from the published one."""
 
 import polars as pl
 import pytest
 
-from pampa_assessment.agreement import neighbour_gaps, score_gaps
+from pampa_assessment.agreement import answer_marks, neighbour_gaps, score_gaps
 from support import nearest_by_dot
 
 
@@ -59,3 +59,17 @@ def test_score_gaps_are_the_run_minus_the_published_scores_per_k_and_level() -> 
         "micro_f1": [0.125, 0.125],
         "macro_f1": [0.0, 0.0],
     }
+
+
+def test_answers_count_as_the_same_by_their_classes_not_their_words() -> None:
+    published = pl.DataFrame(
+        {
+            "id": ["a", "b", "c", "other"],
+            "predicted": [["MA2"], ["R1", "R2"], [], ["MA2"]],
+            "raw_output": ["MA2", "R1 R2", "?", "MA2"],
+        }
+    )
+    ours = published.head(2).with_columns(raw_output=pl.Series(["it is MA2", "R1 R2"]))
+    marks = answer_marks(published.select("id").head(3), ours, published.lazy())
+    assert [mark.value for mark in marks] == [pytest.approx(2 / 3), 1.0, 0.5]
+    assert [mark.passes for mark in marks] == [False, True, True]

@@ -1,8 +1,9 @@
-"""How close a nearest-neighbour run comes to the published one.
+"""How close a run comes to the published one: its nearest neighbours, and the language model's answers.
 
 The published neighbours were searched on a GPU, with vectors embedded again for that run. A run on the
 processor with the vectors the corpus stores can differ from them a little: ``neighbour_gaps`` says how
-often it finds the same neighbours, and ``score_gaps`` how far its scores are. Neither changes a result.
+often it finds the same neighbours, and ``score_gaps`` how far its scores are. ``answer_marks`` says how many
+sentences the language model answers as it did. None changes a result.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common.marks import Mark, share
 
 from pampa_assessment.knn import matrix
 
@@ -18,6 +20,9 @@ if TYPE_CHECKING:
 
 PAIR = ["id", "neighbour"]
 SCORES = ("micro_f1", "macro_f1")
+SAME_CLASSES = (
+    0.95  # the model always takes its likeliest word, but the batch and the GPU move the last digits
+)
 
 
 def neighbour_gaps(
@@ -60,3 +65,17 @@ def score_gaps(ours: pl.DataFrame, published: pl.DataFrame) -> pl.DataFrame:
     keys = ["k", "level"]
     both = ours.join(published, on=keys, suffix="_published").sort(keys)
     return both.select(*keys, *(pl.col(name) - pl.col(f"{name}_published") for name in SCORES))
+
+
+def answer_marks(sample: pl.DataFrame, ours: pl.DataFrame, published: pl.LazyFrame) -> list[Mark]:
+    """How many texts of ``sample`` were answered, with the ``published`` classes and the published words."""
+    columns = ["id", "predicted", "raw_output"]
+    before = published.select(columns).join(sample.lazy(), on="id", how="semi").collect()
+    both = ours.select(columns).join(before, on="id", suffix="_published")
+    same = (both.filter(pl.col(name) == pl.col(f"{name}_published")).height for name in columns[1:])
+    classes, words = (share(count, both.height) for count in same)
+    return [
+        Mark("texts answered", share(both.height, sample.height), 1.0),
+        Mark("answers with the published classes", classes, SAME_CLASSES),
+        Mark("answers with the published words", words),
+    ]

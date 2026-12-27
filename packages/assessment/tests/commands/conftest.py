@@ -29,6 +29,7 @@ CARD = "# PAMPA Assessment\n\n" + "\n".join(
 QUICK = {
     "fetch",
     "folder-cards",
+    "knn-root",
     "photo-root",
     "publish-comparison",
     "publish-corpus-labels",

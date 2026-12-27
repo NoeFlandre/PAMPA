@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pampa_common.log import say
+from pampa_common.log import say, stage
 
 from pampa_assessment import settings
-from pampa_assessment.cli.options import Folder, Root, Workers
+from pampa_assessment.cli.options import Folder, Pool, Root, Workers
 from pampa_assessment.cli.runs import finish
+from pampa_assessment.layout import LLM_PREDICTIONS
 
 app = typer.Typer()
 
@@ -98,3 +99,20 @@ def _dispatch(
     if status == DONE:
         finish(root, publish=publish)
     raise typer.Exit(status)
+
+
+@app.command("answers-check", help="Compare a run's answers with a pool's published ones (exit 1 on a miss)")
+def _answers_check(root: Root, pool: Pool) -> None:
+    import polars as pl
+    from pampa_common.hub import Hub
+    from pampa_common.marks import settle
+
+    from pampa_assessment.agreement import answer_marks
+    from pampa_assessment.publish import result_files
+
+    path = f"{pool}/{LLM_PREDICTIONS}"
+    with stage("answers compared with the published ones"):
+        published = pl.scan_parquet(Hub().snapshot(settings.RESULTS_DATASET, [path]) / path)
+        sample = pl.read_parquet(root / "order.parquet", columns=["id"])
+        marks = answer_marks(sample, pl.read_parquet(result_files(root / "results")), published)
+    settle(marks)
