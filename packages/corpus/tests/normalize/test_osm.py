@@ -7,7 +7,6 @@ from hypothesis import strategies as st
 
 from pampa_corpus.normalize.osm import (
     PRIMARY_KEYS,
-    has_letters,
     polygon_id,
     primary_tag,
 )
@@ -45,23 +44,6 @@ def test_primary_tag_tolerates_spaces_and_missing():
 
 def test_primary_tag_matches_whole_key():
     assert _eval(primary_tag(pl.col("j")), j=['{"disused:shop":"bakery","shop":"bread"}']) == ["shop=bread"]
-
-
-def test_has_letters():
-    texts = ["-", "7", "ab", "a1", "Été", "東京", "• x"]
-    assert _eval(has_letters(pl.col("t")), t=texts) == [
-        False,
-        False,
-        True,
-        False,
-        True,
-        True,
-        False,
-    ]
-
-
-def test_has_letters_custom_minimum():
-    assert _eval(has_letters(pl.col("t"), 1), t=["a", "1"]) == [True, False]
 
 
 _KEYS = st.sampled_from([*PRIMARY_KEYS[:4], "name", "old:landuse"]) | st.text(max_size=6)

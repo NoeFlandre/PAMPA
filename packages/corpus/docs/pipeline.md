@@ -13,7 +13,6 @@ pampa_corpus/
   normalize/                languages, regions, OSM helpers (pure)
   build/                    assemble (one row per polygon, row ids), write (shards), release (the dataset's names)
   label/, translate/, embedding.py, pca.py    the models' passes, each a Grid'5000 job
-  leftovers.py              the texts v3.0 left unsplit, made into sentences for v4.0
   lengths.py                text lengths at the language-identification stage
   next_release.py           a release's pull request, read as a release for its card
   publish/                  stats, geo (map maths), figures (matplotlib), card rendering, stac, citation, report
@@ -74,36 +73,33 @@ A release never removes a round already on the Hub: `labels/` is added to, and t
 
 ### Repairing failed labels
 
-`pampa_corpus.label.repair` gives every sentence of a release a decision from both rounds
-([ADR 0004](adr/0004-repair-failed-labels.md)), each round in its benchmarked mode: Gemma as its round ran
-(thinking), LFM2.5 not at all (its retries failed the benchmark). Each GPU job is one shard of one round: it reads `unlabelled/`
-of v3.0, labels its share of LFM2.5's failed texts (for Gemma, also reads its share of Gemma's `raw/`
-files again) and commits its result files to a staging pull request of the dataset
-(`repair/<kind>/shard-NNNNN-of-MMMMM.parquet`). A shard already staged is skipped.
+v4.0 gave every sentence a decision from both rounds ([ADR 0004](adr/0004-repair-failed-labels.md)): Gemma labelled
+again as its round ran (thinking), LFM2.5 not at all (its retries failed the benchmark). It also added what v3.0
+left out ([ADR 0005](adr/0005-unsplit-texts.md)): each `osm_description` tag that the splitter left whole became one
+sentence, each readable website page was split with SaT, and the edit link (`[ edit ]`, `[ edit | edit source ]`)
+that starts some Wikipedia and Wikivoyage sentences was removed.
+
+This ran once and its results are in the dataset since v4.0. Its code and job scripts are in git history, at
+[`bd88089`](https://github.com/NoeFlandre/PAMPA/tree/bd8808902f34cf02847ab6a97a226c7419bfe3f6/packages/corpus):
+
+* the labels: [`label/repair.py`](https://github.com/NoeFlandre/PAMPA/blob/bd8808902f34cf02847ab6a97a226c7419bfe3f6/packages/corpus/src/pampa_corpus/label/repair.py)
+* the texts left whole and the edit links: [`leftovers.py`](https://github.com/NoeFlandre/PAMPA/blob/bd8808902f34cf02847ab6a97a226c7419bfe3f6/packages/corpus/src/pampa_corpus/leftovers.py)
+
+To run it again, check out that commit and follow
+[its instructions](https://github.com/NoeFlandre/PAMPA/blob/bd8808902f34cf02847ab6a97a226c7419bfe3f6/packages/corpus/docs/pipeline.md#repairing-failed-labels). They start from v3.0 of the dataset.
+
+The scores that chose each round's mode can still be measured. `repair-benchmark` (`pampa_corpus.label.repair`) labels
+the relevance benchmark in each mode, compares the answers with its labels, and times the run:
 
 ```bash
-pampa-corpus repair-open                                   # the staging pull request's number
-MODES="gemma4 gemma4-direct" bash scripts/g5k/repair_benchmark_job.sh  # GPU job: modes scored first
+MODES="gemma4 gemma4-direct" bash scripts/g5k/repair_benchmark_job.sh  # GPU job: both modes of Gemma
 MODES=lfm25 CUT_ONLY=1 bash scripts/g5k/repair_benchmark_job.sh           # LFM2.5's sampled retry, on its cut items
 MODES=gemma4 LIMIT=2000 RUNNING="64 128 256 0" [DRAFT=1] bash scripts/g5k/repair_benchmark_job.sh  # speed canary (#149)
-ROUND=gemma4 PR=<n> COUNT=8 bash scripts/g5k/repair_submit.sh 0 3  # on each site's frontend, its shards
-PR=<n> bash scripts/g5k/leftovers_plan_job.sh                      # GPU job: the rows, edits and texts v4.0 adds
-ROUND=gemma4 PR=<n> COUNT=16 JOB=leftovers bash scripts/g5k/repair_submit.sh 0 3  # their shards, a slice per site
-ROUND=gemma4 PR=<n> COUNT=16 JOB=repair_residual bash scripts/g5k/repair_submit.sh 0 15  # after the shards
 ```
 
-v4.0 also adds what v3.0 left out (`pampa_corpus.leftovers`). `leftovers-plan` makes rows of the texts the splitter
-left whole: each `osm_description` tag is one sentence, each readable website page is split with SaT, and Wikipedia
-and Wikivoyage paragraphs are left out (their places nearly all have sentences from another edition). It strips the
-edit link (`[ edit ]`, `[ edit | edit source ]`) that starts some Wikipedia and Wikivoyage sentences. It stages the
-new rows, the edits and the distinct texts to label under `repair/leftovers/`, and `leftovers-shard --round` labels
-its share of those texts in one round (`repair/<round>-leftovers/`).
-
-`repair-residual` labels again, in each round given, the texts that no staged verdict decides (for Gemma, also
-the sentences of `data/` whose stored output still fails). `repair-assemble`
-(`repair_release.py`, a one-time migration from v3.x, kept in git history at
+`repair-assemble` (`repair_release.py`, a one-time migration from v3.x, kept in git history at
 [`e515977`](https://github.com/NoeFlandre/PAMPA/blob/e5159772/packages/corpus/src/georeset/repair_release.py), the code that
-built v4.0) then moved LFM2.5's failed rows and the new rows into `data/`, applied the edits,
+built v4.0) moved LFM2.5's failed rows and the new rows into `data/`, applied the edits,
 deleted `unlabelled/`, gave each round's `decisions.parquet` a row per sentence and an `answer` column
 (`reasoned` or `direct`), rewrote each round's `raw/` with one output per text in the same columns
 (LFM2.5's `generated_tokens` and the last output of each text it failed on, from the per-source generations it was
@@ -397,4 +393,4 @@ The `label-*` commands (`pampa_corpus.label.jobs`) label a sample of the corpus 
 labels, through a private bucket. They write nothing to the dataset. Run them (`scripts/g5k/label_plan_job.sh` and the
 ones beside it) before a labelling run on a new image.
 
-<!-- allowed names: pampa-corpus run, repair-assemble, repair_release.py -->
+<!-- allowed names: pampa-corpus run, repair-assemble, repair_release.py, leftovers.py -->

@@ -255,22 +255,3 @@ def glotlid(path: Path) -> Path:
     model = fasttext.train_supervised(str(text), dim=10, lr=0.1, epoch=20, thread=10, verbose=0)
     model.save_model(str(path))
     return path
-
-
-def sat(folder: Path) -> Path:
-    """The sentence splitter (SaT: XLM-RoBERTa that scores each token as the end of a sentence)."""
-    from wtpsplit.configs import SubwordXLMConfig
-    from wtpsplit.models import SubwordXLMForTokenClassification
-
-    tokenizer = byte_tokenizer(
-        ["<s>", "<pad>", "</s>", "<unk>", "<mask>"],
-        bos_token="<s>", pad_token="<pad>", eos_token="</s>", unk_token="<unk>", mask_token="<mask>",
-        cls_token="<s>", sep_token="</s>",
-    )  # fmt: skip
-    config = SubwordXLMConfig(
-        vocab_size=len(tokenizer), hidden_size=32, intermediate_size=32, num_hidden_layers=1,
-        num_attention_heads=2, max_position_embeddings=514, num_labels=1,
-    )  # fmt: skip
-    _save(SubwordXLMForTokenClassification, config, folder, torch.float32)
-    tokenizer.save_pretrained(folder)
-    return folder

@@ -2,7 +2,6 @@ kind,name,pin,files,size_bytes,licence,copy,used_by
 model,cis-lmu/glotlid,85cd6716494360367b75f642b5bc78667605d0b4,model_v3.bin,1687094687,apache-2.0-plus-notices,,packages/corpus/src/pampa_corpus/translate/models.py
 model,CohereLabs/tiny-aya-global,af89d219b53ed9b13b8a4645f9c8028973510324,,6723198496,cc-by-nc-4.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,facebook/nllb-200-3.3B,1a07f7d195896b2114afcb79b7b57ab512e7b43e,,17599752643,cc-by-nc-4.0,,packages/corpus/scripts/g5k/benchmark_translate_job.sh packages/corpus/scripts/g5k/convert_model.sh packages/corpus/src/pampa_corpus/translate/models.py packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
-model,FacebookAI/xlm-roberta-base,e73636d4f797dec63c3081bb6ed5c7b0bb3f2089,config.json sentencepiece.bpe.model tokenizer.json tokenizer_config.json,14166409,mit,,packages/corpus/src/pampa_corpus/leftovers.py
 model,FacebookAI/xlm-roberta-large,c23d21b0620b635a76227c604d44e43a9f0ee389,config.json sentencepiece.bpe.model tokenizer.json tokenizer_config.json,14166410,mit,,packages/corpus/scripts/translation_metrics.py
 model,google/gemma-3-27b-it,005ad3404e59d6023443cb575daa05336842228a,,54904369444,gemma,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,google/gemma-4-26B-A4B-it,4d7ae4984b7db7de8f8457170b3f1a419ee76d52,,51644340088,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
@@ -24,7 +23,6 @@ model,pfnet/plamo-3-translate-8b,cc265d585980c39436db5b9c136cd6644f446807,,17068
 model,Qwen/Qwen3.5-4B,851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a,,9342907469,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,Qwen/Qwen3.5-9B,c202236235762e1c871ad0ccb60c8ee5ba337b9a,,19329393661,apache-2.0,,packages/assessment/src/pampa_assessment/settings.py
 model,Qwen/Qwen3.8-27B,37561816e66b5b9153b1b64c10968c18c1e6f4a0,,55586107015,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
-model,segment-any-text/sat-3l-sm,137da054051ad9f1eac42025f758db4ac9f22535,config.json model.safetensors,854659385,mit,,packages/corpus/src/pampa_corpus/leftovers.py
 model,tencent/HY-MT1.5-1.8B,dbad03788f49709801014c95d481a514c272ca52,,4086795383,tencent-hy-community (does not apply in the EU),,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,tencent/Hy-MT2-30B-A3B,d3ead4dba61c09aac60a261a96ad1df3e705febb,,60147291644,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,tencent/Hy-MT2-7B,9b0eb4e8f001def3e5ff6469a0ac96fdb39ec223,,16079805952,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv

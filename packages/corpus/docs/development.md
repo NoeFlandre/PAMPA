@@ -48,7 +48,7 @@ other and with the card: sentences, labels, polygons, places, texts, Explorer fi
   on each. A new shared file needs a link in each Space.
 * **Commands** (`tests/commands/`): the commands run from start to finish on a tiny
   Corpus, with a fake Hugging Face on disk (`common/shared/rehearsal/in_process.py`) and stand-ins for the model
-  libraries: translate, embed, label, repair, benchmark, maps, card and explorer.
+  libraries: translate, embed, label, benchmark, maps, card and explorer.
 * **Smoke test** (`space/tests/test_smoke.py`): the Space serves the page on a local port and answers a click on
   a map cell.
 * **Browser tests** (`space/tests/test_browser.py`): a robot visitor uses the whole explorer in Chromium, at

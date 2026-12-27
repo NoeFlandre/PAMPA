@@ -15,7 +15,6 @@ from pampa_corpus import (
     extract,
     geofabrik,
     hub,
-    leftovers,
     lengths,
     pca,
     rebuild,
@@ -267,27 +266,6 @@ def label_remove(bucket: LabelBucket) -> None:
     labelling.remove(Bucket(bucket))
 
 
-RepairRound = Annotated[str, typer.Option("--round", help="The round to run: gemma4 or lfm25.")]
-
-
-@app.command("repair-open")
-def repair_open() -> None:
-    """Open the pull request the repair shards stage their results in, and print its number."""
-    typer.echo(hub.open_pull_request(REPO, "Label repair: staging, not to be merged"))
-
-
-@app.command("repair-shard")
-def repair_shard(
-    pr: Annotated[int, typer.Option(help="The staging pull request (repair-open).")],
-    index: Annotated[int, typer.Option(help="This shard.")],
-    count: Annotated[int, typer.Option(help="Shards in all.")],
-    round_: RepairRound,
-    scratch: Scratch = Path("/tmp/pampa-repair"),
-) -> None:
-    """Label one shard of LFM2.5's failed texts in one round on this node's GPU, and stage it (GPU job)."""
-    repair.shard(round_, index, count, pr, scratch)
-
-
 @app.command("repair-benchmark")
 def repair_benchmark(
     modes: Annotated[list[str], typer.Option("--mode", help="lfm25, gemma4 or gemma4-direct.")],
@@ -299,43 +277,10 @@ def repair_benchmark(
     draft: Annotated[bool, typer.Option(help="Gemma's multi-token-prediction draft (speed canary).")] = False,
     scratch: Scratch = Path("/tmp/pampa-repair-benchmark"),
 ) -> None:
-    """Score each mode on the benchmark's labels before any repair run, and time it (GPU job)."""
+    """Score each mode on the benchmark's labels, and time it (GPU job)."""
     running = max_running_requests or None
     report = repair.benchmark(modes, scratch, cut_only=cut_only, limit=limit, running=running, draft=draft)
     typer.echo(json.dumps(report, indent=2))
-
-
-@app.command("leftovers-plan")
-def leftovers_plan(
-    pr: Annotated[int, typer.Option(help="The staging pull request (repair-open).")],
-    scratch: Scratch = Path("/tmp/pampa-leftovers"),
-) -> None:
-    """Make v4.0's new rows, edits and texts to label from the release, and stage them (GPU job)."""
-    leftovers.plan(pr, scratch)
-
-
-@app.command("leftovers-shard")
-def leftovers_shard(
-    pr: Annotated[int, typer.Option(help="The staging pull request (repair-open).")],
-    index: Annotated[int, typer.Option(help="This shard.")],
-    count: Annotated[int, typer.Option(help="Shards in all.")],
-    round_: RepairRound,
-    scratch: Scratch = Path("/tmp/pampa-leftovers"),
-) -> None:
-    """Label one shard of the staged texts in one round on this node's GPU, and stage it (GPU job)."""
-    leftovers.shard(round_, index, count, pr, scratch)
-
-
-@app.command("repair-residual")
-def repair_residual(
-    pr: Annotated[int, typer.Option(help="The staging pull request (repair-open).")],
-    rounds: Annotated[list[str], typer.Option("--round", help="A round to finish (gemma4, lfm25).")],
-    index: Annotated[int, typer.Option(help="This shard.")] = 0,
-    count: Annotated[int, typer.Option(help="Shards in all.")] = 1,
-    scratch: Scratch = Path("/tmp/pampa-repair-residual"),
-) -> None:
-    """Label again what no shard decided, in each round given, and stage it (GPU job after the shards)."""
-    repair.residual(pr, rounds, index, count, scratch)
 
 
 @app.command("explorer-build")

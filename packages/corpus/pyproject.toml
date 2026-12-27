@@ -161,7 +161,7 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 # Grid'5000 jobs: progress goes to the job's output.
 "src/pampa_corpus/{translate/jobs,workqueue}.py" = ["T201"]
 # Optional extras (GPU libraries, FAISS) are imported where they are used, so the base install runs.
-"src/pampa_corpus/{embedding,explorer,leftovers,label/engine,label/tokenizer,translate/models,translate/worker,translation_benchmark/generate,translation_benchmark/jobs}.py" = ["PLC0415"]
+"src/pampa_corpus/{embedding,explorer,label/engine,label/tokenizer,translate/models,translate/worker,translation_benchmark/generate,translation_benchmark/jobs}.py" = ["PLC0415"]
 # Wrappers of untyped GPU libraries (transformers, CTranslate2, fastText): their objects are Any.
 "src/pampa_corpus/label/tokenizer.py" = ["ANN401"]
 "src/pampa_corpus/translate/models.py" = ["ANN401"]
@@ -259,7 +259,7 @@ layers = [
     "pampa_corpus.rebuild",
     "pampa_corpus.extract",
     "pampa_corpus.embedding | pampa_corpus.explorer | pampa_corpus.geofabrik | pampa_corpus.pca",
-    "pampa_corpus.next_release | pampa_corpus.leftovers",
+    "pampa_corpus.next_release",
     "pampa_corpus.publish",
     "pampa_corpus.label | pampa_corpus.translate",
     "pampa_corpus.workqueue",

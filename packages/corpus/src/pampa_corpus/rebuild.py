@@ -15,7 +15,7 @@ each with its own polygon table, id scheme and centroid. From v5.0 they come fro
   takes its places from the links above (``reattach``).
 
 The sentences are kept as the release has them because they are not a function of ``texts/`` alone: v4.0
-split the pages SaT had left whole and stripped Wikipedia's edit links (``pampa_corpus.leftovers``).
+split the pages SaT had left whole and stripped Wikipedia's edit links (ADR 0005).
 
 It fits a computer with 16 GB of memory: only the polygons' attributes and the links are held whole. The
 geometries are read one region at a time (``shapes``), and the sentences one file at a time, then put in order

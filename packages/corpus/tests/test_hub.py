@@ -89,11 +89,11 @@ def test_files_are_added_to_a_pull_request_by_its_number(fake, tmp_path, capsys)
     pr = hub.open_pull_request(REPO, "staging")
     assert fake.pulls(REPO) == [(pr, "staging", "draft")]
     fake.fail("commit", 429, LOST)
-    hub.add_to_pr(REPO, pr, {"repair/x.parquet": tmp_path / "x.parquet"}, "message")
+    hub.add_to_pr(REPO, pr, {"data/x.parquet": tmp_path / "x.parquet"}, "message")
     assert "committed 'message' to me/d pull request 1" in capsys.readouterr().out
     assert fake.messages(REPO) == ["message"]
     staged = hub.pull_request_revision(REPO, pr)
-    assert hub.list_files(REPO, staged) - hub.list_files(REPO, hub.revision(REPO)) == {"repair/x.parquet"}
+    assert hub.list_files(REPO, staged) - hub.list_files(REPO, hub.revision(REPO)) == {"data/x.parquet"}
 
 
 def test_propose_opens_a_pull_request_that_replaces_the_release(fake, tmp_path, capsys):
