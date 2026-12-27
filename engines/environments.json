@@ -5,5 +5,5 @@
   {"name": "corpus-jobs", "package": "corpus", "folder": "packages/corpus", "options": "--extra translate --extra embed --extra tokenize", "code": "embedding.py label/tokenizer.py translate/models.py translate/worker.py", "tests": "test_corpus_jobs.py"},
   {"name": "corpus-vllm", "package": "corpus", "folder": "packages/corpus", "options": "--extra vllm", "code": "translation_benchmark/generate.py translation_benchmark/config.py", "tests": "test_corpus_vllm.py"},
   {"name": "corpus-label", "package": "corpus", "folder": "packages/corpus", "options": "--extra label", "code": "label/engine.py label/config.py", "tests": "test_corpus_sglang.py"},
-  {"name": "assessment", "package": "assessment", "folder": "packages/assessment", "options": "--extra gpu", "code": "answer/engine.py neighbours/embedding.py neighbours/search.py settings.py", "tests": "test_assessment.py"}
+  {"name": "assessment", "package": "assessment", "folder": "packages/assessment", "options": "--extra gpu", "code": "answer/engine.py neighbours/embedding.py neighbours/search.py settings.py", "tests": "test_processor_worker.py test_assessment.py"}
 ]
