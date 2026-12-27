@@ -30,6 +30,17 @@ SHA256 = "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255"
 MAX_DEGREES = 0.1
 FULL_TURN = 360  # degrees of longitude
 COUNTRY, CONTINENT = "ADMIN", "CONTINENT"
+# Every value of `CONTINENT` in the borders.
+CONTINENTS = (
+    "Africa",
+    "Antarctica",
+    "Asia",
+    "Europe",
+    "North America",
+    "Oceania",
+    "Seven seas (open ocean)",
+    "South America",
+)
 
 
 @dataclass(frozen=True)

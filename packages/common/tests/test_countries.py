@@ -31,6 +31,7 @@ def test_a_point_inside_takes_its_country_and_continent(borders):
     country, continent = countries.locate(np.array([0.5, 0.5]), np.array([0.5, 2.5]), borders)
     assert country.tolist() == ["Aland", "Bland"]
     assert continent.tolist() == ["Europe", "Africa"]
+    assert set(continent) <= set(countries.CONTINENTS)
 
 
 def test_a_point_just_off_the_coast_takes_the_nearest_country(borders):

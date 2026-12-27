@@ -1,4 +1,4 @@
-"""Tests for maps.py: run with `uv run --script maps.py --test` or `pytest test_maps.py`."""
+"""Tests for maps.py: the README of this folder has the command."""
 
 import maps
 import numpy as np
