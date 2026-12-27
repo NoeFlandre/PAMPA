@@ -219,7 +219,7 @@ def test_every_subset_has_its_maps_and_mosaics(dataset, monkeypatch):
 
 
 def test_the_photos_above_the_cap_leave_every_table(dataset, monkeypatch):
-    monkeypatch.setitem(cap.dropped_photos.__kwdefaults__, "cap", 5)
+    monkeypatch.setattr(cap, "dropped_photos", partial(cap.dropped_photos, cap=5))
     move_the_closed_images(dataset)
     run("cap", "--out", "cap")
     dropped = pl.read_parquet("cap/dropped.parquet")
