@@ -538,6 +538,30 @@ def test_a_snapshot_holds_the_files_that_match_at_the_revision(fake, tmp_path):
     assert not (tmp_path / "README.md").exists()
 
 
+def _said(capsys) -> list[str]:
+    """The lines of the log, without their time."""
+    return [line.partition(" ")[2] for line in capsys.readouterr().out.splitlines()]
+
+
+def test_a_snapshot_says_how_many_files_it_has(fake, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr("pampa_common.log.time.monotonic", iter(range(0, 6000, 60)).__next__)
+    hub.Hub().snapshot(DATA, ["data/*"], dest=tmp_path, workers=1)
+    assert _said(capsys) == [
+        "files of me/data: started, 2 to do",
+        "files of me/data: 1 of 2 in 1 min",
+        "files of me/data: 2 of 2 in 2 min",
+        "files of me/data: 2 done in 3 min",
+    ]
+
+
+def test_a_commit_says_when_it_starts_and_ends(fake, capsys):
+    hub.Hub().create_commit(DATA, [_add("x.txt"), _add("y.txt")], commit_message="One")
+    assert _said(capsys)[:2] == [
+        "commit of 2 changes to me/data: started",
+        "commit of 2 changes to me/data: done in 0 s",
+    ]
+
+
 def test_a_file_is_read_whole_in_one_request(fake):
     fake.fail("file", 429)
     assert hub.Hub().read(DATA, "notes.txt") == b"n"
