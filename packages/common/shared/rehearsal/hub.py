@@ -17,7 +17,7 @@ import shutil
 import signal
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, BinaryIO
@@ -607,6 +607,12 @@ def _fake_dates(module: Any) -> None:
     module.datetime = Date
 
 
+def _from_noon(module: Any) -> None:
+    """The dispatcher's clock starts at noon: in the hour before 09:00 or 19:00 it submits no one-hour job."""
+    noon = datetime.now(module.PARIS).replace(hour=12, minute=0)
+    module.paris_now = lambda: noon + timedelta(seconds=Cluster.current().ahead())
+
+
 def _patch_api(api: type) -> None:
     for name, method in vars(_Api).items():
         if not name.startswith("_") and callable(method):
@@ -619,6 +625,7 @@ PATCHES: dict[str, Callable[[Any], None]] = {
     "huggingface_hub._snapshot_download": lambda module: setattr(module, "snapshot_download", _snapshot),
     "huggingface_hub.hf_file_system": lambda module: setattr(module, "HfFileSystem", _FileSystem),
     "pampa_common.countries": _no_downloads,
+    "pampa_common.dispatch.policy": _from_noon,
     "pampa_common.pinned": _web,
     "pampa_common.worldmap": _no_land,
     "pampa_assessment.worldcover": _local_tiles,
