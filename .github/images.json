@@ -4,7 +4,7 @@
     "flavour": "jobs",
     "prefix": "",
     "image": "pampa-corpus",
-    "build-args": "FLAVOUR=jobs\nEXTRAS=--extra translate --extra embed --extra split --extra tokenize --extra explorer"
+    "build-args": "FLAVOUR=jobs\nEXTRAS=--extra translate --extra embed --extra tokenize --extra explorer"
   },
   {
     "package": "corpus",
