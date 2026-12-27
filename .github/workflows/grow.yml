@@ -2,6 +2,8 @@
 # rows (pampa_corpus.grow.check). The tests run the same code with a stand-in for the models. The job fails when more than
 # one sentence in a thousand differs. A pull request that changes that code, or a locked library, runs it too. It reads
 # the Hub and writes nothing to it.
+# Every week it also runs the command itself, on today's extract of the country, and reads its new pages and articles. That
+# step depends on OpenStreetMap France and on Wikidata, so a pull request does not run it.
 name: Grow
 
 on:
@@ -41,3 +43,10 @@ jobs:
         shell: bash  # with pipefail, so that a failed check fails the step
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends osmium-tool
+          make --silent grow-live | tee >(tail -n 40 >> "$GITHUB_STEP_SUMMARY")
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
