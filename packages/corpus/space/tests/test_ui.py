@@ -99,6 +99,7 @@ def test_launch_serves_the_page_dark_with_its_theme_and_style(explorer, monkeypa
     seen = {}
     monkeypatch.setattr(demo, "launch", lambda **options: seen.update(options))
     ui.launch(demo, explorer)
+    assert seen["ssr_mode"] is False  # Hugging Face turns it on, and Gradio's style then wins over ours
     assert seen["theme"] is page.THEME
     assert "gx-card" in seen["css"]
     assert "dark" in seen["js"]
