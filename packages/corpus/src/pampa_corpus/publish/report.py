@@ -3,6 +3,7 @@
 import json
 import shutil
 from dataclasses import replace
+from functools import partial
 from importlib.resources import files
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import numpy as np
 import polars as pl
 from pampa_common import worldmap
 from pampa_common.card import code_reference
+from pampa_common.files import save, save_text
 
 from pampa_corpus.build.pipeline import Layout
 from pampa_corpus.build.release import CODE_URL
@@ -129,7 +131,7 @@ def labels_context(out: Path) -> agreement.Agreement | None:
     if not all((out / name / "decisions.parquet").is_file() for name in rounds):
         return None
     labels = agreement.read(out, *rounds)
-    (out / agreement.PATH).write_text(labels.json())
+    save_text(out / agreement.PATH, labels.json())
     return labels
 
 
@@ -162,9 +164,9 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         english=english_context(layout.work),
         worldcover=worldcover_context(layout.out),
     )
-    shutil.copyfile(str(HERO), layout.out / "assets" / "pipeline.svg")
+    save(layout.out / "assets" / "pipeline.svg", partial(shutil.copyfile, str(HERO)))
     stac.write(data.select("lat", "lon"), layout.out, repo_id)
     citation.write(context, layout.out)
     readme = layout.out / "README.md"
-    readme.write_text(card.render(context))
+    save_text(readme, card.render(context))
     return readme

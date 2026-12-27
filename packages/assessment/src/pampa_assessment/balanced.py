@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
+from pampa_common.files import save
 
 from pampa_assessment.layout import BALANCED
 from pampa_assessment.metrics import label_counts, weighted_f1, weighted_intervals
@@ -123,7 +124,7 @@ def write_balanced(folder: Path, scores: pl.DataFrame) -> Path:
     """Write a group's scores under ``folder``; return their path."""
     path = folder / BALANCED
     path.parent.mkdir(parents=True, exist_ok=True)
-    scores.write_parquet(path)
+    save(path, scores.write_parquet)
     return path
 
 

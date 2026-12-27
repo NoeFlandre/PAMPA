@@ -45,6 +45,7 @@ import os
 import shutil
 from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -54,7 +55,7 @@ import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
 from pampa_common import pinned
-from pampa_common.files import replacing
+from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
 from pampa_common.retry import Pacer
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
@@ -413,15 +414,16 @@ def assemble(work: Path, revision: hub.Revision) -> dict[str, int]:
     _write(counts, out / "counts.parquet")
     for model in MODELS:
         embeddings = _values(keys, work / "caption_embeddings" / model, VECTOR)
-        np.save(out / f"vectors-{model}.npy", vectors(keys, embeddings))
+        with replacing(out / f"vectors-{model}.npy") as part, part.open("wb") as file:
+            np.save(file, vectors(keys, embeddings))
         captions = _values(keys, work / "captions" / model, "caption")["caption"]
         photos = photos.with_columns(captions.alias(f"caption_{model}"))
     _write(photos.drop("shard"), out / "photos.parquet")
     totals = {"planned": plan_frame.height, "photos": photos.height, "uncovered": uncovered(photos, counts)}
     platforms = dict(photos.group_by("platform").len().sort("platform").iter_rows())
     meta = {"dataset": hub.REPO, "revision": revision, **totals, "platforms": platforms}
-    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    shutil.copyfile(work / "means.parquet", out / "means.parquet")
+    save_text(out / "meta.json", json.dumps(meta, indent=2) + "\n")
+    save(out / "means.parquet", partial(shutil.copyfile, work / "means.parquet"))
     return totals
 
 
@@ -493,10 +495,11 @@ def publish(
 def _send_sample(api: Hub, sample: Path, space: str, revision: hub.Revision, sample_repo: str) -> str:
     contracts.enforce(sample.rglob("*.parquet"))
     meta = json.loads((sample / "meta.json").read_text())
-    (sample / "README.md").write_text(
+    save_text(
+        (sample / "README.md"),
         SAMPLE_CARD.format(
             space=space, dataset=hub.REPO, revision=meta["revision"][:7], photos=meta["photos"]
-        )
+        ),
     )
     info = api.upload_folder(
         sample,

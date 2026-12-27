@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 import h3
 import numpy as np
 import polars as pl
+from pampa_common.files import save, save_text
 from scipy.spatial import KDTree
 
 from pampa_assessment.knn import CARD_K, KS, run_knn
@@ -216,7 +217,7 @@ def run_located(
 
 
 def _write_gap(folder: Path, table: pl.DataFrame) -> Path:
-    table.write_parquet(folder / GAP)
+    save(folder / GAP, table.write_parquet)
     return folder / GAP
 
 
@@ -224,7 +225,7 @@ def _write(
     folder: Path, predictions: pl.DataFrame, metrics: pl.DataFrame, summary: dict[str, Any]
 ) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
-    predictions.write_parquet(folder / PREDICTIONS)
-    metrics.write_parquet(folder / METRICS_FILE)
-    (folder / SUMMARY).write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    save(folder / PREDICTIONS, predictions.write_parquet)
+    save(folder / METRICS_FILE, metrics.write_parquet)
+    save_text(folder / SUMMARY, json.dumps(summary, indent=1))
     return [folder / PREDICTIONS, folder / METRICS_FILE, folder / SUMMARY]

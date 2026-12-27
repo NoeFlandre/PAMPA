@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyarrow as pa
+from pampa_common.files import save_text
 from pampa_common.layout import shard_file
 from pampa_common.log import say
 
@@ -263,7 +264,7 @@ def write_calibration(path: Path, calibration: Calibration, *, shards: list[str]
         "photos": photos,
         "shards": shards,
     }
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    save_text(path, json.dumps(data, indent=2) + "\n")
 
 
 def load_calibration(path: Path = CALIBRATION_PATH) -> Calibration:
@@ -316,7 +317,7 @@ def write_thresholds(path: Path, scores_by_source: dict[str, np.ndarray]) -> dic
     data.pop("prompt", None)  # the single-prompt score of version 1, replaced by this version
     data.update(version=VERSION, combination=COMBINATION, prompts=list(PROMPTS))
     data["thresholds"] = {s: list(t) for s, t in written.items()}
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    save_text(path, json.dumps(data, indent=2) + "\n")
     return written
 
 

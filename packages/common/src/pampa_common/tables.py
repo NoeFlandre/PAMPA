@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pampa_common.card import table as markdown_table
+from pampa_common.files import save_text
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Mapping
@@ -170,7 +171,7 @@ def load(module: str) -> Dataset:
 def main(argv: list[str]) -> int:
     """Entry point: ``python -m pampa_common.tables <module> <page.md>`` writes the docs page."""
     module, path = argv
-    Path(path).write_text(page(load(module)), encoding="utf-8")
+    save_text(Path(path), page(load(module)))
     return 0
 
 

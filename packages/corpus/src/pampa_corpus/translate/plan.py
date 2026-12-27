@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import polars as pl
+from pampa_common.files import save, save_text
 
 from pampa_corpus.translate import route
 
@@ -117,7 +118,7 @@ def write(unit: str, plan: Plan, scratch: Path) -> list[tuple[Path, str]]:
     overrides = pl.concat(plan.overrides) if plan.overrides else pl.DataFrame(schema=_ROUTE_SCHEMA)
     files.append(_parquet(overrides, scratch / "routes.parquet", f"routes/{unit}.parquet"))
     summary = scratch / "plan.json"
-    summary.write_text(json.dumps(plan.summary(texts), indent=2))
+    save_text(summary, json.dumps(plan.summary(texts), indent=2))
     return [*files, (summary, f"plan/{unit}.json")]
 
 
@@ -126,6 +127,6 @@ _ROUTE_SCHEMA = {"id": pl.String, "detected": pl.String}
 
 def _parquet(frame: pl.DataFrame, local: Path, remote: str) -> tuple[Path, str]:
     # pragma: no mutate start (zstd is the default)
-    frame.write_parquet(local, compression="zstd")
+    save(local, frame.write_parquet, compression="zstd")
     # pragma: no mutate end
     return local, remote

@@ -17,6 +17,7 @@ import polars as pl
 from pampa_common import countries
 from pampa_common.card import code_reference, newest_version, table
 from pampa_common.citation import dataset_cff
+from pampa_common.files import save_text
 from pampa_common.skeleton import require
 
 from pampa_photos import (
@@ -537,7 +538,7 @@ def _write(
         agreement=_json(card_dir / layout.CAPTION_AGREEMENT),
     )
     target = card_dir / "README.md"
-    target.write_text(text, encoding="utf-8")
+    save_text(target, text)
     return target
 
 
@@ -581,7 +582,7 @@ def main(*, no_upload: bool = False) -> None:
     index = pl.scan_parquet(root / "index" / "*.parquet")
     collection = stac.write(index, CARD_DIR, hub.REPO, datetime.now(UTC))
     cff = CARD_DIR / CITATION
-    cff.write_text(citation(text), encoding="utf-8")
+    save_text(cff, citation(text))
     if not no_upload:
         adds = [
             (card, "README.md"),

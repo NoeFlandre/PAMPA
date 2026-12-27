@@ -13,6 +13,7 @@ import json
 
 import polars as pl
 from pampa_common import countries
+from pampa_common.files import save
 from pampa_common.log import say
 
 from pampa_photos.config import inputs_root, work_root

@@ -28,6 +28,7 @@ from pampa_common.dispatch.policy import (
     jobs_for,
     paris_now,
 )
+from pampa_common.files import save_text
 from pampa_common.log import say
 
 if TYPE_CHECKING:
@@ -70,7 +71,7 @@ class State:
     def save(self, path: Path) -> None:
         """Write the state file."""
         path.parent.mkdir(parents=True, exist_ok=True)  # pragma: no mutate (idempotent setup)
-        path.write_bytes(json.dumps(self.__dict__, indent=2).encode())
+        save_text(path, json.dumps(self.__dict__, indent=2))
 
 
 def pending(command: str) -> list[WorkItem]:

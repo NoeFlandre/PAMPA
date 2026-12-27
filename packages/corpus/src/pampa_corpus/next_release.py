@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from pampa_common.files import save_text
+
 from pampa_corpus import hub
 from pampa_corpus.build import release as published
 from pampa_corpus.build.release import REPO
@@ -28,7 +30,7 @@ def translation_summary(card: str) -> dict[str, Any]:
 
 
 def _write(path: Path, value: dict[str, Any]) -> None:
-    path.write_text(json.dumps(value, indent=2))
+    save_text(path, json.dumps(value, indent=2))
 
 
 def restore_context(work: Path) -> None:
