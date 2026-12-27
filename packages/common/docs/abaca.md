@@ -35,6 +35,9 @@ Each image is tagged `<sha>`, the last commit that touched its package or `packa
 (Release workflow) also tags the images of its commit with its own tag, such as `corpus-v3.1.0`,
 `label-corpus-v3.1.0` and `vllm-corpus-v3.1.0`, so a release names the exact images that ran it. Anyone can pull them without a token.
 
+Main does not publish the images with `only_by_hand` in `.github/images.json` (`gemma` and `lfm`, until they are tested
+on a real GPU). To have those of a commit, use "Run workflow" on the Image workflow.
+
 The images hold no model weights: those stay on the Hub at pinned revisions. The jobs pull with the Hub token, so
 they count against the account's rate limits rather than the site's address.
 

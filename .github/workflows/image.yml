@@ -4,7 +4,7 @@
 # scripts/g5k/image.sh looks up (IMAGE_PATHS). Pull requests build the images they touch, without pushing
 # them (.github/scripts/changed-images.sh). "Run workflow" pushes the images of any branch, to try a change on
 # Grid'5000 before merging. An image is published only after its `test` stage has loaded everything its jobs need.
-# .github/images.json lists the images.
+# .github/images.json lists the images. Those with `only_by_hand` are published by "Run workflow" alone.
 name: Image
 
 on:
@@ -60,8 +60,10 @@ jobs:
             changed="$(git diff --no-renames --name-only "$BASE" HEAD)"  # alone, so that a failure stops the job
             mapfile -t files <<< "$changed"
             images="$(bash .github/scripts/changed-images.sh publish "${files[@]}")"
+          elif [ "$EVENT" = push ]; then  # a forced push: every image that main publishes
+            images="$(bash .github/scripts/changed-images.sh publish .github/images.json)"
           else
-            images="$(jq -c . .github/images.json)"  # by hand, a new branch or a forced push: every image
+            images="$(jq -c . .github/images.json)"  # by hand: every image
           fi
           echo "images=$images" >> "$GITHUB_OUTPUT"
 

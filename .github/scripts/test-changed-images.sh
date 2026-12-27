@@ -15,12 +15,14 @@ photos="$(jq -r 'map(select(.package == "photos") | "photos/\(.flavour)") | join
 all="$(jq -r 'map("\(.package)/\(.flavour)") | join(" ")' .github/images.json)"
 systems="$(jq -r 'map(select(.same_system_as == null) | "\(.package)/\(.flavour)") | join(" ")' .github/images.json)"
 
-# publish: each image is tagged with the last commit of its package or common, so any file of them counts
+# publish: each image is tagged with the last commit of its package or common, so any file of them counts. The images
+# published only by hand never come out
+merged="$(jq -r 'map(select(.only_by_hand | not) | "\(.package)/\(.flavour)") | join(" ")' .github/images.json)"
 expect publish packages/corpus/README.md "$corpus"
-expect publish packages/common/tests/test_retry.py "$all"
-expect publish "README.md packages/photos/src/a.py" "$photos"
-expect publish .github/images.json "$all"
-expect publish .github/workflows/image.yml "$all"
+expect publish packages/common/tests/test_retry.py "$merged"
+expect publish "README.md packages/photos/src/a.py" "photos/jobs"
+expect publish .github/images.json "$merged"
+expect publish .github/workflows/image.yml "$merged"
 expect publish docs/index.html ""
 
 # build: the files that the images install from
