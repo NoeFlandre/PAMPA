@@ -1,4 +1,7 @@
 // Geotagged photos pipeline: platforms to captions and embeddings. Width 454 pt. Uses the helpers of ../lib.js.
+import { arrow, C, docIcon, el, FONT, grouped, millions, mkSvg, text } from '../lib.js';
+import NUMBERS from '../numbers.json' with { type: 'json' };
+
 const PW = 454;
 
 // ---------- icons (centred on cx, cy) ----------
@@ -126,4 +129,4 @@ function pipeline() {
   return S;
 }
 
-const FIGURES = { figure: pipeline };
+export const FIGURES = { figure: pipeline };

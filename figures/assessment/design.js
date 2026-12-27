@@ -3,6 +3,9 @@
 // 454 pt. Uses ../lib.js. NUMBERS.settings holds what pampa_assessment applies: the size of the sample, the H3
 // resolutions, the share of regions held out and the share of the neighbours a class needs. The texts, classes
 // and cells drawn are examples.
+import { arrow, C, chip, CLS, dashed, docIcon, el, mkSvg, percent, swatch, text, thousands } from '../lib.js';
+import NUMBERS from '../numbers.json' with { type: 'json' };
+
 const W = 454;
 const hexPts = (cx, cy, r) => [0, 1, 2, 3, 4, 5].map((i) => [cx + r * Math.cos(i * Math.PI / 3), cy + r * Math.sin(i * Math.PI / 3)]);
 function hex(S, cx, cy, r, o = {}) { return S.add(S.draw.polygon(hexPts(cx, cy, r), { stroke: C.ink, strokeWidth: 0.9, ...o })); }
@@ -235,7 +238,7 @@ function fairPairs() {
   return S;
 }
 
-const FIGURES = {
+export const FIGURES = {
   assessment_knn_vote: knnVote,
   assessment_round_robin: roundRobin,
   assessment_heldout_knn: heldOut,
