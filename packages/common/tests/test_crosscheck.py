@@ -126,3 +126,29 @@ def test_a_release_that_breaks_a_promise_exits_with_status_1(tmp_path: Path):
     with pytest.raises(SystemExit) as stopped:
         crosscheck.crosscheck(tmp_path, [check, check], lambda _: None, embeddings=False)
     assert stopped.value.code == 1
+
+
+def test_a_difference_shows_the_columns_that_the_tables_share():
+    right = pl.LazyFrame({"id": ["a", "b", "c"], "x": [1, 2, 3], "only_right": [0, 0, 0]})
+    found = differences(LEFT, right, on="id")
+    assert found.to_dicts() == [{"id": "c", "x": None, "x_there": 3, "found": "both"}]
+
+
+def test_equal_rows_and_the_extra_keys_of_a_larger_table_are_not_read(monkeypatch):
+    here = pl.LazyFrame({"id": ["a", "b"], "x": [1, 2]})
+    there = pl.LazyFrame({"id": ["a", "b", "c"], "x": [1, 5, 3]})
+    odd = []
+    real = crosscheck._odd_keys
+    monkeypatch.setattr(
+        crosscheck, "_odd_keys", lambda *args, **more: odd.append(real(*args, **more)) or odd[-1]
+    )
+    assert differences(here, there, on="id", subset=True)["id"].to_list() == ["b"]
+    assert len(odd[0]) == 1
+    differences(here, there, on="id")
+    assert len(odd[1]) == 2
+
+
+def test_a_hash_covers_the_key_and_the_shared_columns():
+    table = pl.LazyFrame({"id": ["a", "a", "a"], "x": [1, 1, 2], "own": [1, 2, 3]})
+    hashes = crosscheck._hashes(table, ["id"], ["x"])
+    assert (hashes["key"].n_unique(), hashes["row"].is_duplicated().to_list()) == (1, [True, True, False])

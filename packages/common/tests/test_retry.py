@@ -303,3 +303,30 @@ def test_no_retry_after_header_stops_the_retry(retry_after):
 
 def test_an_answer_cut_short_is_transient():
     assert retry.transient(IncompleteRead(b"half", 10))
+
+
+@pytest.mark.parametrize(
+    ("asked", "wait"),
+    [
+        ("0.5", 0.5),
+        ("Thu, 01 Jan 1970 01:01:30 +0100", 60.0),
+        ("Thu, 01 Jan 1970 00:01:30 -0000", 60.0),
+        ("nan", None),
+    ],
+)
+def test_the_wait_asked_for_is_in_seconds_or_until_a_date_of_any_time_zone(monkeypatch, asked, wait):
+    monkeypatch.setattr(retry.time, "time", lambda: 30.0)
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    retry.time.tzset()
+    try:
+        assert retry._seconds(asked) == wait
+        assert retry._asked_s(HttpError(429, retry_after=asked)) == wait
+    finally:
+        monkeypatch.delenv("TZ")
+        retry.time.tzset()
+
+
+def test_a_pacer_uses_the_clock_of_the_machine_by_default():
+    pacer = retry.Pacer(1000.0)
+    pacer.wait()
+    pacer.wait()
