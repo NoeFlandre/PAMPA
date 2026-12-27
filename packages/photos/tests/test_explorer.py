@@ -571,15 +571,16 @@ def test_cell_counts_count_every_open_photo_at_each_resolution():
     )
 
 
-def cell_means(cells: pl.DataFrame, *files: pl.DataFrame, resolutions=(4,)) -> pl.DataFrame:
+def cell_means(folder: Path, cells: pl.DataFrame, *files: pl.DataFrame, resolutions=(4,)) -> pl.DataFrame:
     """The means of every group of `cells` over `files` of caption vectors of 2 dimensions."""
-    means = explorer.CellMeans(*explorer.cell_groups(cells, resolutions), dims=2)
-    for file in files:
-        means.add(file.cast({"vector": pl.Array(pl.Float16, 2)}))
-    return means.frame()
+    paths = [folder / f"{number}.parquet" for number in range(len(files))]
+    for path, file in zip(paths, files, strict=True):
+        file.cast({"vector": pl.Array(pl.Float16, 2)}).write_parquet(path)
+    groups, photos = explorer.cell_groups(cells, resolutions)
+    return explorer.cell_means(groups, explorer.group_rows(paths, photos), dims=2)
 
 
-def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_resolution():
+def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_resolution(tmp_path):
     cells = pl.DataFrame(
         {
             "platform": ["a", "a", "b", "b"],
@@ -589,6 +590,7 @@ def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_
         }
     )
     frame = cell_means(
+        tmp_path,
         cells,
         pl.DataFrame({"platform": ["a", "a"], "photo_id": ["1", "2"], "vector": [[3.0, 0.0], [0.0, 2.0]]}),
         pl.DataFrame({"platform": ["b", "x"], "photo_id": ["3", "9"], "vector": [[0.0, 5.0], [1.0, 1.0]]}),
@@ -611,11 +613,26 @@ def test_cell_means_average_the_unit_vectors_of_each_cell_and_platform_at_every_
     assert rows[(2, "d1", "b")] == (1, pytest.approx([0.0, 1.0]))
 
 
-def test_cell_means_skip_a_file_with_none_of_the_photos():
+def test_cell_means_skip_a_file_with_none_of_the_photos(tmp_path):
     # Found by Hypothesis: a file of photos left out (not open, not located) has no vector to add.
     cells = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "cell": ["c1"]})
     other = pl.DataFrame({"platform": ["x"], "photo_id": ["9"], "vector": [[1.0, 1.0]]})
-    assert cell_means(cells, other).is_empty()
+    assert cell_means(tmp_path, cells, other).is_empty()
+
+
+def test_the_groups_of_each_file_do_not_depend_on_how_many_files_are_looked_up_together(
+    tmp_path, monkeypatch
+):
+    photos = pl.DataFrame(
+        {"platform": ["a"] * 3, "photo_id": ["1", "2", "3"], "2": [0, 0, 1], "4": [2, 3, 4]}
+    )
+    paths = [tmp_path / name for name in ("x", "y", "z")]
+    for path, ids in zip(paths, (["3", "9"], ["1"], ["2", "1", "3"]), strict=True):
+        pl.DataFrame({"platform": "a", "photo_id": ids}).write_parquet(path)
+    for files in (1, 2, 100):
+        monkeypatch.setattr(explorer, "KEY_FILES", files)
+        rows = [rows.tolist() for rows in explorer.group_rows(paths, photos).values()]
+        assert rows == [[[1, 4], [-1, -1]], [[0, 2]], [[0, 3], [0, 2], [1, 4]]]
 
 
 def test_photo_cells_give_each_open_located_stored_photo_its_cell_at_every_resolution():
@@ -850,11 +867,11 @@ def test_a_photo_scored_twice_stays_one_row_of_the_plan(repo, hub_root, write_ta
     assert sorted(plan["photo_id"].to_list()) == ["1", "2"]
 
 
-def test_cell_means_list_the_platforms_of_a_cell_in_order():
+def test_cell_means_list_the_platforms_of_a_cell_in_order(tmp_path):
     platforms = ["wikimedia", "flickr", "mapillary", "inaturalist", "geograph"]
     keys = {"platform": platforms, "photo_id": ["1"] * 5}
     cells = pl.DataFrame({**keys, "cell": ["c1"] * 5})
-    means = cell_means(cells, pl.DataFrame(keys).with_columns(vector=pl.Series([[1.0, 0.0]] * 5)))
+    means = cell_means(tmp_path, cells, pl.DataFrame(keys).with_columns(vector=pl.Series([[1.0, 0.0]] * 5)))
     assert means["platform"].to_list() == sorted(platforms)
 
 
@@ -908,10 +925,10 @@ def test_cell_counts_without_any_open_photo_keep_their_columns():
     assert counts.schema["resolution"] == pl.UInt8
 
 
-def test_cell_means_bring_short_vectors_to_unit_length_too():
+def test_cell_means_bring_short_vectors_to_unit_length_too(tmp_path):
     cells = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "cell": ["c1"]})
     short = pl.DataFrame({"platform": ["a"], "photo_id": ["1"], "vector": [[0.25, 0.0]]})
-    assert cell_means(cells, short)["vector"].to_list() == [[1.0, 0.0]]
+    assert cell_means(tmp_path, cells, short)["vector"].to_list() == [[1.0, 0.0]]
 
 
 def test_local_means_read_only_the_columns_they_need_of_each_index_part(tmp_path):
