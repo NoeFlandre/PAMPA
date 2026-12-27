@@ -27,7 +27,7 @@ from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as labelling
 from pampa_corpus.publish import figures, pareto
 from pampa_corpus.relevance_benchmark import card as relevance_card
-from pampa_corpus.translate import fill, recheck
+from pampa_corpus.translate import fill
 from pampa_corpus.translate import jobs as translation
 from pampa_corpus.translation_benchmark import jobs as benchmark
 
@@ -66,12 +66,6 @@ def translate_fill(
 ) -> None:
     """Fill the translations of the pull request's untranslated rows and commit their files (CPU job)."""
     typer.echo(f"{fill.fill_all(pr, Bucket(), out, scratch)} files filled")
-
-
-@app.command("translate-recheck")
-def translate_recheck(scratch: Scratch = Path("/tmp/pampa-recheck"), workers: Workers = 8) -> None:
-    """Check every NLLB translation's language again with GlotLID v3 and commit changes to a PR (CPU job)."""
-    typer.echo(recheck.recheck_all(scratch, workers))
 
 
 @app.command("translate-pending")

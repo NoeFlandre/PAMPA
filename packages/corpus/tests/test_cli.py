@@ -20,7 +20,6 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
     )
     monkeypatch.setattr(cli.hub, "pull_request_revision", lambda repo, pr: f"{repo}#{pr}")
     monkeypatch.setattr(cli.fill, "fill_all", lambda pr, b, o, s: calls.append(("fill", pr, b, o, s)) or 4)
-    monkeypatch.setattr(cli.recheck, "recheck_all", lambda s, w: calls.append(("recheck", s, w)) or "url")
     monkeypatch.setattr(cli.translation, "pending", lambda bucket: f"pending {bucket}")
     monkeypatch.setattr(cli.translation, "translate", lambda s, o, b: calls.append(("work", s, o, b)) or 3)
     monkeypatch.setattr(cli.translation, "upload_model", lambda f, b: calls.append(("model", f, b)))
@@ -33,7 +32,6 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
     )
     assert runner.invoke(cli.app, ["translate-plan", "--pr", "8"]).exit_code == 0
     assert runner.invoke(cli.app, ["translate-fill", "--pr", "8"]).output == "4 files filled\n"
-    assert runner.invoke(cli.app, ["translate-recheck", "--scratch", "s", "--workers", "3"]).output == "url\n"
     assert runner.invoke(cli.app, ["translate-pending"]).output == "pending bucket\n"
     work = runner.invoke(cli.app, ["translate-work", "--scratch", "s", "--offset", "7", "--minutes", "2"])
     assert work.output == "3 shards translated\n"
@@ -42,7 +40,6 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
         ("plan", Path("s"), 2, ["a"], f"{cli.REPO}#7"),
         ("plan", Path("/tmp/pampa-plan"), 8, None, f"{cli.REPO}#8"),
         ("fill", 8, "bucket", Path("/tmp/pampa-out"), Path("/tmp/pampa-assemble")),
-        ("recheck", Path("s"), 3),
         ("work", Path("s"), 7, 120.0),
         ("model", Path("m"), "bucket"),
     ]
