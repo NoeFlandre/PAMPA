@@ -65,9 +65,9 @@ the corpus or to an open one (`--pr N`), once the polygons it was read from are 
    each folder card lists its subfolders in a "Files" table. `publish` sends no card: `refresh-card`
    and `folder-cards` (below) write it from the published scores.
    `pampa-assessment publish-comparison --root <lfm-yes> --root <lfm-no> [--root <other-yes>] [--pr refs/pr/N]`
-   adds the root README, the side-by-side comparison and its dataset configs
-   (`llm_predictions` and `knn_predictions`, each listing that file of every folder; every
-   other table stays a file), in the same commit, and removes files of earlier layouts. Every folder table goes up with its inputs as its first
+   publishes several pools in one commit, with the drawing at the top of the root card, and
+   removes files of earlier layouts. It never sends the root card's text. Every folder table goes
+   up with its inputs as its first
    columns (`configs.TAGS`: task, unit, pool, labelling round or captioner, source dataset
    and revision, language model and revision), read from the folder's `summary.json`.
    `pampa-assessment retag` writes these columns again in the tables already on the Hub.
@@ -76,8 +76,9 @@ the corpus or to an open one (`--pr N`), once the polygons it was read from are 
    card and `results/metrics.parquet` (every pool's language-model, nearest-neighbour
    and per-place scores in one table, the default `results` config) from the pools already
    on the Hub, reading only their small files (summaries, metrics, nearest-neighbour
-   scores). The root card's text is never rewritten: it is
-   edited by hand on the Hub since its review, and the refresh only checks it. Root figures under `assets/` that the card no longer shows are deleted in
+   scores). No command writes the root card's text: it is
+   edited by hand on the Hub, and the refresh only checks it. A new pool folder is added by hand to
+   the `configs` at its top. Root figures under `assets/` that the card no longer shows are deleted in
    the same commit. The refresh refuses a root card that links to a file the dataset
    lacks, and the commit is refused if the dataset changed while it was being rebuilt.
    `pampa-assessment folder-cards` opens a pull request with only the folder cards and the

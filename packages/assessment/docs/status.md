@@ -20,7 +20,7 @@ Published on the Hub as [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/d
   `predictions` config renamed `llm_predictions`, nearest-neighbour tables that name the embedding model.
 - **v2.2:** the nearest neighbours and location only learn from the 100,000-text sample alone, and the card shows the
   held-out regions and every method against k.
-- **Card:** a short root card (result charts and takeaways computed from the scores, no tables of numbers) and one short card per folder. The root card's text is edited by hand on the Hub; `refresh-card` redraws its charts, the results table and the folder cards from the published files, as a Hub pull request.
+- **Card:** a short root card (result charts and takeaways, no tables of numbers) and one short card per folder. The root card's text is edited by hand on the Hub, and no command writes it. `refresh-card` redraws its charts, the results table and the folder cards from the published files, as a Hub pull request.
 
 ## Next
 
