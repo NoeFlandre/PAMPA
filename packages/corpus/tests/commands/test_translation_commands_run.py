@@ -57,4 +57,5 @@ def test_the_language_of_the_translations_is_checked_again(published, run, tmp_p
         assert published.pull_requests(REPO) == [PULL]
         return
     checked = table(published, FRENCH, "refs/pr/2")
-    assert checked["translation_flags"].to_list() == [["wrong_language"]] * checked.height
+    flags = ["untranslated_copy", "wrong_language"]
+    assert checked["translation_flags"].to_list() == [flags] * checked.height

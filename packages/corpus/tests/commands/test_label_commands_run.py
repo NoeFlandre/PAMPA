@@ -20,6 +20,7 @@ def test_a_sample_is_labelled_and_compared(published, run, tmp_path):
     run("label-work", *options)
     found = json.loads(run("label-report", *options))
     assert (found["rows"], found["matches"], found["failed"]) == (8, 8, 0)
+    assert "PASS: labels the same as published" in run("label-report", *options, "--at-least", 1)
     run("label-remove", "--bucket", "NoeFlandre/check")
     assert published.state()["buckets"] == {}
 

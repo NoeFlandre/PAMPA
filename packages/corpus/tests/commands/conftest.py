@@ -42,6 +42,7 @@ QUICK = {
     "benchmark-put",
     "embed-pending",
     "explorer-publish",
+    "gpu-check-clear",
     "label-remove",
     "label-report",
     "repair-open",
