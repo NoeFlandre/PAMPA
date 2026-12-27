@@ -37,3 +37,14 @@ def test_write_puts_both_at_the_root(tmp_path):
         json.loads((tmp_path / "stac" / "collection.json").read_text(encoding="utf-8"))["type"]
         == "Collection"
     )
+
+
+def test_both_files_carry_the_title_and_the_abstract(tmp_path):
+    points = pl.LazyFrame({"lat": [0.0], "lon": [0.0]})
+    cff, stac = (path.read_text(encoding="utf-8") for path in root_files.write(tmp_path, points, "v2.0"))
+
+    assert f'\ntitle: "{root_files.TITLE}"\n' in cff
+    assert root_files.ABSTRACT in cff
+    assert '\nversion: "v2.0"\n' in cff
+    document = json.loads(stac)
+    assert (document["title"], document["description"]) == (root_files.TITLE, root_files.ABSTRACT)

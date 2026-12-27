@@ -188,3 +188,15 @@ def test_method_tables_are_the_folder_tables_outside_llm() -> None:
         f"{pool}/knn/predictions.parquet",
         f"{pool}/knn_places/metrics.parquet",
     ]
+
+
+def test_a_tagged_table_keeps_what_its_footer_said(tmp_path: Path) -> None:
+    table = tmp_path / "metrics.parquet"
+    table.write_bytes(parquet.to_bytes(pl.DataFrame({"k": [1]}), facts={"sample": "first"}))
+    upload = CommitOperationAdd("eunis/sentences/yes/lfm25/llm/metrics.parquet", str(table))
+
+    [tagged_upload] = tagged_operations([upload], lambda _: SUMMARY)
+
+    assert isinstance(tagged_upload, CommitOperationAdd)
+    assert isinstance(tagged_upload.path_or_fileobj, bytes)
+    assert parquet.footer(tagged_upload.path_or_fileobj)["sample"] == "first"
