@@ -1,6 +1,8 @@
 <!-- Written by "make commands" from the code. Do not edit. -->
 # Commands
 
+Build and publish the PAMPA Corpus, one step per command.
+
 **Usage**:
 
 ```console
@@ -9,6 +11,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 
 **Options**:
 
+* `--details`: Show the full details of an error. Goes before the command.
 * `--help`: Show this message and exit.
 
 **Commands**:

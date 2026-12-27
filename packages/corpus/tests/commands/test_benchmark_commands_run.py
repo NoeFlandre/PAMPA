@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
+from pampa_common.failures import CannotRunError
 from release import REPO
 from test_benchmark import LLM, MISSING, files_of
 from test_benchmark import published as scores
@@ -49,7 +50,7 @@ def test_what_two_models_lack_is_translated_scored_and_proposed(benchmark, run, 
 
 
 def test_nllb_needs_its_converted_model(benchmark, run, tmp_path):
-    with pytest.raises(ValueError, match="pass its folder"):
+    with pytest.raises(CannotRunError, match="CTranslate2 conversion"):
         run("benchmark-translate", "--model", config.NLLB, "--scratch", tmp_path)
 
 

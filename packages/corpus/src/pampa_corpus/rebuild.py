@@ -35,6 +35,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 import shapely
+from pampa_common.failures import CannotRunError
 from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
 
@@ -528,7 +529,9 @@ def stage_all(work: Path, workers: int, regions: Sequence[str] = ()) -> None:
     known = pl.read_csv(index)["file"].str.strip_suffix(".osm.pbf").to_list()
     stems = [f"{region}{SUFFIX}" for region in regions] or known
     if unknown := sorted(set(stems) - set(known)):
-        raise ValueError(f"no such extract: {', '.join(unknown)}")
+        raise CannotRunError(
+            f"No such region: {', '.join(unknown)}.", f"Pick a name from {geofabrik.INDEX}, such as andorra."
+        )
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
         list(pool.map(partial(_stage_extract, work=work, index=index), stems))
 

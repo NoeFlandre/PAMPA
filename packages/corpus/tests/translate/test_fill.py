@@ -2,6 +2,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from pampa_common.failures import CannotRunError
 
 from pampa_corpus.hub import Revision
 from pampa_corpus.translate import assemble, fill, route
@@ -92,7 +93,7 @@ def test_fill_unit_fills_the_units_files_from_its_results(bucket, tmp_path):
 def test_fill_all_needs_every_shard_translated(bucket, tmp_path, monkeypatch):
     bucket.data["work/a/0.parquet"] = b""
     monkeypatch.setattr(fill.hub, "snapshot", lambda *a: pytest.fail("downloaded"))
-    with pytest.raises(RuntimeError, match=r"^work shards are left: translation is not finished$"):
+    with pytest.raises(CannotRunError, match=r"^Work shards are left: translation is not finished\.$"):
         fill.fill_all(7, bucket, tmp_path / "out", tmp_path / "scratch")
 
 

@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from pampa_common.digest import sha256_text
+from pampa_common.failures import CannotRunError
 from pampa_common.layout import read_provenance
 
 from pampa_corpus import embedding
@@ -273,7 +274,7 @@ def _summary(new, orphans, needed, files):
 
 def test_fill_needs_every_shard_of_its_folders_embedded(bucket, tmp_path):
     bucket.data["work/embeddings/00000.parquet"] = b""
-    with pytest.raises(RuntimeError, match=r"^embeddings: work shards are left, embedding is not finished$"):
+    with pytest.raises(CannotRunError, match=r"^embeddings: work shards are left, embedding is not finished"):
         embedding.fill(1, tmp_path, bucket)
 
 

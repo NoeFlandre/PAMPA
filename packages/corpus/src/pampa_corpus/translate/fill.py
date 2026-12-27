@@ -13,6 +13,7 @@ from pathlib import Path
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.failures import CannotRunError
 from pampa_common.files import replacing
 from pampa_common.log import say
 
@@ -80,7 +81,9 @@ def fill_unit(unit: str, out: Path, bucket: Bucket, scratch: Path) -> list[Path]
 def fill_all(pr: int, bucket: Bucket, out: Path, scratch: Path) -> int:
     """Fill every unit of pull request ``pr`` and commit the files rewritten to it; returns how many."""
     if bucket.files("work/"):
-        raise RuntimeError("work shards are left: translation is not finished")
+        raise CannotRunError(
+            "Work shards are left: translation is not finished.", "Run translate-work until none is left."
+        )
     rev = hub.pull_request_revision(REPO, pr)
     changed: list[Path] = []
     for unit in plan.units(hub.list_files(REPO, rev)):
