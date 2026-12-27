@@ -200,6 +200,8 @@ ignore_names = [
     "generated_tokens", "accepted_drafts", "proposed_drafts", "finish_reason", "verify_steps", "latency_s",
     # settings of library objects (sentence-transformers, the NLLB tokenizer) and enum values parsed from text
     "max_seq_length", "src_lang", "YES", "NO",
+    # settings of FAISS's rotation, which it reads itself
+    "max_points_per_centroid", "train_type", "is_orthonormal", "is_trained",
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
     # tests/conftest.py: the autouse fixture that keeps the maps' land small
