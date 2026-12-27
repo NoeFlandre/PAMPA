@@ -31,10 +31,11 @@ FILES = {
     "packages/corpus/docs/commands.md": COMMANDS,
     "packages/corpus/scripts/g5k/start.sh": "",
     "packages/photos/scripts/g5k/cpu_job.sh": "",
-    "packages/corpus/src/pampa_corpus/__init__.py": "",
+    "packages/corpus/src/pampa_corpus/__init__.py": 'VERSION = "1"\n',
     "packages/corpus/src/pampa_corpus/hub.py": "LIMIT = 3\n\n\nclass Pacer:\n    def wait(self): ...\n",
     "packages/corpus/src/pampa_corpus/label/__init__.py": "def read(): ...\n",
     "packages/common/src/pampa_common/skeleton.py": "",
+    "tools/build.py": "",
 }
 
 
@@ -95,6 +96,7 @@ def names(page):
         "packages/<name>/",
         "data/website/",
         "manifest.parquet",
+        "pampa_corpus.VERSION",
         "pampa_corpus.hub.Pacer",
         "pampa_corpus.hub.Pacer.wait",
         "pampa_corpus.hub.LIMIT",
@@ -121,6 +123,7 @@ def test_names_that_exist_pass(code):
         ("pampa-corpus rebuild --prs 3", "pampa-corpus rebuild --prs"),
         ("pampa-corpus rebuild <dir> --prs 3", "pampa-corpus rebuild --prs"),
         ("pampa-corpus rebuild \\\n  --prs 3", "pampa-corpus rebuild --prs"),
+        ("pampa-corpus \\\nrun", "pampa-corpus run"),
         ("cpu_job.sh card", "pampa-photos card"),
         ("repair-assemble", "repair-assemble"),
         ("repair-open --prs", "repair-open --prs"),
@@ -136,6 +139,10 @@ def test_names_that_exist_pass(code):
 def test_names_that_do_not_exist_are_reported_once(code, name):
     assert names(f"Run `{code}`.\n") == [name]
     assert names(f"  ```bash\n  {code}\n  ```\n") == [name]
+
+
+def test_a_name_quoted_inside_a_block_is_reported_once():
+    assert names("```bash\necho `scripts/g5k/stop.sh`\n```\n") == ["scripts/g5k/stop.sh"]
 
 
 def test_only_code_is_read():

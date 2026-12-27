@@ -1,3 +1,4 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import datasets
@@ -135,7 +136,7 @@ def test_an_error_of_several_lines_is_reported_on_one() -> None:
 
 def test_main_reports_every_page_and_fails_on_a_failed_example(monkeypatch, capsys) -> None:
     source = SimpleNamespace(pages=["good", "bad"])
-    monkeypatch.setattr(module.pages, "sources", lambda _root: [source, source])
+    monkeypatch.setattr(module.pages, "sources", lambda root: [source] * (2 if root == Path("here") else 0))
     monkeypatch.setattr(module, "failures", lambda page: (["- bad"] if page == "bad" else [], 2))
     assert main(["here"]) == 1
     assert capsys.readouterr().out == "## Examples: 2 failed of 8\n\n- bad\n- bad\n"

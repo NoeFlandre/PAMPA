@@ -49,6 +49,19 @@ def test_a_point_farther_than_the_limit_stays_empty(borders):
     assert continent.tolist() == [None, None]
 
 
+def _islands(*boxes: tuple[str, float, float, float, float]) -> countries.Borders:
+    """The borders of rectangular countries, each a name and its west, south, east and north."""
+    return countries.borders_from(
+        [
+            {
+                "properties": {"ADMIN": name, "CONTINENT": "Oceania"},
+                "geometry": shapely.geometry.mapping(shapely.box(*sides)),
+            }
+            for name, *sides in boxes
+        ]
+    )
+
+
 def test_place_replaces_country_and_continent_and_keeps_the_rest(borders):
     frame = pl.DataFrame(
         {
@@ -128,19 +141,20 @@ def test_the_columns_are_text_even_when_no_point_has_a_country(borders):
 
 def test_a_point_just_across_the_antimeridian_takes_the_nearest_country():
     # A country that ends at 180 degrees east, and one that starts at 180 degrees west.
-    squares = [("East", 179, 0), ("West", -180, 5)]
-    borders = countries.borders_from(
-        [
-            {
-                "properties": {"ADMIN": name, "CONTINENT": "Oceania"},
-                "geometry": shapely.geometry.mapping(shapely.box(west, south, west + 1, south + 1)),
-            }
-            for name, west, south in squares
-        ]
-    )
+    borders = _islands(("East", 179, 0, 180, 1), ("West", -180, 5, -179, 6))
     lat, lon = np.array([0.5, 5.5, 0.5]), np.array([-179.95, 179.95, -179.85])
     country, _ = countries.locate(lat, lon, borders)
     assert country.tolist() == ["East", "West", None]
+
+
+def test_a_point_near_a_country_on_its_side_of_the_antimeridian_does_not_look_across():
+    borders = _islands(("East", 178, 0, 179.95, 1), ("West", -180, 0, -178, 1))
+    assert countries.locate(np.array([0.5]), np.array([179.99]), borders)[0].tolist() == ["East"]
+
+
+def test_a_country_far_across_the_antimeridian_is_not_taken():
+    borders = _islands(("West", -179, 0, -178, 1))
+    assert countries.locate(np.array([0.5]), np.array([179.99]), borders)[0].tolist() == [None]
 
 
 @given(st.lists(st.tuples(*[st.none() | st.floats()] * 2), max_size=6))

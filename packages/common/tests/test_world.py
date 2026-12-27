@@ -90,6 +90,16 @@ def test_a_ring_across_the_antimeridian_is_projected_on_both_sides() -> None:
     np.testing.assert_allclose(sides[1][:, 1], sides[0][:, 1])
 
 
+def test_a_wide_ring_that_touches_greenwich_stays_whole() -> None:
+    west, east = world.projected(np.array([0.0, 0.5, 170.0, -170.0]), np.zeros(4))
+    whole = world.equal_earth(np.array([0.0, 0.5, 170.0, 190.0]) - [[360.0], [0.0]], np.zeros(4))[0]
+    np.testing.assert_allclose([west[:, 0], east[:, 0]], whole)
+
+
+def test_a_ring_of_half_a_turn_is_projected_once() -> None:
+    assert len(world.projected(np.array([-90.0, 90.0, 0.0]), np.zeros(3))) == 1
+
+
 def test_a_ring_elsewhere_is_projected_once() -> None:
     (ring,) = world.projected(np.array([10.0, 11.0, 11.0]), np.array([10.0, 10.0, 11.0]))
     np.testing.assert_allclose(
