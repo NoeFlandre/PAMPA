@@ -7,9 +7,8 @@ ALL_PACKAGES=(assessment common corpus photos)
 # shellcheck disable=SC2034  # read by the scripts that source this one
 packages_of() {
   case "$1" in
-    # The other packages install common, inherit its files and link to them (shared/, docs/abaca.md), but none
+    # The other packages install common, inherit its files and link to them (shared/), but none
     # reads these.
-    packages/common/docs/abaca.md) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
     packages/common/scripts/*) PACKAGES_OF=(common corpus) ;;  # corpus rehearses its jobs with the launcher
     packages/common/tools/visitors/*) PACKAGES_OF=(common corpus photos) ;;  # the explorers' tests send its crowd
     packages/common/docs/* | packages/common/tests/* | packages/common/tools/* | packages/common/uv.lock)
