@@ -1,14 +1,14 @@
 // Shared helpers of the diagrams (clean vector style): palette, shapes, text, icons, arrows.
-const C = { accent: '#4E7A2C', ink: '#1F2A30', panel: '#EAF5E2', muted: '#7A8490', light: '#98CC71', white: '#FFFFFF' };
+export const C = { accent: '#4E7A2C', ink: '#1F2A30', panel: '#EAF5E2', muted: '#7A8490', light: '#98CC71', white: '#FFFFFF' };
 const NS = 'http://www.w3.org/2000/svg';
-const FONT = 'Fira Sans';
+export const FONT = 'Fira Sans';
 // Strokes are drawn this much thinner than the widths the designs give, for thin, precise lines.
 const STROKE = 0.7;
 // A 'tint' fill is the fill colour mixed with this much white.
 const TINT = 0.6;
 
 // Example land-cover classes (WorldCover-like names, generic enough for EUNIS too), each a flat colour.
-const CLS = {
+export const CLS = {
   tree:  { name: 'Tree cover', o: { fill: '#6E9A4C', fillStyle: 'solid' } },
   grass: { name: 'Grassland',  o: { fill: '#CFE7BC', fillStyle: 'solid' } },
   crop:  { name: 'Cropland',   o: { fill: '#CDD2D6', fillStyle: 'solid' } },
@@ -24,9 +24,9 @@ const REGIONS = [
   ['built', [[0.46,0.58],[0.58,0.56],[0.6,0.74],[0.47,0.76]]],
 ];
 // OSM polygon the sentence is tied to.
-const OSM = [[0.16,0.22],[0.44,0.1],[0.6,0.32],[0.56,0.66],[0.38,0.76],[0.2,0.56]];
+export const OSM = [[0.16,0.22],[0.44,0.1],[0.6,0.32],[0.56,0.66],[0.38,0.76],[0.2,0.56]];
 // Photo location.
-const PHOTO = [0.85, 0.83];
+export const PHOTO = [0.85, 0.83];
 
 function pip(p, poly) {
   let inside = false;
@@ -36,13 +36,13 @@ function pip(p, poly) {
   }
   return inside;
 }
-function classAt(p) {
+export function classAt(p) {
   let c = 'grass';
   for (const [k, poly] of REGIONS) if (pip(p, poly)) c = k;
   return c;
 }
 // Real shares of each class inside the OSM polygon (sampled).
-function shares() {
+export function shares() {
   const n = {}; let tot = 0;
   for (let i = 0; i < 600; i++) for (let j = 0; j < 600; j++) {
     const p = [(i + 0.5) / 600, (j + 0.5) / 600];
@@ -53,12 +53,12 @@ function shares() {
 }
 
 // Numbers as the figures write them: 99887086 is 99.9M, 0.318 is 31.8%, 100000 is 100k, 1000 is 1,000.
-const millions = (n, digits = 1) => `${(n / 1e6).toFixed(digits)}M`;
-const thousands = (n) => `${n / 1e3}k`;
-const percent = (share, digits = 0) => `${(100 * share).toFixed(digits)}%`;
-const grouped = (n) => n.toLocaleString('en-US');
+export const millions = (n, digits = 1) => `${(n / 1e6).toFixed(digits)}M`;
+export const thousands = (n) => `${n / 1e3}k`;
+export const percent = (share, digits = 0) => `${(100 * share).toFixed(digits)}%`;
+export const grouped = (n) => n.toLocaleString('en-US');
 
-function mkSvg(w, h) {
+export function mkSvg(w, h) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('xmlns', NS);
   svg.setAttribute('width', w + 'pt'); svg.setAttribute('height', h + 'pt');
@@ -66,7 +66,7 @@ function mkSvg(w, h) {
   document.body.appendChild(svg);
   return { svg, draw: shapes(), add: (n) => { svg.appendChild(n); return n; } };
 }
-function el(tag, attrs, text) {
+export function el(tag, attrs, text) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
   if (text != null) e.textContent = text;
@@ -109,7 +109,7 @@ function shapes() {
   };
 }
 // The web font subset lacks ≥ and →, so draw them as strokes.
-function text(S, x, y, s, o = {}) {
+export function text(S, x, y, s, o = {}) {
   if (!/[≥→]/.test(s)) return text1(S, x, y, s, o);
   const sz = o.size || 8, parts = s.split(/([≥→])/).map(t => t.trim()).filter(t => t !== ''), gap = sz * 0.28;
   const symW = { '≥': sz * 0.62 + 2 * gap, '→': sz * 1.05 + 2 * gap };
@@ -133,7 +133,7 @@ function text(S, x, y, s, o = {}) {
   });
   return g;
 }
-function text1(S, x, y, s, o = {}) {
+export function text1(S, x, y, s, o = {}) {
   return S.add(el('text', {
     x, y, 'font-family': FONT, 'font-size': o.size || 8, 'font-weight': o.weight || 400,
     fill: o.color || C.ink, 'text-anchor': o.anchor || 'start', 'dominant-baseline': o.base || 'middle',
@@ -143,7 +143,7 @@ function text1(S, x, y, s, o = {}) {
 const scale = (poly, x, y, w, h) => poly.map(([u, v]) => [x + u * w, y + v * h]);
 
 // Land-cover map. Returns helpers to place things in map coords.
-function landMap(S, x, y, w, h, o = {}) {
+export function landMap(S, x, y, w, h, o = {}) {
   const g = S.add(el('g', {}));
   const clip = `clip${document.querySelectorAll('clipPath').length + 1}`;  // the same at every render
   const defs = S.add(el('defs', {}));
@@ -171,24 +171,24 @@ function landMap(S, x, y, w, h, o = {}) {
   g.poly = (poly) => scale(poly, x, y, w, h);
   return g;
 }
-function osmOutline(S, m, o = {}) {
+export function osmOutline(S, m, o = {}) {
   const pts = m.poly(OSM);
   S.add(el('polygon', { points: pts.map(p => p.join(',')).join(' '), fill: C.white, opacity: o.veil ?? 0 }));
   S.add(S.draw.polygon(pts, { stroke: C.accent, strokeWidth: 2.2 }));
   return pts;
 }
-function pin(S, x, y, s = 1) {
+export function pin(S, x, y, s = 1) {
   // teardrop tip at (x, y)
   const r = 4.2 * s;
   const d = `M ${x} ${y} C ${x - 1.5 * s} ${y - 4 * s}, ${x - r} ${y - 6 * s}, ${x - r} ${y - 9 * s} A ${r} ${r} 0 1 1 ${x + r} ${y - 9 * s} C ${x + r} ${y - 6 * s}, ${x + 1.5 * s} ${y - 4 * s}, ${x} ${y} Z`;
   S.add(S.draw.path(d, { fill: C.accent, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.8 }));
   S.add(el('circle', { cx: x, cy: y - 9 * s, r: 1.5 * s, fill: C.white }));
 }
-function pixelBox(S, cell) {
+export function pixelBox(S, cell) {
   const [x, y, w, h] = cell;
   S.add(S.draw.rectangle(x, y, w, h, { stroke: C.accent, strokeWidth: 2 }));
 }
-function docIcon(S, x, y, w = 34, h = 26, o = {}) {
+export function docIcon(S, x, y, w = 34, h = 26, o = {}) {
   S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
   const n = o.lines || 3;
   for (let i = 0; i < n; i++) {
@@ -196,13 +196,13 @@ function docIcon(S, x, y, w = 34, h = 26, o = {}) {
     S.add(S.draw.line(x + 5, ly, x + 5 + lw, ly, { stroke: C.muted, strokeWidth: 1.1 }));
   }
 }
-function cameraIcon(S, x, y, w = 34, h = 24) {
+export function cameraIcon(S, x, y, w = 34, h = 24) {
   S.add(S.draw.rectangle(x + w * 0.32, y - 4, w * 0.3, 5, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 0.9 }));
   S.add(S.draw.rectangle(x, y, w, h, { fill: C.white, fillStyle: 'solid', stroke: C.ink, strokeWidth: 1 }));
   S.add(S.draw.circle(x + w / 2, y + h / 2 + 1, h * 0.62, { stroke: C.ink, strokeWidth: 1, fill: C.panel, fillStyle: 'solid' }));
   S.add(el('circle', { cx: x + w / 2, cy: y + h / 2 + 1, r: h * 0.14, fill: C.accent }));
 }
-function arrow(S, x1, y1, x2, y2, o = {}) {
+export function arrow(S, x1, y1, x2, y2, o = {}) {
   const col = o.color || C.ink, sw = (o.width || 1) * STROKE;
   let d;
   if (o.curve) { const [cx, cy] = o.curve; d = spline([[x1, y1], [cx, cy], [x2, y2]]); x1 = cx; y1 = cy; }
@@ -211,15 +211,15 @@ function arrow(S, x1, y1, x2, y2, o = {}) {
   S.add(el('path', { d: d || `M${x1},${y1} L${bx},${by}`, stroke: col, 'stroke-width': +sw.toFixed(3), fill: 'none' }));
   S.add(el('polygon', { points: `${x2},${y2} ${bx - hw * Math.sin(a)},${by + hw * Math.cos(a)} ${bx + hw * Math.sin(a)},${by - hw * Math.cos(a)}`, fill: col }));
 }
-function dashed(S, x1, y1, x2, y2, o = {}) {
+export function dashed(S, x1, y1, x2, y2, o = {}) {
   S.add(el('line', { x1, y1, x2, y2, stroke: o.color || C.muted, 'stroke-width': o.width || 0.9, 'stroke-dasharray': o.dash || '2.5 2', 'stroke-linecap': 'round' }));
 }
-function swatch(S, k, x, y, w = 10, h = 10) {
+export function swatch(S, k, x, y, w = 10, h = 10) {
   S.add(el('rect', { x, y, width: w, height: h, fill: C.white }));
   S.add(S.draw.rectangle(x, y, w, h, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
 }
 // Label chip: swatch + name. Returns width.
-function chip(S, k, x, y, o = {}) {
+export function chip(S, k, x, y, o = {}) {
   const label = CLS[k].name;
   const t = text(S, 0, 0, label, { size: o.size || 7.5, weight: 500 });
   const tw = t.getComputedTextLength(); t.remove();

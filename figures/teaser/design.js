@@ -1,7 +1,12 @@
 // One real place: its OpenStreetMap polygon, a corpus sentence, a geotagged photo taken inside it with its two
 // captions, and the EUNIS / WorldCover labels of both. Width 454 pt. Uses the helpers of ../lib.js. DATA is
-// data.json, which ../read_data.py reads from the published datasets. The photo is IMAGES['photo.jpg'].
+// data.json, which ../read_data.py reads from the published datasets.
+import { C, dashed, docIcon, el, FONT, mkSvg, percent, pin, text1 } from '../lib.js';
+import DATA from './data.json' with { type: 'json' };
+
 const TW = 454;
+// The photo travels inside the drawing.
+const PHOTO = `data:image/jpeg;base64,${(await (await fetch(new URL('photo.jpg', import.meta.url))).bytes()).toBase64()}`;
 
 // word-wrap a string into lines no wider than w (measured in the page)
 function wrap(S, s, w, o = {}) {
@@ -57,7 +62,7 @@ function placeMap(S, x, y, w, h) {
 
 function photoBox(S, x, y, w) {
   const h = w * 533 / 800;
-  S.add(el('image', { href: 'data:image/jpeg;base64,' + IMAGES['photo.jpg'], x, y, width: w, height: h, preserveAspectRatio: 'xMidYMid slice' }));
+  S.add(el('image', { href: PHOTO, x, y, width: w, height: h, preserveAspectRatio: 'xMidYMid slice' }));
   S.add(S.draw.rectangle(x, y, w, h, { stroke: C.ink, strokeWidth: 1.1 }));
   return h;
 }
@@ -126,4 +131,4 @@ function teaser() {
   return S;
 }
 
-const FIGURES = { figure: teaser };
+export const FIGURES = { figure: teaser };

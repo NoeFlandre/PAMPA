@@ -1,4 +1,7 @@
 // Ground truth: a sentence takes the classes of its polygon, a photo the class of its pixel. Width 454 pt.
+import { C, cameraIcon, chip, classAt, CLS, dashed, docIcon, el, landMap, mkSvg, osmOutline, PHOTO, pin, pixelBox, shares, text } from '../lib.js';
+import NUMBERS from '../numbers.json' with { type: 'json' };
+
 const W = 454;
 const SH = shares();               // e.g. [['tree',52],['grass',41],['built',7]]
 const PC = classAt(PHOTO);         // class under the photo pixel
@@ -44,4 +47,4 @@ function twoPanels() {
   return S;
 }
 
-const FIGURES = { figure: twoPanels };
+export const FIGURES = { figure: twoPanels };
