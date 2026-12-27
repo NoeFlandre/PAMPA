@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import polars as pl
 import pytest
 import release
 from rehearsal.in_process import gpu_libraries
 
+from pampa_corpus import geofabrik
 from pampa_corpus.build.assemble import hashed
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import split
+from pampa_corpus.grow import split, web
 from pampa_corpus.translate import models
 
 RELEASE = "v9.0"
@@ -112,3 +115,93 @@ def test_a_sentence_that_its_text_does_not_give_fails_unless_enough_do(stored, c
     assert "FAIL: sentences made again, of 4: 0.7500 (at least 0.999)" in printed
     assert "'found': 'different', 'columns': ['text']" in printed
     assert "PASS" in check("--at-least", 0.75, revision=commit)
+
+
+# --- grow ---------------------------------------------------------------------------------------------------
+
+HTML = {"content-type": "text/html"}
+NEW = """<html><body><article><p>Une nouvelle forêt de grands chênes pousse ici. Elle a cent ans et beaucoup
+de champignons.</p></article></body></html>"""
+SHAPES, DATA = "polygons/shapes", "data/website/fra_Latn"
+
+
+@pytest.fixture
+def growing(stored, monkeypatch):
+    """The release above, whose extract also has two places with a page that it never read, and the sites.
+
+    ``places`` 0 to 2 have a published polygon. The last one has none.
+    """
+    monkeypatch.setattr(geofabrik, "export", lambda pbf: iter([pbf.read_bytes()]))
+    stored.publish(
+        geofabrik.EXTRACTS,
+        release.extract_files({"testland-latest": range(4)}),
+        tags=(geofabrik.EXTRACTS_REVISION,),
+    )
+    known = [release.sentence("website", "fra_Latn", "", place) for place in range(3)]
+    shapes = (
+        pl.DataFrame(known)
+        .drop("polygon_ids")
+        .with_columns(polygon_id=pl.Series(["way/1", "way/2", "way/3"]))
+    )
+    files = {name: stored.read(REPO, name, RELEASE) for name in stored.files(REPO, RELEASE)}
+    # A file for the regions before the one of the new rows, one for theirs, and one for the regions after.
+    rows = pl.read_parquet(files.pop(release.shard(DATA)))
+    for number, region in enumerate(("france", "testland", "zambia")):
+        ids = pl.col("id") + region if region != "testland" else pl.col("id")
+        files[release.shard(DATA, number, 3)] = release.parquet(rows.with_columns(ids, region=pl.lit(region)))
+    stored.publish(REPO, {**files, release.shard(SHAPES): release.parquet(shapes)}, tags=("v9.1",))
+
+    asked = []
+
+    def ask(url: str) -> web.Answer:
+        asked.append(url)
+        answers = {release.page(2): NEW, release.page(3): NEW.replace("Une", "Encore une")}
+        return web.Answer(200, HTML, answers[url].encode()) if url in answers else web.Answer(404, {})
+
+    monkeypatch.setattr(web, "Web", partial(web.Web, gap_s=0, ask=ask, hosts=lambda _: ["93.184.216.34"]))
+    return asked
+
+
+def test_the_new_pages_of_a_region_join_the_file_of_their_region(stored, growing, run, tmp_path):
+    before = stored.pull_requests(REPO)
+    options = ("--region", "testland", "--revision", "v9.1", "--work", tmp_path)
+    printed = str(run("grow", *options))
+    path = release.shard(DATA, 1, 3)
+    assert "2 web pages: success" in printed
+    assert printed.splitlines()[-1] == str(tmp_path / "out" / path)
+    assert [file for file in (tmp_path / "out").rglob("*") if file.is_file()] == [tmp_path / "out" / path]
+
+    rows = pl.read_parquet(tmp_path / "out" / path)
+    old = pl.read_parquet(stored.read(REPO, path, "v9.1"))
+    assert rows.join(old, on="id", how="semi", maintain_order="left").equals(old)
+    new = rows.join(old, on="id", how="anti")
+    assert new["url"].unique().sort().to_list() == [release.page(2), release.page(3)]
+    assert new["polygon_ids"].explode().unique().sort().to_list() == ["way/3", "way/4"]
+    assert set(new["license"]) == {"other"}
+    assert new["translation"].null_count() == new["label_gemma4"].null_count() == new.height
+    # The published polygon keeps its place. The new one is measured.
+    assert new.filter(url=release.page(2))["area_m2"].unique().to_list() == [300.0]
+    assert new.filter(pl.col("url").eq(release.page(3)) & (pl.col("area_m2") < 1e6)).is_empty()
+    assert stored.pull_requests(REPO) == before
+
+    # The pages that a run read are not asked again, and a newer extract can be given.
+    del growing[:]
+    pbf = tmp_path / "newer.osm.pbf"
+    pbf.write_bytes(release.extract_files({"x": [0, 2]})["x.osm.pbf"])
+    assert "1 web pages: success" in str(run("grow", *options, "--pbf", pbf))
+    assert growing == []
+
+
+def test_a_region_without_a_new_page_changes_no_file(stored, growing, run, tmp_path):
+    pbf = tmp_path / "older.osm.pbf"
+    pbf.write_bytes(release.extract_files({"x": [0, 1]})["x.osm.pbf"])
+    run("grow", "--region", "testland", "--revision", "v9.1", "--work", tmp_path, "--pbf", pbf)
+    assert growing == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_language_without_a_file_gets_one(stored, growing, run, tmp_path):
+    files = {name: stored.read(REPO, name, "v9.1") for name in stored.files(REPO, "v9.1")}
+    commit = stored.publish(REPO, {name: data for name, data in files.items() if not name.startswith(DATA)})
+    printed = str(run("grow", "--region", "testland", "--revision", commit, "--work", tmp_path))
+    assert printed.splitlines()[-1] == str(tmp_path / "out" / release.shard(DATA))

@@ -1,7 +1,35 @@
 # New texts
 
-How the text of a web page or an article becomes rows of `data/`, and how that is checked. The same code will add the
-texts of new documents ([#712](https://github.com/NoeFlandre/PAMPA/issues/712)).
+How the text of a new web page or article becomes rows of `data/`, and how that is checked. For now, one command adds the
+web pages of a region ([#712](https://github.com/NoeFlandre/PAMPA/issues/712) says what comes next).
+
+```bash
+uv run --extra grow pampa-corpus grow --region andorra --pbf andorra-latest.osm.pbf
+```
+
+It uploads nothing. The files of `data/` that change are in `out/` of the `--work` folder. Without `--pbf`, it reads
+the extract that the releases are made from. That finds few new addresses, so download a newer one from
+[Geofabrik](https://download.geofabrik.de). It needs [osmium](https://osmcode.org/osmium-tool/).
+
+## Finding and reading the web pages
+
+`grow/find.py` takes the `website` and `contact:website` tags of the polygons, as every release does, and keeps the
+addresses that `texts/website/pages` does not have. An address that a release tried and could not read is not new. A
+polygon of the release keeps its published place.
+
+`grow/web.py` reads each address, as a visitor that says it is a robot:
+
+- It reads `robots.txt` first, and leaves out what it refuses. When that file cannot be read, the site is left out. When
+  there is none, every page is allowed.
+- It asks a site once per second, or as slowly as its `Crawl-delay` says. It leaves out a site that wants more than 30
+  seconds.
+- It asks a busy site again up to three times, when the site says to come back within 30 seconds.
+- It never asks an address inside a private network.
+
+`grow/page.py` takes the main text with Trafilatura. Of the 64 pages of Andorra that v5.4 could read, 58 could be read
+again on 27 December 2026, and 39 of them had at least 90% of the same text. Sites change, so this is not a test.
+
+The pages are kept in `pages.parquet` of the `--work` folder. A second run asks only the addresses it lacks.
 
 ## From a text to its sentences
 
