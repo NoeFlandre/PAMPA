@@ -65,41 +65,25 @@ def test_rule_decided_no_parses_as_a_plain_no():
 
 
 @pytest.mark.parametrize(
-    ("input_tokens", "context_limit", "expected"),
+    ("limits", "overflow"),
     [
-        (1, 1, "luf_failure:input_too_long:1>=1"),
-        (330_533, 131_072, "luf_failure:input_too_long:330533>131072"),
-        (131_072, 131_072, "luf_failure:input_too_long:131072>=131072"),
+        ((1, 1), "1>=1"),
+        ((330_533, 131_072), "330533>131072"),
+        ((131_072, 131_072), "131072>=131072"),
         (
-            MAX_RECORDED_TOKEN_COUNT,
-            MAX_RECORDED_TOKEN_COUNT,
-            f"luf_failure:input_too_long:{MAX_RECORDED_TOKEN_COUNT}>={MAX_RECORDED_TOKEN_COUNT}",
+            (MAX_RECORDED_TOKEN_COUNT, MAX_RECORDED_TOKEN_COUNT),
+            f"{MAX_RECORDED_TOKEN_COUNT}>={MAX_RECORDED_TOKEN_COUNT}",
+        ),
+        # The prompt fits, but not with the tokens of the answer.
+        ((127_000, 131_072, 4_096), "127000+4096>131072"),
+        (
+            (MAX_RECORDED_TOKEN_COUNT - 2, MAX_RECORDED_TOKEN_COUNT - 1, 2),
+            f"{MAX_RECORDED_TOKEN_COUNT - 2}+2>{MAX_RECORDED_TOKEN_COUNT - 1}",
         ),
     ],
 )
-def test_input_too_long_failure_records_prompt_overflow_without_truncating(
-    input_tokens, context_limit, expected
-):
-    assert input_too_long_failure("sha", input_tokens, context_limit) == Generation(
-        "sha", expected, input_tokens, 0, "input_too_long", False, None, None, None, None
-    )
-
-
-@pytest.mark.parametrize(
-    ("input_tokens", "context_limit", "max_new_tokens", "expected"),
-    [
-        (127_000, 131_072, 4_096, "luf_failure:input_too_long:127000+4096>131072"),
-        (
-            MAX_RECORDED_TOKEN_COUNT - 2,
-            MAX_RECORDED_TOKEN_COUNT - 1,
-            2,
-            f"luf_failure:input_too_long:{MAX_RECORDED_TOKEN_COUNT - 2}+2>{MAX_RECORDED_TOKEN_COUNT - 1}",
-        ),
-    ],
-)
-def test_input_too_long_failure_records_completion_budget_overflow(
-    input_tokens, context_limit, max_new_tokens, expected
-):
-    assert input_too_long_failure("sha", input_tokens, context_limit, max_new_tokens) == Generation(
-        "sha", expected, input_tokens, 0, "input_too_long", False, None, None, None, None
+def test_input_too_long_failure_records_the_overflow_without_truncating(limits, overflow):
+    raw = f"luf_failure:input_too_long:{overflow}"
+    assert input_too_long_failure("sha", *limits) == Generation(
+        "sha", raw, limits[0], 0, "input_too_long", False, None, None, None, None
     )

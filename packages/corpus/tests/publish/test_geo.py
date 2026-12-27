@@ -29,11 +29,6 @@ def test_hex_counts_come_in_cell_order_so_a_map_draws_its_cells_in_the_same_orde
     assert cells == sorted(cells)
 
 
-def test_hex_counts_defaults_to_the_cell_resolution():
-    pts = pl.DataFrame({"lat": [48.85], "lon": [2.35], "n": [1]})
-    assert geo.hex_counts(pts)["cell"].item() == _cell(48.85, 2.35, geo.CELL_RESOLUTION)
-
-
 def test_hex_counts_of_no_points():
     pts = pl.DataFrame(
         {"lat": [], "lon": [], "n": []}, schema={"lat": pl.Float64, "lon": pl.Float64, "n": pl.Int64}

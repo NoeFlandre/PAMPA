@@ -54,13 +54,21 @@ def test_a_broken_invariant_is_reported_with_its_folder(tmp_path, changes, probl
     assert contracts.problems(tmp_path) == [f"data/website/eng_Latn: {problem}"]
 
 
-def test_a_polygon_may_repeat_in_a_table_that_links_polygons_to_documents(tmp_path):
-    _shard(tmp_path / "links", polygon_id=["way/1", "way/1"], document_id=["a", "b"])
-    assert contracts.problems(tmp_path) == []
-
-
-def test_a_fetched_text_may_be_missing_when_its_table_says_why(tmp_path):
-    _shard(tmp_path / "pages", text=[None, "Un pré."], text_status=["fetch_error", "success"])
+@pytest.mark.parametrize(
+    "columns",
+    [
+        pytest.param(
+            {"polygon_id": ["way/1", "way/1"], "document_id": ["a", "b"]},
+            id="a-polygon-repeated-in-a-table-of-links",
+        ),
+        pytest.param(
+            {"text": [None, "Un pré."], "text_status": ["fetch_error", "success"]},
+            id="a-missing-text-whose-table-says-why",
+        ),
+    ],
+)
+def test_what_a_table_may_hold(tmp_path, columns):
+    _shard(tmp_path / "table", **columns)
     assert contracts.problems(tmp_path) == []
 
 
@@ -72,10 +80,44 @@ def test_a_table_of_articles_may_write_the_licence_as_wikipedia_does(tmp_path):
     assert contracts.problems(tmp_path) == ["sentences: license: 2 not in CC-BY-SA-4.0, ODbL-1.0, other"]
 
 
-def test_a_value_repeated_across_the_shards_of_a_folder_is_reported(tmp_path):
-    _shard(tmp_path / "unlabelled", "train-00000-of-00002.parquet")
-    _shard(tmp_path / "unlabelled", "train-00001-of-00002.parquet", id=["b", "c"])
-    assert contracts.problems(tmp_path) == ["unlabelled: id: 1 repeated"]
+OTHER_SCHEMA = "train-00001-of-00002.parquet has another schema than train-00000-of-00002.parquet"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "columns", "problem"),
+    [
+        pytest.param("00000-of-00002", "00001-of-00002", {"id": ["b", "c"]}, "id: 1 repeated", id="repeated"),
+        pytest.param(
+            "00000-of-00003",
+            "00002-of-00003",
+            {"id": ["c", "d"]},
+            "shards 00000, 00002 of 00003; 00001 of 00003 missing",
+            id="a-missing-shard",
+        ),
+        pytest.param(
+            "00000-of-00001",
+            "00001-of-00002",
+            {"id": ["c", "d"]},
+            "shards 00000 of 00001, 00001 of 00002; 00000 of 00002 missing",
+            id="shards-of-two-writes",
+        ),
+        # The values of a shard with another schema are not read: the repeated ids are not reported.
+        pytest.param(
+            "00000-of-00002", "00001-of-00002", {"lat": ["north", "south"]}, OTHER_SCHEMA, id="another-type"
+        ),
+        pytest.param(
+            "00000-of-00002",
+            "00001-of-00002",
+            {"id": ["c", "d"], "extra": [1, 2]},
+            OTHER_SCHEMA,
+            id="another-column",
+        ),
+    ],
+)
+def test_two_shards_that_do_not_go_together_are_reported(tmp_path, first, second, columns, problem):
+    _shard(tmp_path / "unlabelled", f"train-{first}.parquet")
+    _shard(tmp_path / "unlabelled", f"train-{second}.parquet", **columns)
+    assert contracts.problems(tmp_path) == [f"unlabelled: {problem}"]
 
 
 def test_folders_are_checked_on_their_own(tmp_path):
@@ -89,38 +131,6 @@ def test_columns_without_a_rule_are_free(tmp_path):
     folder.mkdir()
     pl.DataFrame({"name": [None, None], "count": [1, 1]}).write_parquet(folder / "stats.parquet")
     assert contracts.problems(tmp_path) == []
-
-
-def test_a_missing_shard_is_reported(tmp_path):
-    _shard(tmp_path / "unlabelled", "train-00000-of-00003.parquet")
-    _shard(tmp_path / "unlabelled", "train-00002-of-00003.parquet", id=["c", "d"])
-    assert contracts.problems(tmp_path) == [
-        "unlabelled: shards 00000, 00002 of 00003; 00001 of 00003 missing"
-    ]
-
-
-def test_shards_of_two_writes_are_reported(tmp_path):
-    _shard(tmp_path / "unlabelled", "train-00000-of-00001.parquet")
-    _shard(tmp_path / "unlabelled", "train-00001-of-00002.parquet", id=["c", "d"])
-    assert contracts.problems(tmp_path) == [
-        "unlabelled: shards 00000 of 00001, 00001 of 00002; 00000 of 00002 missing"
-    ]
-
-
-def test_a_shard_with_another_schema_is_reported_and_its_values_left_unread(tmp_path):
-    _shard(tmp_path / "unlabelled", "train-00000-of-00002.parquet")
-    _shard(tmp_path / "unlabelled", "train-00001-of-00002.parquet", lat=["north", "south"])
-    assert contracts.problems(tmp_path) == [
-        "unlabelled: train-00001-of-00002.parquet has another schema than train-00000-of-00002.parquet"
-    ]
-
-
-def test_a_shard_without_a_column_is_reported(tmp_path):
-    _shard(tmp_path / "unlabelled", "train-00000-of-00002.parquet")
-    _shard(tmp_path / "unlabelled", "train-00001-of-00002.parquet", id=["c", "d"], extra=[1, 2])
-    assert contracts.problems(tmp_path) == [
-        "unlabelled: train-00001-of-00002.parquet has another schema than train-00000-of-00002.parquet"
-    ]
 
 
 def test_a_column_of_nulls_only_fits_any_type(tmp_path):

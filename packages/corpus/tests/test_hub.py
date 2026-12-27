@@ -31,37 +31,25 @@ def _out(tmp_path):
     return tmp_path
 
 
-def test_upload_units_order(tmp_path):
-    assert hub.upload_units(_out(tmp_path)) == [
-        "data/website",
-        "data/wikipedia",
-        "polygons",
-        "assets",
-    ]
-
-
-def test_upload_units_add_the_vector_folders_before_assets(tmp_path):
+@pytest.mark.parametrize(
+    ("more", "units"),
+    [
+        ([], ["polygons", "assets"]),
+        (["embeddings_en", "embeddings"], ["polygons", "embeddings", "embeddings_en", "assets"]),
+        (["stac"], ["polygons", "assets", "stac"]),
+        (["labels/lfm25-dspark-p2fb4856"], ["labels", "polygons", "assets"]),
+    ],
+)
+def test_upload_units_order(tmp_path, more, units):
     out = _out(tmp_path)
-    for d in ["embeddings_en", "embeddings"]:
-        (out / d).mkdir()
-    assert hub.upload_units(out)[-4:] == ["polygons", "embeddings", "embeddings_en", "assets"]
-
-
-def test_upload_units_publish_the_stac_collection_with_the_assets(tmp_path):
-    out = _out(tmp_path)
-    (out / "stac").mkdir()
-    assert hub.upload_units(out)[-2:] == ["assets", "stac"]
+    for folder in more:
+        (out / folder).mkdir(parents=True)
+    assert hub.upload_units(out) == ["data/website", "data/wikipedia", *units]
 
 
 def test_upload_units_skip_missing_folders(tmp_path):
     (tmp_path / "data" / "website").mkdir(parents=True)
     assert hub.upload_units(tmp_path) == ["data/website"]
-
-
-def test_upload_units_publish_the_labels_after_the_data(tmp_path):
-    out = _out(tmp_path)
-    (out / "labels" / "lfm25-dspark-p2fb4856").mkdir(parents=True)
-    assert hub.upload_units(out)[:3] == ["data/website", "data/wikipedia", "labels"]
 
 
 def test_a_revision_is_pinned_and_gives_its_own_files(fake, tmp_path):

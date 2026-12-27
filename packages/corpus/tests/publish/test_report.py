@@ -2,6 +2,7 @@ import json
 from dataclasses import replace
 
 import polars as pl
+import pytest
 from huggingface_hub import DatasetCard
 from pampa_common import worldmap
 
@@ -145,15 +146,20 @@ def test_translation_context_reads_its_files_by_their_exact_names(tmp_path, monk
     assert scanned == [out / "data" / "*" / "*" / "*.parquet"]
 
 
-def test_extras_context_counts_the_eunis_labels(tmp_path, monkeypatch):
-
-    out = tmp_path / "out"
-    assert report.extras_context(out) is None
-    (out / "polygons" / "eunis").mkdir(parents=True)
-    pl.DataFrame(
-        {"polygon_id": ["way/1", "way/2", "way/3"], "max_eunis_share_code": ["T1", None, "C1"]}
-    ).write_parquet(out / "polygons" / "eunis" / "train-0.parquet")
-    assert report.extras_context(out) == report.card.Extras(labelled=2)
+@pytest.mark.parametrize(
+    ("folder", "column", "context", "counted"),
+    [
+        ("eunis", "max_eunis_share_code", report.extras_context, report.card.Extras),
+        ("worldcover", "max_worldcover_share_code", report.worldcover_context, report.card.WorldCover),
+    ],
+)
+def test_a_context_counts_the_labels_of_its_map(tmp_path, folder, column, context, counted):
+    assert context(tmp_path) is None
+    (tmp_path / "polygons" / folder).mkdir(parents=True)
+    pl.DataFrame({"polygon_id": ["way/1", "way/2", "way/3"], column: [10, None, 20]}).write_parquet(
+        tmp_path / "polygons" / folder / "train-0.parquet"
+    )
+    assert context(tmp_path) == counted(labelled=2)
 
 
 def test_build_card_adds_the_eunis_labels(layout):
@@ -188,16 +194,6 @@ def test_build_card_records_the_image_it_ran_from(layout, monkeypatch):
     monkeypatch.setenv("PAMPA_IMAGE", image)
     text = report.build_card(layout, "me/data").read_text()
     assert f"* **Code.** {release.CODE_URL}, run from the container image `{image}`" in text
-
-
-def test_worldcover_context_counts_the_worldcover_labels(tmp_path):
-    out = tmp_path / "out"
-    assert report.worldcover_context(out) is None
-    (out / "polygons" / "worldcover").mkdir(parents=True)
-    pl.DataFrame(
-        {"polygon_id": ["way/1", "way/2", "way/3"], "max_worldcover_share_code": [10, None, None]}
-    ).write_parquet(out / "polygons" / "worldcover" / "train-0.parquet")
-    assert report.worldcover_context(out) == report.card.WorldCover(labelled=1)
 
 
 def test_draw_maps_draws_every_sentence_then_each_subset(tmp_path, monkeypatch):
