@@ -14,7 +14,7 @@ It supports Python 3.11 and later.
 |---|---|---|
 | `pampa_common.hub` | The one door to the Hugging Face Hub: reads that are paced and retried, writes that go to a pull request and land once ([decision](docs/adr/0001-one-door-to-the-hub.md)) | `[hub]` extra |
 | `pampa_common.retry` | Retry a Hub or HTTP call while its failure is transient (no answer, 429, 5xx), the wait the server asks for first | stdlib |
-| `pampa_common.files` | `replacing(path)`: write a file beside it, then swap it in whole, or drop it if the block fails. Safe with several processes, and clears what killed ones left | stdlib |
+| `pampa_common.files` | `replacing(path)`: write a file or a folder beside it, then swap it in whole, or drop it if the block fails. Safe with several processes, and clears what killed ones left | stdlib |
 | `pampa_common.dispatch` | Keep one-hour GPU jobs running on free Grid'5000 GPUs, within the usage policy, until a project reports nothing pending ([docs](docs/dispatch.md)); formerly `g5k-dispatch` | stdlib |
 | `pampa_common.log` | `say()`: one UTC-timestamped progress line per job step; one OAR log folder per package, `~/pampa-logs/<name>/`, pruned after 30 days by `python -m pampa_common.log prune` | stdlib |
 | `pampa_common.layout` | The shard file names and Parquet footer metadata of every published table ([vocabulary](docs/vocabulary.md)) | stdlib |

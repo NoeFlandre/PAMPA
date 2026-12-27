@@ -1,6 +1,7 @@
 """``pampa_common.files``: a file is replaced whole or not at all."""
 
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -113,3 +114,49 @@ def test_a_temporary_of_someone_else_is_never_removed(tmp_path: Path) -> None:
     with files.replacing(tmp_path / "b.json") as temporary:
         temporary.touch()
     assert foreign.exists()
+
+
+def test_replacing_swaps_a_whole_folder(tmp_path: Path) -> None:
+    path = tmp_path / "shards"
+    path.mkdir()
+    (path / "old").touch()
+    with files.replacing(path) as temporary:
+        temporary.mkdir()
+        (temporary / "new").touch()
+        assert [p.name for p in path.iterdir()] == ["old"]
+    assert [p.name for p in path.iterdir()] == ["new"]
+    assert [p.name for p in tmp_path.iterdir()] == ["shards"]
+
+
+def test_replacing_drops_a_half_written_folder_when_the_block_fails(tmp_path: Path) -> None:
+    def write_half() -> None:
+        with files.replacing(tmp_path / "shards") as temporary:
+            temporary.mkdir()
+            (temporary / "half").touch()
+            raise ValueError("bad")
+
+    with pytest.raises(ValueError, match="bad"):
+        write_half()
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_next_write_removes_a_folder_that_a_killed_process_left(tmp_path: Path) -> None:
+    with _start_writer(tmp_path / "a") as writer:
+        writer.kill()
+    [left] = tmp_path.iterdir()
+    left.unlink()
+    left.mkdir()
+    (left / "half").touch()
+    with files.replacing(tmp_path / "b.json") as temporary:
+        temporary.touch()
+    assert [p.name for p in tmp_path.iterdir()] == ["b.json"]
+
+
+def test_replacing_starts_empty_when_a_killed_process_had_the_same_number(tmp_path: Path) -> None:
+    left = tmp_path / f"shards.{os.getpid()}@{socket.gethostname()}.tmp"
+    left.mkdir()
+    (left / "half").touch()
+    with files.replacing(tmp_path / "shards") as temporary:
+        assert temporary == left
+        temporary.mkdir()
+    assert not list((tmp_path / "shards").iterdir())
