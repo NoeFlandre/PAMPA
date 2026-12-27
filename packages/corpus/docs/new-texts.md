@@ -29,8 +29,23 @@ polygon of the release keeps its published place.
 `grow/page.py` takes the main text with Trafilatura. Of the 64 pages of Andorra that v5.4 could read, 58 could be read
 again on 27 December 2026, and 39 of them had at least 90% of the same text. Sites change, so this is not a test.
 
+A page that is someone else's is left out (`grow/foreign.py`): a notice of sale, a text about online gambling, or a
+wait page. Old addresses are often bought for these.
+
 What was read is kept in the `--work` folder (`pages.parquet`, `entities.parquet`, `articles.parquet`). A second run asks
 only the addresses it lacks. Remove a file to ask its addresses again.
+
+### Pages that the release could not read
+
+With `--lost`, the addresses that `texts/website/pages` has as `fetch_error` or `unsafe_url` are read too, about 372,000 in
+all. Those that are gone are then looked up in [Common Crawl](https://commoncrawl.org), a public archive
+([#715](https://github.com/NoeFlandre/PAMPA/issues/715)).
+
+- **Gone** means that the site does not answer or was sold, or that the page is no longer there (404, 410). A site that
+  refuses the visitor is not gone, and its pages are not looked up.
+- `grow/archive.py` takes the newest copy with a text, from five crawls of 2017 to 2023. The time of the copy is in
+  `copies.parquet` of the `--work` folder: the text describes the place at that time.
+- It asks once per second, and waits when the archive refuses. The lists of blocks of the crawls take 750 MB.
 
 ## Finding and reading the articles
 

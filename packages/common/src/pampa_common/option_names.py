@@ -72,6 +72,7 @@ WORDS = {
     "--code-only": "send the code only",
     "--cut-only": "only the answers that were cut off",
     "--check": "compare only, change nothing",
+    "--lost": "read again what an earlier version could not, or its copy in an archive",
     "--broken": "add work that crashes, to see that the others go on",
     "--trial": "a few shards only, kept apart",
     # Time, share of the work and speed

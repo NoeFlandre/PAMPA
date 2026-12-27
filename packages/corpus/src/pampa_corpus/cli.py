@@ -649,12 +649,16 @@ def grow_corpus(
         Path | None,
         typer.Option(exists=True, help="A newer extract of the region. Default: the one of the releases."),
     ] = None,
+    lost: Annotated[
+        bool,
+        typer.Option("--lost", help="Also read the pages that the release could not, or an archive's copy."),
+    ] = False,
     work: Work = Path("/tmp/pampa-grow"),
 ) -> None:
     """Read the web pages and articles of a region that a release does not have, and add them. No upload."""
     from pampa_corpus.grow import run
 
-    for path in run.grow(revision, region, pbf, work):
+    for path in run.grow(revision, region, pbf, work, lost=lost):
         typer.echo(path)
 
 
