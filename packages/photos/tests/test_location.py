@@ -328,6 +328,13 @@ def test_sea_distance_goes_to_the_nearest_land_on_both_axes():
     assert corner[0] == pytest.approx(location.KM_PER_DEGREE * np.hypot(2, np.cos(np.radians(12.0))))
 
 
+def test_sea_distance_is_zero_where_two_land_polygons_overlap():
+    land = shapely.MultiPolygon([shapely.box(0, 0, 10, 10), shapely.box(8, 0, 20, 10)])
+    km = location.sea_km(np.array([5.0, np.nan]), np.array([9.0, 9.0]), land)
+    assert km[0] == 0.0
+    assert np.isnan(km[1])
+
+
 def test_a_photo_captioned_twice_has_one_row_of_flags(tmp_path):
     captions = [("flickr", "a", "This image is a map."), ("flickr", "a", "A street in the rain.")]
     _captions(captions).write_parquet(tmp_path / "shard.parquet")
