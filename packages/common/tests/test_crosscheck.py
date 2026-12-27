@@ -84,7 +84,11 @@ def test_the_report_names_what_held_failed_and_was_skipped(tmp_path: Path, capsy
     lines = [line.split(" ", 1)[1] for line in capsys.readouterr().out.splitlines()]
     assert failed == 1
     assert lines == [
+        "one is one: started",
+        "one is one: done in 0 s",
         "ok: one is one",
+        "no row is left: started",
+        "no row is left: done in 0 s",
         "FAILED: no row is left: 5 rows",
         "  {'row': 0}",
         "  {'row': 1}",
