@@ -41,6 +41,7 @@ _FULL = {errno.ENOSPC, errno.EDQUOT}
 _MISSING = (FileNotFoundError, NotADirectoryError, IsADirectoryError, PermissionError)
 _ERRNO = re.compile(r"\[Errno \d+\] | \(os error \d+\)")
 # Polars and the Hub's downloader keep the system's error number only in their text.
+_POLARS_HINT = " (set POLARS_VERBOSE="  # after a long path, of which Polars gives only the end
 _OS_ERROR = re.compile(r"\(os error (\d+)\)(?:: )?")
 _VERSION = re.compile(r"/(?:revision|resolve|tree)/([^/?]+)")
 
@@ -94,7 +95,7 @@ def _file(error: BaseException) -> CannotRunError | None:
     if not isinstance(error, _MISSING):
         return None
     if isinstance(error, FileNotFoundError):
-        path = error.filename or _OS_ERROR.split(str(error))[-1]
+        path = error.filename or _OS_ERROR.split(str(error))[-1].partition(_POLARS_HINT)[0]
         return CannotRunError(
             f"Not found: {path}", "Check the path, and that the step that makes this file has run."
         )
