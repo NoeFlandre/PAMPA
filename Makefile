@@ -2,9 +2,9 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples live website inputs next-steps workflows mutation-gate rules doc-names option-names columns javascript figures engines docs $(PACKAGES)
+.PHONY: check audit links examples live website inputs next-steps workflows mutation-gate rules doc-names doc-length option-names columns javascript figures engines docs $(PACKAGES)
 
-check: workflows mutation-gate rules doc-names option-names columns javascript website figures $(PACKAGES)  ## Everything CI runs, for every package
+check: workflows mutation-gate rules doc-names doc-length option-names columns javascript website figures $(PACKAGES)  ## Everything CI runs, for every package
 
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
@@ -60,6 +60,9 @@ doc-names:  ## The docs name only commands, options, files and make targets that
 
 option-names:  ## An option that means the same thing has the same name in the three command lines, and the older names still work
 	uv run --project packages/common python -m pampa_common.option_names packages/*/docs/commands.md
+
+doc-length:  ## No page of the docs is too long, unless it says why
+	git ls-files | uv run --project packages/common python -m pampa_common.doc_length
 
 columns:  ## The code reads only columns and keys that exist: those of each tables.py, and those that pyproject.toml lists
 	uv run --project packages/common python -m pampa_common.columns $(addprefix packages/,$(PACKAGES))
