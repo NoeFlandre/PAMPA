@@ -35,7 +35,13 @@ from pampa_photos.schema import EXTRA_SOURCES, LANDSCAPE
 PACKAGE = Path(__file__).resolve().parents[2]
 PULL = "refs/pr/1"
 STORED = ("flickr", "mapillary", LANDSCAPE, *EXTRA_SOURCES)
-run = runner(app)
+# The commands that need not say where they are (`runner`).
+QUICK = {
+    "open-pr",
+    "caption",
+    "caption-embed-queue",
+}
+run = runner(app, QUICK)
 
 
 class _Session:
