@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import embedding, gpu_check
 from pampa_corpus.bucket import BUCKET, Bucket
@@ -45,6 +46,24 @@ def test_the_check_does_not_mix_with_the_work_of_a_release(ready, run, tmp_path)
     assert gpu_check.BROKEN in ready.bucket_files(BUCKET, "work/")
     with pytest.raises(SystemExit, match="holds work already"):
         gpu_check.plan(buckets(), "v5.3", tmp_path, 20, 0, broken=False)
+
+
+@pytest.mark.parametrize("folder", ["work", "claims"])
+def test_a_shard_to_do_or_being_done_refuses_the_check(ready, folder):
+    embed = buckets()[1]
+    embed.create()
+    embed.put([(b"", f"{folder}/embeddings/0.parquet")])
+    with pytest.raises(SystemExit, match=f"^{embed.id} holds work already"):
+        gpu_check._refuse_if_busy(buckets())
+
+
+def test_only_the_files_of_the_check_are_deleted_wherever_they_are(ready):
+    folders = ("", "work/", "claims/", "results/", "crashes/")
+    bucket = buckets()[0]
+    bucket.put([(b"", f"{folder}{name}/0") for folder in folders for name in ("check", "release")])
+    gpu_check.clear((bucket, bucket))
+    left = {f"{folder}release/0" for folder in folders}
+    assert set(ready.bucket_files(BUCKET, "")) == {*left, "model/model.bin"}
 
 
 def test_work_that_nobody_did_fails(ready, run, tmp_path):
@@ -104,3 +123,46 @@ def test_only_a_text_translated_from_its_own_language_is_taken():
         }
     )
     assert gpu_check.translations(rows, 10, 0)["key"].to_list() == [b"1"]
+
+
+def _french(count: int) -> pl.DataFrame:
+    """Sentences translated from French."""
+    ids = [f"{n:03d}" for n in range(count)]
+    return pl.DataFrame({"id": ids, "text": [f"phrase {i}" for i in ids]}).with_columns(
+        language=pl.lit("fra_Latn"),
+        translation=pl.lit("nllb"),
+        translation_language=pl.lit("fra_Latn"),
+        text_en=pl.format("sentence {}", "id"),
+        translation_flags=pl.lit([], pl.List(pl.String)),
+    )
+
+
+def test_a_seed_always_draws_the_same_sentences():
+    rows = _french(100)
+    vectors = rows.select(text_key().alias("text_sha256"), vector=pl.concat_list(pl.lit(1.0)))
+    draws = (
+        lambda seed: gpu_check.translations(rows, 10, seed),
+        lambda seed: gpu_check.embedded(rows, vectors, 10, seed),
+    )
+    for draw in draws:
+        assert draw(1).height == 10
+        assert draw(1).equals(draw(1))
+        assert set(draw(1)["text"]) != set(draw(2)["text"])
+    assert gpu_check.embedded(rows, vectors, 10, 1)["folder"].unique().to_list() == ["embeddings"]
+
+
+def test_a_sentence_that_was_not_translated_is_not_taken():
+    rows = _french(2).with_columns(translation=pl.Series(["nllb", "unsupported"]))
+    assert gpu_check.translations(rows, 10, 0)["key"].to_list() == [b"000"]
+
+
+def test_the_shards_hold_every_text_once_without_its_answer(ready, tmp_path):
+    bucket = buckets()[0]
+    work = pl.DataFrame({"key": [str(n) for n in range(20)], "answer": "x"})
+    gpu_check.queue(bucket, work, ["answer"], tmp_path)
+    names = bucket.files("work/check/")
+    bucket.get([(name, tmp_path / "got" / name) for name in names])
+    shards = [pl.read_parquet(tmp_path / "got" / name) for name in names]
+    assert [shard.columns for shard in shards] == [["key"]] * gpu_check.SHARDS
+    assert sorted(pl.concat(shards)["key"]) == sorted(work["key"])
+    assert max(shard.height for shard in shards) == 3
