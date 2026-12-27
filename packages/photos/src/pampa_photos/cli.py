@@ -193,8 +193,9 @@ def embed(
 ) -> None:
     """SigLIP2 embeddings of the stored photos (GPU if any)."""
     from pampa_photos.embed import images as step
+    from pampa_photos.shards import Share
 
-    step.main(source=source, part=part, budget_minutes=budget_minutes, reverse=reverse)
+    step.main(source=source, share=Share(part, budget_minutes, reverse))
 
 
 @app.command("landscape-embeddings")
@@ -308,8 +309,9 @@ def caption_embed(
 ) -> None:
     """Harrier embeddings of the captions (GPU if any)."""
     from pampa_photos.caption import caption_embed as step
+    from pampa_photos.shards import Share
 
-    step.main(source=source, model=model, part=part, budget_minutes=budget_minutes)
+    step.main(source=source, model=model, share=Share(part, budget_minutes))
 
 
 @app.command("caption-embed-queue")

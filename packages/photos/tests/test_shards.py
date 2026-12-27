@@ -30,6 +30,12 @@ def test_budget_left_without_a_deadline_is_always_true_and_past_a_deadline_it_is
     assert not shards.budget_left(0.0)
 
 
+def test_the_budget_of_a_share_ends_its_minutes_after_the_start(monkeypatch):
+    monkeypatch.setattr(shards.time, "monotonic", lambda: 1000.0)
+    assert shards.Share(budget_minutes=2).deadline() == 1120.0
+    assert shards.WHOLE.deadline() is None
+
+
 def test_run_shards_builds_each_pending_shard_of_the_part_and_commits_it(tmp_path, hub_root, write_table):
 
     for n in (1, 2, 3):
@@ -45,13 +51,9 @@ def test_run_shards_builds_each_pending_shard_of_the_part_and_commits_it(tmp_pat
     count = shards.run_shards(
         fake,
         "flickr",
-        build=build,
-        listing="data/flickr/",
-        out_folder="out",
-        work=tmp_path / "w",
-        label="test",
-        verb="built",
-        commit_bytes=10**9,
+        shards.Step(listing="data/flickr/", out_folder="out", label="test", verb="built", commit_bytes=10**9),
+        build,
+        tmp_path / "w",
     )
     assert count == 2
     assert [p.rsplit("/", 1)[-1] for p in built] == ["shard-00001.parquet", "shard-00002.parquet"]
@@ -75,12 +77,10 @@ def test_run_shards_counts_a_pack_as_done_and_never_builds_from_one(tmp_path, hu
     shards.run_shards(
         FakeHub(hub_root),
         "flickr",
-        build=build,
-        listing="captions/m/flickr/",
-        out_folder="out",
-        work=tmp_path / "w",
-        label="test",
-        verb="built",
-        commit_bytes=10**9,
+        shards.Step(
+            listing="captions/m/flickr/", out_folder="out", label="test", verb="built", commit_bytes=10**9
+        ),
+        build,
+        tmp_path / "w",
     )
     assert built == ["captions/m/flickr/shard-00003.parquet"]

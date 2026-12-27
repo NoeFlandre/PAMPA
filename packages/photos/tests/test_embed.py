@@ -140,17 +140,15 @@ def test_run_takes_the_first_shard_first_and_says_what_it_embedded(tmp_path, hub
     assert "shard-00000.parquet: embedded" in capsys.readouterr().out
 
 
-def test_main_gives_the_run_its_part_its_budget_in_seconds_and_its_direction(monkeypatch):
+def test_main_gives_the_run_its_share(monkeypatch):
+    share = shards.Share((1, 2), budget_minutes=2, reverse=True)
     ran = []
     monkeypatch.setattr("pampa_photos.hub.connect", lambda: ("api", "fs"))
     monkeypatch.setattr(embed, "SiglipEncoder", FakeEncoder)
     monkeypatch.setattr(embed, "run", lambda *_, **options: ran.append(options) or 0)
     embed.main(source="flickr")
-    embed.main(source="flickr", part=(1, 2), budget_minutes=2, reverse=True)
-    assert ran == [
-        {"part": (0, 1), "budget_s": None, "reverse": False},
-        {"part": (1, 2), "budget_s": 120, "reverse": True},
-    ]
+    embed.main(source="flickr", share=share)
+    assert ran == [{"share": shards.WHOLE}, {"share": share}]
 
 
 def test_run_twice_embeds_nothing_the_second_time(tmp_path, hub_root):
@@ -181,7 +179,7 @@ def test_run_embeds_only_the_shards_of_its_part(tmp_path, hub_root):
         table = photo_table([("flickr", str(n), "ok", _jpeg())])
         put(hub_root / f"data/flickr/shard-{n:05d}.parquet", table)
     fake = FakeHub(hub_root)
-    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, part=(1, 2)) == 2
+    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, share=shards.Share(part=(1, 2))) == 2
     names = sorted(name for name, _ in fake.uploads)
     assert names == ["embeddings/flickr/shard-00001.parquet", "embeddings/flickr/shard-00003.parquet"]
 
@@ -189,9 +187,11 @@ def test_run_embeds_only_the_shards_of_its_part(tmp_path, hub_root):
 def test_run_starts_no_shard_once_the_budget_is_spent(tmp_path, hub_root):
     put(hub_root / "data/flickr/shard-00000.parquet", photo_table([("flickr", "1", "ok", _jpeg())]))
     fake = FakeHub(hub_root)
-    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, budget_s=0) == 0
+    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, share=shards.Share(budget_minutes=0)) == 0
     assert fake.uploads == []
-    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, budget_s=3600) == 1
+    assert (
+        embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, share=shards.Share(budget_minutes=60)) == 1
+    )
 
 
 def test_run_reverse_takes_the_last_shard_first(tmp_path, hub_root):
@@ -199,7 +199,8 @@ def test_run_reverse_takes_the_last_shard_first(tmp_path, hub_root):
         table = photo_table([("flickr", str(n), "ok", _jpeg())])
         put(hub_root / f"data/flickr/shard-{n:05d}.parquet", table)
     fake = FakeHub(hub_root)
-    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, reverse=True, budget_s=3600) == 3
+    last_first = shards.Share(budget_minutes=60, reverse=True)
+    assert embed.run(fake, fake, "flickr", FakeEncoder(), tmp_path, share=last_first) == 3
     assert next(name for name, _ in fake.uploads) == "embeddings/flickr/shard-00002.parquet"
 
 
