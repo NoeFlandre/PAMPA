@@ -23,7 +23,6 @@ import json
 import math
 import shutil
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import TypedDict, cast
@@ -34,7 +33,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import clock, harrier, parquet
 from pampa_common.failures import CannotRunError
-from pampa_common.layout import code_commit, provenance, shard_file
+from pampa_common.layout import code_commit, provenance
 from pampa_common.log import counted, say, stage
 from pampa_common.text_keys import text_key
 from pampa_common.vectors import vector_column
@@ -42,6 +41,7 @@ from pampa_common.vectors import vector_column
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
+from pampa_corpus.build.rewrite import layout
 from pampa_corpus.build.write import VECTOR_ROW_GROUP, write_table
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
@@ -126,34 +126,6 @@ def orphans(files: list[Path], key: str, needed_keys: pl.DataFrame) -> pl.DataFr
         for path in files
     ]
     return pl.concat(parts) if parts else pl.DataFrame(schema={"file": pl.String, "key": pl.String})
-
-
-@dataclass(frozen=True)
-class Layout:
-    """How one vector folder's files change: Hub copies, rewrites and new files (new name -> old name)."""
-
-    copies: dict[str, str]
-    rewrites: dict[str, str]
-    added: list[str]
-    deletes: list[str]
-
-
-def _names(folder: str, total: int) -> list[str]:
-    """The ``total`` file names of ``folder``."""
-    return [f"{folder}/{shard_file(i, total)}" for i in range(total)]
-
-
-def layout(folder: str, old: list[str], dirty: set[str], new_files: int) -> Layout:
-    """``old`` files renumbered for ``new_files`` more: ``dirty`` ones rewritten, the others copied."""
-    names = _names(folder, len(old) + new_files)
-    renamed = set(zip(names, old, strict=False))
-    clean = {(new, was) for new, was in renamed if was not in dirty}
-    return Layout(
-        copies=dict(sorted(clean - set(zip(old, old, strict=True)))),
-        rewrites=dict(sorted(renamed - clean)),
-        added=names[len(old) :],
-        deletes=sorted(set(old) - set(names)),
-    )
 
 
 def embed_shard(encode: Encode, work: pl.DataFrame) -> pa.Table:

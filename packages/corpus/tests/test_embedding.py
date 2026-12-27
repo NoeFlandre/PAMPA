@@ -153,21 +153,6 @@ def test_orphans_are_the_vectors_no_needed_text_has_with_their_file(tmp_path):
     assert orphans.rows() == [("a.parquet", "k2")]
 
 
-def test_layout_copies_clean_files_rewrites_dirty_ones_and_adds_new_ones():
-    old = ["e/train-00000-of-00002.parquet", "e/train-00001-of-00002.parquet"]
-    layout = embedding.layout("e", old, {"e/train-00001-of-00002.parquet"}, 1)
-    assert layout.copies == {"e/train-00000-of-00003.parquet": "e/train-00000-of-00002.parquet"}
-    assert layout.rewrites == {"e/train-00001-of-00003.parquet": "e/train-00001-of-00002.parquet"}
-    assert layout.added == ["e/train-00002-of-00003.parquet"]
-    assert layout.deletes == old
-
-
-def test_layout_without_new_files_rewrites_in_place_and_deletes_nothing():
-    old = ["e/train-00000-of-00002.parquet", "e/train-00001-of-00002.parquet"]
-    layout = embedding.layout("e", old, {old[1]}, 0)
-    assert (layout.copies, layout.rewrites, layout.added, layout.deletes) == ({}, {old[1]: old[1]}, [], [])
-
-
 def test_embed_shard_keeps_each_texts_folder_and_key():
     work = pl.DataFrame({"folder": ["embeddings"], "key": ["k"], "text": ["t"]})
     table = embedding.embed_shard(lambda texts: np.ones((len(texts), 2), dtype=np.float32), work)

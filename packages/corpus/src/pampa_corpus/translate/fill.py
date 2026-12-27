@@ -7,20 +7,17 @@ commits the rewritten files to the pull request at once.
 """
 
 import shutil
-from collections.abc import Mapping
 from pathlib import Path
 
 import polars as pl
-import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common import parquet
 from pampa_common.failures import CannotRunError
 from pampa_common.log import counted, say
 
 from pampa_corpus import hub
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
-from pampa_corpus.build.write import COMPRESSION
+from pampa_corpus.build.rewrite import write_columns
 from pampa_corpus.translate import assemble, jobs, plan, route
 
 MESSAGE = "Translate the new and edited rows (NLLB-200 3.3B)"
@@ -46,20 +43,6 @@ def fill_file(path: Path, overrides: pl.DataFrame, translations: pl.DataFrame) -
     columns = filled(pl.DataFrame(old), overrides, translations)
     write_columns(path, old, {name: columns[name] for name in assemble.NEW_COLUMNS})
     return True
-
-
-def write_columns(path: Path, old: pa.Table, columns: Mapping[str, pl.Series]) -> None:
-    """Rewrite the data file at ``path`` (read as ``old``) with ``columns`` replaced, as it was otherwise.
-
-    Each column keeps its type, the file its metadata, row groups and compression.
-    """
-    table = old
-    for name, column in columns.items():
-        index = table.schema.get_field_index(name)
-        table = table.set_column(index, table.field(name), column.to_arrow().cast(table.field(name).type))
-    row_group = pq.ParquetFile(path).metadata.row_group(0).num_rows
-    table = table.replace_schema_metadata(old.schema.metadata)
-    parquet.save(path, table, row_group_size=row_group, compression=COMPRESSION)
 
 
 def fill_unit(unit: str, out: Path, bucket: Bucket, scratch: Path) -> list[Path]:
