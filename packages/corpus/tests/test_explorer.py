@@ -691,3 +691,9 @@ def test_place_pca_tells_apart_places_that_differ_very_little():
     means = np.array([[1.0, 0.0, 0.0], [1.0, 1e-4, 0.0], [1.0, 0.0, 2e-4]])
     _, alike = explorer._pca_places(list("abc"), means)
     assert alike.shape == (3, 2)
+
+
+def test_a_short_key_is_the_first_half_of_the_sha256():
+    sha256 = "0123456789abcdef" * 2 + "f" * 32
+    key = pl.DataFrame({"sha256": [sha256]}).select(explorer.short_key("sha256")).to_series()
+    assert (key.dtype, key.item()) == (pl.UInt128, int(sha256[:32], 16))
