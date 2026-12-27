@@ -18,6 +18,7 @@ import polars as pl
 import shapely
 from pampa_common import countries
 from pampa_common.crosscheck import Check, differences, unsaid
+from pampa_common.files import save
 from pampa_common.text_keys import text_key
 
 from pampa_corpus import contracts, rebuild
@@ -83,7 +84,7 @@ def _hashed(root: Path) -> Generator[pl.LazyFrame]:
     """The ``id`` and ``text_sha256`` of every sentence, hashed once into a temporary file."""
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "texts.parquet"
-        _scan(root, DATA).select("id", text_sha256=text_key()).sink_parquet(file)
+        save(file, _scan(root, DATA).select("id", text_sha256=text_key()).sink_parquet)
         yield pl.scan_parquet(file)
 
 

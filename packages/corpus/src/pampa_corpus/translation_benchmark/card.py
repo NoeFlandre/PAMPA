@@ -9,6 +9,7 @@ from typing import Any
 
 import polars as pl
 from pampa_common.card import table
+from pampa_common.files import save_text
 
 from pampa_corpus.publish import figures
 from pampa_corpus.translation_benchmark import results
@@ -108,5 +109,5 @@ def write(scores: pl.LazyFrame, models: pl.DataFrame, out: Path) -> Path:
         )
     )
     path = out / "README.md"
-    path.write_text(text)
+    save_text(path, text)
     return path

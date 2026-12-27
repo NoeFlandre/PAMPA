@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+from pampa_common.files import save_text
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import REPO
@@ -112,9 +113,7 @@ def table(folder: Path) -> list[dict[str, Any]]:
 def write(folder: Path, out: Path, revision: str) -> Path:
     """Write `table` of `folder`, read from the Corpus at `revision`, to `out` as JSON."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(
-        json.dumps({"revision": revision, "units": table(folder)}, indent=2) + "\n", encoding="utf-8"
-    )
+    save_text(out, json.dumps({"revision": revision, "units": table(folder)}, indent=2) + "\n")
     return out
 
 

@@ -162,7 +162,7 @@ def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SA
     keep = cap(pool.group_by("cell", "source").len()["len"].to_numpy(), target)
     chosen = pool.filter(pl.col("id").rank("ordinal").over("cell", "source") <= keep).select("id", "cell")
     path = scratch / "sample.parquet"
-    rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet(path)
+    save(path, rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet)
     return pl.read_parquet(path).sort("id")
 
 
@@ -505,6 +505,11 @@ def with_means(counts: pl.DataFrame, means: PlaceMeans) -> tuple[pl.DataFrame, n
     return joined.drop("at").with_columns(pl.col("embedded").fill_null(0)), reduced
 
 
+def _save_array(path: Path, array: np.ndarray) -> None:
+    with replacing(path) as part, part.open("wb") as file:
+        np.save(file, array)
+
+
 def build(
     release: Path, out: Path, revision: Revision, target: int = SAMPLE, factory: str = FACTORY
 ) -> dict[str, Any]:
@@ -526,10 +531,10 @@ def _build(
     rows = relevant(release, scratch)
     sentences = sample(rows, release / "embeddings", scratch, target)
     sentences = with_resolutions(sentences)
-    sentences.write_parquet(out / "sentences.parquet")
+    save(out / "sentences.parquet", sentences.write_parquet)
     sampled = sentences.group_by("cell").agg(sampled=pl.len().cast(pl.Int64))
     cells = cell_counts(rows).join(sampled, on="cell", how="left").fill_null(0)
-    cells.write_parquet(out / "cells.parquet")
+    save(out / "cells.parquet", cells.write_parquet)
     ids, matrix = vectors(sentences, release, scratch / "vectors.npy")
     faiss.write_index(index(matrix, ids, factory), str(out / "index.faiss"))
     texts = matrix[: np.count_nonzero(ids % 2 == TEXT)]  # they come first
@@ -549,10 +554,10 @@ def _build(
         alikes.append(alike)
     colours = pl.concat(parts)
     counts, reduced = with_means(breakdown(rows), means)
-    counts.write_parquet(out / "breakdown.parquet")
-    np.save(out / "breakdown.npy", reduced)
-    colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet(out / "places.parquet")
-    np.save(out / "places.npy", np.concatenate(alikes))
+    save(out / "breakdown.parquet", counts.write_parquet)
+    _save_array(out / "breakdown.npy", reduced)
+    save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet)
+    _save_array(out / "places.npy", np.concatenate(alikes))
     manifest = {
         "revision": revision,
         "resolution": RESOLUTION,
@@ -566,7 +571,7 @@ def _build(
         "prompt": themes.PROMPT,
         "max_tokens": themes.MAX_TOKENS,
     }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    save_text(out / "manifest.json", json.dumps(manifest, indent=1))
     return manifest
 
 
@@ -610,7 +615,7 @@ def publish_data(data: Path) -> str:
         resolution=manifest["resolution"],
         sentences=manifest["sentences"],
     )
-    (data / "README.md").write_text(card)
+    save_text(data / "README.md", card)
     message = f"{DATA_FOLDER}/: Space data from the corpus at {manifest['revision'][:7]}"
     # An older build's files that this one does not have go.
     return hub.publish_snapshot(

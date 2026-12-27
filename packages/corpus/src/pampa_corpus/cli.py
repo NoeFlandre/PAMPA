@@ -7,6 +7,7 @@ from typing import Annotated
 
 import typer
 from pampa_common import crosscheck as common_crosscheck
+from pampa_common.files import save
 
 from pampa_corpus import (
     crosscheck,
@@ -400,7 +401,7 @@ def geofabrik_index(
 ) -> None:
     """Write the extracts dataset's index: each extract's header, size, SHA-256, polygons (needs osmium)."""
     index = geofabrik.index(pbf.glob("*.osm.pbf"), manifests)
-    index.write_csv(out)
+    save(out, index.write_csv)
     typer.echo(f"{index.height} extracts")
 
 

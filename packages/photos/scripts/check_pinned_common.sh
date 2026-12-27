@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 workers=$(uv run python - <<'PY'
 import sys
-import pampa_photos.caption, pampa_photos.caption_embed, pampa_photos.cli
+import pampa_photos.caption, pampa_photos.caption_embed, pampa_photos.cli, pampa_photos.landscape_score
 print(*(module.__file__ for name, module in sys.modules.items() if name.split(".")[0] == "pampa_photos"), sep="\n")
 PY
 )

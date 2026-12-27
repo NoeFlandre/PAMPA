@@ -44,14 +44,6 @@ def test_replace_landscape_rows_keeps_the_other_rows_and_is_idempotent():
     assert again.equals(once)
 
 
-def test_write_atomic_replaces_the_file_and_leaves_no_temporary(tmp_path):
-    path = tmp_path / "manifest.parquet"
-    pl.DataFrame({"a": [1]}).write_parquet(path)
-    landscape.write_atomic(pl.DataFrame({"a": [2, 3]}), path)
-    assert pl.read_parquet(path)["a"].to_list() == [2, 3]
-    assert [file.name for file in tmp_path.iterdir()] == ["manifest.parquet"]
-
-
 def test_the_subset_is_read_from_the_copy_in_this_dataset():
     from pampa_photos import hub  # noqa: PLC0415
 

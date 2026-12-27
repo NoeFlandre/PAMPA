@@ -15,7 +15,6 @@ from typing import Any
 
 import polars as pl
 import pyarrow as pa
-import pyarrow.parquet as pq
 from pampa_common.log import say
 
 from pampa_photos import hub
@@ -50,7 +49,7 @@ def to_row(result: dict[str, Any]) -> dict[str, Any]:
 
 def write_shard(rows: list[dict[str, Any]], path: Path) -> None:
     """Write attempts as one Parquet file with the Hugging Face features in its metadata."""
-    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), path, compression="zstd")
+    hub.write_parquet(pa.Table.from_pylist(rows, schema=SCHEMA), path)
 
 
 def _fetch_chunk(
