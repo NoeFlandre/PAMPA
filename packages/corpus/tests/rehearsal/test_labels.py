@@ -20,7 +20,7 @@ STAGING = "refs/pr/2"
 def test_a_sample_is_labelled_and_compared(corpus):
     corpus.survives(cpu(f"{BUCKET} LABEL_SAMPLE=8", "label_plan_job.sh"))
     corpus.survives(gpu(BUCKET, "label_job.sh"))
-    report = corpus.job(cpu(f"{BUCKET} LABEL_REMOVE=1", "label_report_job.sh")).output()
+    report = corpus.job(cpu(f"{BUCKET} LABEL_REMOVE=1 LABEL_AT_LEAST=1", "label_report_job.sh")).output()
     found = json.loads(report[report.index("{\n") : report.rindex("}") + 1])
     assert (found["rows"], found["matches"], found["failed"]) == (8, 8, 0)
     assert corpus.hub.state()["buckets"] == {}

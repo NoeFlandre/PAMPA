@@ -100,4 +100,5 @@ def test_the_language_of_the_translations_is_checked_again(corpus):
     checked = pl.read_parquet(
         io.BytesIO(corpus.hub.read(REPO, shard("data/wikipedia/fra_Latn"), "refs/pr/2"))
     )
-    assert checked["translation_flags"].to_list() == [["wrong_language"]] * checked.height
+    flags = ["untranslated_copy", "wrong_language"]
+    assert checked["translation_flags"].to_list() == [flags] * checked.height
