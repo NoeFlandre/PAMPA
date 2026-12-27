@@ -155,11 +155,15 @@ ignore_names = [
     # the autouse fixture that keeps the maps' land small
     "_little_land",
     # scoring.Summary: fields of the published summary.json
-    "gold_per_sentence", "predicted_per_sentence", "baseline_share",
+    "gold_per_sentence", "predicted_per_sentence", "baseline_class", "baseline_share",
     # tables.DATASET, which pampa_common.card_check and the Tables page read by its name
     "DATASET",
     # an HTTP error's attribute, which pampa_common.retry reads by its name
     "response",
+    # keys of the TypedDict classes: vulture does not see `row["gap"]`, the type check does
+    "micro_f1_low", "micro_f1_high", "macro_f1_low", "macro_f1_high", "baseline_micro_f1", "baseline_micro_f1_low",
+    "baseline_micro_f1_high", "baseline_macro_f1", "baseline_macro_f1_low", "baseline_macro_f1_high",
+    "sentences_weighted", "canary_min_cosine", "canary_mean_cosine", "embedded", "gap_low", "gap_high",
 ]
 
 # --- Duplicate code (DRY) ---------------------------------------------------
@@ -284,7 +288,7 @@ datasets = ["pampa_assessment.tables", "pampa_corpus.tables", "pampa_photos.tabl
     "rate_per_hour", "running", "sites", "total", "unreachable", "updated", "waiting",
 ]
 "summary.json" = ["landuse", "summary"]
-"the scores of a pool" = ["bucket", "location", "metric", "prefix", "sentences"]
+"the scores of a pool" = ["bucket"]
 "the regions of the test" = ["parent", "test"]
 "the neighbours of a text" = ["neighbours", "similarities"]
 "the texts to answer" = ["source_text"]

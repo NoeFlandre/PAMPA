@@ -28,8 +28,8 @@ import polars as pl
 from pampa_common.files import save
 
 from pampa_assessment.layout import BALANCED
-from pampa_assessment.metrics import label_counts, weighted_f1, weighted_intervals
-from pampa_assessment.scoring import label_sets
+from pampa_assessment.metrics import F1Scores, LevelScores, label_counts, weighted_f1, weighted_intervals
+from pampa_assessment.scoring import ScoreRow, label_sets
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,6 +43,13 @@ PAIRS = (("no", "yes"), ("matched", "translated"))
 LEVEL = 1
 
 
+class BalancedRow(ScoreRow):
+    """One group's scores on the cells it shares with the other, each text weighted to give one class mix."""
+
+    cells: int
+    sentences_weighted: int
+
+
 def balanced_scores(first: pl.DataFrame, second: pl.DataFrame, legend: Legend) -> list[pl.DataFrame]:
     """Score two groups' answers (``cell``, ``gold_identifiers``, ``predicted``) on shared cells, one mix."""
     cells = set(first["cell"].to_list()) & set(second["cell"].to_list())
@@ -51,7 +58,7 @@ def balanced_scores(first: pl.DataFrame, second: pl.DataFrame, legend: Legend) -
     ]
     weights = mix_weights([[",".join(sorted(truth)) for truth in gold] for gold, _ in groups])
     return [
-        pl.DataFrame([{"level": LEVEL, "cells": len(cells), **_scored(gold, predicted, weight)}])
+        pl.DataFrame([_scored(gold, predicted, weight, len(cells))])
         for (gold, predicted), weight in zip(groups, weights, strict=True)
     ]
 
@@ -87,28 +94,39 @@ def _level_one(group: pl.DataFrame, legend: Legend) -> tuple[list[frozenset[str]
 
 
 def _scored(
-    gold: list[frozenset[str]], predicted: list[frozenset[str]], weights: np.ndarray
-) -> dict[str, object]:
+    gold: list[frozenset[str]], predicted: list[frozenset[str]], weights: np.ndarray, cells: int
+) -> BalancedRow:
     """Return the weighted scores of the answers and of the majority class, with their intervals."""
     majority = _majority(gold, weights)
-    rows: dict[str, object] = {
+    model = _weighted(gold, predicted, weights)
+    guess = _weighted(gold, [frozenset({majority})] * len(gold), weights)
+    return {
+        "level": LEVEL,
+        "cells": cells,
         "sentences": len(gold),
         "sentences_weighted": int((weights > 0).sum()),
         "baseline": majority,
+        "micro_f1": model.scores.micro_f1,
+        "micro_f1_low": model.micro.low,
+        "micro_f1_high": model.micro.high,
+        "macro_f1": model.scores.macro_f1,
+        "macro_f1_low": model.macro.low,
+        "macro_f1_high": model.macro.high,
+        "baseline_micro_f1": guess.scores.micro_f1,
+        "baseline_micro_f1_low": guess.micro.low,
+        "baseline_micro_f1_high": guess.micro.high,
+        "baseline_macro_f1": guess.scores.macro_f1,
+        "baseline_macro_f1_low": guess.macro.low,
+        "baseline_macro_f1_high": guess.macro.high,
     }
-    for prefix, answers in (("", predicted), ("baseline_", [frozenset({majority})] * len(gold))):
-        counts = label_counts(gold, answers)
-        micro, macro = weighted_f1(counts, weights[None, :].astype(np.float32))[0]
-        micro_ci, macro_ci = weighted_intervals(counts, weights.astype(np.float32))
-        rows |= {
-            f"{prefix}micro_f1": float(micro),
-            f"{prefix}micro_f1_low": micro_ci.low,
-            f"{prefix}micro_f1_high": micro_ci.high,
-            f"{prefix}macro_f1": float(macro),
-            f"{prefix}macro_f1_low": macro_ci.low,
-            f"{prefix}macro_f1_high": macro_ci.high,
-        }
-    return rows
+
+
+def _weighted(gold: list[frozenset[str]], answers: list[frozenset[str]], weights: np.ndarray) -> LevelScores:
+    """Return the weighted scores of ``answers``, with their intervals."""
+    counts = label_counts(gold, answers)
+    micro, macro = weighted_f1(counts, weights[None, :].astype(np.float32))[0]
+    scores = F1Scores(micro_f1=float(micro), macro_f1=float(macro), labels=counts.shape[2])
+    return LevelScores(scores, *weighted_intervals(counts, weights.astype(np.float32)))
 
 
 def _majority(gold: list[frozenset[str]], weights: np.ndarray) -> str:

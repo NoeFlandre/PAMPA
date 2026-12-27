@@ -9,14 +9,18 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import polars as pl
+from pampa_common.rows import rows
 
 from pampa_assessment import settings
 from pampa_assessment.card import EVALS
 from pampa_assessment.comparison.headline import knn_level_one, location_row
 from pampa_assessment.comparison.pools import by_landuse, compared_row, originals, paired_row
+from pampa_assessment.knn import KnnRow
 from pampa_assessment.photos import CAPTIONERS
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from pampa_assessment.comparison.pools import Variant
 
 # A point: its value and the ends of its interval (equal to the value when it has none).
@@ -36,7 +40,7 @@ def signal_points(pool: Variant, metric: str) -> list[Point | None]:
     model, knn, location = compared_row(pool), knn_level_one(pool), location_row(pool, metric)
     return [
         _point(model, f"baseline_{metric}"),
-        (location["location"],) * 3 if location else None,
+        _flat_point(location["location"]) if location else None,
         _point(knn, metric) if knn else None,
         _point(model, metric),
     ]
@@ -64,8 +68,8 @@ def k_curves(pool: Variant, metric: str) -> list[Curve | None]:
 
 def _by_k(metrics: pl.DataFrame, metric: str) -> Curve:
     """Return the level-1 ``metric`` with its interval at every k of ``metrics``."""
-    rows = metrics.filter(pl.col("level") == 1).sort("k").to_dicts()
-    return [(int(row["k"]), _point(row, metric)) for row in rows]
+    level_one = rows(metrics.filter(pl.col("level") == 1).sort("k"), KnnRow)
+    return [(row["k"], _point(row, metric)) for row in level_one]
 
 
 def _flat(curve: Curve, point: Point) -> Curve:
@@ -108,8 +112,8 @@ def _pair(first: Variant, second: Variant) -> list[Point | None]:
 
     Both are scored on the cells the two pools share, at one class mix, once computed.
     """
-    rows = [paired_row(pool) for pool in (first, second)]
-    return [_point(row, column) for row in rows for column in ("baseline_micro_f1", "micro_f1")]
+    both = [paired_row(pool) for pool in (first, second)]
+    return [_point(row, column) for row in both for column in ("baseline_micro_f1", "micro_f1")]
 
 
 def _row_name(pool: Variant) -> str:
@@ -118,10 +122,14 @@ def _row_name(pool: Variant) -> str:
     return f"{heading}\n{settings.LABELLER_NAMES[pool.labelling_round]} labels"
 
 
-def _point(row: dict[str, Any], column: str) -> Point:
-    """Return a score and the ends of its interval, or the score three times when it has none."""
-    value = float(row[column])
-    return value, float(row.get(f"{column}_low", value)), float(row.get(f"{column}_high", value))
+def _flat_point(value: float) -> Point:
+    """Return a score that has no interval, as its own two ends."""
+    return value, value, value
+
+
+def _point(row: Mapping[str, Any], column: str) -> Point:
+    """Return a score and the ends of its interval."""
+    return float(row[column]), float(row[f"{column}_low"]), float(row[f"{column}_high"])
 
 
 def short_name(pool: Variant) -> str:

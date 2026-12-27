@@ -28,7 +28,7 @@ from pampa_assessment.comparison.figures import (
     held_out_panels,
     texts_chart,
 )
-from support import gap_table, make_variant
+from support import gap_table, make_variant, score_frame
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -38,6 +38,11 @@ if TYPE_CHECKING:
 
 PNG = b"\x89PNG"
 LABELS = "EUNIS habitats, corpus sentences\nLFM2.5-2.6B labels"
+
+
+def around(value: float) -> tuple[float, float, float]:
+    """The point of a score of ``score_frame``, with its interval."""
+    return value, value - 0.01, value + 0.01
 
 
 def scored(pool: Variant, micro: float) -> Variant:
@@ -97,27 +102,22 @@ def test_both_charts_come_out_as_png_images(legend: Legend) -> None:
 
 def test_the_results_chart_reads_the_model_on_the_held_out_texts_when_scored(legend: Legend) -> None:
     pool = make_variant(legend, "yes", 10)
-    scores = {"micro_f1": [0.9], "baseline_micro_f1": [0.2], "macro_f1": [0.5], "baseline_macro_f1": [0.1]}
-    held_out = pl.DataFrame({"level": [1], "sentences": [7]} | scores)
+    held_out = score_frame(micro_f1=0.9, baseline_micro_f1=0.2)
 
     points = signal_points(replace(pool, held_out=held_out), "micro_f1")
 
-    assert (points[0], points[-1]) == ((0.2, 0.2, 0.2), (0.9, 0.9, 0.9))
-    assert signal_points(pool, "micro_f1")[-1] != (0.9, 0.9, 0.9)
+    assert (points[0], points[-1]) == (around(0.2), around(0.9))
+    assert signal_points(pool, "micro_f1")[-1] != around(0.9)
 
 
 def test_the_texts_chart_reads_each_pair_on_shared_cells_at_one_mix(legend: Legend) -> None:
     yes, no = make_variant(legend, "yes", 10), make_variant(legend, "no", 20)
-    scores = {"micro_f1": [0.7], "baseline_micro_f1": [0.3], "sentences": [40]}
-    balanced = [
-        pl.DataFrame({"level": [1]} | scores),
-        pl.DataFrame({"level": [1]} | scores | {"sentences": [50]}),
-    ]
+    balanced = [score_frame(micro_f1=0.7, baseline_micro_f1=0.3, sentences=count) for count in (40, 50)]
     pools = [replace(yes, balanced=balanced[0]), replace(no, balanced=balanced[1])]
 
     rows = landuse_rows(pools)
 
-    assert rows[0][1] == [(0.3, 0.3, 0.3), (0.7, 0.7, 0.7), (0.3, 0.3, 0.3), (0.7, 0.7, 0.7)]
+    assert rows[0][1] == [around(0.3), around(0.7), around(0.3), around(0.7)]
 
 
 def test_a_pool_without_nearest_neighbours_has_no_neighbours_point(legend: Legend) -> None:
@@ -137,9 +137,8 @@ def test_each_row_names_the_labeller_of_its_sentences_or_the_captioner_of_its_ph
 def test_the_k_chart_draws_both_neighbours_at_every_k_and_the_rest_as_flat_lines(legend: Legend) -> None:
     pool = make_variant(legend, "yes", 10)
     assert pool.knn is not None
-    located = pool.knn.metrics.with_columns(micro_f1=pl.col("micro_f1") / 2)
-    scores = {"micro_f1": [0.9], "baseline_micro_f1": [0.2], "macro_f1": [0.5], "baseline_macro_f1": [0.1]}
-    held_out = pl.DataFrame({"level": [1], "sentences": [7]} | scores)
+    located = pool.knn.metrics.with_columns(pl.col("^micro_f1.*$") / 2)
+    held_out = score_frame(micro_f1=0.9, baseline_micro_f1=0.2)
 
     majority, location, text, model = k_curves(
         replace(pool, location_metrics=located, held_out=held_out), "micro_f1"
@@ -147,8 +146,8 @@ def test_the_k_chart_draws_both_neighbours_at_every_k_and_the_rest_as_flat_lines
 
     assert text == [(25, (0.1, 0.1, 0.1)), (50, (0.1, 0.1, 0.1))]
     assert location == [(25, (0.05, 0.05, 0.05)), (50, (0.05, 0.05, 0.05))]
-    assert model == [(25, (0.9, 0.9, 0.9)), (50, (0.9, 0.9, 0.9))]
-    assert majority == [(25, (0.2, 0.2, 0.2)), (50, (0.2, 0.2, 0.2))]
+    assert model == [(25, around(0.9)), (50, around(0.9))]
+    assert majority == [(25, around(0.2)), (50, around(0.2))]
 
 
 def test_the_k_chart_leaves_out_what_a_pool_has_not_computed(legend: Legend) -> None:

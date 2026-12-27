@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 import h3
 import numpy as np
@@ -124,6 +124,21 @@ def _answers(folder: Path) -> pl.DataFrame:
     return pl.read_parquet(folder / PREDICTIONS)
 
 
+class GapRow(TypedDict):
+    """Text against location alone on one metric and level: a row of ``GAP``."""
+
+    level: int
+    metric: str
+    text_k: int
+    location_k: int
+    texts: int
+    text: float
+    location: float
+    gap: float
+    gap_low: float
+    gap_high: float
+
+
 def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFrame:
     """Return, per level and metric, text minus location F1 with its paired bootstrap interval.
 
@@ -138,7 +153,7 @@ def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFr
     gold = label_sets(ours["gold_identifiers"])
     ours_counts = dict(label_counts_by_level(gold, label_sets(ours["predicted"]), legend))
     theirs_counts = dict(label_counts_by_level(gold, label_sets(theirs["predicted"]), legend))
-    rows = []
+    rows: list[GapRow] = []
     for level in legend.levels:
         point, low, high = paired_bootstrap(ours_counts[level], theirs_counts[level])
         for column, metric in enumerate(METRICS):
@@ -222,7 +237,7 @@ def _write_gap(folder: Path, table: pl.DataFrame) -> Path:
 
 
 def _write(
-    folder: Path, predictions: pl.DataFrame, metrics: pl.DataFrame, summary: dict[str, Any]
+    folder: Path, predictions: pl.DataFrame, metrics: pl.DataFrame, summary: Mapping[str, float]
 ) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
     save(folder / PREDICTIONS, predictions.write_parquet)
