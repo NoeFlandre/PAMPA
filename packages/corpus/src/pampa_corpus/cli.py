@@ -8,6 +8,7 @@ from typing import Annotated
 
 import typer
 from pampa_common import crosscheck as common_crosscheck
+from pampa_common import failures
 from pampa_common.files import save
 
 from pampa_corpus import (
@@ -35,11 +36,23 @@ from pampa_corpus.translate import fill, recheck
 from pampa_corpus.translate import jobs as translation
 from pampa_corpus.translation_benchmark import jobs as benchmark
 
-app = typer.Typer(no_args_is_help=True, add_completion=False)
+app = typer.Typer(
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_enable=False,  # an unexpected error shows the plain traceback, in a job's log too
+)
 Work = Annotated[Path, typer.Option(help="Scratch directory for staged data.")]
 Out = Annotated[Path, typer.Option(help="Directory holding the publishable dataset.")]
 Workers = Annotated[int, typer.Option(help="Parallel memory-heavy jobs.")]
 Regions = Annotated[list[str] | None, typer.Option("--region", help="Geofabrik stems (default: all).")]
+
+
+@app.callback()
+def options(
+    *, details: Annotated[bool, typer.Option("--details", help=failures.DETAILS_HELP)] = False
+) -> None:
+    """Build and publish the PAMPA Corpus, one step per command."""
+    failures.DETAILS.set(details)
 
 
 Scratch = Annotated[Path, typer.Option(help="Node-local scratch directory.")]
@@ -511,3 +524,8 @@ def crosscheck_release(
         lambda patterns: hub.snapshot(REPO, commit, folder, patterns),
         embeddings=embeddings,
     )
+
+
+def main() -> None:
+    """Run the command line: ``pampa-corpus <command> [options]``."""
+    failures.run(app, "pampa-corpus")

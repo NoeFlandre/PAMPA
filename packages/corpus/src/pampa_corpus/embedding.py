@@ -34,6 +34,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.failures import CannotRunError
 from pampa_common.files import save
 from pampa_common.layout import code_commit, provenance, shard_file
 from pampa_common.log import say
@@ -311,7 +312,10 @@ def fill(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDER
     """Commit each of ``folders`` of pull request ``pr`` with its orphans out and its new vectors in."""
     for folder in folders:
         if bucket.files(f"work/{folder}/"):
-            raise RuntimeError(f"{folder}: work shards are left, embedding is not finished")
+            raise CannotRunError(
+                f"{folder}: work shards are left, embedding is not finished.",
+                "Run embed-work until none is left.",
+            )
     for folder in folders:
         here = scratch / folder
         names = [f"plan/{folder}.json", f"orphans/{folder}.parquet", *bucket.files(f"results/{folder}/")]

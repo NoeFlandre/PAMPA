@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import polars as pl
 import pytest
+from pampa_common.failures import CannotRunError
 
 from pampa_corpus.translate.worker import Output
 from pampa_corpus.translation_benchmark import config, generate
@@ -143,5 +144,5 @@ def test_provenance_records_the_run(monkeypatch):
 
 
 def test_an_unknown_model_is_refused():
-    with pytest.raises(ValueError, match="no model 'gpt'"):
+    with pytest.raises(CannotRunError, match="No model 'gpt' in the benchmark"):
         config.model("gpt")

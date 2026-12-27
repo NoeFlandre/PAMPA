@@ -20,6 +20,7 @@ from itertools import chain
 from pathlib import Path
 
 import polars as pl
+from pampa_common.failures import CannotRunError
 from pampa_common.files import save
 from pampa_common.log import say
 
@@ -144,7 +145,7 @@ def translate(name: str, scratch: Path, offset: int, budget_s: float, nllb: Path
     gpu = torch.cuda.get_device_name() if gpus == 1 else f"{gpus} x {torch.cuda.get_device_name()}"
     if name == config.NLLB:
         if nllb is None:
-            raise ValueError("NLLB runs from its CTranslate2 conversion: pass its folder")
+            raise CannotRunError("NLLB runs from its CTranslate2 conversion.", "Pass its folder with --nllb.")
         run = partial(generate.with_nllb, corpus_models.Nllb(nllb))
         software = NLLB_SOFTWARE
     else:

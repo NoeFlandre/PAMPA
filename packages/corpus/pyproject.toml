@@ -96,7 +96,7 @@ ignore = [
 pampa-common = { path = "../common", editable = true }
 
 [project.scripts]
-pampa-corpus = "pampa_corpus.cli:app"
+pampa-corpus = "pampa_corpus.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
@@ -190,7 +190,7 @@ truthiness-test-of-none-union = "ignore"
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@app.command"]  # the CLI's commands, reached by name
+ignore_decorators = ["@app.command", "@app.callback"]  # the CLI's commands, reached by name
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use is
 # reported too. Names reached from outside the code:
 ignore_names = [
