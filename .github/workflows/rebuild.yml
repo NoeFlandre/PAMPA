@@ -22,7 +22,6 @@ on:
       - packages/corpus/src/pampa_corpus/osmium-export.json
       - packages/corpus/src/pampa_corpus/rebuild.py
       - packages/corpus/src/pampa_corpus/rebuild_check.py
-      - packages/corpus/uv.lock
   workflow_dispatch:
 
 permissions:
