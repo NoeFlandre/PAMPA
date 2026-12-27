@@ -33,6 +33,7 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/test-package-files.sh
 	bash .github/scripts/test-name-images.sh
 	bash .github/scripts/test-one-door.sh
+	bash .github/scripts/test-live-issues.sh
 	bash .github/scripts/one-door.sh
 	cd packages/common && uv run python -m pampa_common.inputs ../..
 	git ls-files '*uv.lock' | uv run --project packages/common python -m pampa_common.versions .github/scripts/library-versions.txt
