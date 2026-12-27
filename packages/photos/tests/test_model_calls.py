@@ -7,7 +7,7 @@ import contextlib
 import sys
 import types
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import pytest
@@ -16,6 +16,7 @@ from PIL import Image
 
 from pampa_photos.caption import caption_embed, worker
 from pampa_photos.embed import images as embed
+from pampa_photos.embed import landscape_score
 
 SIZES = worker.tuning(24)
 FILES = Path("models/one")
@@ -240,3 +241,52 @@ def test_siglip_runs_in_bfloat16_on_the_gpu_when_there_is_one(monkeypatch, cuda,
     assert (vectors.tolist(), vectors.dtype) == ([[2]], np.float32)
     assert encoder._processor.asked == [((photo,), {"return_tensors": "pt"})]
     assert encoder._model.pixels.places == [(device, "bf16")]
+
+
+class Number(Tensor):
+    """A number that the model learned."""
+
+    def detach(self) -> "Number":
+        return self
+
+    def exp(self) -> "Number":
+        return Number(np.exp(self.values))
+
+    def __float__(self) -> float:
+        return float(self.values)
+
+
+class PromptProcessor(Loaded):
+    """It says how it was loaded and asked."""
+
+    def __call__(self, **how: Any) -> dict[str, Any]:
+        return {"read": (self.args, self.settings, how)}
+
+
+class PromptModel(Loaded):
+    """It gives every prompt the same two vectors, and keeps what it was asked."""
+
+    logit_scale, logit_bias = Number(1.0), Number(-2.0)
+    calls: ClassVar[list[Any]] = []
+
+    def get_text_features(self, **inputs: Any) -> types.SimpleNamespace:
+        self.calls.append((self.args, self.settings, inputs))
+        return types.SimpleNamespace(pooler_output=Tensor([[3.0, 4.0], [0.0, 2.0]]))
+
+
+def test_the_landscape_prompts_are_read_by_the_pinned_text_model(monkeypatch):
+    models = types.SimpleNamespace(AutoModel=PromptModel, AutoProcessor=PromptProcessor)
+    monkeypatch.setattr(PromptModel, "calls", [])
+    monkeypatch.setitem(sys.modules, "torch", _torch(cuda=False))
+    monkeypatch.setitem(sys.modules, "transformers", models)
+    prompts = landscape_score.load_prompts()
+    pinned = ((embed.MODEL,), {"revision": embed.REVISION})
+    how = {
+        "text": list(landscape_score.PROMPTS),
+        "padding": "max_length",
+        "max_length": landscape_score.TEXT_LENGTH,
+        "return_tensors": "pt",
+    }
+    assert PromptModel.calls == [(*pinned, {"read": (*pinned, how)})]
+    assert prompts.vectors == pytest.approx(np.array([[0.6, 0.8], [0.0, 1.0]]))
+    assert (prompts.scale, prompts.bias) == (pytest.approx(np.e), -2.0)
