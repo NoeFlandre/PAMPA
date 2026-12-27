@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 
 import gradio as gr
 import h3
@@ -311,3 +312,9 @@ def test_every_event_reaches_the_explorer_through_gradio_with_its_inputs_in_orde
 
 def test_an_explorer_draws_at_random_without_a_seed(sample):
     assert ui.Explorer(Corpus(sample), fake_encode).surprise([])[-1]
+
+
+def test_the_page_and_the_readme_give_the_address_for_assistants(explorer):
+    readme = Path(__file__).absolute().parents[1] / "README.md"
+    assert ui.ASSISTANTS in ui._about(explorer.corpus)
+    assert ui.ASSISTANTS in readme.read_text()

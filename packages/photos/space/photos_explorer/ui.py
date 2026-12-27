@@ -22,6 +22,7 @@ from photos_explorer.corpus import Corpus, resolution_for_zoom
 
 DATASET = views.WORDS.dataset
 SAMPLE = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos/tree/main/explorer"
+ASSISTANTS = "https://noeflandre-pampa-photos-explorer.hf.space/gradio_api/mcp/"
 CODE = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
 EXAMPLES = (
     "rice terraces on a hillside",
@@ -136,6 +137,8 @@ a licence, a credit and two descriptions written by AI models (Gemma 4 E4B and L
   one photo from each of its sources, at every size.
 * **Search:** [`{model}`](https://huggingface.co/{model}) turns your words into a vector. The
   closest descriptions win. Each photo counts once, with its better description.
+* **From an AI assistant:** add `{ASSISTANTS}` to Claude or another
+  assistant. It can then search these photos and look around any point.
 * **Data:** [PAMPA Geotagged Photos]({DATASET}). The sample is the [`explorer/`]({SAMPLE}) folder, at
   revision `{revision}`. See also the [code]({CODE}).
 * **A mistake?** Press *This is wrong* on the photo. A report opens on Hugging Face, already filled in. Say

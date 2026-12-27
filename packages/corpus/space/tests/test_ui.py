@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 
 import gradio as gr
 import numpy as np
@@ -386,3 +387,9 @@ def test_several_visitors_are_served_at_the_same_time(explorer, monkeypatch):
     monkeypatch.setattr(demo, "launch", lambda **options: None)
     ui.launch(demo, explorer)
     assert demo._queue.default_concurrency_limit == page.TOGETHER > 1
+
+
+def test_the_page_and_the_readme_give_the_address_for_assistants(explorer):
+    readme = Path(__file__).absolute().parents[1] / "README.md"
+    assert ui.ASSISTANTS in ui._about(explorer.corpus)
+    assert ui.ASSISTANTS in readme.read_text()
