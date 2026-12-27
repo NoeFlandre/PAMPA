@@ -11,8 +11,8 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
+from pampa_common import parquet
 from pampa_common.countries import Borders, borders_from
-from pampa_common.files import save
 from pampa_common.vectors import unit_rows
 
 N = pl.col("n")  # the number of a row
@@ -30,14 +30,9 @@ def numbered(count: int, size: int) -> Iterator[tuple[int, pl.DataFrame]]:
         yield file, pl.DataFrame({"n": pl.int_range(start, min(start + size, count), eager=True)})
 
 
-def _placed(path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
-
-
 def write(rows: pl.DataFrame, path: Path) -> None:
     """Write a table, and create its folder."""
-    save(_placed(path), rows.write_parquet)
+    parquet.save(path, rows)
 
 
 def text(start: str) -> pl.Expr:
@@ -56,7 +51,7 @@ def write_vectors(keys: pl.DataFrame, path: Path, dims: int) -> None:
     rows = np.arange(keys.height)
     vectors = _pool(dims)[(rows // PAGE * REPEATED + rows % REPEATED) % POOL]
     table = keys.with_columns(vector=pl.Series(vectors))
-    save(_placed(path), table.write_parquet, row_group_size=GROUP, data_page_size=PAGE_BYTES)
+    parquet.save(path, table, row_group_size=GROUP, data_page_size=PAGE_BYTES)
 
 
 def rows_in(path: Path) -> int:

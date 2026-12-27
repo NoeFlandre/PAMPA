@@ -89,7 +89,7 @@ def save(
     *args: Options.args,
     **options: Options.kwargs,
 ) -> None:
-    """Write ``path`` whole with ``write(file, ...)``, such as ``save(path, frame.write_parquet)``."""
+    """Write ``path`` whole with ``write(file, ...)``, such as ``save(path, frame.write_csv)``."""
     with replacing(path) as temporary:
         write(temporary, *args, **options)
 
