@@ -11,20 +11,16 @@ import functools
 import re
 import urllib.request
 from collections.abc import Iterator
-from typing import Any
 
 import live
 import pytest
+from accessible import problems, stops
 from playwright.sync_api import Browser, Route, expect, sync_playwright
 from serving import served
-from visitor import KEEP_THE_MAP, Visitor, chromium
+from visitor import KEEP_THE_MAP, SCREENS, Visitor, chromium
 
 PARIS = (48.85, 2.35)
 BASEMAP = {"version": 8, "sources": {}, "layers": [{"id": "sea", "type": "background"}]}
-SCREENS: dict[str, dict[str, Any]] = {
-    "computer": {"viewport": {"width": 1280, "height": 900}},
-    "phone": {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True},
-}
 # The buttons of the map that something else covers, or that stick out of the screen.
 OUT_OF_REACH = """() => [...document.querySelectorAll("#gx-world button")].filter((button) => {
   if (!button.checkVisibility()) return false;
@@ -74,7 +70,8 @@ def visitor(everywhere, browser: Browser, request, monkeypatch) -> Iterator[Visi
 def test_every_button_of_the_map_is_in_reach_and_nothing_is_wider_than_the_screen(visitor):
     for layer in visitor.page.locator(".gx-layers button").all():
         visitor.press(layer)
-        expect(layer).to_have_class(re.compile("on"))
+        expect(layer).to_have_attribute("aria-pressed", "true")
+        expect(visitor.page.locator(".gx-layers [aria-pressed=true]")).to_have_count(1)
     visitor.press_on(PARIS)
     expect(visitor.alike).to_be_visible()
     visitor.search("a park")
@@ -177,6 +174,56 @@ def test_the_cells_are_downloaded_once_for_each_size(visitor):
     visitor.look_at((28, 10), 1.4)
     visitor.page.wait_for_timeout(1000)
     assert len(visitor.maps) == 2
+
+
+def test_no_step_of_a_visit_has_a_barrier(visitor):
+    assert problems(visitor.page) == []
+    visitor.press_on(PARIS)
+    expect(visitor.panel).to_contain_text("in this cell")
+    assert problems(visitor.page) == []
+    visitor.press(visitor.alike)
+    expect(visitor.panel).to_contain_text("that read alike")
+    assert problems(visitor.page) == []
+    visitor.search("a park")
+    expect(visitor.panel).to_contain_text("“a park”")
+    assert problems(visitor.page) == []
+    visitor.search("a mine", box=1)
+    expect(visitor.panel).to_contain_text("matched either")
+    visitor.press(visitor.page.locator("#gx-about button").first)
+    expect(visitor.page.locator("#gx-about pre")).to_be_visible()
+    assert problems(visitor.page) == []
+
+
+def test_the_keyboard_reaches_every_control_and_is_seen_there(visitor):
+    reached = stops(visitor.page)
+    names = [name for name, _ in reached]
+    assert len(names) == len(set(names))  # no two controls have the same name
+    for control in ("Describe a landscape", "Compare with", "Detail", "World map", "Zoom in", "Density"):
+        assert any(name.startswith(control) for name in names), control
+    assert [name for name, seen in reached if not seen] == []
+
+
+def test_the_keyboard_opens_the_place_nearest_to_the_middle_of_the_map(visitor):
+    world = visitor.page.locator(".gx-map canvas")
+    said = visitor.page.locator("#gx-world").get_by_role("status")
+    visitor.look_at((-60, -150), 3)
+    visitor.still()
+    world.press("Enter")
+    expect(said).to_contain_text("No place near the middle of the map")
+    visitor.look_at((PARIS[0] + 1.5, PARIS[1]), 3)  # beside the cell, not on it
+    visitor.still()
+    world.press("Enter")
+    expect(visitor.panel).to_contain_text("in this cell")
+    expect(said).to_contain_text("in this cell")
+
+
+def test_what_a_search_finds_is_said(visitor):
+    said = visitor.page.locator("#gx-world").get_by_role("status")
+    visitor.search("a park")
+    expect(said).to_contain_text("“a park”. ")
+    expect(said).to_contain_text("best first")
+    visitor.press(visitor.page.locator("#gx-clear"))
+    expect(said).to_contain_text("Click a cell")
 
 
 def test_the_daily_visit_works_on_the_explorer(visitor):
