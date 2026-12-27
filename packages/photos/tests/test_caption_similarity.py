@@ -9,20 +9,14 @@ from pampa_photos.curate import shape
 
 
 def test_similarity_is_the_cosine_of_the_two_embeddings_of_each_photo():
-    gemma = caption_embeddings([("a", [1.0, 0.0]), ("b", [0.0, 2.0])])
-    lfm = caption_embeddings([("b", [0.0, 1.0]), ("a", [1.0, 1.0])])
+    gemma = caption_embeddings([("a", [1.0, 0.0]), ("b", [0.0, 2.0]), ("only-gemma", [1.0, 0.0])])
+    lfm = caption_embeddings([("b", [0.0, 1.0]), ("a", [1.0, 1.0]), ("only-lfm", [1.0, 0.0])])
     found = caption_similarity.similarity(gemma, lfm).sort("photo_id")
     assert found.schema == pl.Schema(
         {"platform": pl.String, "photo_id": pl.String, **caption_similarity.COLUMNS}
     )
     assert found["photo_id"].to_list() == ["a", "b"]
     assert np.allclose(found["caption_similarity"].to_numpy(), [np.sqrt(0.5), 1.0], atol=1e-3)
-
-
-def test_similarity_skips_a_photo_with_only_one_caption():
-    gemma = caption_embeddings([("a", [1.0, 0.0]), ("only-gemma", [1.0, 0.0])])
-    lfm = caption_embeddings([("a", [1.0, 0.0]), ("only-lfm", [1.0, 0.0])])
-    assert caption_similarity.similarity(gemma, lfm)["photo_id"].to_list() == ["a"]
 
 
 @pytest.mark.parametrize(

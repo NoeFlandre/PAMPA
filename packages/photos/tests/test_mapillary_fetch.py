@@ -119,15 +119,6 @@ def test_fetch_photo_retries_a_rate_limit_then_succeeds(monkeypatch):
     assert len(calls) == 2
 
 
-def test_fetch_photo_leaves_a_persistent_server_error_for_later(monkeypatch):
-
-    def broken(token, pid):
-        raise _http(500)
-
-    monkeypatch.setattr(fetch, "graph_thumb_url", broken)
-    assert fetch.fetch_photo("tok", "1", UNPACED, sleep=_no_wait) is None
-
-
 def test_row_of_matches_the_dataset_schema():
     source: fetch.Source = {
         "photo_id": "7",
@@ -226,14 +217,17 @@ def test_image_bytes_reads_the_thumbnail(monkeypatch):
     assert asked == [("https://cdn/x.jpg", fetch.TIMEOUT_S)]
 
 
-def test_fetch_photo_leaves_a_persistent_network_error_for_later(monkeypatch):
+@pytest.mark.parametrize(
+    "error", [lambda: _http(500), lambda: urllib.error.URLError("down")], ids=["server", "network"]
+)
+def test_fetch_photo_leaves_a_persistent_error_for_later(monkeypatch, error):
     calls = []
 
-    def offline(token, pid):
+    def broken(token, pid):
         calls.append(pid)
-        raise urllib.error.URLError("down")
+        raise error()
 
-    monkeypatch.setattr(fetch, "graph_thumb_url", offline)
+    monkeypatch.setattr(fetch, "graph_thumb_url", broken)
     assert fetch.fetch_photo("tok", "1", UNPACED, sleep=_no_wait) is None
     assert len(calls) == fetch.RETRIES
 
@@ -253,32 +247,23 @@ def test_call_waits_once_after_a_rate_limit_then_returns_the_body():
     assert body.closed  # the 429's body is freed before the wait
 
 
-def test_call_raises_a_refusal_at_once_without_waiting():
+@pytest.mark.parametrize(
+    ("status", "waits"),
+    [(404, []), (503, [fetch.RETRY_FIRST_WAIT_S, 2 * fetch.RETRY_FIRST_WAIT_S])],
+    ids=["a-refusal-at-once", "a-busy-server-after-the-last-attempt"],
+)
+def test_call_gives_up(status, waits):
     sleeps, calls = [], []
 
     def refused():
         calls.append(1)
-        raise _http(404)
+        raise _http(status)
 
     with pytest.raises(urllib.error.HTTPError) as raised:
         fetch._call(refused, sleep=sleeps.append)
     raised.value.close()  # the caller frees the body of a raised answer, as fetch_photo does
-    assert sleeps == []
-    assert calls == [1]
-
-
-def test_call_doubles_its_wait_and_gives_up_after_the_last_attempt():
-    sleeps, calls = [], []
-
-    def busy():
-        calls.append(1)
-        raise _http(503)
-
-    with pytest.raises(urllib.error.HTTPError) as raised:
-        fetch._call(busy, sleep=sleeps.append)
-    raised.value.close()  # the caller frees the body of a raised answer, as fetch_photo does
-    assert len(calls) == fetch.RETRIES
-    assert sleeps == [fetch.RETRY_FIRST_WAIT_S, 2 * fetch.RETRY_FIRST_WAIT_S]
+    assert sleeps == waits
+    assert len(calls) == len(waits) + 1
 
 
 def test_call_retries_a_network_error_and_passes_the_arguments():

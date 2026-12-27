@@ -406,10 +406,21 @@ def test_generate_completions_sends_one_sampling_setting_per_seed_and_reads_each
     assert [p.settings["seed"] for p in params] == [7, 8]
     assert all(p.settings["max_tokens"] == 64 and p.settings["top_k"] == worker.TOP_K for p in params)
 
+    worker.generate_completions(llm, ["in1", "in2"], [7, 8], 64, sampling=worker.LFM_SAMPLING)
+    settings = llm.seen[1][0].settings
+    assert (settings["temperature"], settings["repetition_penalty"]) == (0.1, 1.1)
 
-def test_settings_for_gemma_name_the_gemma_model():
-    settings = worker.settings_for("gemma", "caption-v2", "abc")
-    assert (settings.model, settings.model_revision) == (worker.MODEL, worker.MODEL_REVISION)
+
+@pytest.mark.parametrize(
+    ("name", "model", "revision"),
+    [
+        ("gemma", worker.MODEL, worker.MODEL_REVISION),
+        ("lfm", worker.LFM_MODEL, worker.LFM_REVISION),
+    ],
+)
+def test_settings_name_the_model_of_the_captioner(name, model, revision):
+    settings = worker.settings_for(name, "caption-v2", "abc")
+    assert (settings.model, settings.model_revision) == (model, revision)
 
 
 def test_fit_to_budget_caps_a_photo_at_the_visual_tokens_of_its_block_size():
@@ -427,49 +438,15 @@ def test_fit_to_budget_leaves_a_photo_within_budget_as_it_is():
     assert worker.fit_to_budget(just, tokens=81, pixels_per_token=32) is just
 
 
-def test_settings_for_lfm_name_the_lfm_model():
-    settings = worker.settings_for("lfm", "caption-v2", "abc")
-    assert (settings.model, settings.model_revision) == (worker.LFM_MODEL, worker.LFM_REVISION)
-
-
 def test_both_captioners_are_registered_under_their_model_names():
     assert set(worker.captioner_classes()) == {"gemma", "lfm"}
 
 
-def test_generate_completions_uses_the_sampling_given_by_the_captioner(monkeypatch):
-
-    class SamplingParams:
-        def __init__(self, **settings):
-            self.settings = settings
-
-    class Output:
-        text, token_ids, finish_reason = "a", [1], "stop"
-
-    class Llm:
-        def generate(self, inputs, params, use_tqdm):
-            self.params = params
-            return [types.SimpleNamespace(outputs=[Output])]
-
-    monkeypatch.setitem(sys.modules, "vllm", types.SimpleNamespace(SamplingParams=SamplingParams))
-    llm = Llm()
-    worker.generate_completions(llm, ["in"], [3], 8, sampling=worker.LFM_SAMPLING)
-    assert llm.params[0].settings["temperature"] == 0.1
-    assert llm.params[0].settings["repetition_penalty"] == 1.1
-
-
-def _row_of(model: str) -> worker.CaptionRow:
+@pytest.mark.parametrize(("model", "sampling"), [("gemma", (1.0, 0.95, 64)), ("lfm", (0.1, 1.0, 50))])
+def test_rows_record_the_sampling_they_ran_with(model, sampling):
     settings = worker.settings_for(model, "caption-v1", "abc")
-    return settings.row("flickr", "1", 7, 8, worker.Completion(text="x", n_tokens=1, finish_reason="stop"))
-
-
-def test_gemma_rows_record_the_gemma_sampling_they_ran_with():
-    row = _row_of("gemma")
-    assert (row["temperature"], row["top_p"], row["top_k"]) == (1.0, 0.95, 64)
-
-
-def test_lfm_rows_record_the_lfm_sampling_they_ran_with():
-    row = _row_of("lfm")
-    assert (row["temperature"], row["top_p"], row["top_k"]) == (0.1, 1.0, 50)
+    row = settings.row("flickr", "1", 7, 8, worker.Completion(text="x", n_tokens=1, finish_reason="stop"))
+    assert (row["temperature"], row["top_p"], row["top_k"]) == sampling
 
 
 def test_work_waits_the_whole_idle_time(tmp_path):

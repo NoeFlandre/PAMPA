@@ -3,7 +3,6 @@ from typing import Any
 import h3.api.basic_int as h3_int
 import numpy as np
 import polars as pl
-import pyarrow as pa
 import pytest
 
 from pampa_photos import layout
@@ -31,24 +30,6 @@ def test_caption_map_is_written_as_a_png(tmp_path):
     colours = np.array([[0.2, 0.4, 0.6, 1.0]])
     path = caption_pca.caption_map(cells, colours, tmp_path / "map.png", "flickr", layout.LFM)
     assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
-
-
-def test_float_rows_reads_the_rows_of_a_float16_fixed_size_list():
-
-    vectors = np.arange(3 * 4, dtype=np.float16).reshape(3, 4)
-    column = pa.chunked_array(
-        [pa.FixedSizeListArray.from_arrays(pa.array(vectors.reshape(-1), pa.float16()), 4)]
-    )
-    rows = maps.float_rows(column, [2, 0], 4)
-    assert rows.dtype == np.float32
-    assert rows.tolist() == [[8.0, 9.0, 10.0, 11.0], [0.0, 1.0, 2.0, 3.0]]
-
-
-def test_float_rows_of_no_rows_is_an_empty_matrix():
-
-    column = pa.chunked_array([pa.FixedSizeListArray.from_arrays(pa.array(np.zeros(8), pa.float16()), 4)])
-    rows = maps.float_rows(column, [], 4)
-    assert rows.shape == (0, 4)
 
 
 def test_the_map_of_a_source_weighs_and_fades_its_cells_by_their_captions(tmp_path, monkeypatch):

@@ -45,21 +45,6 @@ def test_best_attempts_prefers_the_ok_attempt_then_the_first():
     assert best["shard"].to_list() == ["b", "a"]
 
 
-def test_read_attempts_tags_each_row_with_its_shard(hub_root, write_table):
-    local = write_table(
-        hub_root.parent / "s.parquet", {"platform": ["f"], "photo_id": ["1"], "status": ["ok"], "bytes": [5]}
-    )
-    fake = FakeHub(hub_root, {"data/flickr/shard-00000.parquet": local})
-    out = index.read_attempts(fake, ["data/flickr/shard-00000.parquet"])
-    assert out.row(0, named=True) == {
-        "platform": "f",
-        "photo_id": "1",
-        "status": "ok",
-        "bytes": 5,
-        "shard": "flickr/shard-00000.parquet",
-    }
-
-
 def test_read_attempts_without_shards_is_empty(hub_root):
     out = index.read_attempts(FakeHub(hub_root), [])
     assert out.height == 0

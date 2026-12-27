@@ -61,15 +61,10 @@ def test_rgb_from_scores_scales_each_column_to_the_unit_interval():
     assert np.all(rgb[:, 1] == 0)
 
 
-def test_counts_map_writes_a_png(tmp_path):
+@pytest.mark.parametrize("counts", [[1, 50, 1000], [7.0, 7.0, 7.0]], ids=["spread", "all-equal"])
+def test_counts_map_writes_a_png(tmp_path, counts):
     cells = np.array([PARIS, LYON, TOKYO], dtype=np.uint64)
-    path = maps.counts_map(cells, np.array([1, 50, 1000]), tmp_path / "counts.png", LABEL)
-    assert path.read_bytes()[:8] == PNG
-
-
-def test_counts_map_with_equal_counts_still_draws(tmp_path):
-    cells = np.array([PARIS, LYON, TOKYO], dtype=np.uint64)
-    path = maps.counts_map(cells, np.array([7.0, 7.0, 7.0]), tmp_path / "counts.png", LABEL)
+    path = maps.counts_map(cells, np.array(counts), tmp_path / "counts.png", LABEL)
     assert path.read_bytes()[:8] == PNG
 
 
@@ -102,7 +97,9 @@ def test_cell_means_averages_the_embeddings_of_each_cell(tmp_path, hub_root, ste
     assert "batches of embedding files averaged: started, 1 to do" in steps()
 
 
-def test_platform_photos_gives_each_stored_photo_its_cell_and_its_rank_in_the_cell(hub_root, write_table):
+def test_platform_photos_gives_each_stored_photo_its_cell_and_its_rank_in_the_cell(
+    hub_root, write_table, steps
+):
     shard = write_table(
         hub_root / "data/flickr/shard-00001.parquet",
         {
@@ -114,6 +111,8 @@ def test_platform_photos_gives_each_stored_photo_its_cell_and_its_rank_in_the_ce
     )
     api = FakeHub(hub_root, {"data/flickr/shard-00001.parquet": shard})
     photos = maps.platform_photos(api, api, "flickr").sort("photo_id")
+    assert photos.schema["h3_cell"] == pl.UInt64
+    assert "flickr shards read: started, 1 to do" in steps()
     assert photos.select("photo_id", "h3_cell", "cell_rank").rows() == [
         ("a", PARIS, 0),
         ("b", PARIS, 1),
@@ -183,16 +182,6 @@ def test_subset_uploads_maps_the_landscape_subset_then_each_platform(
         "assets/maps/photo_pca/flickr.png",
     ]
     assert all(path.read_bytes()[:8] == PNG for path, _ in uploads)
-
-
-def test_platform_photos_gives_the_cell_an_unsigned_integer_type(hub_root, write_table, steps):
-    shard = write_table(
-        hub_root / "data/flickr/shard-00001.parquet",
-        {"photo_id": ["a"], "lat": [48.85], "lon": [2.35], "status": ["ok"]},
-    )
-    api = FakeHub(hub_root, {"data/flickr/shard-00001.parquet": shard})
-    assert maps.platform_photos(api, api, "flickr").schema["h3_cell"] == pl.UInt64
-    assert "flickr shards read: started, 1 to do" in steps()
 
 
 def test_subset_maps_names_its_subset_in_both_captions(hub_root, tmp_path, monkeypatch):

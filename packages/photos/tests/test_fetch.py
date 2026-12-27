@@ -1,6 +1,7 @@
 from typing import override
 
 import pyarrow.parquet as pq
+import pytest
 from fakes import FakeHub
 from hypothesis import given
 from hypothesis import strategies as st
@@ -96,16 +97,18 @@ def test_write_shard_round_trips_with_the_image_feature(tmp_path):
     assert b"huggingface" in table.schema.metadata
 
 
-def test_cut_shards_closes_at_the_budget_and_keeps_the_rest():
-    results = [_result(content=b"x" * n) for n in (30, 30, 30, 10)]
-    shards, rest = photos.cut_shards(results, budget=60)
-    assert [len(s) for s in shards] == [2]
-    assert [len(r["content"] or b"") for r in rest] == [30, 10]
-
-
-def test_cut_shards_with_nothing_complete_keeps_everything():
-    results = [_result(content=b"x" * 5)]
-    assert photos.cut_shards(results, budget=100) == ([], results)
+@pytest.mark.parametrize(
+    ("sizes", "budget", "shards", "rest"),
+    [
+        ([30, 30, 30, 10], 60, [[30, 30]], [30, 10]),
+        ([5], 100, [], [5]),
+        ([50, 30, 30, 20], 60, [[50], [30, 30]], [20]),
+    ],
+)
+def test_cut_shards_closes_at_the_budget_and_keeps_the_rest(sizes, budget, shards, rest):
+    cut, kept = photos.cut_shards([_result(content=b"x" * n) for n in sizes], budget=budget)
+    assert [[len(r["content"] or b"") for r in shard] for shard in cut] == shards
+    assert [len(r["content"] or b"") for r in kept] == rest
 
 
 def test_run_source_stores_all_rows_in_shards_under_the_budget(tmp_path, monkeypatch, hub_root, steps):
@@ -245,13 +248,6 @@ def test_run_source_stages_each_shard_as_soon_as_it_is_full(tmp_path, monkeypatc
         == 4
     )
     assert events.index(("staged", "data/flickr/shard-00000.parquet")) < events.index(("downloaded", "3"))
-
-
-def test_cut_shards_keeps_each_shard_within_the_budget_unless_one_result_is_bigger():
-    results = [_result(content=b"x" * n) for n in (50, 30, 30, 20)]
-    shards, rest = photos.cut_shards(results, budget=60)
-    assert [[len(r["content"] or b"") for r in shard] for shard in shards] == [[50], [30, 30]]
-    assert [len(r["content"] or b"") for r in rest] == [20]
 
 
 @given(

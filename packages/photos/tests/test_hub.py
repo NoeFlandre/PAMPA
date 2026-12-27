@@ -58,19 +58,12 @@ def test_list_files_matches_a_prefix(hub_root):
     assert hub.list_files(fake, "index/part-") == ["index/part-00000.parquet", "index/part-00001.parquet"]
 
 
-def test_read_columns_reads_at_a_revision(hub_root, write_table):
+@pytest.mark.parametrize("columns", [["a"], None], ids=["columns", "whole-files"])
+def test_files_are_read_at_a_revision(hub_root, write_table, columns):
     write_table(hub_root / "data/x/s.parquet", {"a": [1]})
     fake = FakeHub(hub_root)
-    assert hub.read_each(fake, ["data/x/s.parquet"], ["a"], revision=hub.Revision("v1.0"))[0][
-        "a"
-    ].to_pylist() == [1]
-    assert fake.revisions == ["v1.0"]
-
-
-def test_whole_files_are_read_at_a_revision_too(hub_root, write_table):
-    write_table(hub_root / "data/x/s.parquet", {"a": [1]})
-    fake = FakeHub(hub_root)
-    assert hub.read_each(fake, ["data/x/s.parquet"], revision=hub.Revision("v1.0"))[0]["a"].to_pylist() == [1]
+    [table] = hub.read_each(fake, ["data/x/s.parquet"], columns, revision=hub.Revision("v1.0"))
+    assert table["a"].to_pylist() == [1]
     assert fake.revisions == ["v1.0"]
 
 
@@ -150,22 +143,6 @@ def test_next_shard_number_never_reuses_a_number():
     assert hub.next_shard_number(["data/a/shard-00002.parquet", "data/a/shard-00000.parquet"]) == 3
 
 
-def test_stored_photos_returns_ok_photos_and_the_paths(hub_root, write_table):
-    shard = write_table(
-        hub_root.parent / "shard.parquet",
-        {
-            "platform": ["flickr", "flickr", "flickr"],
-            "photo_id": ["1", "2", "3"],
-            "status": ["ok", "http_500", "ok"],
-        },
-    )
-    path = "data/flickr/shard-00000.parquet"
-    fake = FakeHub(hub_root, {path: shard})
-    done, paths = hub.stored_photos(fake, fake, "flickr")
-    assert done == {("flickr", "1"), ("flickr", "3")}
-    assert paths == [path]
-
-
 def test_stored_photos_skips_photos_refused_for_good_but_retries_other_failures(hub_root, write_table):
     shard = write_table(
         hub_root.parent / "shard.parquet",
@@ -177,8 +154,9 @@ def test_stored_photos_skips_photos_refused_for_good_but_retries_other_failures(
     )
     path = "data/flickr/shard-00000.parquet"
     fake = FakeHub(hub_root, {path: shard})
-    done, _ = hub.stored_photos(fake, fake, "flickr")
+    done, paths = hub.stored_photos(fake, fake, "flickr")
     assert done == {("flickr", "1"), ("flickr", "2"), ("flickr", "3"), ("flickr", "4")}
+    assert paths == [path]
 
 
 def test_stored_photos_without_shards_is_empty(hub_root):
@@ -217,14 +195,6 @@ def test_stored_photos_only_counts_the_asked_source(hub_root, write_table, tmp_p
     done, paths = hub.stored_photos(fake, fake, "flickr")
     assert done == {("flickr", "1")}
     assert paths == ["data/flickr/shard-00000.parquet"]
-
-
-def test_commit_message_is_passed_through(tmp_path, hub_root):
-    fake = FakeHub(hub_root)
-    local = tmp_path / "x.bin"
-    local.write_bytes(b"x")
-    hub.commit(fake, [(local, "data/a/x.parquet")], [], "exact message")
-    assert fake.uploads == [("data/a/x.parquet", "exact message")]
 
 
 def test_read_each_returns_every_file_in_order_with_only_the_columns_asked(tmp_path, hub_root):

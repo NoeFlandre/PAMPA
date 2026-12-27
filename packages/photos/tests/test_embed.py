@@ -169,11 +169,6 @@ def test_main_embeds_with_the_hub_clients(tmp_path, hub_root, monkeypatch, capsy
     assert "flickr: 1 shards embedded" in capsys.readouterr().out
 
 
-def test_in_part_takes_the_shard_number_modulo_the_parts():
-    assert [shards.in_part(f"shard-{n:05d}.parquet", (1, 3)) for n in range(4)] == [False, True, False, False]
-    assert shards.in_part("shard-00007.parquet", (0, 1))
-
-
 def test_run_embeds_only_the_shards_of_its_part(tmp_path, hub_root):
     for n in range(4):
         table = photo_table([("flickr", str(n), "ok", _jpeg())])

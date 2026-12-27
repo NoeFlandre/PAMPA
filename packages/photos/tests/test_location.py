@@ -90,34 +90,49 @@ def test_a_latitude_jump_with_the_longitude_kept_is_bad_too():
     assert all(row["bad_location"] for row in _flags(rows).values())
 
 
-def test_photos_far_apart_in_time_or_on_another_platform_are_not_a_track():
-    rows = [
-        ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
-        ("mapillary", "b", 5.1002, 8.4, "2025-05-05T04:46:30Z"),  # 9 s later
-        ("flickr", "c", 5.1003, 2.4, "2025-05-05T04:46:21Z"),  # same second, other platform
-    ]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
-
-
-def test_photos_with_a_date_alone_get_no_track_check():
-    rows = [("inaturalist", "a", 5.1001, 5.1, "2025-05-05"), ("inaturalist", "b", 5.1002, 8.4, "2025-05-05")]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
-
-
-def test_photos_with_an_impossible_date_get_no_track_check():
-    """Flickr writes the year 0 for a photo without a date: such photos were not taken in the same second."""
-    rows = [
-        ("flickr", "a", 33.8943, 39.6121, "0000-01-01T00:00:00"),
-        ("flickr", "b", 33.9486, 39.6121, "0000-01-01T00:00:00"),
-    ]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
-
-
-def test_a_small_shift_along_a_road_is_not_a_jump():
-    rows = [
-        ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
-        ("mapillary", "b", 5.1002, 5.1003, "2025-05-05T04:46:22Z"),
-    ]
+@pytest.mark.parametrize(
+    "rows",
+    [
+        pytest.param(
+            [
+                ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
+                ("mapillary", "b", 5.1002, 8.4, "2025-05-05T04:46:30Z"),  # 9 s later
+                ("flickr", "c", 5.1003, 2.4, "2025-05-05T04:46:21Z"),  # same second, other platform
+            ],
+            id="far-apart-in-time-or-on-another-platform",
+        ),
+        pytest.param(
+            [
+                ("inaturalist", "a", 5.1001, 5.1, "2025-05-05"),
+                ("inaturalist", "b", 5.1002, 8.4, "2025-05-05"),
+            ],
+            id="a-date-alone",
+        ),
+        # Flickr writes the year 0 for a photo without a date: they were not taken in the same second.
+        pytest.param(
+            [
+                ("flickr", "a", 33.8943, 39.6121, "0000-01-01T00:00:00"),
+                ("flickr", "b", 33.9486, 39.6121, "0000-01-01T00:00:00"),
+            ],
+            id="an-impossible-date",
+        ),
+        pytest.param(
+            [
+                ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
+                ("mapillary", "b", 5.1002, 5.1003, "2025-05-05T04:46:22Z"),
+            ],
+            id="a-small-shift-along-a-road",
+        ),
+        pytest.param(
+            [
+                ("mapillary", "a", 5.1001, 179.9999, "2025-05-05T04:46:21Z"),
+                ("mapillary", "b", 5.1002, -179.9999, "2025-05-05T04:46:22Z"),
+            ],
+            id="across-the-antimeridian",
+        ),
+    ],
+)
+def test_photos_that_are_not_a_jump_of_one_track_are_not_bad(rows):
     assert not any(row["bad_location"] for row in _flags(rows).values())
 
 
@@ -348,14 +363,6 @@ def test_a_photo_captioned_twice_has_one_row_of_flags(tmp_path):
     captions = [("flickr", "a", "This image is a map."), ("flickr", "a", "A street in the rain.")]
     _captions(captions).write_parquet(tmp_path / "shard.parquet")
     assert location.read_caption_flags(tmp_path).height == 1
-
-
-def test_a_track_across_the_antimeridian_does_not_jump():
-    rows = [
-        ("mapillary", "a", 5.1001, 179.9999, "2025-05-05T04:46:21Z"),
-        ("mapillary", "b", 5.1002, -179.9999, "2025-05-05T04:46:22Z"),
-    ]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
 
 
 def test_a_photo_without_coordinates_has_no_location_flags():

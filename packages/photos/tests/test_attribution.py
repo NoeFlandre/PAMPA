@@ -112,22 +112,27 @@ def test_every_platform_has_a_name_and_a_home():
         assert platform.home.startswith("https://")
 
 
-def test_a_credit_names_the_author_when_known():
-    assert attribution.credit("wikimedia", "Jane Doe") == "Jane Doe, via Wikimedia Commons"
-
-
-def test_a_credit_without_an_author_points_to_the_source_page():
-    assert attribution.credit("flickr", None) == "Author on Flickr"
-    assert attribution.credit("mapillary", "") == "© Mapillary contributors"
-
-
-def test_licence_text_in_the_author_field_points_to_the_source_page_instead():
-    boilerplate = (
-        "© Ra Boe / Wikipedia This file has been released under a license which is incompatible with ..."
-    )
-    assert attribution.credit("wikimedia", boilerplate) == "Author on Wikimedia Commons"
-    name = "Jeffrey Pang from Berkeley, CA, USA"
-    assert attribution.credit("wikimedia", name) == f"{name}, via Wikimedia Commons"
+@pytest.mark.parametrize(
+    ("platform", "author", "credit"),
+    [
+        ("wikimedia", "Jane Doe", "Jane Doe, via Wikimedia Commons"),
+        (
+            "wikimedia",
+            "Jeffrey Pang from Berkeley, CA, USA",
+            "Jeffrey Pang from Berkeley, CA, USA, via Wikimedia Commons",
+        ),
+        ("flickr", None, "Author on Flickr"),
+        ("mapillary", "", "© Mapillary contributors"),
+        # Licence text in the author field.
+        (
+            "wikimedia",
+            "© Ra Boe / Wikipedia This file has been released under a license which is incompatible with ...",
+            "Author on Wikimedia Commons",
+        ),
+    ],
+)
+def test_a_credit_names_the_author_or_points_to_the_source_page(platform, author, credit):
+    assert attribution.credit(platform, author) == credit
 
 
 def test_an_unknown_platform_has_no_credit():

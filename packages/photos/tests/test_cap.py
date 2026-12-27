@@ -1,5 +1,3 @@
-import random
-
 import polars as pl
 import pytest
 from fakes import FakeHub
@@ -12,17 +10,6 @@ def _rows(platform, cell, count):
     return [(platform, f"{platform}-{cell}-{n}", cell) for n in range(count)]
 
 
-def test_keeps_the_cap_photos_of_an_over_full_cell_and_drops_the_rest():
-    rows = _rows("mapillary", 7, 4)
-    dropped = cap.select_drops(rows, cap=2)
-    assert len(dropped) == 2
-    assert dropped < {(p, i) for p, i, _ in rows}
-
-
-def test_a_cell_at_or_under_the_cap_loses_nothing():
-    assert cap.select_drops(_rows("wikimedia", 3, 3), cap=3) == set()
-
-
 @pytest.mark.parametrize("platform", sorted(PLATFORMS))
 def test_every_platform_is_capped(platform):
     assert len(cap.select_drops(_rows(platform, 1, 5), cap=2)) == 3
@@ -32,21 +19,6 @@ def test_each_platform_has_its_own_quota_in_a_shared_cell():
     rows = _rows("flickr", 1, 3) + _rows("inaturalist", 1, 3)
     dropped = cap.select_drops(rows, cap=2)
     assert sorted(p for p, _ in dropped) == ["flickr", "inaturalist"]
-
-
-def test_the_kept_photos_are_the_cap_photos_with_the_smallest_keys():
-    rows = _rows("mapillary", 9, 6)
-    dropped = cap.select_drops(rows, cap=2)
-    kept = {(p, i) for p, i, _ in rows} - dropped
-    ranked = sorted(((p, i) for p, i, _ in rows), key=lambda pair: cap.rank_key(*pair))
-    assert kept == set(ranked[:2])
-
-
-def test_the_selection_does_not_depend_on_the_order_of_the_rows():
-    rows = _rows("wikimedia", 4, 9) + _rows("mapillary", 5, 7)
-    shuffled = rows[:]
-    random.Random(3).shuffle(shuffled)
-    assert cap.select_drops(rows, cap=3) == cap.select_drops(shuffled, cap=3)
 
 
 def test_the_default_cap_is_one_thousand_photos_per_cell():

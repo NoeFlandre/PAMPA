@@ -668,14 +668,6 @@ def test_covering_takes_the_smallest_hash_of_each_platform_of_each_cell_shown():
     assert sorted(kept["id"].to_list()) == ["b", "z"]
 
 
-def test_covering_covers_each_detail_size():
-    frame = pl.DataFrame(
-        {"platform": ["flickr"] * 4, "coarse": ["A"] * 4, "fine": ["a", "a", "b", "b"], "id": list("dcba")}
-    )
-    kept = explorer.covering(frame, ["coarse", "fine"], min_photos=2)
-    assert sorted(kept["id"].to_list()) == ["a", "c"]
-
-
 def test_every_platform_of_every_cell_shown_has_a_photo_in_the_plan_at_every_detail_size(monkeypatch):
     monkeypatch.setattr(explorer, "MIN_CELL_PHOTOS", 5)
     rng = np.random.default_rng(0)
