@@ -58,16 +58,16 @@ def test_hero_alt_text_walks_the_pipeline():
 def test_theme_context_renders_each_computed_pca_and_counts_its_vectors(tmp_path, monkeypatch):
     work, out = tmp_path / "work", tmp_path / "out"
     assert report.theme_context(work, out) == ()
-    (work / "themes" / "english").mkdir(parents=True)
-    (work / "themes" / "english" / "summary.json").write_text("{}")
+    (work / "themes" / "english_pool").mkdir(parents=True)
+    (work / "themes" / "english_pool" / "summary.json").write_text("{}")
     (work / "vectors.json").write_text('{"embeddings": 3}')
-    rendered = card.Themes(report.themes.ENGLISH, "m", "p", 1, 1, [])
+    rendered = card.Themes(report.themes.ENGLISH_POOL, "m", "p", 1, 1, [])
     calls = []
     monkeypatch.setattr(
         report.themes, "render", lambda w, assets, corpus: calls.append((w, assets, corpus)) or rendered
     )
     assert report.theme_context(work, out) == (replace(rendered, vectors=3),)
-    assert calls == [(work, out / "assets", report.themes.ENGLISH)]
+    assert calls == [(work, out / "assets", report.themes.ENGLISH_POOL)]
 
 
 def _translated(out, folder, rows):

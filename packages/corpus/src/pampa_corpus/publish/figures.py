@@ -403,8 +403,8 @@ def _clear(box: Bbox, others: list[Bbox]) -> bool:
     return not any(box.overlaps(other) for other in others)
 
 
-MARKER, RING, LINE = 3.5, 5.5, 1.0
-VERTICAL = 90  # half-widths, in points, of what a name must keep clear of
+MARKER, RING, LINE = 3.5, 5.5, 1.0  # half-widths, in points, of what a name must keep clear of
+VERTICAL = 90
 
 
 def _xy(points: pl.DataFrame, metric: str) -> list[tuple[float, float]]:

@@ -96,7 +96,6 @@ def test_gemma_answers_directly_and_its_output_is_kept_whole():
         "failure": None,
         "answer": "direct",
     }
-    assert engine.samplings == [None]  # the round's own sampling, set on its engine
 
 
 def test_an_output_that_runs_out_of_tokens_stays_failed_and_is_not_forced():

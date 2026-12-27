@@ -274,7 +274,7 @@ The configs are `sentences` (default), `labels_lfm25`, `shapes`, `embeddings`. E
 3. **Language.** [GlotLID v3](https://huggingface.co/cis-lmu/glotlid) reads each web page. [Lingua](https://github.com/pemistahl/lingua-py) reads each description. Wikipedia and Wikivoyage give the language of the article.
 4. **Sentences.** [SaT](https://huggingface.co/segment-any-text/sat-3l-sm) splits the text into sentences. Very short sentences and edit links are removed.
 5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/me/data/tree/main/benchmarks/relevance) chose them. It compares 52 model runs on 300 hand-labelled English sentences and their machine translations into 84 other languages.
-6. **Embeddings of the relevant sentences.** [`org/model`](https://huggingface.co/org/model) embeds the distinct sentences, with the instruction `Instruct: x\nQuery: `. `embeddings` holds 987 vectors, one per sentence. Join them on `id`.
+6. **Embeddings of the relevant sentences.** [`org/model`](https://huggingface.co/org/model) embeds the distinct sentences, with the instruction `Instruct: x\nQuery: `. `embeddings` holds 987 vectors, one per distinct text. Join them on `text_sha256`, the SHA-256 of `text`.
 
 The two labelling models:
 

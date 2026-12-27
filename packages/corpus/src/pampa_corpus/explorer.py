@@ -67,7 +67,7 @@ SENTENCE_COLUMNS = (
     "lat", "lon", "cell",
 )  # fmt: skip
 TEXT, ENGLISH = 0, 1  # the kinds of vector of a sentence
-PLACE_MIN = 5  # sampled sentences a cell needs for a mean vector
+PLACE_MIN = 5  # texts with a vector a cell needs for a mean vector
 PLACE_DIMS = 128  # principal components kept to compare places
 REDUCED_DIMS = 64  # principal axes kept per place, source and language, for the PCA of any filter's places
 SEP = "|"  # between a group's cell, source and language

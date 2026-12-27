@@ -487,14 +487,6 @@ def test_plain_card_with_pca_matches_snapshot():
     assert text == PCA_SNAPSHOT.read_text()
 
 
-def test_vectors_are_described_by_their_key():
-    assert (
-        card.key_text("text_sha256")
-        == "one per distinct text. Join them on `text_sha256`, the SHA-256 of `text`"
-    )
-    assert card.key_text("id") == "one per sentence. Join them on `id`"
-
-
 def test_headline_counts_languages_not_their_scripts():
     partitions = [
         ("wikipedia", "srp_Cyrl"),

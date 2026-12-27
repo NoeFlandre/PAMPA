@@ -144,11 +144,11 @@ def test_render_names_files_by_corpus(computed, monkeypatch):
     _few_land_cells(monkeypatch)
     _, out, tmp_path = computed
     work = tmp_path / "work"
-    out.rename(work / "themes" / "english")
-    corpus = replace(themes.ENGLISH, min_texts=10)
+    out.rename(work / "themes" / "english_pool")
+    corpus = replace(themes.ENGLISH_POOL, min_texts=10)
     result = themes.render(work, tmp_path / "assets", corpus)
     assert result.corpus is corpus
-    for name in ("map_pca_english.png", "map_pc1_english.png", "map_pc3_english.png"):
+    for name in ("map_pca_english_pool.png", "map_pc1_english_pool.png", "map_pc3_english_pool.png"):
         assert (tmp_path / "assets" / name).is_file()
 
 

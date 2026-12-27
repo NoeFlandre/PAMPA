@@ -72,16 +72,10 @@ class SGLangEngine:
         self._engine: Any = sglang.Engine(**engine_kwargs)
         self._sampling = dict(sampling)
 
-    async def generate(
-        self, input_ids: list[int], sampling: Mapping[str, Any] | None = None
-    ) -> dict[str, Any]:
-        """Generate from token ids, with ``sampling`` if given, else the engine's own.
-
-        A context-length overflow becomes a failed generation, not an error.
-        """
-        params = self._sampling if sampling is None else dict(sampling)
+    async def generate(self, input_ids: list[int]) -> dict[str, Any]:
+        """Generate from token ids. A context-length overflow becomes a failed generation, not an error."""
         try:
-            return await self._engine.async_generate(input_ids=input_ids, sampling_params=params)
+            return await self._engine.async_generate(input_ids=input_ids, sampling_params=self._sampling)
         except ValueError as exc:
             overflow = context_length_overflow(str(exc))
             if overflow is None:

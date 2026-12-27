@@ -55,9 +55,3 @@ def test_in_flight_requests_never_exceed_the_window(window):
     items = [item(f"k{i}", f"Forest {i}.", key) for i, key in enumerate(keys)]
     asyncio.run(worker.label(engine, items, window=window))
     assert engine.peak == window
-
-
-def test_a_sampling_given_reaches_the_engine_in_place_of_its_own():
-    engine = FakeEngine({(1,): completion("</think>no")})
-    asyncio.run(worker.label(engine, [item("k", "Forest.", [1])], sampling={"temperature": 0.5}))
-    assert engine.samplings == [{"temperature": 0.5}]
