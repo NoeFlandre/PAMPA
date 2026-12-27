@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from pampa_common.files import save_text
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from datetime import datetime
@@ -64,5 +66,5 @@ def write(folder: Path, document: Mapping[str, object]) -> Path:
     """Write ``document`` to ``folder / PATH``, as the Hub serves it."""
     path = folder / PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    save_text(path, json.dumps(document, indent=2) + "\n")
     return path

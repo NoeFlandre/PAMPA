@@ -7,6 +7,7 @@ abstract, licences and words. It is written beside the card, at ``PATH``, from t
 from pathlib import Path
 
 from pampa_common.citation import dataset_cff
+from pampa_common.files import save_text
 
 from pampa_corpus.publish import card, stac
 
@@ -35,5 +36,5 @@ def text(ctx: card.Context) -> str:
 def write(ctx: card.Context, out: Path) -> Path:
     """Write the release's ``CITATION.cff`` to ``out / PATH``."""
     path = out / PATH
-    path.write_text(text(ctx), encoding="utf-8")
+    save_text(path, text(ctx))
     return path

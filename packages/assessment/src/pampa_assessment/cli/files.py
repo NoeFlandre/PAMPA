@@ -7,17 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from pampa_common.files import replacing
 
 from pampa_assessment.record import RunRecord
 
 SHAPES_FILE = "shapes.parquet"
-
-
-def write_atomic(path: Path, text: str) -> None:
-    """Write ``text`` to ``path`` in one step, so a reader never sees half of it."""
-    with replacing(path) as temporary:
-        temporary.write_text(text, encoding="utf-8")
 
 
 def run_pool(root: Path, columns: list[str] | None = None) -> pl.DataFrame:

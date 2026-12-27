@@ -11,10 +11,10 @@ from typing import Annotated
 
 import polars as pl
 import typer
+from pampa_common.files import save_text
 from pampa_common.log import say
 
 from pampa_assessment import settings
-from pampa_assessment.cli.files import write_atomic
 from pampa_assessment.cli.options import Folder, Root, Workers
 from pampa_assessment.cli.runs import finish
 from pampa_assessment.control import Setup, cycle
@@ -113,8 +113,8 @@ def _control(
     while time.monotonic() < stop_at:
         memory = load_memory(memory_file.read_text() if memory_file.exists() else "")
         report = cycle(grid, setup, memory, datetime.now().astimezone())
-        write_atomic(memory_file, dump_memory(memory))
-        write_atomic(root / "status.json", json.dumps(report, indent=1))
+        save_text(memory_file, dump_memory(memory))
+        save_text(root / "status.json", json.dumps(report, indent=1))
         if report["finished"]:
             finish(root, publish=publish)
             return

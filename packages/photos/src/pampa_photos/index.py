@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common import countries
+from pampa_common.files import save
 
 from pampa_photos import hub, links
 from pampa_photos.config import inputs_root, work_root
@@ -111,7 +112,11 @@ def write_parts(index: pl.DataFrame, folder: Path) -> list[Path]:
     for number, start in enumerate(range(0, index.height, INDEX_ROWS_PER_PART)):
         part = folder / part_name(number)
         rows = index.slice(start, INDEX_ROWS_PER_PART)
-        rows.with_columns(pl.selectors.categorical().cast(pl.String)).write_parquet(part, compression="zstd")
+        save(
+            part,
+            rows.with_columns(pl.selectors.categorical().cast(pl.String)).write_parquet,
+            compression="zstd",
+        )
         parts.append(part)
     return parts
 

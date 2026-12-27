@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
+from pampa_common.files import save_text
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
@@ -351,9 +352,7 @@ class Dispatcher:
         every = sorted(set(self.items) | self.finished)
         report = status.summary(every, self.finished, views, now, history=self._history)
         self._history = status.record(self._history, now, report["done"])
-        part = self.status_path.with_suffix(".part")
-        part.write_text(json.dumps(report, indent=1))
-        part.replace(self.status_path)
+        save_text(self.status_path, json.dumps(report, indent=1))
 
     def duplicate(self, site: str, own: str) -> bool:
         """Whether an older dispatcher runs on `site`."""

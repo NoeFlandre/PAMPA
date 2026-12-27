@@ -9,6 +9,7 @@ from pathlib import Path
 
 import polars as pl
 from pampa_common.card import table
+from pampa_common.files import save_text
 
 ASSETS = files("pampa_corpus.relevance_benchmark").joinpath("assets")
 LABELLER = "LiquidAI/LFM2.5-2.6B+DSpark-throughput-b16"  # the run whose settings label the corpus (ADR 0003)
@@ -62,5 +63,5 @@ def write(folder: Path) -> Path:
         )
     )
     path = folder / "README.md"
-    path.write_text(text)
+    save_text(path, text)
     return path

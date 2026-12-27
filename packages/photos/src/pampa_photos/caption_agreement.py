@@ -25,6 +25,7 @@ import polars as pl
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
 from pampa_common import worldmap
+from pampa_common.files import save_text
 from pampa_common.log import say
 
 from pampa_photos import caption_similarity, hub, layout, maps
@@ -104,7 +105,7 @@ def summary(scores: pl.DataFrame) -> dict[str, Any]:
 def write_summary(data: dict[str, Any], path: Path) -> Path:
     """Write `summary` to `path` as indented JSON."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    save_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return path
 
 

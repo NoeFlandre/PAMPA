@@ -12,20 +12,15 @@ PHOTOS_WORK/manifest.parquet. Then run `python -m pampa_photos fetch --source in
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import polars as pl
 from pampa_common import countries
-from pampa_common.files import replacing
+from pampa_common.files import save
 from pampa_common.log import say
 
 from pampa_photos import hub
 from pampa_photos.config import work_root
 from pampa_photos.manifest import PHOTO_COLUMNS
 from pampa_photos.schema import LANDSCAPE
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 UPSTREAM = "NoeFlandre/inat-landscape-filtering"
 UPSTREAM_REVISION = "74a16eef7d9d13a842a1178560224db085efe2ec"  # the revision sources/inaturalist/ copies
@@ -73,12 +68,6 @@ def replace_landscape_rows(manifest: pl.DataFrame, rows: pl.DataFrame) -> pl.Dat
     return pl.concat([kept, rows.select(kept.columns)], how="vertical_relaxed")
 
 
-def write_atomic(frame: pl.DataFrame, path: Path) -> None:
-    """Write a Parquet file in one step: a reader sees the old file or the new one, never half of it."""
-    with replacing(path) as temporary:
-        frame.write_parquet(temporary, compression="zstd")
-
-
 def main() -> None:
     """Command line: download the landscape subset and write its manifest."""
     work = work_root()
@@ -87,5 +76,5 @@ def main() -> None:
     manifest_path = work / "manifest.parquet"
     rows = countries.place(landscape_rows(subset))
     manifest = replace_landscape_rows(pl.read_parquet(manifest_path), rows)
-    write_atomic(manifest, manifest_path)
+    save(manifest_path, manifest.write_parquet, compression="zstd")
     say(f"{unique_photos(subset).height:,} photos in the landscape subset")

@@ -142,7 +142,7 @@ def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch)
     )
     jobs.plan_all(tmp_path, 3, None, Revision("sha"))
     assert bucket.calls == [("create",)]
-    assert _Pool.made == [(3, jobs._init_identify)]
+    assert _Pool.made == [(3, "spawn", jobs._init_identify)]
     assert listed == [(jobs.REPO, "sha")]
     assert done == [("fra_Latn", "sha", tmp_path), ("unlabelled", "sha", tmp_path)]
     done.clear()

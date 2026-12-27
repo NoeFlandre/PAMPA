@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common.files import replacing
+from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
 
 from pampa_corpus import extract, geofabrik, hub
@@ -584,7 +584,7 @@ def rewrite(folder: Path, work: Path, keys: Keys, docs: pl.DataFrame, known: pl.
         moves.append(row_moves(rows, placed))
         carried.append(kept.select("source", "url", "region", "polygon_ids"))
         ordered = placed.with_row_index("_row", offset=start).with_columns(_shared=shared)
-        ordered.sort("region").write_parquet(spilled / file.name, row_group_size=ROW_GROUP_SIZE)
+        save(spilled / file.name, ordered.sort("region").write_parquet, row_group_size=ROW_GROUP_SIZE)
         start += rows.height
         total += placed.height
     after = []
@@ -643,7 +643,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
     old = published.select("polygon_id").collect().to_series()
     report = rebuild_report(pr, [(part.problems, part.changes) for part in done], old, ids, carried)
     (out / "provenance" / "v5").mkdir(parents=True, exist_ok=True)
-    (out / "provenance" / "v5" / "rebuild.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    save_text(out / "provenance" / "v5" / "rebuild.json", json.dumps(report, indent=2, default=str) + "\n")
     return report
 
 

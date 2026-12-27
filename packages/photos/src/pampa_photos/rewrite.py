@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_photos import cap, hub, layout, packs, shards
@@ -82,7 +83,8 @@ def _apply(
         return
     local = work / path
     local.parent.mkdir(parents=True, exist_ok=True)
-    pq.write_table(kept, local)
+    with replacing(local) as part:
+        pq.write_table(kept, part)
     adds.append((local, path))
     counts["rewritten"] += 1
 

@@ -30,6 +30,7 @@ import polars.selectors as cs
 import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 from pampa_common.crosscheck import Check, differences, run
+from pampa_common.files import save
 
 from pampa_corpus import hub, rebuild
 from pampa_corpus.build.release import REPO
@@ -51,7 +52,7 @@ def _save(
     table = hub.read_table(REPO, rev, path, columns=columns, where=where)
     if where is None or table.num_rows:
         (dest / path).parent.mkdir(parents=True, exist_ok=True)
-        pq.write_table(table, dest / path)
+        save(dest / path, lambda part: pq.write_table(table, part))
 
 
 def _tables(files: Iterable[str], *folders: str) -> list[str]:
