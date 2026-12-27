@@ -13,6 +13,7 @@ import numpy as np
 import polars as pl
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
+from pampa_common.cells import with_cells
 from pampa_common.digest import sha256_text
 
 from pampa_corpus import contracts, explorer
@@ -32,7 +33,7 @@ SLOW = settings(max_examples=40, deadline=None)  # each example writes Parquet f
 @given(st.lists(places, min_size=1, max_size=30), st.sampled_from(explorer.RESOLUTIONS))
 def test_every_row_is_binned_to_the_cell_of_its_place_and_keeps_its_place_in_order(points, resolution):
     rows = pl.DataFrame(points, schema=["lat", "lon"], orient="row").with_row_index("row")
-    binned = explorer._with_cells(rows, resolution)
+    binned = with_cells(rows, resolution)
     assert binned["row"].to_list() == rows["row"].to_list()
     assert binned["cell"].to_list() == [h3.latlng_to_cell(lat, lon, resolution) for lat, lon in points]
 
@@ -99,7 +100,7 @@ def test_every_cell_with_a_text_to_sample_keeps_at_least_one_and_no_text_twice(p
     sample = _sample(pool, target)
     # A text written more than once is sampled at its smallest id only, so only that row's cell must show.
     long = pool.filter(pl.col("text").str.len_chars() >= explorer.MIN_CHARS)
-    first = explorer._with_cells(long.sort("id").unique("text_sha256", keep="first"))
+    first = with_cells(long.sort("id").unique("text_sha256", keep="first"), explorer.RESOLUTION)
     assert set(sample["cell"]) == set(first["cell"])
     assert sample.join(pool, on="id")["text_sha256"].is_unique().all()
     assert sample["id"].is_sorted()
@@ -111,7 +112,7 @@ def test_no_cell_and_source_gets_more_than_the_cap(pool, target):
     sample = _sample(pool, target)
     per_group = sample.join(pool, on="id").group_by("cell", "source").len()["len"].to_list()
     distinct = pool.filter(pl.col("text").str.len_chars() >= explorer.MIN_CHARS).unique("text_sha256")
-    groups = explorer._with_cells(distinct).group_by("cell", "source").len()["len"].to_numpy()
+    groups = with_cells(distinct, explorer.RESOLUTION).group_by("cell", "source").len()["len"].to_numpy()
     if groups.size:
         assert max(per_group) <= explorer.cap(groups, target)
 

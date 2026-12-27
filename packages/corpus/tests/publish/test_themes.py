@@ -167,12 +167,6 @@ def test_pairs_keep_only_one_language_with_its_vectors(tmp_path):
     assert sum(len(v) for _, v in themes._pairs(sentences, embeddings, [""] * len(sentences))) == 20
 
 
-def test_prefetched_keeps_order_whatever_the_lookahead():
-    items = list(range(7))
-    for ahead in (1, 3, 10):
-        assert list(themes._prefetched(lambda x: x * x, items, ahead)) == [x * x for x in items]
-
-
 def test_cell_means_average_each_text_in_its_cell_once(tmp_path):
     # Two neighbouring resolution-5 cells: 3 texts in one, 1 in the other. Each cell's mean is over its own
     # texts, each counted once.
@@ -230,12 +224,8 @@ def test_the_embedding_model_is_pinned_to_a_commit():
     assert re.fullmatch(r"[0-9a-f]{40}", themes.MODEL_REVISION)
 
 
-def test_cell_means_sum_every_chunk_of_every_shard_once(monkeypatch):
-    monkeypatch.setattr(themes, "CHUNK_ROWS", 2)
-    placements = [
-        (np.arange(5), np.array([0, 1, 0, 0, 1])),
-        (np.arange(3), np.array([1, 1, 0])),
-    ]
+def test_cell_means_sum_every_row_of_every_shard_once():
+    placements = [np.array([0, 1, 0, 0, 1]), np.array([1, 1, 0])]
     cells = themes._Cells(np.array([7, 9], np.uint64), placements, np.array([4, 4]), 8)
     first = np.array([[1.0], [10.0], [2.0], [3.0], [20.0]])
     second = np.array([[30.0], [40.0], [6.0]])
@@ -249,20 +239,6 @@ def test_locate_counts_only_the_rows_in_the_language_asked_for(tmp_path):
     one = themes._locate(sentences, ["eng_Latn"])
     assert (one.total, one.texts.tolist()) == (4, [4])
     assert themes._locate(sentences, [""]).total == 20
-
-
-def test_prefetched_reads_no_further_than_its_lookahead():
-    taken = []
-
-    def items():
-        for i in range(6):
-            taken.append(i)
-            yield i
-
-    loaded = themes._prefetched(str, items(), 2)
-    assert next(loaded) == "0"
-    assert taken == [0, 1, 2]  # the one given, and two more in the background
-    assert list(loaded) == ["1", "2", "3", "4", "5"]
 
 
 def test_render_says_what_was_embedded_and_labels_each_axis(computed, monkeypatch):
