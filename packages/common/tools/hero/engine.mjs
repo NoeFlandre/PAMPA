@@ -86,12 +86,32 @@ export function tint(colour, share = STYLE.tint) {
   const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
   const light = (max + min) / 2;
   const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
-  const hue = max === min ? 0 : max === r ? ((g - b) / (max - min) + 6) % 6 : max === g ? (b - r) / (max - min) + 2 : (r - g) / (max - min) + 4;
+  const hue =
+    max === min
+      ? 0
+      : max === r
+        ? ((g - b) / (max - min) + 6) % 6
+        : max === g
+          ? (b - r) / (max - min) + 2
+          : (r - g) / (max - min) + 4;
   const l = light + (1 - light) * share;
   const chroma = (1 - Math.abs(2 * l - 1)) * sat;
   const x = chroma * (1 - Math.abs((hue % 2) - 1));
-  const rgb = [[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]][Math.floor(hue)];
-  return `#${rgb.map((c) => Math.round((c + l - chroma / 2) * 255).toString(16).padStart(2, "0")).join("")}`;
+  const rgb = [
+    [chroma, x, 0],
+    [x, chroma, 0],
+    [0, chroma, x],
+    [0, x, chroma],
+    [x, 0, chroma],
+    [chroma, 0, x],
+  ][Math.floor(hue)];
+  return `#${rgb
+    .map((c) =>
+      Math.round((c + l - chroma / 2) * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
 }
 
 function fillOf(fill, solid = false) {
@@ -102,7 +122,7 @@ function fillOf(fill, solid = false) {
 }
 
 const n = (v) => Number(v.toFixed(1));
-const points = (list) => list.map(([x, y]) => `${n(x)},${n(y)}`).join(" ");
+const pairs = (list) => list.map(([x, y]) => `${n(x)},${n(y)}`).join(" ");
 const stroke = (width = STYLE.strokeWidth) =>
   `stroke="${STYLE.ink}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round"`;
 
@@ -116,9 +136,9 @@ function draw(item) {
       return `<ellipse cx="${item.x}" cy="${item.y}" rx="${item.w / 2}" ry="${item.h / 2}" ${fill} ${stroke()}${dash}/>`;
     }
     case "polygon":
-      return `<polygon points="${points(item.points)}" ${fill} ${stroke()}/>`;
+      return `<polygon points="${pairs(item.points)}" ${fill} ${stroke()}/>`;
     case "line":
-      return `<polyline points="${points(item.points)}" fill="none" ${stroke(item.strokeWidth)}/>`;
+      return `<polyline points="${pairs(item.points)}" fill="none" ${stroke(item.strokeWidth)}/>`;
     case "dot":
       return `<circle cx="${item.x}" cy="${item.y}" r="${item.size / 2}" fill="${STYLE.ink}"/>`;
     case "arrow":

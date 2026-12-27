@@ -12,7 +12,14 @@
 // comparison of two queries, each with a dot per cell so they show at world zoom; and the selected cell.
 // "Places like this" triggers `similar`. The app triggers `pick` on a click and `zoom` on a zoom.
 const { MapboxOverlay, H3HexagonLayer, ScatterplotLayer } = deck;
-const RAMP = [[14, 30, 18], [28, 62, 30], [52, 98, 40], [94, 146, 56], [156, 207, 106], [238, 244, 196]];
+const RAMP = [
+  [14, 30, 18],
+  [28, 62, 30],
+  [52, 98, 40],
+  [94, 146, 56],
+  [156, 207, 106],
+  [238, 244, 196],
+];
 const MATCH = [232, 194, 90];
 const ALIKE = [243, 235, 181];
 const FIRST = [156, 207, 106];
@@ -24,8 +31,12 @@ const OPENING_ZOOM = Number(box.dataset.zoom);
 const map = new maplibregl.Map({
   container: box,
   style: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
-  center: [10, 28], zoom: OPENING_ZOOM, minZoom: 1, maxZoom: 9,
-  attributionControl: { compact: true }, renderWorldCopies: false,
+  center: [10, 28],
+  zoom: OPENING_ZOOM,
+  minZoom: 1,
+  maxZoom: 9,
+  attributionControl: { compact: true },
+  renderWorldCopies: false,
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
@@ -43,7 +54,7 @@ let layer = "density";
 let labels;
 let top = 1;
 let cells = [];
-let shown = {};  // the state on the map: `props.value`, once its cells are there
+let shown = {}; // the state on the map: `props.value`, once its cells are there
 
 const share = (n) => Math.min(1, Math.log1p(n) / Math.log1p(top));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -69,15 +80,17 @@ const maps = new Map();
 
 // One row per cell, from the columns that `Explorer.cells` packs: a cell is a step from the one before it.
 async function download(resolution, filters) {
-  const answer = await fetch(`gradio_api/cells?${new URLSearchParams({ resolution, filters: JSON.stringify(filters) })}`);
+  const answer = await fetch(
+    `gradio_api/cells?${new URLSearchParams({ resolution, filters: JSON.stringify(filters) })}`,
+  );
   if (!answer.ok) throw new Error(`The map's cells: ${answer.status}`);
   const [steps, ...columns] = await answer.json();
-  const start = `8${resolution}`;
+  const prefix = `8${resolution}`;
   const size = 8 ** (15 - resolution);
   let at = 0;
   return steps.map((step, i) => {
     at += step;
-    const cell = start + ((at + 1) * size - 1).toString(16).padStart(13, "0");
+    const cell = prefix + ((at + 1) * size - 1).toString(16).padStart(13, "0");
     return [cell, ...columns.map((column) => column[i])];
   });
 }
@@ -86,9 +99,9 @@ function cellsOf({ resolution, filters }) {
   const key = JSON.stringify([resolution, filters]);
   const rows = maps.get(key) ?? download(resolution, filters);
   maps.delete(key);
-  maps.set(key, rows);  // the last one used is the last to go
+  maps.set(key, rows); // the last one used is the last to go
   if (maps.size > MAPS_KEPT) maps.delete(maps.keys().next().value);
-  rows.catch(() => maps.delete(key));  // the next event asks again
+  rows.catch(() => maps.delete(key)); // the next event asks again
   return rows;
 }
 
@@ -110,14 +123,14 @@ async function refresh() {
   focus();
 }
 
-function tooltip({ object, layer: shown }) {
-  if (!object || !shown) return null;
+function tooltip({ object, layer: under }) {
+  if (!object || !under) return null;
   const n = (v, unit) => `${v.toLocaleString()} ${unit}${v === 1 ? "" : "s"}`;
-  if (shown.id === "cells") {
+  if (under.id === "cells") {
     const note = layer === "source" ? `mostly ${app.sources[object.at(-1)][0]}` : app.layers[layer]?.note(object);
     return { text: n(object[1], app.unit) + (note ? ` · ${note}` : ""), className: "gx-tooltip" };
   }
-  if (shown.id.startsWith("matches")) return { text: n(object[1], "match"), className: "gx-tooltip" };
+  if (under.id.startsWith("matches")) return { text: n(object[1], "match"), className: "gx-tooltip" };
   return null;
 }
 
@@ -125,13 +138,30 @@ function tooltip({ object, layer: shown }) {
 function overlayLayers(id, data, fill, radius) {
   return [
     new H3HexagonLayer({
-      id, data, beforeId: labels, getHexagon: (d) => d[0], getFillColor: fill, stroked: true,
-      getLineColor: [255, 255, 255, 120], lineWidthMinPixels: 1, extruded: false, pickable: true, parameters: GLOW,
+      id,
+      data,
+      beforeId: labels,
+      getHexagon: (d) => d[0],
+      getFillColor: fill,
+      stroked: true,
+      getLineColor: [255, 255, 255, 120],
+      lineWidthMinPixels: 1,
+      extruded: false,
+      pickable: true,
+      parameters: GLOW,
     }),
     new ScatterplotLayer({
-      id: `${id}-dots`, data, getPosition: (d) => center(d[0]), getRadius: radius, radiusUnits: "pixels",
-      getFillColor: fill, stroked: true, getLineColor: [255, 255, 255, 200], lineWidthMinPixels: 1,
-      pickable: true, parameters: GLOW,
+      id: `${id}-dots`,
+      data,
+      getPosition: (d) => center(d[0]),
+      getRadius: radius,
+      radiusUnits: "pixels",
+      getFillColor: fill,
+      stroked: true,
+      getLineColor: [255, 255, 255, 200],
+      lineWidthMinPixels: 1,
+      pickable: true,
+      parameters: GLOW,
     }),
   ];
 }
@@ -147,7 +177,9 @@ function offerPca() {
 
 function switchLayer(name) {
   layer = name;
-  element.querySelectorAll(".gx-layers button").forEach((b) => b.classList.toggle("on", b.dataset.layer === name));
+  element.querySelectorAll(".gx-layers button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.layer === name);
+  });
 }
 
 function render() {
@@ -156,22 +188,40 @@ function render() {
   const busy = matches.length + similar.length + compare.length > 0;
   const most = matches.reduce((m, d) => Math.max(m, d[1]), 1);
   const widest = compare.reduce((m, d) => Math.max(m, Math.abs(d[1])), 1e-6);
-  const lean = (d) => [...(d[1] >= 0 ? FIRST : SECOND), Math.round(80 + 175 * Math.abs(d[1]) / widest)];
+  const lean = (d) => [...(d[1] >= 0 ? FIRST : SECOND), Math.round(80 + (175 * Math.abs(d[1])) / widest)];
   overlay.setProps({
     getTooltip: tooltip,
     layers: [
       new H3HexagonLayer({
-        id: "cells", data: cells, beforeId: labels, getHexagon: (d) => d[0], getFillColor: colour,
-        stroked: false, extruded: false, pickable: true, opacity: busy ? 0.25 : 0.9,
-        parameters: layer === "density" ? GLOW : {}, updateTriggers: { getFillColor: layer },
+        id: "cells",
+        data: cells,
+        beforeId: labels,
+        getHexagon: (d) => d[0],
+        getFillColor: colour,
+        stroked: false,
+        extruded: false,
+        pickable: true,
+        opacity: busy ? 0.25 : 0.9,
+        parameters: layer === "density" ? GLOW : {},
+        updateTriggers: { getFillColor: layer },
       }),
-      ...overlayLayers("matches", matches, (d) => [...MATCH, Math.round(110 + 145 * Math.sqrt(d[1] / most))],
-        (d) => 3 + 7 * Math.sqrt(d[1] / most)),
+      ...overlayLayers(
+        "matches",
+        matches,
+        (d) => [...MATCH, Math.round(110 + 145 * Math.sqrt(d[1] / most))],
+        (d) => 3 + 7 * Math.sqrt(d[1] / most),
+      ),
       ...overlayLayers("similar", similar, (d) => [...ALIKE, Math.round(60 + 195 * Math.max(0, d[1]))], 5),
-      ...overlayLayers("compare", compare, lean, (d) => 3 + 6 * Math.abs(d[1]) / widest),
+      ...overlayLayers("compare", compare, lean, (d) => 3 + (6 * Math.abs(d[1])) / widest),
       new H3HexagonLayer({
-        id: "selected", data: selected ? [[selected]] : [], getHexagon: (d) => d[0], filled: false, stroked: true,
-        extruded: false, getLineColor: [255, 255, 255, 255], lineWidthMinPixels: 2.5,
+        id: "selected",
+        data: selected ? [[selected]] : [],
+        getHexagon: (d) => d[0],
+        filled: false,
+        stroked: true,
+        extruded: false,
+        getLineColor: [255, 255, 255, 255],
+        lineWidthMinPixels: 2.5,
       }),
     ],
   });
@@ -179,16 +229,20 @@ function render() {
   legend(matches.length > 0, similar.length > 0, compare.length > 0, shown.pca_label);
 }
 
-function swatch(colour, text, round) {
-  return `<span class="gx-swatch${round ? " gx-round" : ""}" style="background: rgb(${colour.join(",")})"></span>` +
-    `<span>${text}</span>`;
+function swatch(fill, text, round) {
+  return (
+    `<span class="gx-swatch${round ? " gx-round" : ""}" style="background: rgb(${fill.join(",")})"></span>` +
+    `<span>${text}</span>`
+  );
 }
 
 function legend(matches, similar, compare, pcaLabel) {
   const parts = {
     density: `<span class="gx-ramp"></span><span>fewer → more ${app.density}</span>`,
     pca: `<span>${app.pca(pcaLabel)}</span>`,
-    source: Object.values(app.sources).map(([text, colour]) => swatch(colour, text)).join(""),
+    source: Object.values(app.sources)
+      .map(([text, fill]) => swatch(fill, text))
+      .join(""),
   };
   let html = parts[layer] ?? app.layers[layer].legend();
   if (matches) html += swatch(MATCH, "search matches", true);
@@ -234,9 +288,10 @@ map.on("click", ({ lngLat, point }) => {
 });
 
 // Draws the map for `differences` (see `app`), once it has loaded and at every new state.
+// biome-ignore lint/correctness/noUnusedVariables: the app's own map.js calls it
 function start(differences) {
   app = { layers: {}, ...differences };
-  cellsOf(JSON.parse(props.value));  // they download while the basemap loads
+  cellsOf(JSON.parse(props.value)); // they download while the basemap loads
   map.on("load", () => {
     labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
     refresh();
