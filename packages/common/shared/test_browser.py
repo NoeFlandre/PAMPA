@@ -7,14 +7,13 @@ stand-in. Any error in the browser fails the visit.
 It needs Chromium: ``uv run playwright install chromium``, or ``CHROMIUM=/path/to/chromium``.
 """
 
-import functools
 import re
-import urllib.request
 from collections.abc import Iterator
 
 import live
 import pytest
 from accessible import problems, stops
+from downloads import download
 from playwright.sync_api import Browser, Route, expect, sync_playwright
 from serving import served
 from visitor import KEEP_THE_MAP, SCREENS, Visitor, chromium
@@ -29,18 +28,11 @@ OUT_OF_REACH = """() => [...document.querySelectorAll("#gx-world button")].filte
 }).map((button) => button.textContent || button.title)"""
 
 
-@functools.cache
-def library(url: str) -> tuple[str, bytes]:
-    """A library of the page, from its real address: its content type and content, downloaded once."""
-    with urllib.request.urlopen(url, timeout=60) as answer:  # noqa: S310  an address of the page's own
-        return answer.headers["content-type"], answer.read()
-
-
 def outside(route: Route) -> None:
     """Answer a request that leaves the machine."""
     url = route.request.url
     if url.startswith("https://unpkg.com/"):
-        kind, body = library(url)
+        kind, body = download(url)
         route.fulfill(content_type=kind, body=body, headers={"access-control-allow-origin": "*"})
     elif "basemaps.cartocdn.com" in url:
         route.fulfill(json=BASEMAP, headers={"access-control-allow-origin": "*"})

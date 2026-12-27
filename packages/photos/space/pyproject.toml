@@ -71,7 +71,7 @@ ignore-imports = true
 ignore-signatures = true
 
 [tool.pytest.ini_options]
-pythonpath = [".", "tests", "../../common/tools/visitors"]
+pythonpath = [".", "tests", "../../common/tools/visitors", "../../common/src"]
 testpaths = ["tests"]
 
 [tool.coverage.run]
