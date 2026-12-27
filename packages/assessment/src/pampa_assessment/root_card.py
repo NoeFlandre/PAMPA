@@ -19,7 +19,6 @@ from pampa_common.log import stage
 
 from pampa_assessment.balanced import BALANCED, read_balanced
 from pampa_assessment.card import KnnResults
-from pampa_assessment.comparison.figures import card_figures
 from pampa_assessment.comparison.pools import scored_run
 from pampa_assessment.folder_readme import folder_readme
 from pampa_assessment.held_out import LLM_HELD_OUT, read_held_out
@@ -29,6 +28,7 @@ from pampa_assessment.layout import (
     LLM_METRICS,
     METRICS,
     PLACES_DIR,
+    ROOT_POOLS,
     SUMMARY,
 )
 from pampa_assessment.location import GAP
@@ -48,29 +48,6 @@ if TYPE_CHECKING:
         Variant,
     )
 
-# The pools of the root card, in the order it lists them.
-ROOT_POOLS = (
-    "eunis/sentences/yes/lfm25",
-    "eunis/sentences/no/lfm25",
-    "eunis/sentences/yes/gemma4",
-    "eunis/sentences/no/gemma4",
-    "eunis/photos/gemma4",
-    "eunis/photos/lfm3_vl",
-    "worldcover/sentences/yes/lfm25",
-    "worldcover/sentences/no/lfm25",
-    "worldcover/sentences/yes/gemma4",
-    "worldcover/sentences/no/gemma4",
-    "worldcover/photos/gemma4",
-    "worldcover/photos/lfm3_vl",
-    "eunis/sentences/translated/lfm25",
-    "eunis/sentences/translated/gemma4",
-    "eunis/sentences/matched/lfm25",
-    "eunis/sentences/matched/gemma4",
-    "worldcover/sentences/translated/lfm25",
-    "worldcover/sentences/translated/gemma4",
-    "worldcover/sentences/matched/lfm25",
-    "worldcover/sentences/matched/gemma4",
-)
 REGIONS = "regions.parquet"
 # The only files a refresh reads: no predictions are downloaded.
 SMALL_FILES = [
@@ -172,6 +149,8 @@ def refresh_operations(root: Path, files: Sequence[str]) -> list[CommitOperation
 @stage("figures of the card")
 def _shown_figures(card: str, pools: list[Variant]) -> dict[str, bytes]:
     """Return the root figures ``card`` links to, drawn from ``pools``."""
+    from pampa_assessment.comparison.figures import card_figures
+
     shown = set(_links(card))
     return {path: image for path, image in card_figures(pools).items() if path in shown}
 

@@ -22,7 +22,6 @@ import polars as pl
 from pampa_common import parquet
 from pampa_common.files import save_text
 from pampa_common.log import counted, stage
-from scipy.spatial import KDTree
 
 from pampa_assessment.knn import CARD_K, KS, run_knn
 from pampa_assessment.layout import (
@@ -95,6 +94,8 @@ class SphereNearest:
 
     def __call__(self, queries: np.ndarray, keys: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
         """Return the indices and cosines of each query's k nearest keys, nearest first."""
+        from scipy.spatial import KDTree
+
         with stage("search of the nearest places"):
             chords, found = KDTree(keys).query(queries, k=k, workers=-1)
         chords, found = np.reshape(chords, (len(queries), k)), np.reshape(found, (len(queries), k))

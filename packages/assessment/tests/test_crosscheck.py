@@ -8,11 +8,12 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pampa_common.hub import Hub
 from typer.testing import CliRunner
 
 from pampa_assessment import cli, crosscheck, settings
 from pampa_assessment.balanced import BALANCED, balanced_scores, write_balanced
-from pampa_assessment.cli import published
+from pampa_assessment.cli import hub_io
 from pampa_assessment.comparison.headline import held_out_texts, sample_sizes, text_takeaways
 from pampa_assessment.held_out import held_out_scores, write_held_out
 from pampa_assessment.knn import build_sets, parent_cell, run_knn
@@ -254,8 +255,8 @@ def test_the_command_downloads_a_revision_and_fails_on_a_broken_promise(
     release: Path, legend: Legend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked = []
-    monkeypatch.setattr(published, "load_legends", lambda _: {"eunis": legend})
-    monkeypatch.setattr(published.Hub, "snapshot", lambda _, *args, **options: asked.append((args, options)))
+    monkeypatch.setattr(hub_io, "load_legends", lambda _: {"eunis": legend})
+    monkeypatch.setattr(Hub, "snapshot", lambda _, *args, **options: asked.append((args, options)))
     command = ["crosscheck", "--folder", str(release), "--revision", "refs/pr/7"]
     assert CliRunner().invoke(cli.app, command).exit_code == 0
     [((repo, patterns), options)] = asked

@@ -86,10 +86,7 @@ def prepare_corpus(folder: Path) -> int:
     def local(names: list[str], _revision: str) -> nullcontext[list[Path]]:
         return nullcontext([folder / name for name in names])
 
-    with (
-        patch.multiple(prepare, source_files=files, downloaded=local, eunis_legend=lambda _: _legend()),
-        patch.object(hub_io, "downloaded", local),
-    ):
+    with patch.multiple(hub_io, source_files=files, downloaded=local, eunis_legend=lambda _: _legend()):
         prepare._prepare(folder / "root", landuse="no")
     return rows_in(folder / "root" / "order.parquet")
 
@@ -101,7 +98,7 @@ def _legend() -> pl.DataFrame:
 def prepare_translated(folder: Path) -> int:
     """``prepare-translated --task worldcover``, on the local copy of the Corpus that it asks for."""
     translated, matched = folder / "translated", folder / "matched"
-    with patch.object(prepare, "label_wkb", _one_class):
+    with patch.object(worldcover, "label_wkb", _one_class):
         prepare._prepare_translated(folder, settings.DEFAULT_ROUND, "worldcover", translated, matched)
     return min(rows_in(root / "order.parquet") for root in (translated, matched))
 

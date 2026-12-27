@@ -10,75 +10,18 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Annotated
 
-import polars as pl
 import typer
-from pampa_common import parquet, pinned
 from pampa_common.files import save, save_text
-from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, Hub
 from pampa_common.log import counted, say, stage
 
-from pampa_assessment import eunis, settings
-from pampa_assessment.cli.hub_io import (
-    POLYGON_SHAPES,
-    downloaded,
-    eunis_legend,
-    polygon_shapes,
-    read_source,
-    source_files,
-)
+from pampa_assessment import settings
 from pampa_assessment.cli.options import ROUNDS, TASKS, Folder, Root, Round, Workers, choice
-from pampa_assessment.photos import (
-    CAPTIONERS,
-    captions_of,
-    eligible_pool,
-    for_captioner,
-    gold_codes_of,
-    keyed_photos,
-    labelled_head,
-    paired_photos,
-    stored_index,
-    with_captions,
-)
-from pampa_assessment.pool import (
-    NLLB,
-    ONE_POLYGON,
-    ORIGINAL,
-    add_cells,
-    attach_gold,
-    landuse_ids,
-    select_sentences,
-)
-from pampa_assessment.prepare import (
-    DECISION_COLUMNS,
-    LABEL_COLUMNS,
-    SENTENCE_COLUMNS,
-    TRANSLATION_COLUMNS,
-    build_pool,
-    compact_labels,
-    select_part,
-)
-from pampa_assessment.publish import (
-    photo_folder,
-    sentences_folder,
-    worldcover_folder,
-)
-from pampa_assessment.record import RECORD_FILE, write_record
-from pampa_assessment.sampling import matched_order, round_robin
-from pampa_assessment.worldcover import (
-    CORPUS_FOLDER,
-    label_corpus,
-    label_points,
-    label_wkb,
-    tile_corner,
-    tile_keys,
-    tile_url,
-    vrt,
-)
-from pampa_assessment.worldcover import legend_table as worldcover_legend
-from pampa_assessment.worldcover import with_gold as with_worldcover_gold
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    import polars as pl
+    from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
 app = typer.Typer()
 
@@ -98,6 +41,15 @@ def _prepare_worldcover(
     oversample: Workers = 140_000,
     landuse: Annotated[str, choice(settings.LANDUSE_CHOICES)] = "yes",
 ) -> None:
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.hub_io import polygon_shapes
+    from pampa_assessment.pool import add_cells, select_sentences
+    from pampa_assessment.publish import worldcover_folder
+    from pampa_assessment.record import write_record
+    from pampa_assessment.sampling import round_robin
+    from pampa_assessment.worldcover import legend_table as worldcover_legend
+
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as folder:
         pool = _corpus_pool(
@@ -131,6 +83,13 @@ def _corpus_pool(
     Only one part's sentences are ever in memory. ``build`` makes a part's rows from its sentences
     and the ids of those the round gave this decision.
     """
+    import polars as pl
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.hub_io import downloaded, read_source, source_files
+    from pampa_assessment.pool import landuse_ids
+    from pampa_assessment.prepare import SENTENCE_COLUMNS, select_part
+
     files = source_files("data/")
     parts = min(parts, len(files))
     with downloaded([settings.LABELLING_ROUNDS[round_]], settings.SOURCE_DATASET_REVISION) as decisions:
@@ -143,16 +102,25 @@ def _corpus_pool(
 
 def _keep_pool(root: Path, pool: pl.LazyFrame, columns: list[str]) -> int:
     """Write the pool's ``columns`` in the run's root, and return its size."""
+    from pampa_common import parquet
+
     parquet.save(root / "pool.parquet", pool.select(columns))
     return _size(pool)
 
 
 def _size(pool: pl.LazyFrame) -> int:
+    import polars as pl
+
     return int(pool.select(pl.len()).collect().item())
 
 
 def _worldcover_order(head: pl.DataFrame, shapes: pl.LazyFrame, root: Path, workers: int) -> pl.DataFrame:
     """Label the polygons of an ordered head and keep the first sentences with gold."""
+    import polars as pl
+
+    from pampa_assessment.worldcover import label_wkb
+    from pampa_assessment.worldcover import with_gold as with_worldcover_gold
+
     wanted = shapes.filter(pl.col("polygon_id").is_in(head["polygon_id"].unique().implode())).collect()
     head = head.join(wanted, on="polygon_id", how="inner").sort("position")
     labels = label_wkb(head["geometry"].to_list(), _write_worldcover_vrt(root), workers)
@@ -161,6 +129,8 @@ def _worldcover_order(head: pl.DataFrame, shapes: pl.LazyFrame, root: Path, work
 
 def _local(source: Path, pattern: str, columns: list[str]) -> pl.LazyFrame:
     """Scan the given columns of a local copy of the corpus (no Hub reads)."""
+    import polars as pl
+
     return pl.scan_parquet(source / pattern).select(columns)
 
 
@@ -180,6 +150,8 @@ def _prepare_translated(
     so the sentences are read once for both. The matched English sample takes
     the cells of the translated sample, with the same sampler and seed.
     """
+    from pampa_assessment.pool import NLLB, ORIGINAL
+
     run = Translation(source, round_, task, translated, matched, workers, oversample)
     prepare = _eunis_runs if task == "eunis" else _worldcover_runs
     roots = {NLLB: (translated, "translated"), ORIGINAL: (matched, "matched")}
@@ -204,7 +176,7 @@ class Translation:
     oversample: int
 
 
-Runs = tuple[dict[str, pl.LazyFrame], dict[str, pl.DataFrame], pl.DataFrame]
+type Runs = tuple[dict[str, pl.LazyFrame], dict[str, pl.DataFrame], pl.DataFrame]
 
 
 def _local_pools(
@@ -214,6 +186,12 @@ def _local_pools(
 
     ``build`` adds the gold or the cells to a part's land-use sentences.
     """
+    import polars as pl
+    from pampa_common import parquet
+
+    from pampa_assessment.pool import NLLB, ONE_POLYGON, ORIGINAL, landuse_ids, select_sentences
+    from pampa_assessment.prepare import DECISION_COLUMNS, SENTENCE_COLUMNS, TRANSLATION_COLUMNS, select_part
+
     decisions = _local(run.source, settings.LABELLING_ROUNDS[run.labelling_round], DECISION_COLUMNS)
     files = [str(path) for path in run.source.glob("data/*/*/*.parquet")]
     kinds = (NLLB, ORIGINAL)
@@ -232,6 +210,11 @@ def _local_pools(
 
 def _eunis_runs(run: Translation, folder: Path) -> Runs:
     """Return the pools with gold, both orders and the EUNIS legend."""
+    from pampa_assessment.cli.hub_io import eunis_legend
+    from pampa_assessment.pool import NLLB, ORIGINAL, add_cells, attach_gold
+    from pampa_assessment.prepare import LABEL_COLUMNS, compact_labels
+    from pampa_assessment.sampling import matched_order, round_robin
+
     labels = compact_labels(_local(run.source, "polygons/eunis/*.parquet", LABEL_COLUMNS).collect())
     pools = _local_pools(folder, run, lambda rows: add_cells(attach_gold(rows, labels)))
     translated = round_robin(pools[NLLB], settings.SEED, settings.LIMIT)
@@ -242,6 +225,10 @@ def _eunis_runs(run: Translation, folder: Path) -> Runs:
 
 def _worldcover_runs(run: Translation, folder: Path) -> Runs:
     """Return the pools, both orders labelled with WorldCover, and its legend."""
+    from pampa_assessment.pool import NLLB, ORIGINAL, add_cells
+    from pampa_assessment.sampling import matched_order, round_robin
+    from pampa_assessment.worldcover import legend_table as worldcover_legend
+
     pools = _local_pools(folder, run, add_cells)
     shapes = _local(run.source, "polygons/shapes/*.parquet", ["polygon_id", "geometry"])
     head = round_robin(pools[NLLB], settings.SEED, run.oversample)
@@ -259,6 +246,11 @@ def _write_run(
     sentences: str,
 ) -> None:
     """Write one run's order, legend and record."""
+    from pampa_common import parquet
+
+    from pampa_assessment.publish import sentences_folder
+    from pampa_assessment.record import write_record
+
     root.mkdir(parents=True, exist_ok=True)
     parquet.save(root / "order.parquet", order)
     parquet.save(root / "legend.parquet", legend)
@@ -278,6 +270,8 @@ def _write_pool(root: Path, pool: pl.LazyFrame, *, keep: bool) -> None:
 
     A WorldCover pool has gold only in its sample, so only its size is kept.
     """
+    from pampa_assessment.record import RECORD_FILE, write_record
+
     size = _keep_pool(root, pool, POOL_COLUMNS) if keep else _size(pool)
     written = json.loads((root / RECORD_FILE).read_text(encoding="utf-8"))
     write_record(root, {**written, "pool": size})
@@ -296,6 +290,13 @@ def _prepare(
         ),
     ] = settings.DEFAULT_ROUND,
 ) -> None:
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.hub_io import eunis_legend, read_source, source_files
+    from pampa_assessment.prepare import LABEL_COLUMNS, build_pool
+    from pampa_assessment.record import write_record
+    from pampa_assessment.sampling import round_robin
+
     labels = read_source(source_files("polygons/eunis/"), LABEL_COLUMNS)
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as folder:
@@ -312,6 +313,8 @@ def _prepare(
 
 def _write_worldcover_vrt(folder: Path) -> Path:
     """Write the VRT over ESA's public WorldCover tiles into ``folder``."""
+    from pampa_assessment.worldcover import tile_corner, tile_keys, tile_url, vrt
+
     folder.mkdir(parents=True, exist_ok=True)
     raster = folder / "worldcover.vrt"
     save_text(raster, vrt([(*tile_corner(key), tile_url(key)) for key in tile_keys()]))
@@ -322,6 +325,10 @@ def _label_part(
     task: str, part: str, revision: str, out: Path, label: Callable[[pl.DataFrame], pl.DataFrame]
 ) -> None:
     """Write the ``task`` labels of one file of the corpus' polygons, unless ``out`` has them already."""
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.hub_io import read_source
+
     target = out / PurePosixPath(part).name
     if target.is_file():
         say(f"{target.name} done already")
@@ -340,6 +347,8 @@ def _label_corpus_worldcover(
     out: Folder,
     workers: Workers = 64,
 ) -> None:
+    from pampa_assessment.worldcover import label_corpus
+
     def label(shapes: pl.DataFrame) -> pl.DataFrame:
         raster = out / "worldcover.vrt"
         if not raster.is_file():
@@ -352,6 +361,10 @@ def _label_corpus_worldcover(
 def _eunis_map(folder: Path) -> Path:
     """The pinned EUNIS wall-to-wall map in ``folder``, downloaded from Zenodo once."""
     import zipfile
+
+    from pampa_common import pinned
+
+    from pampa_assessment import eunis
 
     raster = folder / eunis.MAP_MEMBER
     if not raster.is_file():
@@ -369,17 +382,19 @@ def _label_corpus_eunis(
     out: Folder,
     workers: Workers = 8,
 ) -> None:
+    from pampa_assessment import eunis
+    from pampa_assessment.cli.hub_io import eunis_legend
+
     def label(shapes: pl.DataFrame) -> pl.DataFrame:
         return eunis.label_corpus(shapes, _eunis_map(out), eunis.names(eunis_legend(out)), workers)
 
     _label_part("eunis", part, revision, out, label)
 
 
-LABEL_FOLDERS = {"eunis": eunis.CORPUS_FOLDER, "worldcover": CORPUS_FOLDER}
-
-
 def _check_parts(folder: str, parts: list[Path], shapes: list[str]) -> None:
     """Raise ``typer.BadParameter`` unless ``parts`` are named as the files of ``shapes``, one for one."""
+    from pampa_assessment.cli.hub_io import POLYGON_SHAPES
+
     names = [path.name for path in parts]
     if names != sorted(PurePosixPath(path).name for path in shapes):
         raise typer.BadParameter(
@@ -394,6 +409,8 @@ def label_operations(
 
     They are picked from ``held``, all the corpus holds: the Hub refuses to list a folder not there yet.
     """
+    from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
+
     _check_parts(folder, parts, shapes)
     adds = {f"{folder}/{path.name}": path for path in parts}
     stale = sorted(path for path in {*held} - {*adds} if path.startswith(f"{folder}/"))
@@ -405,6 +422,10 @@ def label_operations(
 
 def _shape_files(revision: str) -> dict[str, str | None]:
     """The SHA-256 of each file of the corpus' polygons, by path."""
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.cli.hub_io import POLYGON_SHAPES
+
     tree = Hub().list_repo_tree(settings.SOURCE_DATASET, path_in_repo=POLYGON_SHAPES, revision=revision)
     return {item.path: getattr(getattr(item, "lfs", None), "sha256", None) for item in tree}
 
@@ -418,8 +439,14 @@ def _publish_corpus_labels(
         int | None, typer.Option(help="Add to this corpus pull request (its number) instead of opening one")
     ] = None,
 ) -> None:
+    from pampa_common.hub import Hub
+
+    from pampa_assessment import eunis
+    from pampa_assessment.cli.hub_io import POLYGON_SHAPES
+    from pampa_assessment.worldcover import CORPUS_FOLDER
+
     # The commit starts from the head, once its polygons are checked to be those the labels were read from.
-    folder = LABEL_FOLDERS[labels]
+    folder = {"eunis": eunis.CORPUS_FOLDER, "worldcover": CORPUS_FOLDER}[labels]
     ref = f"refs/pr/{pr}" if pr else None
     head = Hub().revision(settings.SOURCE_DATASET, ref)
     shapes = _shape_files(revision)
@@ -442,6 +469,19 @@ def _publish_corpus_labels(
 def _prepare_photos_worldcover(
     compact: Folder, index: Folder, out: Folder, workers: Workers = 16, oversample: Workers = 130_000
 ) -> None:
+    from pampa_common import parquet
+
+    from pampa_assessment.photos import (
+        captions_of,
+        keyed_photos,
+        labelled_head,
+        paired_photos,
+        stored_index,
+        with_captions,
+    )
+    from pampa_assessment.sampling import round_robin
+    from pampa_assessment.worldcover import label_points
+
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
     head = round_robin(keyed_photos(photos), settings.SEED, oversample)
@@ -457,6 +497,18 @@ def _prepare_photos_worldcover(
 
 @app.command("prepare-photos", help="Build the photo pool and order")
 def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder) -> None:
+    from pampa_common import parquet
+
+    from pampa_assessment.photos import (
+        captions_of,
+        eligible_pool,
+        gold_codes_of,
+        paired_photos,
+        stored_index,
+        with_captions,
+    )
+    from pampa_assessment.sampling import round_robin
+
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
     with stage("habitat of each photo"):
@@ -473,11 +525,19 @@ def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder)
 def _photo_root(
     prepared: Folder,
     root: Root,
-    captioner: Annotated[str, choice(tuple(sorted(CAPTIONERS)))],
+    captioner: Annotated[str, choice(tuple(sorted(settings.CAPTIONERS)))],
     legend: Annotated[Path | None, typer.Option()] = None,
     task: Annotated[str, choice(TASKS)] = "eunis",
     revision: Annotated[str, typer.Option()] = settings.PHOTO_DATASET_REVISION,
 ) -> None:
+    import polars as pl
+    from pampa_common import parquet
+
+    from pampa_assessment.photos import for_captioner
+    from pampa_assessment.publish import photo_folder
+    from pampa_assessment.record import write_record
+    from pampa_assessment.worldcover import legend_table as worldcover_legend
+
     if task == "eunis" and legend is None:
         raise typer.BadParameter("the EUNIS task needs --legend")
     root.mkdir(parents=True, exist_ok=True)

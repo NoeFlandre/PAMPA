@@ -13,10 +13,9 @@ from pools import root_of, roots
 from pampa_assessment import settings
 from pampa_assessment.cli.published import HELD_OUT_INPUTS
 from pampa_assessment.comparison.figures import TEXTS_FIGURE
-from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP, SUMMARY
+from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP, ROOT_POOLS, SUMMARY
 from pampa_assessment.publish import HERO
 from pampa_assessment.root_card import RESULTS as RESULTS_TABLE
-from pampa_assessment.root_card import ROOT_POOLS
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping

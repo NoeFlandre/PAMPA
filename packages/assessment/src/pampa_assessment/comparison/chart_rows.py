@@ -16,7 +16,7 @@ from pampa_assessment.card import EVALS
 from pampa_assessment.comparison.headline import knn_level_one, location_row
 from pampa_assessment.comparison.pools import by_landuse, compared_row, originals, paired_row
 from pampa_assessment.knn import KnnRow
-from pampa_assessment.photos import CAPTIONERS
+from pampa_assessment.settings import CAPTIONERS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

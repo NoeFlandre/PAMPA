@@ -24,7 +24,8 @@ from rasterio.windows import Window
 from rehearsal.inside import standins
 
 from pampa_assessment import embedding, eunis, settings, worldcover
-from pampa_assessment.photos import CAPTIONERS, caption_folder
+from pampa_assessment.photos import caption_folder
+from pampa_assessment.settings import CAPTIONERS
 from tests.conftest import LEGEND_ROWS
 
 if TYPE_CHECKING:

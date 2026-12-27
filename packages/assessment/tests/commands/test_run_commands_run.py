@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Any
 
 import polars as pl
 import pytest
+from pampa_common.dispatch import grid
 from pampa_common.dispatch.grid import GridError
 from pampa_common.dispatch.launcher import HAND_OVER
 from pampa_common.dispatch.relay import STATE_DIR
 from pools import root_of
 
 from pampa_assessment import settings
-from pampa_assessment.cli import answering
 from pampa_assessment.layout import LLM_METRICS, LLM_PREDICTIONS
 
 if TYPE_CHECKING:
@@ -76,7 +76,7 @@ class Sites:
 def sites(root, monkeypatch):
     """`Sites` in place of ssh and rsync."""
     made = Sites(root)
-    monkeypatch.setattr(answering, "Grid", lambda: made)
+    monkeypatch.setattr(grid, "Grid", lambda: made)
     return made
 
 

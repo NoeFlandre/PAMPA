@@ -16,18 +16,13 @@ import polars as pl
 from pampa_assessment.labelling import point_codes
 from pampa_assessment.pool import add_cells
 from pampa_assessment.sampling import own_texts
+from pampa_assessment.settings import CAPTIONERS
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 BUDGET_CUT = "length"
 PHOTO = ["platform", "photo_id"]  # what names a photo in every table
-# Captioner key -> (name on the card, model repository). The photo dataset keeps each
-# model's captions under ``captions/<model name>/`` and writes the model in every row.
-CAPTIONERS = {
-    "gemma4": ("Gemma 4 E4B-it", "google/gemma-4-E4B-it"),
-    "lfm3_vl": ("LFM3-VL-2B", "LiquidAI/LFM3-VL-2B"),
-}
 
 
 def caption_folder(captioner: str) -> str:

@@ -116,7 +116,7 @@ extend-exclude = [
 "tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG", "PLC0415"]
 # Optional extras (`labelling`, the GPU libraries) and heavy plotting are imported where they are used, so the base
 # install runs.
-"src/pampa_assessment/{embedding,engine,eunis,labelling,search,worldcover,worldmap}.py" = ["PLC0415"]
+"src/pampa_assessment/{embedding,engine,eunis,labelling,location,root_card,search,worldcover,worldmap}.py" = ["PLC0415"]
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 # Typer reads the options, and their types, from the signature at run time; each command imports its step when it
 # runs.

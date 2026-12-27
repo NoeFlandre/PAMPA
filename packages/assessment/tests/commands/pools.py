@@ -8,9 +8,9 @@ import world
 from pampa_common.dispatch.worksite import WorkSite
 
 from pampa_assessment import settings
-from pampa_assessment.photos import CAPTIONERS
+from pampa_assessment.layout import ROOT_POOLS
 from pampa_assessment.record import RunRecord
-from pampa_assessment.root_card import ROOT_POOLS
+from pampa_assessment.settings import CAPTIONERS
 from pampa_assessment.worker import item_name
 
 if TYPE_CHECKING:

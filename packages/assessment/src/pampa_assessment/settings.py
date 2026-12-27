@@ -39,6 +39,12 @@ PHOTO_DATASET = "NoeFlandre/PAMPA-Photos"
 PHOTO_DATASET_REVISION = Revision("f5e6790298c97426c132489d1e5489139421cbc9")
 # The short revision the published photo results were computed at (gone, same captions).
 PHOTO_RESULTS_REVISION = "67fb36d"
+# Captioner key -> (name on the card, model repository). The photo dataset keeps each
+# model's captions under ``captions/<model name>/`` and writes the model in every row.
+CAPTIONERS = {
+    "gemma4": ("Gemma 4 E4B-it", "google/gemma-4-E4B-it"),
+    "lfm3_vl": ("LFM3-VL-2B", "LiquidAI/LFM3-VL-2B"),
+}
 
 
 MODEL_ID = "Qwen/Qwen3.5-9B"

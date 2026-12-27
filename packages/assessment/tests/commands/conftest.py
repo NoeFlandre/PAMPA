@@ -12,8 +12,8 @@ import world
 from pampa_common import worldmap
 from rehearsal.in_process import gpu_libraries, hugging_face, runner, serve, stand_in, web
 
-from pampa_assessment import settings, worldcover
-from pampa_assessment.cli import answering, app, prepare, runs
+from pampa_assessment import publish, settings, worldcover
+from pampa_assessment.cli import answering, app
 from pampa_assessment.comparison.figures import BY_K_FIGURE, HELD_OUT_FIGURE, TEXTS_FIGURE
 from pampa_assessment.publish import HERO
 
@@ -58,7 +58,7 @@ def set_up(hub, pages, tile, monkeypatch) -> None:
     pages.update(world.tile_pages())
     monkeypatch.setattr(worldcover, "TILES_SHA256", world.tiles_sha256())
     world.worldcover_tile(tile)
-    monkeypatch.setattr(prepare, "tile_url", lambda _key: str(tile))
+    monkeypatch.setattr(worldcover, "tile_url", lambda _key: str(tile))
     size_run(monkeypatch)
 
 
@@ -66,7 +66,9 @@ def size_run(monkeypatch) -> None:
     """The settings of a run of a few texts, scored after 50 and after all."""
     monkeypatch.setattr(settings, "ITEM_SIZE", 20)
     monkeypatch.setattr(settings, "LIMIT", world.LIMIT)
-    monkeypatch.setattr(runs, "finalize", partial(runs.finalize, prefixes=(world.LIMIT // 2, world.LIMIT)))
+    monkeypatch.setattr(
+        publish, "finalize", partial(publish.finalize, prefixes=(world.LIMIT // 2, world.LIMIT))
+    )
     monkeypatch.setattr(answering, "IDLE_MINUTES", 0)
 
 
