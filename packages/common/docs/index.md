@@ -21,6 +21,6 @@ written once. The [reference](reference.md) documents every function.
 | `world`, `worldmap`, `cells`, `vectors` | the look and the geometry of the maps, the H3 cell of each row, averages of more vectors than the memory holds | `maps` |
 | `card_check`, `crosscheck`, `steps`, `next_steps` | check a dataset, and say what a new version needs | `tools` |
 | `links`, `examples`, `pages`, `inputs`, `page_flaws`, `versions` | check what comes from outside, and the links and examples of the pages | `tools`, `examples` |
-| `columns`, `doc_names`, `option_names`, `crap`, `mutation`, `limits`, `made_up`, `watch` | check the code and the docs | `tools` for `crap` and `mutation` |
+| `columns`, `doc_names`, `doc_length`, `option_names`, `crap`, `mutation`, `limits`, `made_up`, `watch` | check the code and the docs | `tools` for `crap` and `mutation` |
 
 [Development](development.md) says which command runs each check.

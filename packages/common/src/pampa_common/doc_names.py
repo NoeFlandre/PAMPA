@@ -207,7 +207,7 @@ def main() -> int:
     """Check every page of the files listed on standard input; the exit status."""
     listed = list(map(Path, sys.stdin.read().splitlines()))
     known = known_in(listed)
-    pages = list(filter(_is_page, listed))
+    pages = list(filter(is_page, listed))
     problems = [
         problem for path in pages for problem in check(str(path), path.read_text(encoding="utf-8"), known)
     ]
@@ -215,7 +215,8 @@ def main() -> int:
     return int(bool(problems))
 
 
-def _is_page(path: Path) -> bool:
+def is_page(path: Path) -> bool:
+    """Whether ``path`` is a page of the documentation written by hand."""
     return path.suffix == ".md" and not NOT_READ.search(str(path)) and not path.is_symlink()
 
 

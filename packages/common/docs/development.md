@@ -27,6 +27,7 @@ line says otherwise. How to set up and send a change: [CONTRIBUTING.md](https://
 | Workflows, scripts, locks | `make workflows` | an invalid or too powerful GitHub workflow, a shell script that ShellCheck refuses, two locks with different versions of a library, an outside input missing from `inputs.csv`, a step of `steps.toml` that does not exist, Hub code outside `pampa_common.hub` |
 | Rules from past bugs | `make rules` | code that a rule of [`.github/rules/`](https://github.com/NoeFlandre/PAMPA/tree/main/.github/rules) refuses |
 | Names in the docs | `make doc-names` | a page that names a command, option, file or `make` target that does not exist |
+| Length of the docs | `make doc-length` | a page of more than 1,500 words that does not say why |
 | Names of the options | `make option-names` | an option whose name is not in the list of `pampa_common.option_names`, or an old name that no longer works |
 | Columns | `make columns` | a column that no `tables.py` describes, that its file does not make and that `pyproject.toml` does not list |
 | JavaScript | `make javascript` | format, lint and types, with [Biome](https://biomejs.dev) and TypeScript |
@@ -60,6 +61,8 @@ They need the network or a lot of time, so they do not run on every pull request
   that version with the reason.
 - **A name is gone from the code but a page tells its history.** List it in the page:
   `<!-- allowed names: old-name, old_file.py -->`.
+- **A page is too long.** Remove what is said elsewhere or finished, or split it. If neither helps, say why in the page:
+  `<!-- long page: the reason -->`.
 - **A mutant survives.** `uv run mutmut results` names it. Add the test that catches it. One that changes nothing gets
   `# pragma: no mutate (<reason>)`. The floor only goes up.
 - **A rule is in the way.** See [its page](https://github.com/NoeFlandre/PAMPA/tree/main/.github/rules).
