@@ -1,7 +1,8 @@
 # Figures
 
 Every figure of the PAMPA report, with the code that draws it: vector diagrams of the pipelines and of the
-assessment, and the charts and maps, drawn by the packages from pinned releases of the datasets.
+assessment, and the charts and maps, drawn by the packages. All of them read the releases of the datasets that
+`releases.csv` names.
 
 ## The report's figures
 
@@ -23,7 +24,7 @@ assessment, and the charts and maps, drawn by the packages from pinned releases 
 | `assessment_heldout_knn.pdf` | `assessment/assessment_heldout_knn.pdf` | `node render.mjs assessment` |
 | `evals_heldout_regions.pdf` | `preprint/evals_heldout_regions.pdf` | `preprint/assessment.py` |
 | `assessment_fair_pairs.pdf` | `assessment/assessment_fair_pairs.pdf` | `node render.mjs assessment` |
-| `evals_knn_llm.pdf` | `knn-by-k/figure.pdf` | `knn-by-k/build.py` |
+| `evals_knn_llm.pdf` | `preprint/evals_knn_llm.pdf` | `preprint/assessment.py` |
 | `evals_landuse_translation.pdf` | `preprint/evals_landuse_translation.pdf` | `preprint/assessment.py` |
 | `histogram_captioner_agreement.pdf` | `preprint/histogram_captioner_agreement.pdf` | `preprint/photos.py` |
 | `mosaic_wikimedia.jpg` | not committed, see below | `preprint/photos.py` |
@@ -34,25 +35,52 @@ to draw it again.*
 
 The captioning appendix (`caption-example/`) is LaTeX, not a figure, and is described at the end.
 
+## When the data changes
+
+1. Set the new tag and commit in `releases.csv`.
+2. Read the numbers of the diagrams again, then draw them:
+   ```bash
+   cd figures
+   uv run --project ../packages/assessment --with ../packages/photos python read_data.py   # 2 minutes
+   npm ci && npm run render
+   ```
+3. Run the script of `preprint/` that reads the dataset (see [Charts and maps](#charts-and-maps)), and
+   `caption-example/build.py` for the Photos.
+4. Look at each figure that changed. The report holds copies of them.
+
+`make figures` at the root checks this on every pull request, without the Hub. It fails when:
+
+- a diagram is not what its code and `numbers.json` draw,
+- `numbers.json`, `teaser/data.json`, a chart or the appendix comes from another release than `releases.csv`,
+- a setting on a diagram (the photos per cell, the 10% threshold, the size of the sample...) is not the one the
+  packages apply,
+- a chart is not the file its script drew (`preprint/drawn.json` holds the SHA-256 of each).
+
+Every night, `releases.py` also fails when a dataset has a newer release than `releases.csv`.
+
+The checks do not draw the charts, which needs tens of GB. After a change to the drawing code of a package, run
+its script again.
+
 ## Diagrams
 
 Flat vector diagrams in the pampas green palette with thin strokes, set in the
 [Fira Sans](https://fonts.google.com/specimen/Fira+Sans) font (SIL Open Font License), rendered to PDF and SVG
 (vector, font embedded). All are 454 pt wide.
 
-| folder | shows | design |
-|---|---|---|
-| `corpus-pipeline/` | an OpenStreetMap polygon, its websites, Wikipedia / Wikivoyage articles and description tags, their languages, the sentences with their two relevance labels and English translation, and an embedding for the relevant ones | `D_example` |
-| `photos-pipeline/` | photos from eight platforms, capped at 1,000 per platform in each H3 cell, then a SigLIP2 embedding and landscape score, and a Gemma and an LFM caption, each embedded by Harrier | `E_final` |
-| `ground-truth/` | a sentence takes every class covering at least 10% of its polygon; a photo takes the class of the pixel under it | `B_two_panels` |
-| `assessment/` | four figures: the nearest-neighbour vote, round-robin sampling over H3 cells, the held-out regions and where each method takes its neighbours, and the fair pairs of text groups | see `FINAL` |
-| `teaser/` | one real place: its OpenStreetMap polygon, a German Wikipedia sentence with its English translation and both relevance labels, a photo taken inside the polygon with its Gemma and LFM captions, and the EUNIS / WorldCover labels of the polygon and of the photo's pixel | `A_map_left` |
+| folder | shows |
+|---|---|
+| `corpus-pipeline/` | an OpenStreetMap polygon, its websites, Wikipedia / Wikivoyage articles and description tags, their languages, the sentences with their two relevance labels and English translation, and an embedding for the relevant ones |
+| `photos-pipeline/` | photos from eight platforms, capped at 1,000 per platform in each H3 cell, then a SigLIP2 embedding and landscape score, and a Gemma and an LFM caption, each embedded by Harrier |
+| `ground-truth/` | a sentence takes every class covering at least 10% of its polygon; a photo takes the class of the pixel under it |
+| `assessment/` | four figures: the nearest-neighbour vote, round-robin sampling over H3 cells, the held-out regions and where each method takes its neighbours, and the fair pairs of text groups |
+| `teaser/` | one real place: its OpenStreetMap polygon, a German Wikipedia sentence with its English translation and both relevance labels, a photo taken inside the polygon with its Gemma and LFM captions, and the EUNIS / WorldCover labels of the polygon and of the photo's pixel |
 
-*Table: one row per folder, what it shows, and the design in its `design.js` that `figure.*` is drawn from.*
+*Table: one row per folder and what it shows.*
 
-Each folder holds `design.js`, with every design tried as a function of `DESIGNS` and `FINAL` naming the one
-used, and the rendered `figure.pdf` and `figure.svg`. In `assessment/`, `FINAL` maps each of its four files
-to its design. `lib.js` holds the shared palette, shapes, text and icon helpers. The numbers on the figures are written in `design.js`: change them there when the data changes.
+Each folder holds `design.js`, whose `FIGURES` maps each file name to the function that draws it, and the
+rendered PDF and SVG. `lib.js` holds the shared palette, shapes, text and icon helpers. `read_data.py` writes the
+numbers the diagrams show: `numbers.json` (counts of the releases, and settings read from the packages' code) and
+`teaser/data.json`. The small examples drawn (the five neighbours, the class mixes, the cells) are made up.
 
 ## Rebuild
 
@@ -61,11 +89,13 @@ Needs Node 18+ and Google Chrome (`CHROME=/path/to/chrome` if it is not at `/usr
 ```bash
 cd figures
 npm ci
-npm run render                             # every diagram, as PDF and SVG
-node render.mjs photos-pipeline --all      # every design of one figure, into photos-pipeline/out/
+npm run render                     # every diagram, as PDF and SVG
+node render.mjs photos-pipeline    # the diagrams of one folder
+npm run check                      # draws nothing, fails when a committed diagram is out of date
 ```
 
-A rebuild draws the same shapes. Only the PDF dates change.
+A rebuild draws the same shapes. Only the PDF dates change. The title of each PDF is the SHA-256 of the SVG drawn
+with it, which is how the check sees a PDF left behind.
 
 ## Charts and maps
 
@@ -77,20 +107,19 @@ cells are pixels at 200 dpi, about 370 dpi at the width of a printed page.
 
 | script | package | reads | figures |
 |---|---|---|---|
-| `corpus.py` | `corpus` | PAMPA-Corpus v5.2 (`2b84dee`): `data/`, `labels/lfm25/decisions.parquet`, `polygons/shapes/`, `benchmarks/` | maps of all and of land-use sentences, languages, areas, both Pareto charts |
-| `photos.py` | `photos` | PAMPA-Photos v4.1.3 (`2103c40`): `captions/`, `index/`, `caption_embeddings/`, the Wikimedia mosaic | captioned photos map, caption agreement histogram, mosaic |
-| `assessment.py` | `assessment` | PAMPA-Assessment v2.2 (`f5cac72`): the score and split files | land-use and translation chart, held-out regions |
+| `corpus.py` | `corpus` | PAMPA-Corpus: `data/`, `labels/lfm25/decisions.parquet`, `polygons/shapes/`, `benchmarks/` | maps of all and of land-use sentences, languages, areas, both Pareto charts |
+| `photos.py` | `photos` | PAMPA-Photos: `captions/`, `index/`, `caption_embeddings/`, the Wikimedia mosaic | captioned photos map, caption agreement histogram, mosaic |
+| `assessment.py` | `assessment` | PAMPA-Assessment: the score and split files | land-use and translation chart, held-out regions, k chart |
 | `extracts.py` | `corpus` | per-cell counts of the Geofabrik extracts, from `pampa-corpus geofabrik-count` | extracts map |
 
-*Table: the scripts of `preprint/`, the package environment each runs in, the pinned release it reads, and what
-it draws.*
+*Table: the scripts of `preprint/`, the package environment each runs in, the dataset it reads, and what it draws.*
 
 ```bash
 cd figures/preprint
 uv run --project ../../packages/corpus python corpus.py          # about 17 GB, 3 minutes
 uv run --project ../../packages/photos python photos.py          # about 36 GB, 10 minutes
 uv run --project ../../packages/assessment python assessment.py  # a few MB, 1 minute
-uv run --project ../../packages/corpus --with pytest pytest test_preprint.py
+uv run --project ../../packages/corpus --with pytest pytest
 ```
 
 Each script downloads what it reads once, into a temporary folder it removes at the end. The times are those of a
@@ -109,14 +138,14 @@ again as vectors. `extracts.py` draws it in full from a new count.
 
 `mosaic_wikimedia.jpg` is not committed: it is a grid of Wikimedia Commons photos, each under its own licence,
 which the PAMPA-Photos dataset stores with the photo (`license`). It is published on the PAMPA-Photos card
-(`assets/mosaics/wikimedia.jpg`). `photos.py` downloads it at v4.1.3 and saves it again as a lighter JPEG
+(`assets/mosaics/wikimedia.jpg`). `photos.py` downloads it and saves it again as a lighter JPEG
 (quality 85, progressive), the report's copy byte for byte.
 
 ## The captioning appendix
 
 `caption-example/build.py` writes `caption-example/appendix.tex`, the LaTeX of the report's captioning appendix:
 the caption prompt (read from `packages/photos/src/pampa_photos/prompts/caption-v2.md`) and the teaser photo with
-its Gemma and LFM captions in full (read from PAMPA-Photos at a pinned revision). It needs the `promptbox`
+its Gemma and LFM captions in full (read from PAMPA-Photos). It needs the `promptbox`
 tcolorbox of the report, and the teaser photo as `assets/caption_example_photo.jpg`.
 
 ```bash
@@ -125,30 +154,18 @@ uv run --script build.py                                  # rewrites appendix.te
 uv run --with pytest --with duckdb pytest test_build.py   # tests, no Hub access
 ```
 
-## The k chart
-
-`knn-by-k/build.py` draws the k chart of the report: level-1 micro and macro F1 of each eval's best pool against
-the number of neighbours k, the same chart as `assets/results/by_k.png` on the Assessment card (`by_k_chart` in
-`packages/assessment`). It reads the score files of PAMPA-Assessment at a pinned revision and writes
-`knn-by-k/figure.pdf` (vector, Inter embedded as Type 3) and `knn-by-k/figure.png`.
-
-```bash
-cd figures/knn-by-k
-uv run --project ../../packages/assessment python build.py
-```
-
 ## The teaser example
 
-Every value on `teaser/` was read from the published datasets with DuckDB over `hf://` (2026-12-12):
+`read_data.py` reads the values of `teaser/` from the published datasets into `teaser/data.json`:
 
 | element | source |
 |---|---|
-| polygon, shape, area | [PAMPA-Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) v4.0 `polygons/shapes`, `way/330756627` (Naturschutzgebiet Süderlügumer Binnendünen, 405,121 m²) |
-| polygon labels | Corpus v4.0 `polygons/eunis` (S42 Dry heath, 83.7%) and `polygons/worldcover` (Grassland, 90.0%) |
-| sentence, translation | Corpus v4.0 `data/wikipedia/deu_Latn`, id `cf031fdc568c1f4075af86b5f7ecba4d` ([de.wikipedia oldid 267741215](https://de.wikipedia.org/w/index.php?oldid=267741215)), NLLB-200 translation as stored |
-| relevance labels | Corpus v4.0 `labels/lfm25` and `labels/gemma4`: both `yes` |
-| photo, captions | [PAMPA-Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) v3.0, `wikimedia/05da6bea8a9e743a` (54.8722 N, 8.92917 E, inside the polygon, no quality flag set); caption excerpts quoted verbatim from `captions/gemma4` and `captions/lfm3_vl` |
-| photo pixel labels | [PAMPA-Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) v1.3 photo ground truth: S42 and GRASSLAND |
+| polygon, shape, area | [PAMPA-Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) `polygons/shapes`, `way/330756627` (Naturschutzgebiet Süderlügumer Binnendünen, 405,121 m²) |
+| polygon labels | Corpus `polygons/eunis` (S42 Dry heath, 83.7%) and `polygons/worldcover` (Grassland, 90.0%) |
+| sentence, translation | Corpus `data/wikipedia/deu_Latn`, id `cf031fdc568c1f4075af86b5f7ecba4d` ([de.wikipedia oldid 267741215](https://de.wikipedia.org/w/index.php?oldid=267741215)), NLLB-200 translation as stored |
+| relevance labels | Corpus `labels/lfm25` and `labels/gemma4`: both `yes`, written in `design.js` |
+| photo, captions | [PAMPA-Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) `wikimedia/05da6bea8a9e743a` (54.8722 N, 8.92917 E, inside the polygon, no quality flag set); caption excerpts quoted verbatim from `captions/gemma4` and `captions/lfm3_vl` |
+| photo pixel labels | [PAMPA-Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) photo ground truth: S42 and GRASSLAND |
 
 *Table: where each element of the teaser comes from.*
 

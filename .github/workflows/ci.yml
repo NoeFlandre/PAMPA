@@ -173,13 +173,16 @@ jobs:
           version: "0.11.32"
           enable-cache: true
           cache-dependency-glob: |
+            packages/assessment/uv.lock
             packages/common/uv.lock
             packages/corpus/uv.lock
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: packages/common/tools/hero/package-lock.json
+          cache-dependency-path: |
+            figures/package-lock.json
+            packages/common/tools/hero/package-lock.json
       - run: make workflows
       - name: The docs name only what exists
         if: ${{ !cancelled() }}

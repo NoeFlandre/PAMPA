@@ -45,10 +45,12 @@ engines:  ## The captioning, embedding and labelling code on tiny models, withou
 inputs:  ## Each model, map and file that PAMPA reads from outside (inputs.csv) is still online and unchanged (needs the network)
 	cd packages/common && uv run python -m pampa_common.inputs ../.. --online
 
-figures:  ## The report's figure scripts: lint, format and their tests, in the Corpus environment they run in
+figures:  ## The report's figures: lint and tests of their scripts, and every committed figure is up to date (needs Node and Chrome)
 	cd packages/common && uv run ruff check ../../figures && uv run ruff format --check ../../figures
+	cd figures && uv run --project ../packages/assessment --with ../packages/photos --with pytest pytest -q -p no:cacheprovider test_figures.py
 	cd figures/preprint && uv run --project ../../packages/corpus --with pytest pytest -q -p no:cacheprovider
 	cd figures/caption-example && uv run --project ../../packages/corpus --with pytest pytest -q -p no:cacheprovider
+	cd figures && npm ci --silent && npm test --silent && npm run check --silent
 
 docs:  ## The documentation site: docs/ (the landing page and its assets), and each package's docs under site/<package>/
 	rm -rf site && mkdir site && cp -R docs/. site/

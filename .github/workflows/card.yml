@@ -1,6 +1,7 @@
 # Every night, check that each dataset card on the Hub still matches its dataset's files: each config finds
 # files, each column a field table documents exists, and its headings and table columns match the frozen
-# skeleton (pampa_common.card_check). It reads one Parquet footer per table.
+# skeleton (pampa_common.card_check). It reads one Parquet footer per table. Also check that the report's figures
+# read the newest release of each dataset (figures/releases.py).
 name: Card
 
 on:
@@ -34,5 +35,23 @@ jobs:
           cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
       - run: uv sync --locked
       - run: make card
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
+
+  figures:
+    name: figures read the newest releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/corpus/uv.lock
+      - run: uv run --project ../packages/corpus python releases.py
+        working-directory: figures
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
