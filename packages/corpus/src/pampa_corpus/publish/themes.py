@@ -35,7 +35,6 @@ LANDUSE = card.Corpus(
     unit="sentences",
     selection="distinct `text` of the sentences LFM2.5 labelled relevant",
     min_texts=20,
-    placement="in the H3 cell of its location",
     coverage=" It also holds the sentences that Gemma labelled relevant where LFM2.5 has no answer.",
 )
 # The relevant sentences in English, original and translated, pooled. Original English vectors are LANDUSE's

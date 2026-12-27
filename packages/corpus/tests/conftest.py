@@ -18,7 +18,6 @@ LABELS = Agreement(
     lfm_yes=31_777_817,
     gemma_yes=36_187_145,
     lfm_failed=3_619_673,
-    lfm_unlabelled=1_944_885,
     gemma_failed=181,
     both_decided=96_267_323,
     agree=81_173_363,

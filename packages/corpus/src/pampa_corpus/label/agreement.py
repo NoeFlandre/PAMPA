@@ -27,7 +27,6 @@ class Agreement:
     lfm_yes: int
     gemma_yes: int
     lfm_failed: int
-    lfm_unlabelled: int  # failed without a reason: never labelled by the round
     gemma_failed: int
     both_decided: int
     agree: int
@@ -44,7 +43,7 @@ class Agreement:
 
 
 def agreement(lfm: pl.LazyFrame, gemma: pl.LazyFrame, parts: int = PARTS) -> Agreement:
-    """The counts of the two rounds' decisions (``id``, ``decision``, ``failure``), joined on ``id``.
+    """The counts of the two rounds' decisions (``id``, ``decision``), joined on ``id``.
 
     The ids are split into ``parts`` by hash, and each part joined on its own.
     """
@@ -56,7 +55,7 @@ def _counts(lfm: pl.LazyFrame, gemma: pl.LazyFrame, part: pl.Expr) -> dict[str, 
     """The counts of the sentences whose id is in ``part``."""
     both = (
         lfm.filter(part)
-        .select("id", lfm="decision", lfm_failure="failure")
+        .select("id", lfm="decision")
         .join(gemma.filter(part).select("id", gemma="decision"), on="id", how="full", coalesce=True)
     )
     lfm_decided, gemma_decided = pl.col("lfm").is_in(DECIDED), pl.col("gemma").is_in(DECIDED)
@@ -65,7 +64,6 @@ def _counts(lfm: pl.LazyFrame, gemma: pl.LazyFrame, part: pl.Expr) -> dict[str, 
         lfm_yes=(pl.col("lfm") == "yes").sum(),
         gemma_yes=(pl.col("gemma") == "yes").sum(),
         lfm_failed=(pl.col("lfm") == "failed").sum(),
-        lfm_unlabelled=((pl.col("lfm") == "failed") & pl.col("lfm_failure").is_null()).sum(),
         gemma_failed=(pl.col("gemma") == "failed").sum(),
         both_decided=(lfm_decided & gemma_decided).sum(),
         agree=(lfm_decided & gemma_decided & (pl.col("lfm") == pl.col("gemma"))).sum(),

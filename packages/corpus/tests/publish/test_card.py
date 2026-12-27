@@ -203,7 +203,6 @@ _LANDUSE = card.Corpus(
     unit="sentences",
     selection="distinct sentences",
     min_texts=50,
-    placement="at its location",
 )
 
 
@@ -639,3 +638,15 @@ def test_card_body_has_no_semicolon():
     """Plain English, short sentences: no semicolon anywhere in the full card (Noé, 2026-12-13)."""
     body = card.render(_full()).split("---", 2)[2]
     assert ";" not in body
+
+
+def test_the_method_steps_skip_a_part_that_is_empty_or_absent():
+    first, second, third = card.METHOD_PARTS
+    assert card._method_steps({first: "one", second: "", third: "three"}) == "one\nthree"
+    assert card._method_steps({second: "two"}) == "two"
+
+
+def test_a_long_path_keeps_one_space_before_its_description():
+    column = card._FILES_COLUMN
+    assert card._files_cell("a" * (column - 1)) == "a" * (column - 1) + " "
+    assert card._files_cell("a" * column) == "a" * column + " "
