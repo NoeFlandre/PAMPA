@@ -161,7 +161,7 @@ def shown_photos(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
 def _open_stored(index: pl.DataFrame, source: str) -> pl.DataFrame:
     """(platform, photo_id) of the stored, openly licensed photos of `source` in an index part."""
     stored = index.filter((pl.col("platform") == source) & (pl.col("status") == "ok"))
-    shared = [raw for raw in stored["license"].unique().to_list() if attribution.is_open(raw)]
+    shared = [raw for raw in stored["license"].unique().sort().to_list() if attribution.is_open(raw)]
     return stored.filter(pl.col("license").is_in(shared)).select(["platform", "photo_id"])
 
 

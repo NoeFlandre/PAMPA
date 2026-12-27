@@ -120,7 +120,7 @@ def _open(index: pl.DataFrame) -> pl.DataFrame:
 def _licensed(rows: pl.DataFrame) -> pl.DataFrame:
     """The rows with an open license, with its name and link (the others are dropped)."""
     licenses = {
-        raw: lic for raw in rows["license"].unique().to_list() if (lic := attribution.license_of(raw))
+        raw: lic for raw in rows["license"].unique().sort().to_list() if (lic := attribution.license_of(raw))
     }
     return rows.filter(pl.col("license").is_in(list(licenses))).with_columns(
         license_name=pl.col("license").replace_strict({raw: lic.name for raw, lic in licenses.items()}),
