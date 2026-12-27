@@ -274,7 +274,11 @@ def blocks(
 
 
 def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
-    """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``."""
+    """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``.
+
+    Not rendered on the server (SSR), which Hugging Face turns on by default: that puts Gradio's own style
+    after ours, so the map's buttons and the colours of the panel would be lost.
+    """
     demo.queue(default_concurrency_limit=TOGETHER)
     demo.launch(
         theme=THEME,
@@ -282,4 +286,5 @@ def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
         js=DARK,
         head=PRELOADS,
         app_kwargs={"routes": explorer.routes()},
+        ssr_mode=False,
     )
