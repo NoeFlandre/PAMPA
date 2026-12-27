@@ -11,6 +11,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 
 **Options**:
 
+* `--details`: Show the full details of an error. Goes before the command.
 * `--help`: Show this message and exit.
 
 **Commands**:

@@ -143,7 +143,7 @@ truthiness-test-of-none-union = "ignore"
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@app.command"]  # the commands, reached through the command line
+ignore_decorators = ["@app.command", "@app.callback"]  # the commands and their options, reached through the command line
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use
 # is reported too. Names reached from outside the code:
 ignore_names = [
