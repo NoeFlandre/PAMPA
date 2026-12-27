@@ -24,16 +24,17 @@ from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
 from http.client import HTTPException, HTTPResponse
-from typing import NamedTuple, override
+from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pampa_common.log import counted
-from protego import Protego
-from w3lib.url import safe_url_string
 
 from pampa_corpus.grow.page import main_text
+
+if TYPE_CHECKING:
+    from protego import Protego
 
 AGENT = "research-text-reader"  # the name that a robots.txt can give rules for
 MAX_BYTES, MAX_ROBOTS_BYTES = 20_000_000, 500_000
@@ -114,6 +115,8 @@ def address(raw: str) -> str:
     """The address to ask for a ``website`` tag, which often has no ``https://``."""
     url = raw.strip()
     try:
+        from w3lib.url import safe_url_string  # the `grow` extra
+
         safe = safe_url_string(url if "://" in url else f"https://{url.removeprefix('//')}").partition("#")[0]
         right = _of_a_page(safe)
     except ValueError:
@@ -201,8 +204,10 @@ class Web:
             if host.gap_s > self.longest_wait_s:
                 raise LeftOutError("robots_disallowed", "crawl_delay_too_long")
 
-    def _robots(self, url: str) -> Protego | LeftOutError:
+    def _robots(self, url: str) -> "Protego | LeftOutError":
         """The rules at ``url``: those of an empty file when there is none."""
+        from protego import Protego  # the `grow` extra
+
         try:
             _, answer = self._follow(url, lambda _: None)
         except LeftOutError as left:
@@ -257,7 +262,7 @@ def _readable(answer: Answer) -> str:
     return kind
 
 
-def _delay(rules: Protego, url: str) -> float:
+def _delay(rules: "Protego", url: str) -> float:
     """The seconds that a site wants between two requests, when its ``rules`` allow ``url``."""
     if not rules.can_fetch(url, AGENT):
         raise LeftOutError("robots_disallowed", "robots_disallowed")
