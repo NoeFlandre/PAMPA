@@ -184,6 +184,9 @@ ignore_names = [
     "_no_pacing", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
     # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)
     "repo_id", "repo_type", "path_in_repo", "recursive", "commit_message", "use_tqdm", "mode",
+    # keys of the TypedDict classes: vulture does not see `row["lat"]`, the type check does
+    "fetch_url", "license", "country", "continent", "p05", "random_mean", "random_pair_mean",
+    "Image_URL", "Latitude", "Longitude", "Captured_At",
     # job caps per OAR queue, read by the queue's name (policy.Limits)
     "abaca", "besteffort", "default",
     # the GPU model of each pool (policy.POOLS): a column of the table, read by people, not by code
@@ -201,7 +204,8 @@ layers = [
     "pampa_photos.__main__",
     "pampa_photos.cli",
     "pampa_photos.hub",
-    "pampa_photos.download | pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
+    "pampa_photos.download",
+    "pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
     "pampa_photos.config | pampa_photos.layout",
 ]
 
@@ -286,15 +290,11 @@ datasets = ["pampa_photos.tables"]
 
 # The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
 [tool.columns.others]
-"the photo table before v2.0" = [
-    "Captured_At", "Image_URL", "Latitude", "License", "Longitude", "Photo_ID", "Platform",
-]
+"the photo table before v2.0" = ["Photo_ID"]
 "the iNaturalist landscape subset" = ["cell_rank", "latitude", "longitude", "observed_on", "url_medium"]
 "the sample photos of the cluster viewer" = ["id", "samples"]
 "the answer of the Mapillary API" = ["thumb_1024_url"]
-"a downloaded photo" = ["content", "ext"]
-"the photos of a map cell" = ["cell", "h3_cell", "mean", "resolution"]
-"caption_agreement.json" = ["platforms", "random_mean"]
+"the photos of a map cell" = ["cell", "h3_cell", "resolution"]
 "the parts of a Creative Commons licence" = ["parts", "port", "version"]
 "the STAC collection" = ["extent"]
 "the Natural Earth maps, in GeoJSON" = ["features", "geometry"]

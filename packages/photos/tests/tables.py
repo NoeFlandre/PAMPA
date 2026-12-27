@@ -25,7 +25,10 @@ def manifest(folder: Path, platforms: list[str], photo_ids: list[str]) -> None:
             "url": [f"https://{p[0]}/{i}.jpg" for p, i in zip(platforms, photo_ids, strict=True)],
             "lat": 45.0,
             "lon": 5.0,
+            "captured_at": "2020-01-01",
             "license": "CC BY 4.0",
+            "country": "France",
+            "continent": "europe",
         }
     ).write_parquet(folder / "manifest.parquet")
 

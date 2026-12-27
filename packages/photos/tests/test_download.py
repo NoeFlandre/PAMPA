@@ -4,15 +4,25 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from pampa_photos import download
 
 
-def _item(url: str = "https://example.org/a.jpg") -> dict[str, Any]:
-    return {"platform": "flickr", "photo_id": "1", "fetch_url": url}
+def _item(url: str = "https://example.org/a.jpg") -> download.Item:
+    return {
+        "platform": "flickr",
+        "photo_id": "1",
+        "url": url,
+        "fetch_url": url,
+        "lat": 45.0,
+        "lon": 5.0,
+        "captured_at": None,
+        "license": None,
+        "country": None,
+        "continent": None,
+    }
 
 
 class ScriptedRunner:
@@ -115,13 +125,12 @@ def local_server(tmp_path):
 
 @pytest.mark.skipif(shutil.which("curl") is None, reason="curl not installed")
 def test_real_curl_downloads_the_bytes_and_reports_404(tmp_path, local_server):
-    ok = download.fetch(
-        {"platform": "flickr", "photo_id": "1", "fetch_url": f"{local_server}/photo.jpg"}, tmp_path
-    )
+    ok = download.fetch(_item(f"{local_server}/photo.jpg"), tmp_path)
     assert ok["status"] == "ok"
+    assert ok["content"]
     assert ok["content"].startswith(b"\xff\xd8\xff")
     missing = download.fetch(
-        {"platform": "flickr", "photo_id": "2", "fetch_url": f"{local_server}/no.jpg"},
+        _item(f"{local_server}/no.jpg"),
         tmp_path,
         sleep=lambda s: None,
     )

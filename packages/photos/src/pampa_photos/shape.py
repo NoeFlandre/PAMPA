@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import io
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     import pyarrow as pa
 
     from pampa_photos.hub import HubApi, HubFs
+    from pampa_photos.schema import ImageFile
 
 CHECKPOINT_SHARDS = 100
 MIN_WIDTH = 400
@@ -99,9 +100,8 @@ def edge_score(image: bytes) -> float | None:
     return float(edge / max(neighbours, 1e-6))
 
 
-def _bytes(image: dict[str, Any] | None) -> bytes | None:
-    data = None if image is None else image["bytes"]
-    return cast("bytes | None", data)  # pragma: no mutate (types only)
+def _bytes(image: ImageFile | None) -> bytes | None:
+    return None if image is None else image["bytes"]
 
 
 def _measured(data: bytes | None) -> tuple[int, int, float | None] | None:
