@@ -11,19 +11,30 @@ a segment, its translation (``generate``), those two neural scores, and the colu
 """
 
 from collections.abc import Callable
+from functools import cache
+from typing import TYPE_CHECKING
 
 import polars as pl
-from sacrebleu.metrics import CHRF
 
 from pampa_corpus.translate import checks
 
-CHRF_PP = CHRF(word_order=2)
+if TYPE_CHECKING:
+    from sacrebleu.metrics import CHRF
+
 FLAGS = ("empty", "repetition_loop", "length_ratio_outlier", "untranslated_copy", "wrong_language")
+
+
+@cache
+def _chrf_pp() -> "CHRF":
+    """The chrF++ scorer. sacrebleu loads only to score, not to read results."""
+    from sacrebleu.metrics import CHRF
+
+    return CHRF(word_order=2)
 
 
 def chrf(hypothesis: str, reference: str) -> float:
     """chrF++ of one sentence."""
-    return float(CHRF_PP.sentence_score(hypothesis, [reference]).score)
+    return float(_chrf_pp().sentence_score(hypothesis, [reference]).score)
 
 
 def check(rows: pl.DataFrame, identify: Callable[[list[str]], list[str]]) -> pl.DataFrame:

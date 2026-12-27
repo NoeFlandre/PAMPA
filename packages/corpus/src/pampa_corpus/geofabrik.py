@@ -27,11 +27,12 @@ from typing import IO
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common import parquet, worldmap
+from pampa_common import parquet
 from pampa_common.log import counted, say
 from pampa_common.pinned import checksum
 
 from pampa_corpus import hub
+from pampa_corpus.defaults import EXTRACTS_INDEX as INDEX
 from pampa_corpus.publish import geo
 
 EXTRACTS = "NoeFlandre/osm-geofabrik-raw-pbf-extracts"
@@ -41,7 +42,6 @@ CHUNK_BYTES = 1 << 26  # osmium's output is parsed 64 MiB at a time
 OSM_TYPE = pl.Enum(["way", "relation"])  # an area is a closed way or a multipolygon relation
 SCHEMA = {"osm_type": OSM_TYPE, "osm_id": pl.Int64, "cell": pl.UInt64}
 MAP = "assets/polygons_map.png"  # the map of the extracts' card, as draw writes it
-INDEX = "extracts.csv"  # one row per extract, as INDEX_SCHEMA
 INDEX_SCHEMA = {
     "file": pl.String, "geofabrik_region": pl.String, "continent": pl.String, "size_bytes": pl.Int64,
     "sha256": pl.String, "osm_timestamp": pl.String, "replication_sequence": pl.Int64,
@@ -233,6 +233,8 @@ def draw(cells_dir: Path, path: Path, *, label: str = MAP_LABEL) -> int:
 
     Returns the number of distinct polygons.
     """
+    from pampa_common import worldmap
+
     cells, values = cell_counts(sorted(cells_dir.glob("*.parquet")))
     worldmap.counts_map(cells, values, path, label)
     return int(values.sum())

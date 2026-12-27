@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common import parquet, worldmap
+from pampa_common import parquet
 from pampa_common.files import save_text
 from pampa_common.log import counted
 from pampa_common.vectors import Sums, prefetched
@@ -185,6 +185,8 @@ def _layers(corpus: card.Corpus) -> str:
 
 def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Themes:
     """A corpus: maps of its cells (RGB, then one per axis) in ``assets``; its PCA's facts for the card."""
+    from pampa_common import worldmap
+
     out = work / "themes" / corpus.name
     hexagons = pl.read_parquet(out / "hexagons.parquet")
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))

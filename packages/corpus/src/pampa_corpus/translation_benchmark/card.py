@@ -12,7 +12,6 @@ from pampa_common.card import table
 from pampa_common.files import save_text
 from pampa_common.rows import rows as typed_rows
 
-from pampa_corpus.publish import figures
 from pampa_corpus.translation_benchmark import results
 from pampa_corpus.translation_benchmark.config import ASSETS, NLLB, TESTSETS, read_languages
 
@@ -111,6 +110,8 @@ def numbers(scores: pl.LazyFrame, rows: pl.LazyFrame, points: pl.DataFrame) -> d
 
 def pareto(points: pl.DataFrame, path: Path) -> Path:
     """The figure of the card: each metric against model size, its frontier, and the corpus's model ringed."""
+    from pampa_corpus.publish import figures
+
     frontiers = {m: results.frontier(points, m) for m in results.METRICS}
     chosen = points.with_columns(chosen=pl.col("model") == NLLB)
     return figures.translation_pareto(chosen, frontiers, results.METRICS, path)

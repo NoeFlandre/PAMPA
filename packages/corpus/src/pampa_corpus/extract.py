@@ -31,7 +31,6 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from urllib.parse import ParseResult, unquote, urlparse
 
@@ -41,6 +40,7 @@ from pampa_common import parquet
 from pampa_common.log import counted
 
 from pampa_corpus import geofabrik
+from pampa_corpus.defaults import Source
 
 # What ``extract`` writes: the polygon table of the ``sources/`` adapters, the geometry as 2D WKB.
 SCHEMA = {
@@ -211,14 +211,6 @@ def wiki_shape(osm_type: str, geometry: shapely.Geometry) -> bool:
 
 
 # --- the driver ------------------------------------------------------------------------------------------
-
-
-class Source(StrEnum):
-    """The upstream datasets of the Corpus."""
-
-    DESCRIPTION = "description"
-    WEBSITE = "website"
-    WIKI = "wiki"
 
 
 @dataclass(frozen=True)

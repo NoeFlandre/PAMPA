@@ -10,7 +10,8 @@ import shapely
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
-from pampa_corpus import cli, crosscheck, rebuild
+from pampa_corpus import cli, crosscheck, hub, rebuild
+from pampa_corpus.build.release import REPO
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement
 from pampa_corpus.publish import stac
@@ -360,12 +361,12 @@ def test_each_failed_summary_says_what_the_data_gives(release):
 
 def test_the_command_downloads_a_revision_and_fails_on_a_broken_promise(release, monkeypatch):
     asked = []
-    monkeypatch.setattr(cli.hub, "revision_of", lambda repo, ref: f"{repo}@{ref}")
-    monkeypatch.setattr(cli.hub, "snapshot", lambda *args: asked.append(args))
+    monkeypatch.setattr(hub, "revision_of", lambda repo, ref: f"{repo}@{ref}")
+    monkeypatch.setattr(hub, "snapshot", lambda *args: asked.append(args))
     command = ["crosscheck", "--folder", str(release), "--revision", "v5.3"]
     assert CliRunner().invoke(cli.app, command).exit_code == 0
     [(repo, revision, folder, patterns)] = asked
-    assert (repo, revision, folder) == (cli.REPO, f"{cli.REPO}@v5.3", release)
+    assert (repo, revision, folder) == (REPO, f"{REPO}@v5.3", release)
     assert {"README.md", crosscheck.DATA} <= set(patterns)
     assert crosscheck.EMBEDDINGS not in patterns
     CliRunner().invoke(cli.app, [*command, "--embeddings"])

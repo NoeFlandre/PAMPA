@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import polars as pl
 from huggingface_hub import DatasetCard
+from pampa_common import worldmap
 
 from pampa_corpus.build import release
 from pampa_corpus.label import attach
@@ -210,7 +211,7 @@ def test_draw_maps_draws_every_sentence_then_each_subset(tmp_path, monkeypatch):
     )
     drawn = []
     monkeypatch.setattr(
-        report.worldmap,
+        worldmap,
         "counts_map",
         lambda cells, values, path, label: drawn.append((path.name, int(values.sum()), label)),
     )
