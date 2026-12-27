@@ -93,7 +93,7 @@ DECISION_FIELDS = (
         Column("decision", "string", values=("yes", "no", "failed"), required=True),
     ),
     Field(
-        "Why the answer is not usable, else null",
+        "Why the answer is not usable. Null when it is usable, or when the model never labelled the sentence",
         Column(
             "failure",
             "string",

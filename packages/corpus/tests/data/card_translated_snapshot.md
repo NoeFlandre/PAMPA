@@ -228,7 +228,7 @@ Each labelling model has its folder in `labels/` (`lfm25` is [`LiquidAI/LFM2.5-2
 | `id` | string | The `id` of the sentence |
 | `text_sha256` | string | The SHA-256 of `text` |
 | `decision` | string | `yes`, `no`, or `failed` when the model gave no usable answer |
-| `failure` | string | Why the answer is not usable, else null |
+| `failure` | string | Why the answer is not usable. Null when it is usable, or when the model never labelled the sentence |
 | `answer` | string | `reasoned` (after thinking) or `direct`, null when `failed` |
 
 *Table: the fields of `decisions.parquet`.*
