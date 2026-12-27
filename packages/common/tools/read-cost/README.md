@@ -26,10 +26,13 @@ showed took up to 28 times as long: it is in `requests.md` as `before`.
 | Photos: photos that are not 360° panoramas | 4 s | 66 | 45 |
 | Assessment: answers for one group of texts | 4 s | 31 | 5 |
 
+Since Corpus v5.4, the two labels are beside each sentence (`label_lfm25`, `label_gemma4`). The relevant sentences of
+Portugal, 217,895 rows, cost 580 MB instead of 2,469. A local server that answers like the Hub measured the 580.
+
 ## Why some requests stay slow
 
-- **Labels.** `labels/<model>/decisions.parquet` is in no useful order, so the label of one sentence costs the `id` of
-  every sentence, 1.75 GB.
+- **The other fields of a label.** `labels/<model>/decisions.parquet` is in no useful order, so the `failure` of one
+  sentence costs the `id` of every sentence, 1.75 GB.
 - **Images of one country.** The files of `data/` are sorted by photo, so the 49,671 photos of Portugal are in 17,523 of
   the 23,782 files.
 - **Vectors of one place.** `embeddings/` is in no useful order either, so the vectors of one place are spread over
