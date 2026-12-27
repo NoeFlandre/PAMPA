@@ -29,13 +29,12 @@ import math
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
 import pyarrow as pa
-from pampa_common import parquet, retry
+from pampa_common import clock, parquet, retry
 from pampa_common.digest import sha256_text
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
@@ -210,7 +209,7 @@ class Settings:
             "max_new_tokens": budget,
             "n_new_tokens": done.n_tokens,
             "finish_reason": done.finish_reason,
-            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "generated_at": clock.now().isoformat(timespec="seconds"),
         }
 
 

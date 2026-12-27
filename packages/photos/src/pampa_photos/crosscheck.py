@@ -11,12 +11,11 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import polars as pl
-from pampa_common import countries
+from pampa_common import clock, countries
 from pampa_common.crosscheck import Check, crosscheck, differences, unsaid
 
 from pampa_photos import card, contracts, explorer, hub, layout, location, maps, packs, shape, stac
@@ -107,9 +106,7 @@ def flags_broken(root: Path) -> pl.DataFrame:
     flags = pl.scan_parquet(root / FLAGS).drop("shard", "caption_similarity").collect()
     land = location.load_land(location.download_land(work_root() / "land"))
     captioned = location.read_caption_flags(root / "captions" / location.CAPTIONER)
-    placed = location.location_flags(
-        location.stored_photos(root / "index"), captioned, land, datetime.now(UTC)
-    )
+    placed = location.location_flags(location.stored_photos(root / "index"), captioned, land, clock.now())
     again = shape.decide(flags.select(*KEYS, "edge_score")).select(*KEYS, "is_360").join(placed, on=KEYS)
     metres = pl.col("sea_km").round(3)  # the same distance, whatever the version of the geometry library
     return differences(flags.lazy().with_columns(metres), again.lazy().with_columns(metres), on=KEYS)
@@ -125,7 +122,7 @@ def explorer_broken(root: Path) -> pl.DataFrame:
 def stac_broken(root: Path) -> pl.DataFrame:
     """The edges and dates of the STAC Collection that the index does not give."""
     said = json.loads((root / stac.PATH).read_text(encoding="utf-8"))["extent"]
-    box, dates = stac.extent(pl.scan_parquet(root / INDEX), datetime.now(UTC))
+    box, dates = stac.extent(pl.scan_parquet(root / INDEX), clock.now())
     given = "\n".join([*(json.dumps(edge) for edge in box), *(f"{day:%Y-%m-%dT%H:%M:%SZ}" for day in dates)])
     return unsaid(json.dumps(said), given)
 

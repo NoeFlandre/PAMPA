@@ -18,6 +18,7 @@ code, a message, and what to write in its place.
 | `dates-with-a-format` | a guessed format turned dates into nulls |
 | `no-division-by-a-norm` | a vector of zeros became NaN |
 | `middle-of-two-longitudes` | a polygon across the 180th meridian landed in Africa |
+| `one-clock` | a test failed for one hour, twice a day, and a difference of two times is wrong on the night the clocks change |
 | `one-photo-reader` | one damaged photo stopped a job |
 | `ties-are-settled`, `rows-in-order` | a card or a map changed at each run |
 | `no-markup-by-regex` | eighteen fixes to one expression that read the charset of web pages |

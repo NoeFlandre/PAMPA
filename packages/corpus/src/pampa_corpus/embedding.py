@@ -23,7 +23,6 @@ import json
 import math
 import os
 import shutil
-import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -34,7 +33,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common import harrier, parquet
+from pampa_common import clock, harrier, parquet
 from pampa_common.failures import CannotRunError
 from pampa_common.layout import code_commit, provenance, shard_file
 from pampa_common.log import counted, say, stage
@@ -62,7 +61,7 @@ Encode = Callable[[list[str]], np.ndarray]
 
 def pending(bucket: Bucket) -> str:
     """The launcher's work item (``pampa_common.dispatch``) of the embedding job."""
-    return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB, now=time.time())
+    return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB, now=clock.now().timestamp())
 
 
 def torch_dtype(dtype: str | None) -> str:

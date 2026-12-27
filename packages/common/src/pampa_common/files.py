@@ -16,9 +16,10 @@ import os
 import re
 import shutil
 import socket
-import time
 from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, Concatenate, ParamSpec
+
+from pampa_common import clock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -48,7 +49,7 @@ def _left_over(temporary: Path) -> bool:
         return False
     if name["machine"] == socket.gethostname():
         return not _running(int(name["process"]))
-    return time.time() - temporary.stat().st_mtime > _LEFT_OVER_AFTER
+    return clock.now().timestamp() - temporary.stat().st_mtime > _LEFT_OVER_AFTER
 
 
 def _delete(temporary: Path) -> None:

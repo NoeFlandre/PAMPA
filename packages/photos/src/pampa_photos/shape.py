@@ -27,12 +27,11 @@ Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos shape
 from __future__ import annotations
 
 import io
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
-from pampa_common import parquet
+from pampa_common import clock, parquet
 from pampa_common.log import counted, say
 from PIL import Image
 
@@ -229,7 +228,7 @@ def locate() -> None:
     """Compute the location flags of every stored photo and write them into the table, with `is_360`."""
     api, fs = hub.connect()
     work = work_root()
-    found = location.compute(work, datetime.now(UTC))
+    found = location.compute(work, clock.now())
     flags = write(api, with_found(read_flags(api, fs), found), work)
     counts = flags.select(pl.col(name).sum() for name, kind in location.COLUMNS.items() if kind == pl.Boolean)
     say(f"location: {counts.row(0, named=True)}")

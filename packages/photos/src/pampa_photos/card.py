@@ -9,12 +9,11 @@ The folders the card reads are downloaded first. Then each file is read alone, w
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict, cast
 
 import polars as pl
-from pampa_common import countries
+from pampa_common import clock, countries
 from pampa_common.card import code_reference, newest_version, table
 from pampa_common.citation import dataset_cff
 from pampa_common.files import save_text
@@ -38,6 +37,8 @@ from pampa_photos.schema import FLAGS_DIR
 from pampa_photos.shape import wrap_max
 
 if TYPE_CHECKING:
+    from datetime import date
+
     from pampa_photos.caption_agreement import DatedAgreement
 
 CARD_DIR = Path("dataset")
@@ -547,7 +548,7 @@ def _write(
     text = render(
         index,
         template,
-        datetime.now(UTC).date(),
+        clock.now().date(),
         shape=shape,
         scores=scores,
         thresholds=thresholds,
@@ -601,7 +602,7 @@ def main(*, no_upload: bool = False) -> None:
     require(text, (CARD_DIR / SKELETON).read_text(encoding="utf-8"))
     index = pl.scan_parquet(root / "index" / "*.parquet")
     with stage("STAC Collection"):
-        collection = stac.write(index, CARD_DIR, hub.REPO, datetime.now(UTC))
+        collection = stac.write(index, CARD_DIR, hub.REPO, clock.now())
     cff = CARD_DIR / CITATION
     save_text(cff, citation(text))
     if not no_upload:

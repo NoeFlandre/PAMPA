@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from pampa_common import clock
 from pampa_common.log import say, stage
 
 from pampa_assessment import settings
@@ -76,7 +76,7 @@ def _work(
 
 
 def _now() -> str:
-    return datetime.now(tz=UTC).isoformat()
+    return clock.now().isoformat()
 
 
 @app.command("dispatch", help="Run the launcher of a run, then score and publish it")
