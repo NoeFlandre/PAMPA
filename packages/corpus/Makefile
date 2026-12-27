@@ -3,6 +3,7 @@ CLI := pampa_corpus
 TABLES := pampa_corpus.tables
 SKELETON := src/pampa_corpus/publish/templates/card.skeleton
 HAS_SPACE := 1
+TEST_PROCESSES := 4
 HERO := corpus
 HERO_OUT := src/pampa_corpus/publish/assets/hero.svg
 include ../package.mk

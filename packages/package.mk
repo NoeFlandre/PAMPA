@@ -4,6 +4,8 @@
 #                   frozen structure (`card`)
 #   HERO, HERO_OUT  its scene in common/tools/hero, and the SVG `hero` writes
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
+#   TEST_PROCESSES  how many processes share the tests. Unset for one: `check` runs other targets beside the tests, so
+#                   GitHub's 4 processors are already busy, and only a long suite finishes sooner
 #   CLI             the package whose command line docs/commands.md lists (`commands`)
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
@@ -54,10 +56,9 @@ duplicates:
 type:
 	uv run ty check --error-on-warning src tests
 
-# Four test processes, for the 4 processors of GitHub's runners. Each keeps to one maths thread: a pool of threads
-# per process would fight over the cores, and the tests of Photos would take three times as long. Hypothesis has its
-# settings of GitHub (`ci`) everywhere: a slow example on a busy machine is not a failure.
-PYTEST := uv run pytest -q -n 4 --dist loadgroup --hypothesis-profile=ci
+# Each test process keeps to one maths thread: a pool of threads per process would fight over the cores. Hypothesis
+# has its settings of GitHub (`ci`) everywhere: a slow example on a busy machine is not a failure.
+PYTEST := uv run pytest -q --hypothesis-profile=ci
 test rehearse space: export OPENBLAS_NUM_THREADS := 1
 test rehearse space: export OMP_NUM_THREADS := 1
 
@@ -68,11 +69,11 @@ test: export TZ := Pacific/Kiritimati
 test: export OAR_JOB_ID := 1
 test: export HF_TOKEN := not-a-token
 test:
-	$(PYTEST) --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+	$(PYTEST) $(if $(TEST_PROCESSES),-n $(TEST_PROCESSES)) --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
 
 # Apart from `test`: the jobs run in processes of their own, where no coverage is measured.
 rehearse:  ## Every Grid'5000 job script, on a fake Grid'5000 with a fake Hub (common/shared/rehearsal)
-	$(PYTEST) tests/rehearsal
+	$(PYTEST) -n 4 tests/rehearsal
 
 crap: test
 	uv run python -m pampa_common.crap coverage.json 6
