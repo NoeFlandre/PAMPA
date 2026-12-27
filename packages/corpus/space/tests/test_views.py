@@ -34,6 +34,12 @@ def test_a_card_hides_a_translation_that_is_the_text_and_unsafe_links():
     assert '<span class="gx-score">0.83</span>' in html
 
 
+def test_a_card_names_the_language_of_its_text_to_screen_readers():
+    assert '<p class="gx-text" lang="fr">' in views.card(ROW)
+    assert '<p class="gx-text" lang="zh-Hans">' in views.card({**ROW, "language": "zho_Hans"})
+    assert '<p class="gx-text" lang="und-Zzzz">' in views.card({**ROW, "language": "und_Zzzz"})
+
+
 def test_language_names_fall_back_to_the_code():
     assert views.language_name("eng_Latn") == "English"
     assert views.language_name("qqq_Zzzz") == "qqq_Zzzz"
