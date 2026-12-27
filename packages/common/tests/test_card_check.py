@@ -377,3 +377,18 @@ def test_main_reports_file_and_structure_problems_together(hub, capsys, tmp_path
         "me/data: the card's structure changed: -# A dataset",
         "me/data: the card's structure changed: +# A corpus",
     ]
+
+
+def test_the_first_line_of_a_difference_is_kept_and_only_changed_lines_are_shown() -> None:
+    first, *rest = "\n".join(DATASET.card_tables).splitlines()
+    card = CARD.replace(first, f"{first} X |", 1)
+    lines = [line.partition("tables.py: ")[2] for line in module.redescribed(card, DATASET)]
+    assert lines[:2] == [f"-{first}", f"+{first} X |"]
+    assert len(rest) > 1
+    changed = module.restructured("# New\n## Same\n", "# Old\n## Same\n")
+    assert [line.partition("changed: ")[2] for line in changed] == ["-# Old", "+# New"]
+
+
+def test_a_letter_n_and_a_number_do_not_make_one_table() -> None:
+    files = ["a/shard-1.parquet", "a/shard-n.parquet", "a/shard-XNX.parquet"]
+    assert table_files(files) == sorted(files)
