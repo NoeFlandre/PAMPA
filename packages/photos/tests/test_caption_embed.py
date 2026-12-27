@@ -9,7 +9,7 @@ from pampa_common import harrier
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.layout import read_provenance
 
-from pampa_photos import caption_embed
+from pampa_photos.caption import caption_embed
 
 EXPLORER = Path(__file__).parents[1] / "space/photos_explorer/search.py"
 

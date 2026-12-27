@@ -40,7 +40,8 @@ from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 from PIL import Image
 
-from pampa_photos import embed, hub, shards
+from pampa_photos import hub, shards
+from pampa_photos.embed import images as embed
 from pampa_photos.g5k.models import MAX_NEW_TOKENS, PROMPT_VERSION
 
 if TYPE_CHECKING:

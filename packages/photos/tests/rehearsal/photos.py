@@ -22,7 +22,7 @@ PHOTOS = {
     "flickr/shard-00001.parquet": ["f3"],
     "mapillary/shard-00000.parquet": ["m1", "m2", "m3"],
 }
-MODELS = ("lfm.txt", "harrier.txt", "model.txt")  # each names a model and its revision
+MODELS = ("caption/lfm.txt", "caption/harrier.txt", "caption/model.txt")  # a model and its revision
 
 
 def parquet(table: pa.Table) -> bytes:

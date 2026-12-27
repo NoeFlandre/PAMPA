@@ -14,7 +14,8 @@ from huggingface_hub import constants
 from pampa_common import countries, worldmap
 from pampa_common.retry import Pacer
 
-from pampa_photos import explorer, links
+from pampa_photos.fetch import links
+from pampa_photos.publish import explorer
 
 if TYPE_CHECKING:
     from pathlib import Path

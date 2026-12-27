@@ -4,8 +4,8 @@ import polars as pl
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import cap
 from pampa_photos.attribution import PLATFORMS
+from pampa_photos.curate import cap
 
 
 def _rows(platform, cell, count):

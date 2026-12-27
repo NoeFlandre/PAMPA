@@ -1,7 +1,8 @@
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import landscape, verify
+from pampa_photos.fetch import landscape
+from pampa_photos.publish import verify
 
 
 def _shard(write_table, path, rows):

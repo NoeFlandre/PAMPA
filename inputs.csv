@@ -6,18 +6,18 @@ model,FacebookAI/xlm-roberta-large,c23d21b0620b635a76227c604d44e43a9f0ee389,conf
 model,google/gemma-3-27b-it,005ad3404e59d6023443cb575daa05336842228a,,54904369444,gemma,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,google/gemma-4-26B-A4B-it,4d7ae4984b7db7de8f8457170b3f1a419ee76d52,,51644340088,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,google/gemma-4-31B-it,842da3794eaa0b77d5f08bae87a17459d91ff475,,62578686256,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
-model,google/gemma-4-E4B-it,4ecc2ba63bcac23ba4a767fc87025b1450f84c9c,,16024810531,apache-2.0,,packages/corpus/src/pampa_corpus/label/config.py packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv packages/photos/src/pampa_photos/model.txt
+model,google/gemma-4-E4B-it,4ecc2ba63bcac23ba4a767fc87025b1450f84c9c,,16024810531,apache-2.0,,packages/corpus/src/pampa_corpus/label/config.py packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv packages/photos/src/pampa_photos/caption/model.txt
 model,google/gemma-4-E4B-it-assistant,8d0031ea8c2109e2b1e86bb9368a4539b537f80a,,191342778,apache-2.0,,packages/corpus/src/pampa_corpus/label/config.py
 model,google/metricx-24-hybrid-xl-v2p6,f6e7f99a655582f28cb998dd3e6ca86b4217430d,,14970734306,apache-2.0,,packages/corpus/scripts/translation_metrics.py
 model,google/mt5-xl,63fc6450d80515b48e026b69ef2fbbd426433e84,config.json special_tokens_map.json spiece.model tokenizer_config.json,4310931,apache-2.0,,packages/corpus/scripts/translation_metrics.py
-model,google/siglip2-base-patch16-224,75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2,,1539458338,apache-2.0,,packages/photos/src/pampa_photos/embed.py
+model,google/siglip2-base-patch16-224,75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2,,1539458338,apache-2.0,,packages/photos/src/pampa_photos/embed/images.py
 model,google/translategemma-12b-it,d1b225e1caa17f1ddc7e62065d8637d0923f34e2,,24414171268,gemma,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,google/translategemma-27b-it,7d10f0b72f89a2d0f268cea30727d8b77c0d25c2,,54904377103,gemma,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,google/translategemma-4b-it,10042cb0e6e7fdce748996a71dc3dc432a4e0c89,,8639637704,gemma,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,LiquidAI/LFM2.5-2.6B,654f9463ce32b05d0429d76fe1f580b27d4c1ac0,,5412392560,lfm1.0,,packages/corpus/src/pampa_corpus/label/config.py
 model,LiquidAI/LFM2.5-2.6B-DSpark,458cedab07d0f7b2b05700c77e1aa463d43d6f04,,655439887,lfm1.0,,packages/corpus/src/pampa_corpus/label/config.py
-model,LiquidAI/LFM3-VL-2B,23387beda43c60310348e83e25f78f33c3140d3a,,3854654660,lfm1.0,,packages/photos/src/pampa_photos/lfm.txt
-model,microsoft/harrier-oss-v1-0.6b,f9b9dc8d367d443f2479d27aa5d8d2850c0774ee,,1208039868,mit,,packages/common/src/pampa_common/harrier.py packages/corpus/space/app.py packages/photos/space/photos_explorer/search.py packages/photos/src/pampa_photos/harrier.txt
+model,LiquidAI/LFM3-VL-2B,23387beda43c60310348e83e25f78f33c3140d3a,,3854654660,lfm1.0,,packages/photos/src/pampa_photos/caption/lfm.txt
+model,microsoft/harrier-oss-v1-0.6b,f9b9dc8d367d443f2479d27aa5d8d2850c0774ee,,1208039868,mit,,packages/common/src/pampa_common/harrier.py packages/corpus/space/app.py packages/photos/space/photos_explorer/search.py packages/photos/src/pampa_photos/caption/harrier.txt
 model,pfnet/plamo-3-translate-2b,cf66d22fbe6202c56b8e5d283691aa1da53d05af,,5762112128,plamo-community-license,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,pfnet/plamo-3-translate-8b,cc265d585980c39436db5b9c136cd6644f446807,,17068439353,plamo-community-license,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,Qwen/Qwen3.5-4B,851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a,,9342907469,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
@@ -33,7 +33,7 @@ dataset,haoranxu/WMT22-Test,07fcdcd4e89a57c5ceb60394e99a578ce36c2794,,2674342,no
 dataset,haoranxu/WMT23-Test,19c6f6f18f37bc2bd58306a2b20c93bcbaa4e75a,,4082158,not stated,"the pairs scored, in PAMPA-Corpus benchmarks/translation/scores",packages/corpus/src/pampa_corpus/translation_benchmark/testsets.py
 dataset,Helsinki-NLP/tatoeba_mt,f337793bd1dbb50077995b8df53e16bc58451f33,,747801530,cc-by-2.0,"the pairs scored, in PAMPA-Corpus benchmarks/translation/scores",packages/corpus/src/pampa_corpus/translation_benchmark/testsets.py
 dataset,openlanguagedata/flores_plus,1147e2dc59f37fbb5c22fd8478770de02cd399f9,,230403778,cc-by-sa-4.0,"the pairs scored, in PAMPA-Corpus benchmarks/translation/scores",packages/corpus/src/pampa_corpus/translation_benchmark/testsets.py
-dataset,NoeFlandre/inat-landscape-filtering,74a16eef7d9d13a842a1178560224db085efe2ec,,118746427512,cc0-1.0,ours,packages/photos/src/pampa_photos/landscape.py
+dataset,NoeFlandre/inat-landscape-filtering,74a16eef7d9d13a842a1178560224db085efe2ec,,118746427512,cc0-1.0,ours,packages/photos/src/pampa_photos/fetch/landscape.py
 dataset,NoeFlandre/osm-geofabrik-raw-pbf-extracts,33a120e206c8fc896e01f4c0c757198befae103d,,83020532784,odbl,ours,figures/releases.csv
 dataset,NoeFlandre/PAMPA-Assessment,f5cac722dc0014963ffac36fd83ab3a6e40f1404,,1167596519,odbl,ours,figures/releases.csv
 dataset,NoeFlandre/PAMPA-Corpus,f43b018a5d93b13f1895604f7f89da8d9a621c86,,229908219786,odbl,ours,figures/releases.csv
@@ -47,11 +47,11 @@ dataset,NoeFlandre/PAMPA-Photos,f5e6790298c97426c132489d1e5489139421cbc9,,911122
 dataset,NoeFlandre/PAMPA-Photos,29a5b1c43f018a9641f255f4307b8958bfee634b,,814982774624,cc-by-sa-4.0,ours,packages/photos/space/app.py
 file,https://zenodo.org/records/16985100/files/wall_to_wall.zip,md5:5fd268a6d0a644eaab33466598635578,,234701788,cc-by-4.0,,packages/assessment/src/pampa_assessment/eunis.py
 file,https://zenodo.org/records/16985100/files/eunis_legend_detailed.csv,f23cab53e1cb7bef0cf6dcadd8219a5c1222b8da28fb7bbf6c9a1dbb78ac768f,,63157,cc-by-4.0,,packages/assessment/src/pampa_assessment/settings.py
-file,https://s3.amazonaws.com/google-landmark/metadata/train.csv,7145a591aef7a705c800f1dfdc57bc39289fed99d540dbf9a77c5520c9a82df3,,525832518,cc-by-4.0,,packages/photos/src/pampa_photos/links.py
-file,https://s3.amazonaws.com/google-landmark/metadata/train_attribution.csv,8f0ae5a36bb4123796903ba7e2defd9cae96ee3f0a183dcc3af9e7cf80712391,,1011452758,cc-by-4.0,,packages/photos/src/pampa_photos/explorer.py
+file,https://s3.amazonaws.com/google-landmark/metadata/train.csv,7145a591aef7a705c800f1dfdc57bc39289fed99d540dbf9a77c5520c9a82df3,,525832518,cc-by-4.0,,packages/photos/src/pampa_photos/fetch/links.py
+file,https://s3.amazonaws.com/google-landmark/metadata/train_attribution.csv,8f0ae5a36bb4123796903ba7e2defd9cae96ee3f0a183dcc3af9e7cf80712391,,1011452758,cc-by-4.0,,packages/photos/src/pampa_photos/publish/explorer.py
 file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson,239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255,,13287234,public domain,,packages/common/src/pampa_common/countries.py
-file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson,1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416,,10157965,public domain,,packages/photos/src/pampa_photos/location.py
-file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_minor_islands.geojson,8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f,,1320514,public domain,,packages/photos/src/pampa_photos/location.py
+file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson,1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416,,10157965,public domain,,packages/photos/src/pampa_photos/curate/location.py
+file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_minor_islands.geojson,8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f,,1320514,public domain,,packages/photos/src/pampa_photos/curate/location.py
 folder,https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/,7fd7489222ab8815b2d2885dbc79149aeaa3b08def2b09afef46ad86c185b202,,124027923380,cc-by-4.0,,packages/assessment/src/pampa_assessment/worldcover.py
 script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css,sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK,,70024,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js,sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF,,1060736,BSD-3-Clause,,packages/common/shared/explorer_base/page.py

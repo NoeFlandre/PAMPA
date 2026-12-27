@@ -18,8 +18,10 @@ import polars as pl
 from pampa_common import clock, countries
 from pampa_common.crosscheck import Check, crosscheck, differences, unsaid
 
-from pampa_photos import card, contracts, explorer, hub, layout, location, maps, packs, shape, stac
+from pampa_photos import contracts, hub, layout, packs
 from pampa_photos.config import work_root
+from pampa_photos.curate import location, shape
+from pampa_photos.publish import card, explorer, maps, stac
 from pampa_photos.schema import FLAGS_DIR
 
 if TYPE_CHECKING:

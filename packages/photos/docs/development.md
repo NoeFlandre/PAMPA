@@ -47,25 +47,25 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/schema.py` | Parquet columns, Hugging Face features (`Image` for the photo bytes), size limits |
 | `src/pampa_photos/hub.py` | every read and write on the dataset repo, over `pampa_common.hub`; batched commits |
 | `src/pampa_photos/contracts.py` | data contracts every Parquet file keeps before a commit sends it |
-| `src/pampa_photos/manifest.py`, `landscape.py` | the photos with a public link; the iNaturalist landscape subset |
-| `src/pampa_photos/download.py`, `fetch.py` | one download with retries; shards of images |
-| `src/pampa_photos/mapillary_fetch.py` | the mapillary:// photos through the Graph API |
-| `src/pampa_photos/embed.py`, `landscape_embeddings.py` | SigLIP2 embeddings |
-| `src/pampa_photos/landscape_score.py`, `landscape_mosaic.py` | landscape score and its mosaics |
-| `src/pampa_photos/caption.py`, `prompts/` | the caption worker and its prompts |
-| `src/pampa_photos/caption_embed.py` | Harrier embeddings of the captions |
-| `src/pampa_photos/model.txt`, `lfm.txt`, `harrier.txt` | the revisions of the two captioners and of the caption embedder |
-| `src/pampa_photos/caption_similarity.py`, `caption_agreement.py`, `caption_counts.py`, `caption_pca.py` | how alike a photo's two captions are, and the card's figures of the captions |
+| `src/pampa_photos/fetch/manifest.py`, `fetch/landscape.py` | the photos with a public link; the iNaturalist landscape subset |
+| `src/pampa_photos/download.py`, `fetch/photos.py` | one download with retries; shards of images |
+| `src/pampa_photos/fetch/mapillary_fetch.py` | the mapillary:// photos through the Graph API |
+| `src/pampa_photos/embed/images.py`, `embed/landscape_embeddings.py` | SigLIP2 embeddings |
+| `src/pampa_photos/embed/landscape_score.py`, `publish/landscape_mosaic.py` | landscape score and its mosaics |
+| `src/pampa_photos/caption/worker.py`, `prompts/` | the caption worker and its prompts |
+| `src/pampa_photos/caption/caption_embed.py` | Harrier embeddings of the captions |
+| `src/pampa_photos/caption/model.txt`, `lfm.txt`, `harrier.txt` | the revisions of the two captioners and of the caption embedder |
+| `src/pampa_photos/caption/caption_similarity.py`, `publish/caption_agreement.py`, `publish/caption_counts.py`, `publish/caption_pca.py` | how alike a photo's two captions are, and the card's figures of the captions |
 | `src/pampa_photos/g5k/` | Grid'5000: the GPU pools, the captioners, and the settings and Hub commits of the launcher (`pampa_common.dispatch`) |
-| `src/pampa_photos/maps.py`, `card.py`, `stac.py`, `verify.py` | maps, dataset card, its STAC Collection, checks on the Hub |
-| `src/pampa_photos/crosscheck.py` | the checks across the tables of a version, run before it is published |
-| `src/pampa_photos/explorer.py`, `attribution.py` | the sample of the explorer Space; licenses and credits of the photos shown |
+| `src/pampa_photos/publish/maps.py`, `publish/card.py`, `publish/stac.py`, `publish/verify.py` | maps, dataset card, its STAC Collection, checks on the Hub |
+| `src/pampa_photos/publish/crosscheck.py` | the checks across the tables of a version, run before it is published |
+| `src/pampa_photos/publish/explorer.py`, `attribution.py` | the sample of the explorer Space; licenses and credits of the photos shown |
 | `space/` | the [explorer Space](https://huggingface.co/spaces/NoeFlandre/PAMPA-Photos-Explorer): map, search, caption comparison (its own README). `space/explorer_base/` holds links to what it shares with the Corpus Explorer, in `packages/common/shared/explorer_base/` |
-| `src/pampa_photos/shape.py` | the 360° check: `is_360` and its edge score in `flags/` |
-| `src/pampa_photos/location.py` | the location and timestamp checks in `flags/` |
-| `src/pampa_photos/index.py`, `links.py` | the status and the public link of every photo of the source table |
-| `src/pampa_photos/cap.py`, `rewrite.py` | density cap, and the removal of photos from every table |
-| `src/pampa_photos/private.py` | the images whose license does not allow sharing them, moved to the private repo |
+| `src/pampa_photos/curate/shape.py` | the 360° check: `is_360` and its edge score in `flags/` |
+| `src/pampa_photos/curate/location.py` | the location and timestamp checks in `flags/` |
+| `src/pampa_photos/fetch/index.py`, `fetch/links.py` | the status and the public link of every photo of the source table |
+| `src/pampa_photos/curate/cap.py`, `curate/rewrite.py` | density cap, and the removal of photos from every table |
+| `src/pampa_photos/curate/private.py` | the images whose license does not allow sharing them, moved to the private repo |
 | `src/pampa_photos/layout.py`, `packs.py`, `shards.py` | where each file sits on the Hub, files that pack several shards, the shards a job works on |
 | `scripts/g5k/` | job scripts: launcher, caption worker, CPU steps |
 | `dataset/TEMPLATE.md` | prose of the dataset card |

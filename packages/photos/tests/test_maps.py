@@ -9,10 +9,10 @@ import pyarrow.parquet as pq
 from fakes import FakeHub
 from pampa_common import worldmap
 
-from pampa_photos import maps
-from pampa_photos.embed import DIM, SCHEMA
-from pampa_photos.landscape_embeddings import OUT_PREFIX
+from pampa_photos.embed.images import DIM, SCHEMA
+from pampa_photos.embed.landscape_embeddings import OUT_PREFIX
 from pampa_photos.layout import EXTRA_SOURCES, LANDSCAPE, SOURCES
+from pampa_photos.publish import maps
 
 PARIS = h3_int.latlng_to_cell(48.85, 2.35, maps.CELL_RESOLUTION)
 LYON = h3_int.latlng_to_cell(45.76, 4.83, maps.CELL_RESOLUTION)

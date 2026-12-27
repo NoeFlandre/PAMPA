@@ -8,7 +8,7 @@ from fakes import FakeHub
 from PIL import Image
 from tables import data_shard, put
 
-from pampa_photos import shape
+from pampa_photos.curate import shape
 from pampa_photos.schema import FLAGS_DIR
 
 

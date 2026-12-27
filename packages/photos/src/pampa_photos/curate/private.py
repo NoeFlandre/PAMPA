@@ -19,8 +19,8 @@ from pampa_common.log import counted, say
 
 from pampa_photos import attribution, contracts, hub, reads, shards
 from pampa_photos.config import job_work
+from pampa_photos.fetch.index import INDEX_PREFIX
 from pampa_photos.hub import PRIVATE_REPO
-from pampa_photos.index import INDEX_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence

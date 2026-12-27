@@ -15,9 +15,10 @@ import polars as pl
 from pampa_common import worldmap
 from pampa_common.log import say, stage
 
-from pampa_photos import hub, layout, maps
-from pampa_photos.caption_similarity import KEYS
+from pampa_photos import hub, layout
+from pampa_photos.caption.caption_similarity import KEYS
 from pampa_photos.config import work_root
+from pampa_photos.publish import maps
 
 if TYPE_CHECKING:
     from pathlib import Path

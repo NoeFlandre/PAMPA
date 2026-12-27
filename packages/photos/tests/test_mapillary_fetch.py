@@ -13,7 +13,7 @@ from fakes import FakeHub
 from pampa_common import countries
 from pampa_common.retry import Pacer
 
-from pampa_photos import mapillary_fetch as fetch
+from pampa_photos.fetch import mapillary_fetch as fetch
 from pampa_photos.schema import SCHEMA
 
 UNPACED = Pacer(1e9)

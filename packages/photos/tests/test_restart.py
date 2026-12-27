@@ -4,7 +4,7 @@ from killed import check_restart
 
 THUMBS = """
 import polars as pl
-from pampa_photos import explorer
+from pampa_photos.publish import explorer
 plan = pl.DataFrame({"platform": ["flickr"] * 40, "photo_id": [str(n) for n in range(40)]})
 plan = plan.with_columns(shard=pl.format("flickr/shard-{}.parquet", pl.int_range(40)))
 thumbs = pl.col("platform", "photo_id"), pl.lit(b"x").alias("thumb")

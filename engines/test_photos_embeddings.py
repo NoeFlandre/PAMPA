@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 from pampa_common.vectors import unit_rows
-from pampa_photos import caption_embed, embed, landscape_score
+from pampa_photos.caption import caption_embed
+from pampa_photos.embed import images, landscape_score
 from PIL import Image
 
 import tiny_models
@@ -11,22 +12,22 @@ import tiny_models
 
 @pytest.fixture(scope="module")
 def siglip(models):
-    return str(tiny_models.siglip(models / "siglip", embed.DIM))
+    return str(tiny_models.siglip(models / "siglip", images.DIM))
 
 
 def test_siglip_gives_one_vector_per_photo(siglip):
     photos = [Image.new("RGB", (300, 40), "red"), Image.new("RGB", (50, 40))]
-    vectors = embed.SiglipEncoder(siglip, None)(photos)
-    assert vectors.shape == (2, embed.DIM)
+    vectors = images.SiglipEncoder(siglip, None)(photos)
+    assert vectors.shape == (2, images.DIM)
     assert np.isfinite(vectors).all()
     assert not np.allclose(vectors[0], vectors[1])
 
 
 def test_landscape_prompts_become_unit_vectors(siglip, monkeypatch):
-    monkeypatch.setattr(embed, "MODEL", siglip)
-    monkeypatch.setattr(embed, "REVISION", None)
+    monkeypatch.setattr(images, "MODEL", siglip)
+    monkeypatch.setattr(images, "REVISION", None)
     prompts = landscape_score.load_prompts()
-    assert prompts.vectors.shape == (len(landscape_score.PROMPTS), embed.DIM)
+    assert prompts.vectors.shape == (len(landscape_score.PROMPTS), images.DIM)
     np.testing.assert_allclose(np.linalg.norm(prompts.vectors, axis=1), 1)
     assert np.isfinite([prompts.scale, prompts.bias]).all()
 

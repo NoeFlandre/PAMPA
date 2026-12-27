@@ -32,7 +32,7 @@ COMMANDS = """## `pampa-photos verify`
 FILES = {
     "docs/commands.md": COMMANDS,
     "jobs/score.sh": "",
-    "photos/src/pampa_photos/fetch.py": f'REVISION = "{COMMIT}"\n',
+    "photos/src/pampa_photos/fetch/photos.py": f'REVISION = "{COMMIT}"\n',
 }
 
 

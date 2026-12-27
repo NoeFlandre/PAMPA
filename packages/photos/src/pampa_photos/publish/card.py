@@ -21,25 +21,19 @@ from pampa_common.log import counted, stage
 from pampa_common.rows import rows as typed_rows
 from pampa_common.skeleton import require
 
-from pampa_photos import (
-    attribution,
-    hub,
-    layout,
-    location,
-    packs,
-    stac,
-    tables,
-)
+from pampa_photos import attribution, hub, layout, packs, tables
 from pampa_photos.config import work_root
-from pampa_photos.landscape_score import SCORE, load_thresholds
+from pampa_photos.curate import location
+from pampa_photos.curate.shape import wrap_max
+from pampa_photos.embed.landscape_score import SCORE, load_thresholds
 from pampa_photos.layout import LANDSCAPE
+from pampa_photos.publish import stac
 from pampa_photos.schema import FLAGS_DIR
-from pampa_photos.shape import wrap_max
 
 if TYPE_CHECKING:
     from datetime import date
 
-    from pampa_photos.caption_agreement import DatedAgreement
+    from pampa_photos.publish.caption_agreement import DatedAgreement
 
 CARD_DIR = Path("dataset")
 CODE_URL = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"

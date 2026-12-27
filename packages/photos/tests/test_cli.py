@@ -8,8 +8,9 @@ import pytest
 from typer.main import get_command
 from typer.testing import CliRunner
 
-from pampa_photos import cli, explorer, hub
+from pampa_photos import cli, hub
 from pampa_photos.parts import Part
+from pampa_photos.publish import explorer
 
 RUNNER = CliRunner()
 
@@ -76,11 +77,11 @@ def test_python_m_pampa_photos_runs_the_command_line(monkeypatch, capsys):
 # --- Each command passes its options to its step ------------------------------------------------------
 
 NO_OPTIONS = [
-    ("manifest", "manifest", "main"),
-    ("landscape", "landscape", "main"),
-    ("landscape-embeddings", "landscape_embeddings", "main"),
-    ("index", "index", "main"),
-    ("verify", "verify", "main"),
+    ("manifest", "fetch.manifest", "main"),
+    ("landscape", "fetch.landscape", "main"),
+    ("landscape-embeddings", "embed.landscape_embeddings", "main"),
+    ("index", "fetch.index", "main"),
+    ("verify", "publish.verify", "main"),
 ]
 
 
@@ -99,11 +100,16 @@ def test_a_command_without_options_refuses_them(monkeypatch, command, module, at
 
 WORK = Path("w")
 WITH_OPTIONS = [
-    (["fetch", "--source", "flickr"], "fetch", "main", {"source": "flickr", "workers": 8}),
-    (["fetch", "--source", "flickr", "--workers", "2"], "fetch", "main", {"source": "flickr", "workers": 2}),
+    (["fetch", "--source", "flickr"], "fetch.photos", "main", {"source": "flickr", "workers": 8}),
+    (
+        ["fetch", "--source", "flickr", "--workers", "2"],
+        "fetch.photos",
+        "main",
+        {"source": "flickr", "workers": 2},
+    ),
     (
         ["caption-pca", "--source", "flickr"],
-        "caption_pca",
+        "publish.caption_pca",
         "main",
         {"source": "flickr", "model": "gemma4"},
     ),
@@ -119,28 +125,28 @@ WITH_OPTIONS = [
             "--budget-minutes",
             "5",
         ],
-        "caption_embed",
+        "caption.caption_embed",
         "main",
         {"source": "flickr", "model": "lfm3_vl", "part": Part(1, 4), "budget_minutes": 5.0},
     ),
     (
         ["embed", "--source", "mapillary", "--part", "0/8", "--budget-minutes", "200", "--reverse"],
-        "embed",
+        "embed.images",
         "main",
         {"source": "mapillary", "part": Part(0, 8), "budget_minutes": 200.0, "reverse": True},
     ),
     (
         ["embed", "--source", "mapillary"],
-        "embed",
+        "embed.images",
         "main",
         {"source": "mapillary", "part": Part(0, 1), "budget_minutes": None, "reverse": False},
     ),
-    (["cap"], "cap", "main", {"out": Path("work/cap")}),
-    (["cap", "--out", "x"], "cap", "main", {"out": Path("x")}),
-    (["rewrite-cap", "--part", "2/3"], "rewrite", "main", {"part": Part(2, 3), "only_index": False}),
-    (["rewrite-cap", "--only-index"], "rewrite", "main", {"part": Part(0, 1), "only_index": True}),
-    (["private", "--part", "1/4"], "private", "main", {"part": Part(1, 4), "check_only": False}),
-    (["private", "--check"], "private", "main", {"part": Part(0, 1), "check_only": True}),
+    (["cap"], "curate.cap", "main", {"out": Path("work/cap")}),
+    (["cap", "--out", "x"], "curate.cap", "main", {"out": Path("x")}),
+    (["rewrite-cap", "--part", "2/3"], "curate.rewrite", "main", {"part": Part(2, 3), "only_index": False}),
+    (["rewrite-cap", "--only-index"], "curate.rewrite", "main", {"part": Part(0, 1), "only_index": True}),
+    (["private", "--part", "1/4"], "curate.private", "main", {"part": Part(1, 4), "check_only": False}),
+    (["private", "--check"], "curate.private", "main", {"part": Part(0, 1), "check_only": True}),
     (
         [
             "caption-embed-queue",
@@ -155,7 +161,7 @@ WITH_OPTIONS = [
             "--budget-minutes",
             "30",
         ],
-        "caption_embed",
+        "caption.caption_embed",
         "queue_main",
         {
             "work_dir": WORK,
@@ -183,7 +189,7 @@ WITH_OPTIONS = [
             "--code-commit",
             "abc",
         ],
-        "caption",
+        "caption.worker",
         "main",
         {
             "work_dir": WORK,
@@ -197,34 +203,34 @@ WITH_OPTIONS = [
             "code_commit": "abc",
         },
     ),
-    (["shape"], "shape", "main", {}),
-    (["location"], "shape", "locate", {}),
-    (["caption-similarity"], "shape", "compare_captions", {}),
-    (["caption-agreement"], "caption_agreement", "main", {}),
-    (["caption-counts"], "caption_counts", "main", {}),
-    (["mapillary-fetch", "--limit", "5"], "mapillary_fetch", "main", {"limit": 5}),
+    (["shape"], "curate.shape", "main", {}),
+    (["location"], "curate.shape", "locate", {}),
+    (["caption-similarity"], "curate.shape", "compare_captions", {}),
+    (["caption-agreement"], "publish.caption_agreement", "main", {}),
+    (["caption-counts"], "publish.caption_counts", "main", {}),
+    (["mapillary-fetch", "--limit", "5"], "fetch.mapillary_fetch", "main", {"limit": 5}),
     (
         ["landscape-score", "--source", "flickr"],
-        "landscape_score",
+        "embed.landscape_score",
         "main",
         {"source": "flickr", "thresholds": False, "calibrate": False},
     ),
     (
         ["landscape-mosaic", "preview"],
-        "landscape_mosaic",
+        "publish.landscape_mosaic",
         "preview_main",
         {"out": Path("work/preview")},
     ),
     (
         ["landscape-mosaic", "publish", "--source", "flickr"],
-        "landscape_mosaic",
+        "publish.landscape_mosaic",
         "publish_main",
         {"source": "flickr"},
     ),
-    (["maps"], "maps", "main", {"source": None}),
-    (["maps", "--source", "inaturalist"], "maps", "main", {"source": "inaturalist"}),
-    (["card", "--no-upload"], "card", "main", {"no_upload": True}),
-    (["card"], "card", "main", {"no_upload": False}),
+    (["maps"], "publish.maps", "main", {"source": None}),
+    (["maps", "--source", "inaturalist"], "publish.maps", "main", {"source": "inaturalist"}),
+    (["card", "--no-upload"], "publish.card", "main", {"no_upload": True}),
+    (["card"], "publish.card", "main", {"no_upload": False}),
 ]
 
 
@@ -237,7 +243,7 @@ def test_a_command_passes_its_options_to_its_step(monkeypatch, argv, module, att
 
 
 def test_explorer_passes_its_step_and_options(monkeypatch):
-    calls = spy(monkeypatch, "explorer")
+    calls = spy(monkeypatch, "publish.explorer")
     result = invoke("explorer", "plan", "--revision", "abc", "--part", "1/2", "--code-only")
     assert result.exit_code == 0, result.output
     [call] = calls
@@ -287,14 +293,14 @@ def test_dispatch_passes_its_options_and_exits_with_the_launchers_status(monkeyp
     ],
 )
 def test_a_usage_error_exits_2(monkeypatch, argv):
-    for module in ("fetch", "embed", "shape", "explorer"):
+    for module in ("fetch.photos", "embed.images", "curate.shape", "publish.explorer"):
         spy(monkeypatch, module)
     result = invoke(*argv)
     assert result.exit_code == 2, result.output
 
 
 def test_a_bad_part_says_what_is_expected(monkeypatch):
-    spy(monkeypatch, "embed")
+    spy(monkeypatch, "embed.images")
     assert "expected K/N with 0 <= K < N" in invoke("embed", "--source", "flickr", "--part", "4/4").output
 
 
@@ -306,7 +312,7 @@ def test_a_step_exit_status_is_the_command_exit_status(monkeypatch, code):
     def stop(**_kwargs):
         raise SystemExit(code)
 
-    monkeypatch.setattr(importlib.import_module("pampa_photos.verify"), "main", stop)
+    monkeypatch.setattr(importlib.import_module("pampa_photos.publish.verify"), "main", stop)
     assert invoke("verify").exit_code == code
 
 
@@ -314,7 +320,7 @@ def test_a_failing_step_exits_1(monkeypatch):
     def fail(**_kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(importlib.import_module("pampa_photos.index"), "main", fail)
+    monkeypatch.setattr(importlib.import_module("pampa_photos.fetch.index"), "main", fail)
     assert invoke("index").exit_code == 1
 
 
@@ -332,16 +338,20 @@ def test_the_explorer_names_match_the_explorer():
 @pytest.mark.parametrize(
     ("argv", "module", "ok"),
     [
-        (["embed", "--source", "inaturalist"], "embed", False),  # the landscape subset has its own embeddings
+        (
+            ["embed", "--source", "inaturalist"],
+            "embed.images",
+            False,
+        ),  # the landscape subset has its own embeddings
         *[
-            (["embed", "--source", s], "embed", True)
+            (["embed", "--source", s], "embed.images", True)
             for s in ("wikimedia", "iwildcam", "snapshotusa", "wildobs")
         ],
-        (["caption-embed", "--source", "inaturalist"], "caption_embed", True),
-        (["landscape-score", "--source", "inaturalist"], "landscape_score", True),
-        (["landscape-score", "--source", "kartaview"], "landscape_score", False),
-        (["maps", "--source", "wildobs"], "maps", True),
-        (["maps", "--source", "unknown"], "maps", False),
+        (["caption-embed", "--source", "inaturalist"], "caption.caption_embed", True),
+        (["landscape-score", "--source", "inaturalist"], "embed.landscape_score", True),
+        (["landscape-score", "--source", "kartaview"], "embed.landscape_score", False),
+        (["maps", "--source", "wildobs"], "publish.maps", True),
+        (["maps", "--source", "unknown"], "publish.maps", False),
     ],
 )
 def test_the_sources_each_command_takes(monkeypatch, argv, module, ok):
@@ -350,7 +360,7 @@ def test_the_sources_each_command_takes(monkeypatch, argv, module, ok):
 
 
 def test_mapillary_fetch_asks_for_2000_photos_by_default(monkeypatch):
-    calls = spy(monkeypatch, "mapillary_fetch")
+    calls = spy(monkeypatch, "fetch.mapillary_fetch")
     invoke("mapillary-fetch")
     assert calls == [{"limit": 2000}]
 

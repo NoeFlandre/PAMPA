@@ -4,8 +4,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import landscape_embeddings as le
-from pampa_photos.embed import DIM
+from pampa_photos.embed import landscape_embeddings as le
+from pampa_photos.embed.images import DIM
 from pampa_photos.layout import LANDSCAPE
 
 

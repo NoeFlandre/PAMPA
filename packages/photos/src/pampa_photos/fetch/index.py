@@ -21,9 +21,10 @@ import polars as pl
 from pampa_common import countries, parquet
 from pampa_common.log import stage
 
-from pampa_photos import hub, links, reads
+from pampa_photos import hub, reads
 from pampa_photos.config import inputs_root, work_root
-from pampa_photos.manifest import MANIFEST_COLUMNS, PHOTO_COLUMNS, RAW_COLUMNS, normalize_raw
+from pampa_photos.fetch import links
+from pampa_photos.fetch.manifest import MANIFEST_COLUMNS, PHOTO_COLUMNS, RAW_COLUMNS, normalize_raw
 from pampa_photos.schema import part_name
 
 if TYPE_CHECKING:

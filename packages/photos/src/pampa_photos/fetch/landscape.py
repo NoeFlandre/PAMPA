@@ -18,8 +18,8 @@ from pampa_common.log import say, stage
 
 from pampa_photos import hub
 from pampa_photos.config import work_root
+from pampa_photos.fetch.manifest import PHOTO_COLUMNS
 from pampa_photos.layout import LANDSCAPE
-from pampa_photos.manifest import PHOTO_COLUMNS
 
 UPSTREAM = "NoeFlandre/inat-landscape-filtering"
 UPSTREAM_REVISION = "74a16eef7d9d13a842a1178560224db085efe2ec"  # the revision sources/inaturalist/ copies
