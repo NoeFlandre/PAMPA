@@ -28,7 +28,7 @@ def test_say_prints_to_standard_output(capsys: pytest.CaptureFixture[str]) -> No
 
 def _aged(path: Path, days: float) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("x")
+    path.write_text("x", encoding="utf-8")
     then = time.time() - days * 86_400
     os.utime(path, (then, then))
     return path

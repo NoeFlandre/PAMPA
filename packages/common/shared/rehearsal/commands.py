@@ -310,7 +310,7 @@ def curl(args: list[str]) -> None:
 def _pull(sif: str, reference: str) -> None:
     if os.environ.get("APPTAINER_DOCKER_PASSWORD") != TOKEN:
         fail("FATAL: unauthorized")
-    Path(sif).write_text(reference)
+    Path(sif).write_text(reference, encoding="utf-8")
     with (CLUSTER.root / "pulled").open("a") as pulled:
         pulled.write(sif.removesuffix(".partial") + "\n")
 
