@@ -22,7 +22,7 @@ from http.client import IncompleteRead
 from typing import TYPE_CHECKING, TypeVar, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 MAX_WAIT_S = 300.0
 # Errors of huggingface_hub that are an OSError although trying again changes nothing: matched by name, so
@@ -89,9 +89,16 @@ def _seconds(retry_after: str) -> float | None:
         return None
 
 
+def _headers(error: BaseException) -> Mapping[str, str]:
+    """The headers of the answer: on a Hub error's ``response``, or on a ``urllib`` error itself."""
+    response = getattr(error, "response", None)
+    found = getattr(error if response is None else response, "headers", None) or {}
+    return cast("Mapping[str, str]", found)  # pragma: no mutate (types only)
+
+
 def _asked_s(error: BaseException) -> float | None:
     """The wait the server asks for: its ``Retry-After``, else the reset of its ``RateLimit``."""
-    headers = getattr(getattr(error, "response", None), "headers", {})
+    headers = _headers(error)
     after = _seconds(str(headers.get("Retry-After", "")))
     if after is not None:
         return after

@@ -1,7 +1,8 @@
 """``pampa_common.retry``: which failures are waited out, how long, and how often."""
 
+from email.message import Message
 from http.client import IncompleteRead
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 from hypothesis import given
@@ -147,6 +148,18 @@ def test_a_rate_limit_is_waited_out_until_it_resets(error, wait):
     slept: list[float] = []
     assert retry.retry(Failing(error), sleep=slept.append) == "ok"
     assert slept == [wait]
+
+
+def test_a_urllib_error_sets_the_wait_too():
+    """``urllib`` puts the answer's headers on the error itself."""
+    headers = Message()
+    headers["Retry-After"] = "17"
+    slept: list[float] = []
+    asked = HTTPError("https://example.org", 429, "Too Many Requests", headers, None)
+    silent = HTTPError("https://example.org", 503, "Unavailable", Message(), None)
+    with asked, silent:
+        assert retry.retry(Failing(asked, silent), sleep=slept.append) == "ok"
+    assert slept == [17.0, 2.0]
 
 
 def test_the_wait_never_passes_the_cap():
