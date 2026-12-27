@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 import pyarrow as pa
@@ -88,5 +89,5 @@ def part_name(number: int) -> str:
 
 
 def shard_number(name: str) -> int:
-    """Shard number of a file name, e.g. shard-00007.parquet -> 7."""
-    return int(name.removeprefix("shard-").removesuffix(".parquet"))
+    """The number of a shard or part file name or path: 42 for data/x/shard-00042.parquet."""
+    return int(PurePosixPath(name).stem.rsplit("-", 1)[1])

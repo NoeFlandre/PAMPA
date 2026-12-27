@@ -80,3 +80,8 @@ def test_split_offsets_closes_a_piece_only_when_the_next_item_overflows_it(sizes
     pieces = schema.split_offsets(sizes, budget)
     for (start, length), (next_start, _) in itertools.pairwise(pieces):
         assert sum(sizes[start : start + length]) + sizes[next_start] > budget
+
+
+def test_shard_number_reads_the_path_of_a_shard_or_part_file():
+    assert schema.shard_number("data/x/shard-00042.parquet") == 42
+    assert schema.shard_number("part-01000.parquet") == 1000

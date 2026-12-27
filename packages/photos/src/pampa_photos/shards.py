@@ -13,6 +13,7 @@ from pampa_common.log import say
 
 from pampa_photos import hub, packs
 from pampa_photos.hub import CommitBuffer, HubApi
+from pampa_photos.schema import shard_number
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,15 +36,10 @@ def parse_part(text: str) -> Part:
     return Part(int(index), int(parts))
 
 
-def number(name: str) -> int:
-    """The number of a shard or part file name: 42 for data/x/shard-00042.parquet."""
-    return int(Path(name).stem.rsplit("-", 1)[1])
-
-
 def in_part(name: str, part: tuple[int, int]) -> bool:
     """Whether the shard `name` belongs to part K of N: its number modulo N is K."""
     index, parts = part
-    return number(name) % parts == index
+    return shard_number(name) % parts == index
 
 
 def todo(paths: list[str], done: set[str], part: tuple[int, int]) -> list[str]:

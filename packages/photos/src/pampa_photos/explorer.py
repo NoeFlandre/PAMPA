@@ -105,7 +105,8 @@ def covering(frame: pl.DataFrame, columns: Sequence[str], min_photos: int) -> pl
 
 
 def _cells(lat: pl.Series, lon: pl.Series, resolution: int = RESOLUTION) -> pl.Series:
-    return pl.Series([h3.latlng_to_cell(a, b, resolution) for a, b in zip(lat, lon, strict=True)])
+    cells = [h3.latlng_to_cell(a, b, resolution) for a, b in zip(lat, lon, strict=True)]
+    return pl.Series(cells, dtype=pl.String)
 
 
 def _open(index: pl.DataFrame) -> pl.DataFrame:
@@ -259,12 +260,9 @@ def cell_counts(index: pl.DataFrame, resolutions: Sequence[int] = CELL_RESOLUTIO
     Columns: ``resolution``, ``cell``, ``platform``, ``photos``.
     """
     rows = _open(index).select("platform", "lat", "lon")
-    lat, lon = rows["lat"].to_list(), rows["lon"].to_list()
     frames = []
     for resolution in resolutions:
-        cells = pl.Series(
-            [h3.latlng_to_cell(a, b, resolution) for a, b in zip(lat, lon, strict=True)], dtype=pl.String
-        )
+        cells = _cells(rows["lat"], rows["lon"], resolution)
         frames.append(
             rows.select("platform")
             .with_columns(cell=cells, resolution=pl.lit(resolution, pl.UInt8))
