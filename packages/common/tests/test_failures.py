@@ -141,12 +141,19 @@ def test_a_lost_connection(error):
 
 
 @pytest.mark.parametrize("read", [lambda path: path.read_text(), pl.read_parquet])
-def test_a_missing_file_is_named(tmp_path, read):
-    path = tmp_path / "a.parquet"
+def test_a_missing_file_is_named(tmp_path, monkeypatch, read):
+    monkeypatch.chdir(tmp_path)
+    path = Path("a.parquet")
     assert told(failed(lambda: read(path))) == (
         f"Not found: {path}",
         "Check the path, and that the step that makes this file has run.",
     )
+
+
+def test_a_long_path_ends_with_the_name_of_the_missing_file(tmp_path):
+    found = told(failed(lambda: pl.read_parquet(tmp_path / ("long" * 50) / "a.parquet")))[0]
+    assert found.startswith("Not found: ")
+    assert found.endswith("/a.parquet")
 
 
 def test_a_file_missing_from_the_hub_s_file_system_is_named():
