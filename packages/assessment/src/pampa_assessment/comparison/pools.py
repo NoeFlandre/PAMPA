@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -11,13 +12,16 @@ from pampa_assessment import settings
 from pampa_assessment.card import (
     pool_name,
 )
+from pampa_assessment.layout import LLM_METRICS, SUMMARY
 from pampa_assessment.publish import (
     variant_prefix,
 )
+from pampa_assessment.scoring import Summary
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pampa_assessment.card import KnnResults
-    from pampa_assessment.scoring import Summary
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,22 @@ class Variant:
     def prefix(self) -> str:
         """Return the pool's folder, ending with a slash."""
         return self.folder or variant_prefix(self.landuse, self.labelling_round)
+
+
+def scored_run(folder: Path) -> Variant:
+    """Return what ``folder`` records of a run and its model's scores, without its other experiments."""
+    record = json.loads((folder / SUMMARY).read_text(encoding="utf-8"))
+    return Variant(
+        landuse=record["landuse"],
+        metrics=pl.read_parquet(folder / LLM_METRICS),
+        summary=Summary(**record["summary"]),
+        pool=record["pool"],
+        labelling_round=record.get("labelling_round", settings.DEFAULT_ROUND),
+        task=record.get("task", "eunis"),
+        unit=record.get("unit", "sentence"),
+        captioner=record.get("captioner", ""),
+        sentences=record.get("sentences", "original"),
+    )
 
 
 # --- The pools of each eval ---------------------------------------------------

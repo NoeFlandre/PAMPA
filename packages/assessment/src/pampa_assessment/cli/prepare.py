@@ -18,9 +18,10 @@ from pampa_common.log import say
 
 from pampa_assessment import eunis, settings
 from pampa_assessment.cli.hub_io import (
+    POLYGON_SHAPES,
     downloaded,
     eunis_legend,
-    kept_rows,
+    polygon_shapes,
     read_source,
     source_files,
 )
@@ -81,9 +82,9 @@ if TYPE_CHECKING:
 app = typer.Typer()
 
 
-SHAPES_FOLDER = "polygons/shapes/"
 # The corpus is read in this many parts, so its 100 million sentences are never in memory together.
 PARTS = 16
+SHAPE_COLUMNS = ["polygon_id", "lat", "lon", "geometry"]
 POOL_COLUMNS = ["id", "text", "cell", "polygon_id", "gold_codes"]
 
 
@@ -103,12 +104,7 @@ def _prepare_worldcover(
         )
         head = round_robin(pool, settings.SEED, oversample)
         size = _keep_pool(root, pool, ["id", "text", "cell", "polygon_id"])
-    shapes = kept_rows(
-        source_files(SHAPES_FOLDER),
-        settings.SOURCE_DATASET_REVISION,
-        "polygon_id",
-        head["polygon_id"].unique(),
-    ).select("polygon_id", "geometry")
+    shapes = polygon_shapes(head["polygon_id"].unique(), settings.SOURCE_DATASET_REVISION)
     order = _worldcover_order(head, shapes.lazy(), root, workers)
     order.write_parquet(root / "order.parquet")
     worldcover_legend().write_parquet(root / "legend.parquet")
@@ -325,6 +321,21 @@ def _write_worldcover_vrt(folder: Path) -> Path:
     return raster
 
 
+def _label_part(
+    task: str, part: str, revision: str, out: Path, label: Callable[[pl.DataFrame], pl.DataFrame]
+) -> None:
+    """Write the ``task`` labels of one file of the corpus' polygons, unless ``out`` has them already."""
+    target = out / PurePosixPath(part).name
+    if target.is_file():
+        say(f"{target.name} done already")
+        return
+    table = label(read_source([part], SHAPE_COLUMNS, revision))
+    with replacing(target) as temporary:
+        table.write_parquet(temporary)
+    labelled = table[f"max_{task}_share_code"].is_not_null().sum()
+    say(f"{target.name}: {table.height:,} polygons, {labelled:,} labelled")
+
+
 @app.command("label-corpus-worldcover", help="WorldCover labels of one file of the corpus' polygons")
 def _label_corpus_worldcover(
     part: Annotated[str, typer.Option(help="A file of polygons/shapes/, as named on the Hub")],
@@ -332,19 +343,13 @@ def _label_corpus_worldcover(
     out: Folder,
     workers: Workers = 64,
 ) -> None:
-    target = out / PurePosixPath(part).name
-    if target.is_file():
-        say(f"{target.name} done already")
-        return
-    shapes = read_source([part], ["polygon_id", "lat", "lon", "geometry"], revision)
-    raster = out / "worldcover.vrt"
-    if not raster.is_file():
-        _write_worldcover_vrt(out)
-    table = label_corpus(shapes, raster, workers)
-    table.write_parquet(out / f".{target.name}")
-    (out / f".{target.name}").rename(target)
-    labelled = table["max_worldcover_share_code"].is_not_null().sum()
-    say(f"{target.name}: {table.height:,} polygons, {labelled:,} labelled")
+    def label(shapes: pl.DataFrame) -> pl.DataFrame:
+        raster = out / "worldcover.vrt"
+        if not raster.is_file():
+            _write_worldcover_vrt(out)
+        return label_corpus(shapes, raster, workers)
+
+    _label_part("worldcover", part, revision, out, label)
 
 
 def _eunis_map(folder: Path) -> Path:
@@ -367,16 +372,10 @@ def _label_corpus_eunis(
     out: Folder,
     workers: Workers = 8,
 ) -> None:
-    target = out / PurePosixPath(part).name
-    if target.is_file():
-        say(f"{target.name} done already")
-        return
-    shapes = read_source([part], ["polygon_id", "geometry"], revision)
-    table = eunis.label_corpus(shapes, _eunis_map(out), eunis.names(eunis_legend(out)), workers)
-    table.write_parquet(out / f".{target.name}")
-    (out / f".{target.name}").rename(target)
-    labelled = table["max_eunis_share_code"].is_not_null().sum()
-    say(f"{target.name}: {table.height:,} polygons, {labelled:,} labelled")
+    def label(shapes: pl.DataFrame) -> pl.DataFrame:
+        return eunis.label_corpus(shapes, _eunis_map(out), eunis.names(eunis_legend(out)), workers)
+
+    _label_part("eunis", part, revision, out, label)
 
 
 LABEL_FOLDERS = {"eunis": eunis.CORPUS_FOLDER, "worldcover": CORPUS_FOLDER}
@@ -386,7 +385,9 @@ def _check_parts(folder: str, parts: list[Path], shapes: list[str]) -> None:
     """Raise ``typer.BadParameter`` unless ``parts`` are named as the files of ``shapes``, one for one."""
     names = [path.name for path in parts]
     if names != sorted(PurePosixPath(path).name for path in shapes):
-        raise typer.BadParameter(f"{folder} needs one labelled file per file of {SHAPES_FOLDER}, got {names}")
+        raise typer.BadParameter(
+            f"{folder} needs one labelled file per file of {POLYGON_SHAPES}, got {names}"
+        )
 
 
 def label_operations(
@@ -407,7 +408,7 @@ def label_operations(
 
 def _shape_files(revision: str) -> dict[str, str | None]:
     """The SHA-256 of each file of the corpus' polygons, by path."""
-    tree = Hub().list_repo_tree(settings.SOURCE_DATASET, path_in_repo=SHAPES_FOLDER, revision=revision)
+    tree = Hub().list_repo_tree(settings.SOURCE_DATASET, path_in_repo=POLYGON_SHAPES, revision=revision)
     return {item.path: getattr(getattr(item, "lfs", None), "sha256", None) for item in tree}
 
 
@@ -426,14 +427,14 @@ def _publish_corpus_labels(
     head = Hub().revision(settings.SOURCE_DATASET, ref)
     shapes = _shape_files(revision)
     if shapes != _shape_files(head):
-        raise typer.BadParameter(f"{SHAPES_FOLDER} changed since {revision}: label the head again")
+        raise typer.BadParameter(f"{POLYGON_SHAPES} changed since {revision}: label the head again")
     parts = sorted(out.glob("train-*.parquet"))
     held = Hub().list_repo_files(settings.SOURCE_DATASET, revision=head)
     operations = label_operations(folder, parts, list(shapes), held)
     info = Hub().create_commit(
         settings.SOURCE_DATASET,
         operations,
-        commit_message=f"{folder}: labels of every polygon of {SHAPES_FOLDER} at {revision[:7]}",
+        commit_message=f"{folder}: labels of every polygon of {POLYGON_SHAPES} at {revision[:7]}",
         revision=ref,
         parent_commit=head,
     )

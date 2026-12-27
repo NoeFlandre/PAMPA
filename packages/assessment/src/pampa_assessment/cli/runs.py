@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+from dataclasses import replace
 from pathlib import Path
 
 import polars as pl
@@ -16,9 +16,9 @@ from pampa_assessment.cli.files import read_shapes, run_pool
 from pampa_assessment.cli.hub_io import commit_to_hub
 from pampa_assessment.cli.options import PullRequest, Root
 from pampa_assessment.comparison import Variant
+from pampa_assessment.comparison.pools import scored_run
 from pampa_assessment.layout import (
     KNN_DIR,
-    LLM_METRICS,
     LLM_PREDICTIONS,
     METRICS,
     PLACES_DIR,
@@ -26,7 +26,6 @@ from pampa_assessment.layout import (
 from pampa_assessment.legend import load_legend
 from pampa_assessment.publish import RunInputs, finalize, operations
 from pampa_assessment.record import RunRecord
-from pampa_assessment.scoring import Summary
 
 app = typer.Typer()
 
@@ -85,23 +84,14 @@ def _knn(root: Path) -> KnnResults | None:
 
 def variant_of(root: Path) -> Variant:
     """Return what the root card reads from a finalized run root."""
-    record = json.loads((root / "final" / "summary.json").read_text(encoding="utf-8"))
     run = RunRecord.read(root)
     places = root / PLACES_DIR / METRICS
-    return Variant(
-        landuse=record["landuse"],
-        metrics=pl.read_parquet(root / "final" / LLM_METRICS),
-        summary=Summary(**record["summary"]),
-        pool=record["pool"],
+    return replace(
+        scored_run(root / "final"),
         knn=_knn(root),
         places=pl.read_parquet(places) if places.exists() else None,
-        labelling_round=record.get("labelling_round", settings.DEFAULT_ROUND),
         # A pool in a land-use folder has no folder of its own on the root card.
         folder=run.prefix if run.folder else "",
-        task=record.get("task", "eunis"),
-        unit=record.get("unit", "sentence"),
-        captioner=record.get("captioner", ""),
-        sentences=record.get("sentences", "original"),
     )
 
 
