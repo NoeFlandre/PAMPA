@@ -1,5 +1,31 @@
 {
  "commands": {
+  "answers-check": {
+   "handler": "_answers_check",
+   "help": "Compare a run's answers with a pool's published ones (exit 1 on a miss)",
+   "pool": {
+    "default": "None",
+    "flags": [
+     "--pool"
+    ],
+    "help": "The run's published pool folder",
+    "metavar": "eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4",
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
+   "root": {
+    "default": "None",
+    "flags": [
+     "--root"
+    ],
+    "help": "The run root",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
   "balanced": {
    "handler": "_balanced",
    "help": "Score each pair of sentence pools on the cells both hold, at one class mix, one pull request",
@@ -349,6 +375,17 @@
   "knn-root": {
    "handler": "_knn_root",
    "help": "Set up a run root from a published pool, for its nearest neighbours",
+   "limit": {
+    "default": "100000",
+    "flags": [
+     "--limit"
+    ],
+    "help": "Keep only the first rows of the sample",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<int>"
+   },
    "pool": {
     "default": "None",
     "flags": [

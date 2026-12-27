@@ -26,7 +26,7 @@ from pampa_assessment.cli.hub_io import (
     source_files,
     uploads_of,
 )
-from pampa_assessment.cli.options import Folder, PullRequest, Root, Snapshot, Workers, choice
+from pampa_assessment.cli.options import Folder, Pool, PullRequest, Root, Snapshot, Workers, choice
 from pampa_assessment.identifiers import Cell
 from pampa_assessment.knn import (
     CARD_K,
@@ -174,9 +174,6 @@ def _knn_places(root: Root, device: Device = "gpu") -> None:
     _write(root / PLACES_DIR, tables, report.summary)
 
 
-Pool = Annotated[str, choice(ROOT_POOLS, "--pool", help_text="The run's published pool folder")]
-
-
 # What a published answer keeps of the sample's row.
 SAMPLE_COLUMNS = (
     *("id", "text", "source_text", "language", "region", "polygon_id"),
@@ -185,15 +182,17 @@ SAMPLE_COLUMNS = (
 
 
 @app.command("knn-root", help="Set up a run root from a published pool, for its nearest neighbours")
-def _knn_root(root: Root, pool: Pool) -> None:
+def _knn_root(
+    root: Root,
+    pool: Pool,
+    limit: Annotated[int, typer.Option(help="Keep only the first rows of the sample")] = settings.LIMIT,
+) -> None:
     """Rebuild a pool's sample, with its true classes, from the language model's published answers."""
     names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
     answers, summary = (Hub().snapshot(settings.RESULTS_DATASET, names) / name for name in names)
     root.mkdir(parents=True, exist_ok=True)
-    save(
-        root / ORDER,
-        pl.scan_parquet(answers).select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet,
-    )
+    sample = pl.scan_parquet(answers).head(limit)  # published in the order of the sample
+    save(root / ORDER, sample.select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet)
     record = json.loads(summary.read_text(encoding="utf-8"))
     legend = worldcover_legend() if record["task"] == "worldcover" else eunis_legend(root)
     save(root / "legend.parquet", legend.write_parquet)

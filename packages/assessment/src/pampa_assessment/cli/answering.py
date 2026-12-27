@@ -13,14 +13,19 @@ from pampa_common.dispatch.grid import Grid
 from pampa_common.dispatch.guard import ends_at_once
 from pampa_common.dispatch.launcher import DONE
 from pampa_common.dispatch.worksite import WorkSite
+from pampa_common.hub import Hub
 from pampa_common.log import say
+from pampa_common.marks import settle
 
 from pampa_assessment import launch, settings
-from pampa_assessment.cli.options import Folder, Root, Workers
+from pampa_assessment.agreement import answer_marks
+from pampa_assessment.cli.options import Folder, Pool, Root, Workers
 from pampa_assessment.cli.runs import finish
 from pampa_assessment.engine import max_num_seqs
+from pampa_assessment.layout import LLM_PREDICTIONS
 from pampa_assessment.legend import load_legend
 from pampa_assessment.pipeline import RunConfig
+from pampa_assessment.publish import result_files
 from pampa_assessment.record import RunRecord
 from pampa_assessment.worker import Limits, WorkerJob, claim_count, work
 
@@ -93,3 +98,11 @@ def _dispatch(
     if status == DONE:
         finish(root, publish=publish)
     raise typer.Exit(status)
+
+
+@app.command("answers-check", help="Compare a run's answers with a pool's published ones (exit 1 on a miss)")
+def _answers_check(root: Root, pool: Pool) -> None:
+    path = f"{pool}/{LLM_PREDICTIONS}"
+    published = pl.scan_parquet(Hub().snapshot(settings.RESULTS_DATASET, [path]) / path)
+    sample = pl.read_parquet(root / "order.parquet", columns=["id"])
+    settle(answer_marks(sample, pl.read_parquet(result_files(root / "results")), published))
