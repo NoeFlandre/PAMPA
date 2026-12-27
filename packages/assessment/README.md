@@ -31,6 +31,18 @@ uv sync
 uv run pampa-assessment --help
 ```
 
+`uv sync` also installs the development tools. `uv sync --no-dev` installs only what most commands need, about
+270 MB on Linux. Each extra adds the libraries of a few commands, for example `uv sync --no-dev --extra figures`
+(then `uv run --no-dev --extra figures`):
+
+| Extra | Adds | Size |
+| --- | --- | --- |
+| `figures` | the maps and charts: `finalize`, `dispatch`, `redraw-maps`, `refresh-card` | 90 MB |
+| `location` | the location-only neighbours: `knn-geo` | 110 MB |
+| `labelling` | the true classes, from the EUNIS and WorldCover rasters: `prepare-worldcover`, `prepare-photos`, `prepare-photos-worldcover`, `label-corpus-eunis`, `label-corpus-worldcover` | 130 MB |
+
+The `gpu` extra is for the GPU jobs, whose image installs every extra.
+
 Every step is one command (`pampa-assessment <command> --help` lists its options). Exit
 codes: 0 done, 1 failed (the reason is printed, and `--details` before the command shows all of it), 2 usage error.
 

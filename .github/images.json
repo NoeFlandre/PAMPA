@@ -4,14 +4,14 @@
     "flavour": "jobs",
     "prefix": "",
     "image": "pampa-corpus",
-    "build-args": "FLAVOUR=jobs\nEXTRAS=--extra translate --extra embed --extra split --extra tokenize --extra explorer"
+    "build-args": "FLAVOUR=jobs\nEXTRAS=--extra figures --extra benchmark --extra translate --extra embed --extra split --extra tokenize --extra explorer"
   },
   {
     "package": "corpus",
     "flavour": "label",
     "prefix": "label-",
     "image": "pampa-corpus",
-    "build-args": "FLAVOUR=label\nEXTRAS=--extra label"
+    "build-args": "FLAVOUR=label\nEXTRAS=--extra figures --extra benchmark --extra label"
   },
   {
     "package": "corpus",
@@ -19,7 +19,7 @@
     "same_system_as": "label",
     "prefix": "vllm-",
     "image": "pampa-corpus",
-    "build-args": "FLAVOUR=vllm\nEXTRAS=--extra vllm"
+    "build-args": "FLAVOUR=vllm\nEXTRAS=--extra figures --extra benchmark --extra vllm"
   },
   { "package": "assessment", "flavour": "jobs", "prefix": "", "image": "pampa-assessment", "build-args": "" },
   { "package": "photos", "flavour": "jobs", "prefix": "", "image": "pampa-photos", "build-args": "" },
@@ -29,7 +29,7 @@
     "only_by_hand": true,
     "prefix": "gemma-",
     "image": "pampa-photos",
-    "build-args": "FLAVOUR=gemma\nGROUPS=--group gemma"
+    "build-args": "FLAVOUR=gemma\nEXTRAS=--extra figures --group gemma"
   },
   {
     "package": "photos",
@@ -38,6 +38,6 @@
     "same_system_as": "gemma",
     "prefix": "lfm-",
     "image": "pampa-photos",
-    "build-args": "FLAVOUR=lfm\nGROUPS=--group lfm"
+    "build-args": "FLAVOUR=lfm\nEXTRAS=--extra figures --group lfm"
   }
 ]

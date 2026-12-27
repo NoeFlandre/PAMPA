@@ -24,6 +24,17 @@ uv sync
 uv run pampa-corpus --help   # one command per step of the pipeline
 ```
 
+`uv sync` also installs the development tools. `uv sync --no-dev` installs only what most commands need, about
+460 MB on Linux. Each extra adds the libraries of a few commands, for example `uv sync --no-dev --extra figures`
+(then `uv run --no-dev --extra figures`):
+
+| Extra | Adds | Size |
+| --- | --- | --- |
+| `figures` | the maps and figures: `pca-propose`, `card-render`, `relevance-pareto`, `geofabrik-map`, `benchmark-assemble` | 80 MB |
+| `benchmark` | the scores of the translation benchmark: `benchmark-assemble` | 15 MB |
+
+The other extras are for the GPU and CPU jobs on Grid'5000, whose images install them.
+
 To use the data, you need none of this: load it from the Hub (see the [repository README](../../README.md#-use-the-data)).
 The release is built from the Geofabrik extracts and the fetched text by `pampa-corpus rebuild`, then labelled,
 translated and embedded by Grid'5000 jobs ([pipeline](docs/pipeline.md)).

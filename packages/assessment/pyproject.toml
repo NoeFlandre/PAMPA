@@ -19,12 +19,10 @@ classifiers = [
 ]
 requires-python = ">=3.13,<3.15"
 dependencies = [
-    "pampa-common[hub,maps]",
+    "pampa-common[hub]",
     "h3>=4.5.0",
-    "matplotlib>=3.10",
     "numpy>=2.3",
-    "polars[rtcompat]>=2.1.0",
-    "scipy>=1.16",
+    "polars>=2.1.0",
     "typer>=0.27.3",
 ]
 
@@ -35,8 +33,15 @@ Issues = "https://github.com/NoeFlandre/PAMPA/issues"
 Dataset = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
 
 [project.optional-dependencies]
+# The maps and charts of the cards.
+figures = ["pampa-common[maps]", "matplotlib>=3.10", "shapely>=2.0"]
+# The location prediction (location.py), and its nearest neighbours.
+location = ["scipy>=1.16"]
 # GPU workers only; installed on Grid'5000 with `uv sync --extra gpu`.
-gpu = ["vllm==0.34.0 ; sys_platform == 'linux'"]
+gpu = [
+    "polars[rtcompat]>=2.1.0",  # also runs on processors without AVX2
+    "vllm==0.34.0 ; sys_platform == 'linux'",
+]
 # Ground truth from the EUNIS and WorldCover rasters (labelling.py); `--extra labelling`.
 labelling = [
     "affine>=2.4",
@@ -71,6 +76,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pampa-common[tools]",
+    "pampa-assessment[figures,location]",
     "coverage>=7.17.3",
     "pyproj>=3.6",
     "rasterio>=1.4",
@@ -114,7 +120,7 @@ extend-exclude = [
 [tool.ruff.lint.per-file-ignores]
 # The tests import the `labelling` extra (rasterio, shapely, pyproj) and the modules under test where they use them.
 "tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG", "PLC0415"]
-# Optional extras (`labelling`, the GPU libraries) and heavy plotting are imported where they are used, so the base
+# Optional extras (`figures`, `labelling`, `location`, the GPU libraries) are imported where they are used, so the base
 # install runs.
 "src/pampa_assessment/{embedding,engine,eunis,labelling,location,root_card,search,worldcover,worldmap}.py" = ["PLC0415"]
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens

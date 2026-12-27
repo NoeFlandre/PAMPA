@@ -29,5 +29,5 @@ def test_ci_builds_the_image_of_each_profile_from_its_dependency_group(name):
     images = json.loads((root / ".github/images.json").read_text())
     built = {image["prefix"]: image["build-args"] for image in images if image["package"] == "photos"}
     group = f"--group {profile.image}"
-    assert built[f"{profile.image}-"] == f"FLAVOUR={profile.image}\nGROUPS={group}"
+    assert built[f"{profile.image}-"] == f"FLAVOUR={profile.image}\nEXTRAS=--extra figures {group}"
     assert profile.image in tomllib.loads((PACKAGE / "pyproject.toml").read_text())["dependency-groups"]

@@ -4303,39 +4303,40 @@ name = "pampa-photos"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [
-    { name = "pampa-common", extra = ["hub", "maps", "places"] },
+    { name = "h3" },
+    { name = "numpy" },
+    { name = "pampa-common", extra = ["hub", "places"] },
+    { name = "pillow" },
     { name = "polars" },
     { name = "pyarrow" },
     { name = "shapely" },
     { name = "typer" },
 ]
 
-[package.dev-dependencies]
-card = [
-    { name = "numpy" },
-    { name = "pillow" },
+[package.optional-dependencies]
+figures = [
+    { name = "matplotlib" },
+    { name = "pampa-common", extra = ["maps"] },
 ]
+
+[package.dev-dependencies]
 dev = [
     { name = "deptry" },
-    { name = "h3" },
     { name = "hypothesis" },
     { name = "import-linter" },
     { name = "jsonschema" },
-    { name = "matplotlib" },
     { name = "mkdocs" },
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
     { name = "mutmut" },
-    { name = "numpy" },
     { name = "pampa-common", extra = ["tools"] },
-    { name = "pillow" },
+    { name = "pampa-photos", extra = ["figures"] },
     { name = "pylint" },
     { name = "pystac-core" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-xdist" },
     { name = "ruff" },
-    { name = "shapely" },
     { name = "ty" },
     { name = "typos" },
     { name = "vulture" },
@@ -4345,11 +4346,6 @@ embed = [
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'group-12-pampa-photos-embed') or (extra == 'group-12-pampa-photos-embed' and extra == 'group-12-pampa-photos-gemma') or (extra == 'group-12-pampa-photos-embed' and extra == 'group-12-pampa-photos-lfm') or (extra == 'group-12-pampa-photos-gemma' and extra == 'group-12-pampa-photos-lfm')" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'group-12-pampa-photos-embed') or (extra == 'group-12-pampa-photos-embed' and extra == 'group-12-pampa-photos-gemma') or (extra == 'group-12-pampa-photos-embed' and extra == 'group-12-pampa-photos-lfm') or (extra == 'group-12-pampa-photos-gemma' and extra == 'group-12-pampa-photos-lfm')" },
     { name = "transformers", version = "5.24.1", source = { registry = "https://pypi.org/simple" } },
-]
-explorer = [
-    { name = "h3" },
-    { name = "numpy" },
-    { name = "pillow" },
 ]
 gemma = [
     { name = "numpy" },
@@ -4365,50 +4361,40 @@ lfm = [
     { name = "transformers", version = "5.22.2", source = { registry = "https://pypi.org/simple" } },
     { name = "vllm", version = "0.34.0", source = { registry = "https://pypi.org/simple" } },
 ]
-location = [
-    { name = "numpy" },
-    { name = "shapely" },
-]
-maps = [
-    { name = "h3" },
-    { name = "matplotlib" },
-]
 
 [package.metadata]
 requires-dist = [
-    { name = "pampa-common", extras = ["hub", "maps", "places"], editable = "../common" },
+    { name = "h3", specifier = ">=4.1.0" },
+    { name = "matplotlib", marker = "extra == 'figures'", specifier = ">=3.9.0" },
+    { name = "numpy", specifier = ">=2.0.0" },
+    { name = "pampa-common", extras = ["hub", "places"], editable = "../common" },
+    { name = "pampa-common", extras = ["maps"], marker = "extra == 'figures'", editable = "../common" },
+    { name = "pillow", specifier = ">=11.0.0" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "pyarrow", specifier = ">=26.0.0" },
     { name = "shapely", specifier = ">=2.2.0" },
     { name = "typer", specifier = ">=0.27.3" },
 ]
+provides-extras = ["figures"]
 
 [package.metadata.requires-dev]
-card = [
-    { name = "numpy", specifier = ">=2.0.0" },
-    { name = "pillow", specifier = ">=11.0.0" },
-]
 dev = [
     { name = "deptry", specifier = ">=0.25.1" },
-    { name = "h3", specifier = ">=4.1.0" },
     { name = "hypothesis", specifier = ">=6.170.15" },
     { name = "import-linter", specifier = ">=2.17" },
     { name = "jsonschema", specifier = ">=4.26.0" },
-    { name = "matplotlib", specifier = ">=3.9.0" },
     { name = "mkdocs", specifier = ">=1.6,<2" },
     { name = "mkdocs-material", specifier = ">=9.8.1" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mutmut", specifier = ">=3.10.0" },
-    { name = "numpy", specifier = ">=2.0.0" },
     { name = "pampa-common", extras = ["tools"], editable = "../common" },
-    { name = "pillow", specifier = ">=11.0.0" },
+    { name = "pampa-photos", extras = ["figures"] },
     { name = "pylint", specifier = ">=4.1.4" },
     { name = "pystac-core", specifier = ">=1.16.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-xdist", specifier = ">=3.8" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "shapely", specifier = ">=2.0.0" },
     { name = "ty", specifier = ">=1.3.0" },
     { name = "typos", specifier = ">=1.53.0" },
     { name = "vulture", specifier = ">=2.16" },
@@ -4417,11 +4403,6 @@ embed = [
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "torch", specifier = ">=2.5.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "pampa-photos", group = "embed" } },
     { name = "transformers", specifier = ">=4.49.0" },
-]
-explorer = [
-    { name = "h3", specifier = ">=4.1.0" },
-    { name = "numpy", specifier = ">=2.0.0" },
-    { name = "pillow", specifier = ">=11.0.0" },
 ]
 gemma = [
     { name = "numpy", specifier = "==2.4.6" },
@@ -4436,14 +4417,6 @@ lfm = [
     { name = "tokenizers", specifier = "==0.23.3" },
     { name = "transformers", specifier = "==5.22.2" },
     { name = "vllm", specifier = "==0.34.0" },
-]
-location = [
-    { name = "numpy", specifier = ">=2.0.0" },
-    { name = "shapely", specifier = ">=2.0.0" },
-]
-maps = [
-    { name = "h3", specifier = ">=4.1.0" },
-    { name = "matplotlib", specifier = ">=3.9.0" },
 ]
 
 [[package]]

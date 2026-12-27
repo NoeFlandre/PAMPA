@@ -6122,23 +6122,28 @@ dependencies = [
     { name = "h3" },
     { name = "langcodes" },
     { name = "language-data" },
-    { name = "matplotlib" },
     { name = "numpy" },
-    { name = "pampa-common", extra = ["hub", "maps", "places"] },
+    { name = "pampa-common", extra = ["hub", "places"] },
     { name = "polars" },
     { name = "pyarrow" },
-    { name = "sacrebleu" },
     { name = "shapely" },
     { name = "typer" },
 ]
 
 [package.optional-dependencies]
+benchmark = [
+    { name = "sacrebleu" },
+]
 embed = [
     { name = "sentence-transformers" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" } },
 ]
 explorer = [
     { name = "faiss-cpu" },
+]
+figures = [
+    { name = "matplotlib" },
+    { name = "pampa-common", extra = ["maps"] },
 ]
 label = [
     { name = "cuda-tile" },
@@ -6178,6 +6183,7 @@ dev = [
     { name = "mkdocstrings", extra = ["python"] },
     { name = "mutmut" },
     { name = "pampa-common", extra = ["tools"] },
+    { name = "pampa-corpus", extra = ["benchmark", "figures"] },
     { name = "pylint" },
     { name = "pystac-core" },
     { name = "pytest" },
@@ -6200,14 +6206,15 @@ requires-dist = [
     { name = "jinja2", marker = "extra == 'tokenize'", specifier = ">=3.1" },
     { name = "langcodes", specifier = ">=3.5.1" },
     { name = "language-data", specifier = ">=1.4.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "matplotlib", marker = "extra == 'figures'", specifier = ">=3.11.2" },
     { name = "numpy", specifier = ">=2.3" },
     { name = "nvidia-cublas-cu12", marker = "sys_platform == 'linux' and extra == 'translate'" },
     { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'linux' and extra == 'translate'", specifier = ">=9,<10" },
-    { name = "pampa-common", extras = ["hub", "maps", "places"], editable = "../common" },
+    { name = "pampa-common", extras = ["hub", "places"], editable = "../common" },
+    { name = "pampa-common", extras = ["maps"], marker = "extra == 'figures'", editable = "../common" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "pyarrow", specifier = ">=26.0.0" },
-    { name = "sacrebleu", specifier = ">=2.6" },
+    { name = "sacrebleu", marker = "extra == 'benchmark'", specifier = ">=2.6" },
     { name = "sentence-transformers", marker = "extra == 'embed'", specifier = ">=5.1" },
     { name = "sentencepiece", marker = "extra == 'translate'", specifier = ">=0.2" },
     { name = "sglang", marker = "extra == 'label'", specifier = "==0.5.20" },
@@ -6220,7 +6227,7 @@ requires-dist = [
     { name = "vllm", marker = "extra == 'vllm'", specifier = "==0.33.0" },
     { name = "wtpsplit", marker = "extra == 'split'", specifier = ">=2.2" },
 ]
-provides-extras = ["translate", "embed", "explorer", "label", "vllm", "split", "tokenize"]
+provides-extras = ["figures", "benchmark", "translate", "embed", "explorer", "label", "vllm", "split", "tokenize"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -6234,6 +6241,7 @@ dev = [
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mutmut", specifier = ">=3.10.0" },
     { name = "pampa-common", extras = ["tools"], editable = "../common" },
+    { name = "pampa-corpus", extras = ["benchmark", "figures"] },
     { name = "pylint", specifier = ">=4.1.4" },
     { name = "pystac-core", specifier = ">=1.16.1" },
     { name = "pytest", specifier = ">=9.2.0" },
