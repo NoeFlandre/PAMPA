@@ -51,6 +51,11 @@ comments, such as `/** @type {(n: number) => string} */` before a function. `mak
 Code reaches the Hugging Face Hub only through `pampa_common.hub`, whose writes all go to a pull request.
 `.github/scripts/one-door.sh` checks it, and `one-door.txt` beside it lists the exceptions.
 
+When a command fails, it says what failed, why and what to do next, in four lines (`pampa_common.failures`). When a
+step refuses to run for a reason that the user can fix, raise `CannotRunError` with the reason and the next step. Any
+other error is a bug and keeps its full details. `--details`, before the command, shows them for every failure, and
+the log of a Grid'5000 job always has them.
+
 Each package and Space has its own `uv.lock`, and they all give a library in the same version, so the
 shared code runs with the versions it was tested with. `make workflows` fails when two locks differ. To move a library,
 run `uv lock --upgrade-package <name>==<version>` in every folder that has it. When an engine of the GPU jobs refuses
