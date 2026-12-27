@@ -55,7 +55,6 @@ EARTH_RADIUS_KM = 6371.0088
 GAP = "gap.parquet"
 # The files of each test folder that the comparison reads.
 TEST_FILES = (PREDICTIONS, METRICS_FILE, SUMMARY)
-TASKS = ("eunis", "worldcover")
 METRICS = ("micro_f1", "macro_f1")
 
 

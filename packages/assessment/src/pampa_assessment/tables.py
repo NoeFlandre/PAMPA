@@ -118,7 +118,7 @@ DATASET = Dataset(
                 *POOL_FIELDS,
                 *_REVISIONS,
                 Field(
-                    "The language model, or the nearest neighbours split by text or by place",
+                    "The language model, or the nearest neighbours of each text or of each place",
                     Column("method", "string", values=("llm", "knn", "knn_places"), required=True),
                     on_card=False,
                 ),
