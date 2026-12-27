@@ -60,6 +60,11 @@ Every week, the Readers workflow opens the links and runs the code examples of t
 dataset cards. When it fails, its summary names the broken link or example and its page. To run it by hand, use
 `make links` or `make examples` at the root. Sites that refuse robots are listed as not checked.
 
+Every week, the Rebuild workflow makes one small country of the Corpus again from its raw inputs, Andorra, and compares
+it with the published rows. It also runs on pull requests that change the rebuild. When it fails, its summary names a
+few of the polygons and sentences that differ, and the columns. To run it by hand, use `make rebuild-check` in
+`packages/corpus` (it needs `osmium-tool`).
+
 The Audit workflow also scans the system packages of the container images that the jobs run in. It fails on a serious
 flaw that has a fix. To install the fix, move `APT_DAY` to a later day in the `Dockerfile` of the image it names:
 the system packages are those of that day, so every build of a commit installs the same ones. Dependabot proposes new
