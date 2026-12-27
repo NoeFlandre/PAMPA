@@ -21,6 +21,7 @@ import re
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, unquote
@@ -103,11 +104,15 @@ class _Client(httpx2.Client):
 
 
 class FakeHub:
-    """The Hub: ``repos`` by their API path (``datasets/me/data``), and the ``requests`` it got, by route."""
+    """The Hub: ``repos`` by their API path (``datasets/me/data``), and the ``requests`` it got, by route.
+
+    ``sent`` holds the same requests whole, with their headers, parameters and time limits.
+    """
 
     def __init__(self) -> None:
         self.repos: dict[str, Repo] = {}
         self.requests: list[tuple[str, str]] = []
+        self.sent: list[httpx2.Request] = []
         self._failures: dict[str, list[int | str]] = defaultdict(list)
         self._large: dict[str, bytes] = {}  # the large files, by SHA-256
 
@@ -158,6 +163,7 @@ class FakeHub:
             match = re.fullmatch(pattern, path)
             if match and request.method in method:
                 self.requests.append((name, path))
+                self.sent.append(request)
                 return self._maybe_fail(name, request, lambda: answer(self, request, *match.groups()))  # noqa: B023
         raise AssertionError(f"the fake Hub does not know {request.method} {path}")
 
@@ -213,14 +219,17 @@ class FakeHub:
             listed = [_shown(entry) for _, entry in sorted(inside.items())]
         else:
             folders = sorted({name.partition("/")[0] for name in inside if "/" in name})
-            listed += [{"type": "directory", "path": under + name, "oid": git_id(b"")} for name in folders]
+            listed += [_folder(under + name) for name in folders]
         return httpx2.Response(200, json=listed) if listed or not under else _missing("EntryNotFound")
 
     def _paths(self, request: httpx2.Request, repo: str, revision: str) -> httpx2.Response:
         found = self.repos[repo]
         entries = found.commits[found.at(revision)]["files"]
         asked = parse_qs(request.content.decode()).get("paths", [])
-        return httpx2.Response(200, json=[_shown(entries[path]) for path in asked if path in entries])
+        folders = {str(folder) for path in entries for folder in PurePosixPath(path).parents[:-1]}
+        listed = [_shown(entries[path]) for path in asked if path in entries]
+        listed += [_folder(path) for path in asked if path in folders]
+        return httpx2.Response(200, json=listed)
 
     def _file(self, request: httpx2.Request, repo: str, revision: str, path: str) -> httpx2.Response:
         found = self.repos[repo if repo.startswith(("datasets/", "spaces/")) else f"models/{repo}"]
@@ -292,6 +301,9 @@ class FakeHub:
         path = operation["value"]["path"]
         if operation["key"] == "deletedFile":
             return files.pop(path, None) is not None
+        if operation["key"] == "deletedFolder":
+            inside = [name for name in files if name.startswith(path)]
+            return bool([files.pop(name) for name in inside])
         files[path] = self._entry(path, self._sent(operation))
         return True
 
@@ -344,6 +356,10 @@ def _missing(code: str) -> httpx2.Response:
 
 def _shown(entry: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in entry.items() if key != "data"}
+
+
+def _folder(path: str) -> dict[str, Any]:
+    return {"type": "directory", "path": path, "oid": git_id(b"")}
 
 
 def _shown_id(entry: dict[str, Any] | None) -> str | None:
