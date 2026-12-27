@@ -150,15 +150,18 @@ def test_a_worker_captions_the_photos_of_its_queue(dataset, name):
         }
 
 
-def test_what_a_worker_wrote_is_compared_with_the_dataset(dataset):
-    """The dataset holds what a first worker wrote. Then its last caption is lost."""
-    test_a_worker_captions_the_photos_of_its_queue(dataset, "lfm")
+def test_what_a_trial_wrote_is_compared_with_the_dataset(dataset):
+    """The dataset holds what the trial wrote. Then its last caption is lost."""
     item = "mapillary/shard-00000.parquet"
-    written = dataset.cluster.home() / "pampa-work/outbox" / item
+    work = dataset.cluster.home() / "pampa-work"
+    work.mkdir()
+    (work / "TRIAL").write_text(f"lfm {item}")
+    assert dataset.cluster.run(launcher(dataset)).status == 0
+    written = work / "trial/lfm" / item
     dataset.hub.publish(REPO, {f"captions/{layout.LFM}/{item}": written.read_bytes()})
-    check = f"caption-check {item} --results ~/pampa-work/outbox --model lfm"
+    check = f"caption-check {item} --results ~/pampa-work/trial/lfm --model lfm"
     line = f'oarsub -l host=1,walltime=1:00 {LOGS} "bash pampa/scripts/g5k/cpu_job.sh {check}"'
-    assert "PASS: photos captioned: 1.0000" in dataset.job(line).output()
+    assert "PASS: photos captioned: 1.0000" in dataset.cluster.run(dataset.cluster.submit(line)).output()
     pq.write_table(pq.read_table(written).slice(1), written)
     missed = dataset.cluster.run(dataset.cluster.submit(line))
     assert missed.status == 1
