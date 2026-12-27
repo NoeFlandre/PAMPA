@@ -19,16 +19,24 @@ SaT was trained on 85 languages. A page in another one is split too, but its lan
 
 The models run on a processor, with the libraries of the `grow` extra: `uv sync --extra grow`.
 
-## Checking the split
+## From the sentences to `data/`
 
-`make grow-check` splits the stored texts of Andorra again and compares the sentences with the newest release. It uploads
-nothing, and runs every week.
+`grow/add.py` puts the new rows in the files that hold their region, so only a few files change. It reads each file
+again once written: without the new rows, it must be the published one, row for row. A language without a file gets one. The
+translation and the labels stay empty until [their jobs](pipeline.md#labels) run.
+
+## Checking the split and the new rows
+
+`make grow-check` uses the newest release and Andorra. It uploads nothing, and runs every week.
+
+1. It takes half of the documents out of a copy of `data/`, adds them again, and expects every row as published.
+2. It splits the stored texts again and compares the sentences.
 
 ```bash
 uv run --extra grow pampa-corpus grow-check --revision v5.4 --region andorra
 ```
 
-At least 99.9% of the sentences must have the same id, text and language. The others are known:
+In the second part, at least 99.9% of the sentences must have the same id, text and language. The others are known:
 
 - The published sentences were split on a graphics card with half the digits, which rarely moves a cut.
 - A web page that was fetched twice can have the sentences of one fetch in `data/` and the text of the other in `texts/`.

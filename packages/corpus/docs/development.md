@@ -9,8 +9,8 @@ The checks, the tests and the rules on tables and cards are the same in every pa
 - **Rebuild check.** `make rebuild-check` makes Andorra again from its raw inputs and compares it with the published
   rows, in about four minutes ([how to read it](pipeline.md#checking-a-rebuild)). It needs `osmium-tool`. It also runs on pull
   requests that change the rebuild.
-- **Grow check.** `make grow-check` splits the stored texts of Andorra again and compares the sentences with the published
-  ones ([what may differ](new-texts.md#checking-the-split)).
+- **Grow check.** `make grow-check` splits the stored texts of Andorra again, adds documents again, and compares both with
+  the published rows ([what may differ](new-texts.md#checking-the-split-and-the-new-rows)).
 - **The two explorers share code.** `space/explorer_base/` holds links to `packages/common/shared/explorer_base/`. A change
   there changes both Spaces, and needs one pull request on each. A new shared file needs a link in each Space.
 - **Crowds.** `space/tests/test_crowd.py` sends five visitors at once. Bigger ones are sent

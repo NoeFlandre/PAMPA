@@ -606,10 +606,10 @@ def grow_check(
     ] = 0.999,
     work: Work = Path("/tmp/pampa-grow-check"),
 ) -> None:
-    """Split the stored texts of a region again and compare the sentences with a release. No upload."""
+    """Split the stored texts of a region again, add documents again, compare with a release. No upload."""
     from pampa_corpus.grow import check
 
-    marks.settle([check.check(revision, work, region, at_least)])
+    marks.settle(check.check(revision, work, region, at_least))
 
 
 @app.command("label-columns")

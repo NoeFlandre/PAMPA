@@ -1,5 +1,5 @@
-# Every week, split the stored texts of one real country of the Corpus again and compare the sentences with the published
-# ones (pampa_corpus.grow.check). The tests run the same code with a stand-in for the models. The job fails when more than
+# Every week, split the stored texts of one real country again, add documents again, and compare with the published
+# rows (pampa_corpus.grow.check). The tests run the same code with a stand-in for the models. The job fails when more than
 # one sentence in a thousand differs. A pull request that changes that code, or a locked library, runs it too. It reads
 # the Hub and writes nothing to it.
 name: Grow
