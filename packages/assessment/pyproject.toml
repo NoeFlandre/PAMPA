@@ -271,3 +271,25 @@ forbidden_modules = [
     "affine", "h3", "huggingface_hub", "matplotlib", "numpy", "polars", "rasterio",
     "shapely", "torch", "vllm",
 ]
+
+# --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
+
+[tool.columns]
+datasets = ["pampa_assessment.tables", "pampa_corpus.tables", "pampa_photos.tables"]
+
+# The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
+[tool.columns.others]
+"status.json and what each site reports" = [
+    "blocked", "claimed", "clusters", "done", "eta_hours", "finished", "jobs", "outbox", "queue",
+    "rate_per_hour", "running", "sites", "total", "unreachable", "updated", "waiting",
+]
+"summary.json" = ["landuse", "summary"]
+"the scores of a pool" = ["bucket", "location", "metric", "prefix", "sentences"]
+"the regions of the test" = ["parent", "test"]
+"the neighbours of a text" = ["neighbours", "similarities"]
+"the texts to answer" = ["source_text"]
+"the kinds of sentences" = ["no", "original", "yes"]
+"the EUNIS legend" = ["Code", "Label"]
+"the parts of a published path" = ["file"]
+"a tokenised text" = ["input_ids"]
+"the sides of a chart" = ["left", "right", "top"]
