@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OAR CPU job on the home site: score each finished EUNIS run again, then publish
-# the pools and the root card in one Hub pull request.
+# the pools in one Hub pull request.
 #   oarsub -q abaca -p gpu_count=0 -l core=4,walltime=0:40 -n gr-publish \
 #     -O pampa-logs/PAMPA-Assessment/%jobid%.out -E pampa-logs/PAMPA-Assessment/%jobid%.err "bash gr-eval/code/scripts/g5k/publish_eunis.sh"
 set -euo pipefail
