@@ -290,8 +290,9 @@ def test_calibration_file_round_trips_and_refuses_other_prompts(tmp_path):
     assert text == json.dumps(data, indent=2) + "\n"
     data["prompts"] = ["other"]
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(CannotRunError, match=r"^The calibration was fitted on other prompts"):
+    with pytest.raises(CannotRunError, match=r"^The calibration was fitted on other prompts") as refused:
         landscape_score.load_calibration(path)
+    assert refused.value.do == "Run landscape-score again with --calibrate."
 
 
 def test_calibration_sample_takes_the_same_shards_for_the_same_seed():
@@ -358,7 +359,9 @@ def test_main_calibrates_then_scores_with_the_calibration(
     _connect(hub_root, write_table, tmp_path, monkeypatch)
     landscape_score.main(calibrate=True)
     calibration = landscape_score.load_calibration(tmp_path / "calibration.json")
-    assert json.loads(capsys.readouterr().out.splitlines()[-1].split(" ", 1)[1])["photos"] == 2
+    said = json.loads(capsys.readouterr().out.splitlines()[-1].split(" ", 1)[1])
+    assert said.keys() == {"photos", "strongest_negative"}
+    assert (said["photos"], sum(said["strongest_negative"])) == (2, 2)
     recorded = json.loads((tmp_path / "calibration.json").read_text(encoding="utf-8"))
     assert recorded["shards"] == ["embeddings/flickr/shard-00000.parquet"]
     assert recorded["photos"] == 2

@@ -1,5 +1,6 @@
 """The options that many commands share, given on the command line or once for all in the environment."""
 
+import inspect
 import os
 
 import pytest
@@ -57,3 +58,24 @@ def test_a_name_that_is_not_a_pull_request_is_a_usage_error():
 
 def test_the_help_names_the_environment_variable():
     assert "PHOTOS_PR" in run("--help").output
+
+
+def test_the_step_is_called_with_its_own_options_only():
+    """Built here: a command made when the file is read is made only once."""
+    given = []
+
+    def command(source: str, count: int = 3) -> None:
+        given.append((source, count))
+
+    step = reads(WORK, PULL_REQUEST)(command)
+    assert list(inspect.signature(step).parameters) == [
+        "source",
+        "count",
+        WORK.variable,
+        PULL_REQUEST.variable,
+    ]
+    assert inspect.signature(step).parameters["count"].annotation is int
+    step(source="flickr", count=4, **{WORK.variable: "w", PULL_REQUEST.variable: None})
+    assert given == [("flickr", 4)]
+    assert os.environ[WORK.variable] == "w"
+    assert PULL_REQUEST.variable not in os.environ
