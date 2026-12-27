@@ -71,7 +71,7 @@ The models run on a processor, with the libraries of the `grow` extra: `uv sync 
 
 `grow/add.py` puts the new rows in the files that hold their region, so only a few files change. It reads each file
 again once written: without the new rows, it must be the published one, row for row. A language without a file gets one. The
-translation and the labels stay empty until [their jobs](pipeline.md#labels) run.
+translation and the labels stay empty until [their jobs](grid5000.md#add-rows-to-a-release) run.
 
 ## Checking the split and the new rows
 

@@ -97,7 +97,14 @@ name = "the land-use labels"
 makes = ["labels/{model}/**"]
 uses = ["data/**"]
 needs = "new sentences, or a changed `text`"
-note = "No command labels new sentences: see Labels in packages/corpus/docs/pipeline.md."
+run = [
+  "PR=<n> packages/corpus/scripts/g5k/label_new_plan_job.sh",
+  "packages/corpus/scripts/g5k/label_new_job.sh",
+  "PR=<n> packages/corpus/scripts/g5k/label_new_fill_job.sh",
+]
+on = "CPU job, GPU jobs, CPU job"
+command = "label-new-fill"
+note = "It labels the sentences whose label is empty, and writes the columns too. Empty those of a changed `text` first."
 
 [[corpus.steps]]
 name = "each model's label, beside the sentences"

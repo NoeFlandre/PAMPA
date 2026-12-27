@@ -368,6 +368,48 @@ def label_remove(bucket: LabelBucket) -> None:
     labelling.remove(Bucket(bucket))
 
 
+@app.command("label-new-plan")
+def label_new_plan(pr: PullRequest, work: Work = Path("/tmp/pampa-label-new")) -> None:
+    """Queue the texts of a pull request that a model has not labelled yet (CPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import new
+
+    typer.echo(json.dumps(new.plan(pr, work, Bucket(new.BUCKET)), indent=2))
+
+
+@app.command("label-new-pending")
+def label_new_pending(*, try_again: TryAgain = False) -> None:
+    """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import new
+
+    _pending(Bucket(new.BUCKET), new.pending, try_again=try_again)
+
+
+@app.command("label-new-work")
+def label_new_work(
+    work: Work = Path("/tmp/pampa-label-new"),
+    offset: Annotated[
+        int, typer.Option(help="Which model comes first, and where in its shards this job starts.")
+    ] = 0,
+    budget_minutes: BudgetMinutes = 50,
+) -> None:
+    """Label work shards on this node's GPU until the time budget runs out (GPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import new
+
+    typer.echo(f"{new.work(work, offset, budget_minutes * 60, Bucket(new.BUCKET))} shards labelled")
+
+
+@app.command("label-new-fill")
+def label_new_fill(pr: PullRequest, work: Work = Path("/tmp/pampa-label-new-fill")) -> None:
+    """Commit the labels of the new sentences to the pull request (CPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import new
+
+    typer.echo(json.dumps(new.fill(pr, work, Bucket(new.BUCKET)), indent=2))
+
+
 def _checked() -> "tuple[Bucket, Bucket]":
     """The buckets of the translation and of the embedding."""
     from pampa_corpus import embedding

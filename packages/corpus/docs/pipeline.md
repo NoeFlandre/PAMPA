@@ -77,6 +77,10 @@ labels/agreement.json               the two rounds' agreement, where both decide
 `label-columns` repeats each round's decision beside the sentence, as the last columns of `data/` (`label_lfm25` and
 `label_gemma4`, from v5.4 on), so that a reader needs no join. Run it again when a decision changes.
 
+`pampa_corpus.label.new` labels the sentences whose columns are empty, with both models, as the rounds did. A text that
+already has a label keeps it. The published decisions stay as they are, and the new ones come after them. The new
+outputs get a file of their own in `raw/`. An answer that cannot be read stays `failed`.
+
 A new round adds a folder and never changes another ([ADR 0003](adr/0003-lfm-relevance-judge.md)). A sentence is relevant when
 LFM2.5 said yes, or when it gave no usable answer and Gemma said yes. The EUNIS and WorldCover classes of the polygons
 (`polygons/eunis/`, `polygons/worldcover/`) come from the Assessment package.
