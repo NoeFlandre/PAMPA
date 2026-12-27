@@ -1,4 +1,7 @@
 // Corpus pipeline: OpenStreetMap polygon to labelled sentences. Width 454 pt. Uses the helpers of ../lib.js.
+import { arrow, C, docIcon, el, FONT, millions, mkSvg, percent, text } from '../lib.js';
+import NUMBERS from '../numbers.json' with { type: 'json' };
+
 const PW = 454;
 
 // ---------- icons (each centred on cx, cy, ~s wide) ----------
@@ -83,4 +86,4 @@ function pipeline() {
   return S;
 }
 
-const FIGURES = { figure: pipeline };
+export const FIGURES = { figure: pipeline };

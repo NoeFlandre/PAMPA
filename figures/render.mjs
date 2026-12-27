@@ -6,8 +6,8 @@
 //   node render.mjs --check              # draws nothing: fails when a committed file is not what the code draws
 //
 // CHROME=/path/to/chrome overrides the browser (default /usr/bin/google-chrome).
-// Each page gets the Fira Sans font (base64), numbers.json in NUMBERS, the folder's data.json in DATA and its
-// *.jpg images as base64 in IMAGES (keyed by file name), then lib.js and <folder>/design.js.
+// Each folder's page has the Fira Sans font and takes the FIGURES of <folder>/design.js. That module imports lib.js
+// and the numbers it shows. The browser reads this folder as the site http://figures.test, which needs no server.
 import { chromium } from 'playwright-core';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -26,22 +26,14 @@ if (!folders.every((d) => all.includes(d))) {
   process.exit(2);
 }
 
-const read = (...p) => fs.readFileSync(path.join(here, ...p), 'utf8');
 // The weights and styles the drawings use.
 const fira = (w, s) => fs.readFileSync(path.join(here, `node_modules/@fontsource/fira-sans/files/fira-sans-latin-${w}-${s}.woff2`)).toString('base64');
 const fonts = [[400, 'normal'], [400, 'italic'], [500, 'normal'], [600, 'normal']]
   .map(([w, s]) => `@font-face{font-family:'Fira Sans';font-weight:${w};font-style:${s};src:url(data:font/woff2;base64,${fira(w, s)}) format('woff2')}`).join('');
 
-function html(folder) {
-  const images = Object.fromEntries(fs.readdirSync(path.join(here, folder)).filter((f) => f.endsWith('.jpg'))
-    .map((f) => [f, fs.readFileSync(path.join(here, folder, f)).toString('base64')]));
-  const data = fs.existsSync(path.join(here, folder, 'data.json')) ? read(folder, 'data.json') : 'null';
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}
-html,body{margin:0;padding:0;background:#fff} svg{display:block}</style>
-<script>const IMAGES = ${JSON.stringify(images)}, NUMBERS = ${read('numbers.json')}, DATA = ${data};</script>
-<script>${read('lib.js')}</script>
-<script>${read(folder, 'design.js')}</script></head><body></body></html>`;
-}
+const SITE = 'http://figures.test/';
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}
+html,body{margin:0;padding:0;background:#fff} svg{display:block}</style></head><body></body></html>`;
 
 // The PDF's title is the hash of the SVG drawn with it, so the check can tell a PDF left behind.
 const titleOf = (svg) => createHash('sha256').update(svg).digest('hex');
@@ -58,10 +50,15 @@ let stale = 0;
 for (const folder of folders) {
   const page = await browser.newPage();
   page.on('pageerror', (e) => { console.error(`${folder}: page error: ${e.message}`); process.exitCode = 1; });
-  await page.setContent(html(folder));
+  await page.route(`${SITE}**`, (route) => {
+    const file = new URL(route.request().url()).pathname;
+    return file === '/' ? route.fulfill({ contentType: 'text/html', body: PAGE }) : route.fulfill({ path: path.join(here, file) });
+  });
+  await page.goto(SITE);
   await page.evaluate(async () => { for (const f of ['400', 'italic 400', '500', '600']) await document.fonts.load(`${f} 8px 'Fira Sans'`); });
-  for (const file of await page.evaluate(() => Object.keys(FIGURES))) {
-    const [w, h, drawn] = await page.evaluate((name) => {
+  const design = await page.evaluateHandle((address) => import(address), `${SITE}${folder}/design.js`);
+  for (const file of await design.evaluate(({ FIGURES }) => Object.keys(FIGURES))) {
+    const [w, h, drawn] = await design.evaluate(({ FIGURES }, name) => {
       document.body.replaceChildren();
       const { svg } = FIGURES[name]();
       return [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height, svg.outerHTML];
