@@ -1,6 +1,7 @@
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import override
+from urllib.error import URLError
 
 import pytest
 
@@ -11,6 +12,8 @@ HTML = {"content-type": "text/html; charset=utf-8"}
 TEXT = "Un grand lac entouré de forêts, où vivent des castors et des loutres depuis longtemps."
 PAGE = Answer(200, HTML, f"<html><body><article><p>{TEXT}</p></article></body></html>".encode())
 MISSING = Answer(404, {})
+FOR_SALE = PAGE.content.replace(b"Un grand lac", b"This domain is for sale")
+WAIT = PAGE.content.replace(b"Un grand lac", b"Checking your browser")
 
 
 def robots(text):
@@ -93,6 +96,31 @@ def test_a_site_whose_rules_cannot_be_read_is_left_out(waits, answer):
     pages, asked = visit(answers, "https://a.org", "https://a.org/b")
     assert {(page.text_status, page.reason) for page in pages} == {("fetch_error", "robots_unavailable")}
     assert asked == ["https://a.org/robots.txt"]
+
+
+@pytest.mark.parametrize(
+    ("answers", "lost"),
+    [
+        ({"https://a.org/": MISSING}, True),
+        ({"https://a.org/": Answer(410, {})}, True),
+        ({"https://a.org/robots.txt": URLError("refused")}, True),  # no site at this address
+        ({"https://a.org/": Answer(200, HTML, FOR_SALE)}, True),
+        ({"https://a.org/": Answer(200, HTML, WAIT)}, False),
+        ({"https://a.org/": Answer(403, {})}, False),
+        ({"https://a.org/": TimeoutError()}, False),  # some sites keep a robot waiting
+        ({"https://a.org/robots.txt": Answer(403, {})}, False),
+        ({"https://a.org/robots.txt": robots("User-agent: *\nDisallow: /")}, False),
+    ],
+)
+def test_a_page_is_lost_when_its_site_is_gone_and_not_when_it_refuses(waits, answers, lost):
+    assert (reason(answers)[1] in web.LOST) is lost
+
+
+def test_a_site_without_an_address_is_lost(waits):
+    def none(_name):
+        raise OSError
+
+    assert reason({}, hosts=none)[1] in web.LOST
 
 
 @pytest.mark.parametrize("status", [404, 410])
