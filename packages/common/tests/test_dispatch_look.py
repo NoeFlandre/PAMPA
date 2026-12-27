@@ -68,4 +68,57 @@ def test_a_silent_site_fails_and_the_others_are_looked_at(monkeypatch, capsys):
     assert stopped.value.code == 1
     said = capsys.readouterr().out
     assert "timed out" in said
+    assert "FAIL: rennes: answers: 0.0000 (at least 1)" in said
     assert "PASS: sophia: no job left" in said
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """The sites that the command asks, each once and in order."""
+    hosts: dict[str, None] = {}
+
+    def run(argv, _stdin):
+        hosts[argv[-2]] = None
+        return answer(GOOD, argv)
+
+    monkeypatch.setattr(module, "Grid", lambda: Grid(run))
+    return hosts
+
+
+def test_only_the_named_site_is_asked_and_its_marks_carry_its_name(asked):
+    marks = list(look(module.Grid(), "nancy", 19))
+    assert list(asked) == ["nancy.grid5000.fr"]
+    assert [mark.what for mark in marks] == [
+        "nancy: GB free in the home",
+        "nancy: token only its owner can read",
+        "nancy: token the Hub accepts",
+        "nancy: no job left",
+        "nancy: free GPUs",
+    ]
+
+
+def test_a_job_that_is_left_is_named(capsys):
+    jobs = '{"3": {"name": "old", "state": "Running"}}'
+    list(look(site_answering(oarstat=jobs), "nancy", 19))
+    assert "nancy: job 3 old is Running\n" in capsys.readouterr().out
+
+
+def test_every_site_is_asked_when_none_is_named(asked):
+    main([])
+    assert list(asked) == [f"{site}.grid5000.fr" for site in module.SITES]
+
+
+def test_the_room_that_a_home_must_have_is_an_option(asked, capsys):
+    main(["--room", "20.5", "nancy"])
+    assert "GB free in the home: 21.0000 (at least 20.5)" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        main(["--room", "21.5", "nancy"])
+
+
+def test_the_help_says_what_the_command_does_and_its_options(capsys):
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    said = " ".join(capsys.readouterr().out.split())
+    assert "[--room GB] [SITE ...]" in said
+    assert "Look at every site before a run: it only reads. positional" in said
+    assert "--room GB least free space in a home" in said
