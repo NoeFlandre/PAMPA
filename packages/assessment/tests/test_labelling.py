@@ -242,3 +242,11 @@ def test_any_ring_gets_shares_that_sum_to_one_or_a_reason(
         label = label_polygon(Polygon(ring), src)
     assert (label.method is None) == (label.reason is not None)
     assert not label.shares or sum(label.shares) == pytest.approx(1.0)
+
+
+def test_a_polygon_thinner_than_the_rounding_of_a_pixel_has_no_shares(raster_path: Path) -> None:
+    import rasterio
+
+    thin = Polygon([(0.0, 0.0), (0.0, 2e-132), (6.0, 0.0)])
+    with rasterio.open(raster_path) as src:
+        assert polygon_shares(thin, src).reason == "no_pixel_centre"

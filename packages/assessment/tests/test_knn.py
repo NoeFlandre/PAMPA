@@ -263,3 +263,12 @@ def test_build_sets_shares_a_vector_between_copies_of_a_text_by_default(legend: 
     )
     sets = build_sets(sample, vectors, legend=legend, area=frozenset({parent_cell(cell("paris"))}))
     assert sorted(sets.train["id"].to_list()) == ["r1", "r2"]
+
+
+def test_a_text_or_key_stored_twice_gives_each_sentence_one_vector() -> None:
+    texts = pl.DataFrame({"id": ["a", "b"], "text": ["x", "x"]})
+    vectors = pl.DataFrame({"id": ["a", "b"], "vector": [[1.0], [2.0]]})
+    stored = pl.DataFrame({"key": text_keys(texts)["key"], "vector": [[1.0], [2.0]]})
+
+    assert fill_by_text(texts, vectors)["id"].sort().to_list() == ["a", "b"]
+    assert vectors_by_key(text_keys(texts), stored)["id"].sort().to_list() == ["a", "b"]

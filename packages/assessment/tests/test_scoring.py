@@ -194,3 +194,8 @@ def test_answers_of_several_revisions_have_no_one_revision() -> None:
     assert answers_revision(pl.DataFrame({"source_revision": ["a", "a"]})) == "a"
     assert answers_revision(pl.DataFrame({"source_revision": ["a", "b"]})) == ""
     assert answers_revision(pl.DataFrame({"id": ["x"]})) == ""
+
+
+def test_most_frequent_gold_breaks_a_tie_by_name_whichever_comes_first() -> None:
+    rows = pl.DataFrame({"gold_identifiers": [["B"], ["A"]]})
+    assert most_frequent_gold(rows) == ("A", 1 / 2)
