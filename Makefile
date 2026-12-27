@@ -71,7 +71,7 @@ javascript:  ## All the JavaScript: format and lint (Biome), and the types writt
 ENGINES ?= $(shell jq -r '.[].name' engines/environments.json)
 engines:  ## The captioning, embedding and labelling code on tiny models, without a GPU (ENGINES="corpus-jobs" for one)
 	cd packages/common && uv run ruff check ../../engines && uv run ruff format --check ../../engines
-	failed=0; for engine in $(ENGINES); do bash engines/check.sh $$engine || failed=1; done; exit $$failed
+	failed=0; for engine in $(ENGINES); do bash engines/check.sh $$engine $(VERSIONS) || failed=1; done; exit $$failed
 
 inputs:  ## Each model, map and file that PAMPA reads from outside (inputs.csv) is still online and unchanged (needs the network)
 	cd packages/common && uv run python -m pampa_common.inputs ../.. --online

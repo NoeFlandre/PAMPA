@@ -5,12 +5,14 @@ Its site has a copy of the code without the git history."""
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from pampa_photos.g5k.models import PROFILES
 
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="a job script: the nodes run Linux")
 PACKAGE = Path(__file__).parents[1]
 COMMIT = "c" * 40
 FREE_KB = {"large": 100_000_000, "small": 20_000_000}

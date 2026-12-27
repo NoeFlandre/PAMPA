@@ -44,6 +44,8 @@ COMMANDS = {
 }  # fmt: skip
 NOT_ENDED = ("Waiting", "Running")
 _MONOTONIC, _SLEEP = time.monotonic, time.sleep  # the real ones: a job's Python has fake ones
+# The time and the language of the tests' machine, which a job shares (.github/scripts/other-times.sh).
+FAKE_CLOCK = ("LD_PRELOAD", "FAKETIME", "NO_FAKE_STAT", "TZ", "LC_ALL")
 LIMIT_S = 300  # a rehearsed job takes seconds: one that takes this long hangs
 
 
@@ -129,7 +131,7 @@ class Cluster:
         return (self.root / "python").read_text()
 
     def environment(self, site: str, machines: Iterable[str], **more: str) -> dict[str, str]:
-        """The environment of a shell on a site: only the system's tools come from the test's own."""
+        """The environment of a shell on a site: the system's tools and the clock come from the test's own."""
         path = [str(self.bin(machine)) for machine in machines]
         return {
             "HOME": str(self.home(site)),
@@ -144,6 +146,7 @@ class Cluster:
             "HF_HUB_DISABLE_UPDATE_CHECK": "1",
             "REHEARSAL_ROOT": str(self.root),
             "REHEARSAL_SITE": site,
+            **{name: os.environ[name] for name in FAKE_CLOCK if name in os.environ},
             **more,
         }
 

@@ -72,6 +72,12 @@ The explorers load their map libraries by link, so no lock file lists them. `mak
 `packages/common/shared/explorer_base/page.py` and in `inputs.csv`. The check does not see a library that is bundled
 inside another one.
 
+Every week, the Setups workflow runs the tests on other setups: the oldest and the newest libraries that each
+`pyproject.toml` accepts, difficult moments with other time zones and languages, and a Mac. By hand, in a package:
+`make oldest`, `make newest` and `make other-times` (Linux). When `oldest` fails, raise the lower bound of the library
+to the first version that works, then run `uv lock` in every folder. When `newest` fails, a new version changed
+something: adapt the code, or refuse that version with the reason.
+
 Every week, the Readers workflow opens the links and runs the code examples of the website, the READMEs and the
 dataset cards. When it fails, its summary names the broken link or example and its page. To run it by hand, use
 `make links` or `make examples` at the root. Sites that refuse robots are listed as not checked.
