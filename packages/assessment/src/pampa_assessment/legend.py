@@ -66,11 +66,6 @@ class Legend:
         """Return the levels the legend has, from 1 to its deepest class."""
         return tuple(range(1, max(c.depth for c in self) + 1))
 
-    def name_of(self, identifier: str) -> str | None:
-        """Return the name of a class, or ``None`` when the legend has no such class."""
-        found = self._by_identifier.get(identifier)
-        return found.name if found else None
-
     def identifier_for_code(self, code: int) -> str:
         """Return the identifier of a map code."""
         return self._by_code[code].identifier
