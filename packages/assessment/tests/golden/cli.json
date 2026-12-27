@@ -373,6 +373,17 @@
    }
   },
   "knn-root": {
+   "broken": {
+    "default": "False",
+    "flags": [
+     "--broken"
+    ],
+    "help": "Take the true classes of the last row away: its item crashes",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<bool>"
+   },
    "handler": "_knn_root",
    "help": "Set up a run root from a published pool, for its nearest neighbours",
    "limit": {
