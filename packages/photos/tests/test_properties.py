@@ -5,6 +5,9 @@ explorer sample keeps a photo for every cell the map shows, the density cap keep
 and caption means cover every photo, and file names round-trip.
 """
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import numpy as np
 import polars as pl
 from hypothesis import given, settings
@@ -136,12 +139,16 @@ def test_caption_means_do_not_depend_on_how_the_vectors_are_split_into_files(row
         vector=pl.Series(vectors, dtype=pl.Array(pl.Float64, 3))
     )
     groups = explorer.cell_groups(photos, resolutions=(2, 4))
-    whole = explorer.CellMeans(*groups, dims=3)
-    whole.add(embeddings)
-    parts = explorer.CellMeans(*groups, dims=3)
-    for part in range(files):
-        parts.add(embeddings.gather_every(files, offset=part))
-    expected, got = whole.frame(), parts.frame()
+
+    def means(parts: list[pl.DataFrame]) -> pl.DataFrame:
+        with TemporaryDirectory() as folder:
+            paths = [Path(folder, f"{number}.parquet") for number in range(len(parts))]
+            for path, part in zip(paths, parts, strict=True):
+                part.write_parquet(path)
+            return explorer.cell_means(groups[0], explorer.group_rows(paths, groups[1]), dims=3)
+
+    expected = means([embeddings])
+    got = means([embeddings.gather_every(files, offset=part) for part in range(files)])
     assert got.drop("vector").equals(expected.drop("vector"))
     if expected.height:
         np.testing.assert_allclose(
