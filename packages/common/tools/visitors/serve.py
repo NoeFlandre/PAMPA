@@ -45,7 +45,8 @@ def main() -> None:
     ui, corpus = import_module(f"{app}.ui"), import_module(f"{app}.corpus").Corpus(args.data)
     index = corpus.index if isinstance(corpus.index, np.ndarray) else None
     rows = np.random.default_rng(0).normal(size=(64, corpus.index.d)) if index is None else index
-    ui.launch(ui.blocks(ui.Explorer(corpus, stand_in(rows, args.encoding), np.random.default_rng(0))))
+    explorer = ui.Explorer(corpus, stand_in(rows, args.encoding), np.random.default_rng(0))
+    ui.launch(ui.blocks(explorer), explorer)
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ class Visitor:
         self.maps: set[str] = set()  # the maps whose cells this visitor has
         self.values |= {k: "" for k, p in self.parts.items() if "placeholder" in p and p.get("value") is None}
         world = self.part(elem_id="gx-world")
-        size = len(page.content) + await self._cells(world, json.loads(self.values[world]))
+        size = len(page.content) + await self._cells(json.loads(self.values[world]))
         self._note("open", start, size)
 
     def part(self, **wanted: str) -> int:
@@ -106,19 +106,19 @@ class Visitor:
         if "placeholder" in self.parts[part]:
             self.values[part] = value
         if self.parts[part].get("elem_id") == "gx-world":
-            return await self._cells(part, json.loads(value))
+            return await self._cells(json.loads(value))
         return 0
 
-    async def _cells(self, world: int, state: dict) -> int:
+    async def _cells(self, state: dict) -> int:
         """Download the cells of a map's state, unless this visitor has them, and return their bytes."""
         asked = {key: state[key] for key in ("resolution", "filters")}
         if str(asked) in self.maps:
             return 0
         self.maps.add(str(asked))
-        body = {"data": asked, "component_id": world, "fn_name": "cells", "session_hash": self.session}
-        answer = await self.client.post("/gradio_api/component_server/", json=body)
+        asked["filters"] = json.dumps(asked["filters"])
+        answer = await self.client.get("/gradio_api/cells", params=asked)
         answer.raise_for_status()
-        return len(answer.content)
+        return answer.num_bytes_downloaded
 
     def _note(self, name: str, start: float, size: int) -> None:
         self.times[name].append(time.perf_counter() - start)

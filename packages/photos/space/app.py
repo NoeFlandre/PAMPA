@@ -43,9 +43,10 @@ def encode_on_gpu(query: str) -> np.ndarray:
     return gpu_encoder(query)
 
 
-demo = ui.blocks(
-    ui.Explorer(corpus, with_fallback(encode_on_gpu, lambda: HarrierEncoder("cpu")), np.random.default_rng())
+explorer = ui.Explorer(
+    corpus, with_fallback(encode_on_gpu, lambda: HarrierEncoder("cpu")), np.random.default_rng()
 )
+demo = ui.blocks(explorer)
 
 if __name__ == "__main__":
-    ui.launch(demo)
+    ui.launch(demo, explorer)
