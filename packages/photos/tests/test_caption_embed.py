@@ -1,4 +1,5 @@
 import re
+from typing import Any
 
 import numpy as np
 import pyarrow.parquet as pq
@@ -132,3 +133,57 @@ def test_work_queue_stops_at_the_deadline_without_claiming(tmp_path, hub_root):
 
 def test_the_caption_model_is_pinned_to_a_commit():
     assert re.fullmatch(r"[0-9a-f]{40}", caption_embed.REVISION)
+
+
+def test_the_command_embeds_one_part_of_a_source_within_its_budget(tmp_path, monkeypatch, capsys):
+    asked = {}
+
+    def run(*args, **settings):
+        asked.update(args=args, **settings)
+        return 3
+
+    monkeypatch.setattr(caption_embed, "run", run)
+    monkeypatch.setattr(caption_embed.hub, "connect", lambda: ("api", "fs"))
+    monkeypatch.setattr(caption_embed, "HarrierEncoder", lambda: "encoder")
+    monkeypatch.setattr(caption_embed, "work_root", lambda: tmp_path)
+    caption_embed.main(source="flickr", model="lfm3_vl", part=(1, 4), budget_minutes=2)
+    assert asked == {
+        "args": ("api", "fs", "flickr", "encoder", tmp_path),
+        "model": "lfm3_vl",
+        "part": (1, 4),
+        "budget_s": 120,
+    }
+    assert "flickr: 3 caption shards embedded" in capsys.readouterr().out
+    caption_embed.main(source="flickr")
+    assert asked["budget_s"] is None
+
+
+def test_the_queue_command_gives_the_worker_its_model_and_its_deadline(tmp_path, monkeypatch, capsys):
+    asked = {}
+
+    def work_queue(site, *args, **settings):
+        asked.update(root=site.root, args=args, **settings)
+        return 3
+
+    monkeypatch.setattr(caption_embed, "work_queue", work_queue)
+    monkeypatch.setattr(caption_embed.hub, "connect", lambda: ("api", "fs"))
+    monkeypatch.setattr(caption_embed, "HarrierEncoder", lambda name: f"encoder of {name}")
+    monkeypatch.setattr(caption_embed.time, "monotonic", lambda: 1000.0)
+    model = tmp_path / "model"
+    caption_embed.queue_main(work_dir=tmp_path, job="7", model="lfm3_vl", model_dir=model, budget_minutes=2)
+    assert asked == {
+        "root": tmp_path,
+        "args": ("7", f"encoder of {model}", "fs"),
+        "model": "lfm3_vl",
+        "deadline": 1120.0,
+    }
+    assert "3 caption shards embedded" in capsys.readouterr().out
+
+
+def test_a_run_names_what_it_does_and_keeps_to_its_budget(tmp_path, monkeypatch):
+    asked = {}
+    monkeypatch.setattr(caption_embed.shards, "run_shards", lambda *_, **settings: asked.update(settings))
+    hub: Any = None
+    caption_embed.run(hub, hub, "flickr", FakeEncoder(), tmp_path, budget_s=5)
+    assert (asked["label"], asked["verb"]) == ("caption embeddings flickr", "embedded")
+    assert asked["budget_s"] == 5
