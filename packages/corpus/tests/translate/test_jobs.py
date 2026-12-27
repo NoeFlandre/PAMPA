@@ -115,8 +115,8 @@ class _Pool:
 
     made: ClassVar[list[Any]] = []
 
-    def __init__(self, workers, initializer):
-        _Pool.made.append((workers, initializer))
+    def __init__(self, workers, mp_context, initializer):
+        _Pool.made.append((workers, mp_context.get_start_method(), initializer))
 
     def __enter__(self):
         return self
