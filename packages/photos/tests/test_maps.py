@@ -103,9 +103,10 @@ def test_platform_photos_gives_each_stored_photo_its_cell_and_its_rank_in_the_ce
     shard = write_table(
         hub_root / "data/flickr/shard-00001.parquet",
         {
-            "photo_id": ["a", "b", "c", "d"],
-            "lat": [48.85, 48.85, 35.68, None],
-            "lon": [2.35, 2.35, 139.69, 1.0],
+            "photo_id": ["a", "refused", "b", "c", "d"],
+            "lat": [48.85, 48.85, 48.85, 35.68, None],
+            "lon": [2.35, 2.35, 2.35, 139.69, 1.0],
+            "status": ["ok", "http_404", "ok", "ok", "ok"],
         },
     )
     api = FakeHub(hub_root, {"data/flickr/shard-00001.parquet": shard})
@@ -148,7 +149,8 @@ def test_subset_uploads_maps_the_landscape_subset_then_each_platform(
 ):
     monkeypatch.setattr(maps, "ASSETS", tmp_path / "assets")
     shard = write_table(
-        hub_root / "data/flickr/shard-00001.parquet", {"photo_id": ["1"], "lat": [48.85], "lon": [2.35]}
+        hub_root / "data/flickr/shard-00001.parquet",
+        {"photo_id": ["1"], "lat": [48.85], "lon": [2.35], "status": ["ok"]},
     )
     files = {
         f"{OUT_PREFIX}part-00000.parquet": _embedding_file(tmp_path / "l.parquet", LANDSCAPE, ["1"], [1.0]),
@@ -182,7 +184,8 @@ def test_subset_uploads_maps_the_landscape_subset_then_each_platform(
 
 def test_platform_photos_gives_the_cell_an_unsigned_integer_type(hub_root, write_table):
     shard = write_table(
-        hub_root / "data/flickr/shard-00001.parquet", {"photo_id": ["a"], "lat": [48.85], "lon": [2.35]}
+        hub_root / "data/flickr/shard-00001.parquet",
+        {"photo_id": ["a"], "lat": [48.85], "lon": [2.35], "status": ["ok"]},
     )
     api = FakeHub(hub_root, {"data/flickr/shard-00001.parquet": shard})
     assert maps.platform_photos(api, api, "flickr").schema["h3_cell"] == pl.UInt64
@@ -213,7 +216,8 @@ def test_subset_maps_names_its_subset_in_both_captions(hub_root, tmp_path, monke
 
 def test_subset_uploads_passes_each_subset_its_label_and_typed_photos(hub_root, write_table, monkeypatch):
     shard = write_table(
-        hub_root / "data/flickr/shard-00001.parquet", {"photo_id": ["1"], "lat": [48.85], "lon": [2.35]}
+        hub_root / "data/flickr/shard-00001.parquet",
+        {"photo_id": ["1"], "lat": [48.85], "lon": [2.35], "status": ["ok"]},
     )
     api = FakeHub(hub_root, {"data/flickr/shard-00001.parquet": shard})
     seen: list[tuple[Any, ...]] = []

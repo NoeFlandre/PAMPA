@@ -25,6 +25,7 @@ from pampa_common.world import MAP_RESOLUTION
 
 from pampa_photos import hub, layout
 from pampa_photos.config import work_root
+from pampa_photos.contracts import STORED
 from pampa_photos.embed import DIM
 from pampa_photos.landscape import SUBSET_COLUMNS, SUBSET_FILE, SUBSET_REPO, unique_photos
 from pampa_photos.landscape_embeddings import OUT_PREFIX, float_rows
@@ -155,8 +156,9 @@ def with_h3_cells(photos: pl.DataFrame) -> pl.DataFrame:
 
 def platform_photos(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
     """One row per stored photo of a platform: photo_id, its H3 cell (CELL_RESOLUTION), its rank in it."""
-    tables = hub.read_each(fs, hub.list_shards(api, source), ["photo_id", "lat", "lon"])
-    frames = [_EMPTY_PHOTOS, *(pl.DataFrame(table) for table in tables)]
+    tables = hub.read_each(fs, hub.list_shards(api, source), ["photo_id", "lat", "lon", "status"])
+    # A shard also has a row for each photo that its host refused.
+    frames = [_EMPTY_PHOTOS, *(pl.DataFrame(table).filter(STORED).drop("status") for table in tables)]
     return with_h3_cells(pl.concat(frames)).select(
         "photo_id", "h3_cell", cell_rank=pl.int_range(pl.len()).over("h3_cell")
     )

@@ -146,6 +146,19 @@ def test_thumbnail_of_a_broken_image_is_none():
     assert explorer.thumbnail(b"not an image") is None
 
 
+def test_a_photo_too_large_to_open_has_no_thumbnail_and_does_not_stop_the_step(monkeypatch):
+    """PIL refuses its size as a decompression bomb. The models skip such a photo too (``embed.readable``)."""
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    assert explorer.thumbnail(jpeg(50, 50)) is None
+
+
+def test_a_photo_cut_short_has_the_thumbnail_of_what_is_left():
+    thumb = explorer.thumbnail(jpeg(400, 300)[:-200])
+    assert thumb is not None
+    with Image.open(io.BytesIO(thumb)) as image:
+        assert image.size == (384, 288)
+
+
 def test_vectors_stack_in_float16_in_the_order_asked():
     table = pl.DataFrame(
         {"platform": ["a", "a"], "photo_id": ["2", "1"], "vector": [[0.0, 1.0], [1.0, 0.0]]}
