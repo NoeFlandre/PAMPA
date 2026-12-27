@@ -371,10 +371,15 @@ import polars as pl
 photos = "hf://datasets/NoeFlandre/PAMPA-Photos"
 corpus = "hf://datasets/NoeFlandre/PAMPA-Corpus"
 
-# Captions and English Wikivoyage sentences about the same place, for the Wikimedia photos
-links = pl.scan_parquet(f"{{photos}}/polygons/wikimedia/*.parquet")
+# The Wikimedia photos taken in a place of at most 1 km², with their captions and the land-use sentences of the
+# English Wikivoyage about that place: one row per photo and sentence
+links = pl.scan_parquet(f"{{photos}}/polygons/wikimedia/*.parquet").filter(pl.col("area_m2") <= 1e6)
 captions = pl.scan_parquet(f"{{photos}}/captions/gemma4/wikimedia/*.parquet")
-sentences = pl.scan_parquet(f"{{corpus}}/data/wikivoyage/eng_Latn/*.parquet").explode("polygon_ids")
+sentences = (
+    pl.scan_parquet(f"{{corpus}}/data/wikivoyage/eng_Latn/*.parquet")
+    .filter(pl.col("label_lfm25") == "yes")
+    .explode("polygon_ids")
+)
 pairs = (
     links.join(sentences.select("text", polygon_id="polygon_ids"), on="polygon_id")
     .join(captions.select("platform", "photo_id", "caption"), on=["platform", "photo_id"])
@@ -482,6 +487,7 @@ Each Hub tag and its [code release](https://github.com/NoeFlandre/PAMPA/releases
 
 | Hub tag | Date | Change | Code release |
 |---|---|---|---|
+| v4.2 | 2026-12-27 | New table `polygons`: the polygons of [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) v5.4 that each photo was taken in ([#710](https://github.com/NoeFlandre/PAMPA/issues/710)). In `flags`, `shard` has the same form as in the other tables, and 25 photos dated before the first photograph (1826) are now `bad_timestamp`. The card describes every column. Nothing else changes | [PR 711](https://github.com/NoeFlandre/PAMPA/pull/711) |
 | v4.1.3 | 2026-12-20 | The dataset is renamed PAMPA Photos (names, links and citation), with the seven authors in the preprint order. The card gains a density map of the captioned photos (all platforms pooled), a hero diagram and the summary table with each per-platform number once. Maps use the shared PAMPA style and every figure is in the pampas green, on white. `explorer/` holds the Photos Explorer's sample, drawn at v4.1. The photo data is the same as in v4.1 | [`v3.0.0`](https://github.com/NoeFlandre/PAMPA/releases/tag/v3.0.0) |
 | v4.1.2 | 2026-12-13 | Every map is drawn at H3 resolution 5 (about 250 km²), as in the other PAMPA datasets, instead of 4, at 400 dpi; a cell is drawn at full colour from 15 photos instead of 100, and the caption similarity map keeps cells with at least 5 photos instead of 10. The three maps of `sources/inaturalist/` are the upstream card's maps at resolution 5 | photos-v4.1.2 |
 | v4.1.1 | 2026-12-13 | The landscape score mosaics have a public-facing header (the platform's name and a one-line subtitle) and band labels in powers of ten; they show the same photos as in v4.1 | photos-v4.1.1 |
