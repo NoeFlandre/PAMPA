@@ -39,3 +39,5 @@ It needs Linux on x86-64, `uv` and `jq`. Each environment takes 2 to 5 GB in `en
   in a CUDA library, or in half precision on a GPU, does not show here.
 - **Three vLLM settings differ** (`conftest.py`): no warm-up, float32 (the evaluation's checks keep the jobs'
   bfloat16), and top-k and top-p in PyTorch (`processor_worker.py`). The rest is what the jobs give.
+- **Triton is corrected** (`processor_worker.py`). Its build for processors goes by the processor's model, and uses
+  AVX-512 even where GitHub's machine hides it. It is told which instructions the machine has.
