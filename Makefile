@@ -34,6 +34,7 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/test-package-files.sh
 	bash .github/scripts/test-name-images.sh
 	bash .github/scripts/test-one-door.sh
+	bash .github/scripts/test-live-issues.sh
 	bash .github/scripts/one-door.sh
 	! git ls-files --cached --ignored --exclude-standard | grep .
 	cd packages/common && uv run python -m pampa_common.inputs ../..

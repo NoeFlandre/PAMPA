@@ -70,6 +70,10 @@ it with the published rows. It also runs on pull requests that change the rebuil
 few of the polygons and sentences that differ, and the columns. To run it by hand, use `make rebuild-check` in
 `packages/corpus` (it needs `osmium-tool`).
 
+Every day, the Live workflow visits both live explorers and the website in a real browser: it clicks the map of each
+explorer and searches once. A page that still fails after 35 minutes gets an issue, which closes by itself once a visit
+works. To make the same visit by hand, use `make live` at the root.
+
 The Audit workflow also scans the system packages of the container images that the jobs run in. It fails on a serious
 flaw that has a fix. To install the fix, move `APT_DAY` to a later day in the `Dockerfile` of the image it names:
 the system packages are those of that day, so every build of a commit installs the same ones. Dependabot proposes new
