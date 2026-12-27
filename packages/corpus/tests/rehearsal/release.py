@@ -84,6 +84,9 @@ def fetched_texts() -> dict[str, bytes]:
             "language": ["fr"] * len(PLACES),
             "project": ["wikipedia"] * len(PLACES),
             "revision_id": [100 + i for i in numbers],
+            "wikidata": [f"Q{i + 1}" for i in numbers],
+            "title": [f"Lieu {i}" for i in numbers],
+            "page_id": [10 + i for i in numbers],
             "full_text": ["The rebuild does not read it."] * len(PLACES),
         }
     )

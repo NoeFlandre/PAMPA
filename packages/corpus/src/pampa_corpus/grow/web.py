@@ -18,8 +18,7 @@ import socket
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
@@ -28,8 +27,6 @@ from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
-
-from pampa_common.log import counted
 
 from pampa_corpus.grow.page import main_text
 
@@ -42,7 +39,7 @@ MAX_REDIRECTS = 3
 TIMEOUT_S = 30.0  # without a byte
 DEADLINE_S = 120.0  # for the whole answer
 TYPES = ("text/html", "application/xhtml+xml", "text/plain")
-READERS = 16  # hosts read at once
+WIKIMEDIA = (".wikipedia.org", ".wikivoyage.org", ".wikidata.org")
 _BUSY = (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE)
 _NO_ROBOTS = (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
 _CHUNK = 65_536
@@ -140,6 +137,12 @@ class _Host:
     gap_s: float = 0.0
 
 
+def _site(url: str) -> str:
+    """What is asked one request at a time: a host, or all of Wikimedia, whose hosts are one service."""
+    host = urlsplit(url).netloc
+    return "wikimedia" if host.endswith(WIKIMEDIA) else host
+
+
 class Web:
     """A visitor of web sites, which remembers their rules and when it last asked them."""
 
@@ -156,20 +159,22 @@ class Web:
         self._visited: defaultdict[str, _Host] = defaultdict(partial(_Host, gap_s=gap_s))
         self._rules: dict[str, Protego | LeftOutError] = {}
 
-    def pages(self, urls: Sequence[str]) -> list[Page]:
-        """Read each of ``urls``, several hosts at once."""
-        with ThreadPoolExecutor(READERS) as pool:
-            return list(counted(pool.map(self.page, urls), "web pages read", total=len(urls)))
-
     def page(self, url: str) -> Page:
-        """Read the page of a ``website`` tag."""
+        """The text of the page of a ``website`` tag."""
         try:
-            final, answer = self._follow(address(url), self._refuse_robots)
-            kind = _readable(answer)
+            final, answer = self.read(url, TYPES)
         except LeftOutError as left:
             return Page(url, left.status, reason=left.reason)
-        text = main_text(answer.content, url=final, content_type=kind)
+        text = main_text(answer.content, url=final, content_type=answer.headers["content-type"])
         return Page(url, "success", text) if text else Page(url, "empty", "")
+
+    def read(self, url: str, types: Collection[str]) -> tuple[str, Answer]:
+        """The answer of ``url``, one of these ``types``, and the address where its redirects end."""
+        final, answer = self._follow(address(url), self._refuse_robots)
+        kind = answer.headers.get("content-type", "")
+        if kind.partition(";")[0].strip().lower() not in types:
+            raise LeftOutError("fetch_error", "unsupported_content_type")
+        return final, answer
 
     def _follow(self, url: str, check: Callable[[str], None]) -> tuple[str, Answer]:
         """The answer at the end of the redirects of ``url``, each address first given to ``check``."""
@@ -193,7 +198,7 @@ class Web:
     def _refuse_robots(self, url: str) -> None:
         """Refuse what the ``robots.txt`` of ``url`` does, and take over its ``Crawl-delay``."""
         parts = urlsplit(url)
-        origin, host = f"{parts.scheme}://{parts.netloc}", self._visited[parts.netloc]
+        origin, host = f"{parts.scheme}://{parts.netloc}", self._visited[_site(url)]
         with host.lock:
             if origin not in self._rules:
                 self._rules[origin] = self._robots(f"{origin}/robots.txt")
@@ -218,7 +223,7 @@ class Web:
 
     def _politely(self, url: str) -> Answer:
         """Ask ``url`` once its host is free, and again while it says to come back soon: each time later."""
-        host = self._visited[urlsplit(url).netloc]
+        host = self._visited[_site(url)]
         with host.lock:
             answer = self._ask_when_free(url, host)
             for longer in (1, 2, 4):
@@ -252,14 +257,6 @@ def _good(answer: Answer) -> Answer:
     if len(answer.content) > MAX_BYTES:
         raise LeftOutError("fetch_error", "response_too_large")
     return answer
-
-
-def _readable(answer: Answer) -> str:
-    """The ``Content-Type`` of a page, refused when it is not text."""
-    kind = answer.headers.get("content-type", "")
-    if kind.partition(";")[0].strip().lower() not in TYPES:
-        raise LeftOutError("fetch_error", "unsupported_content_type")
-    return kind
 
 
 def _delay(rules: "Protego", url: str) -> float:
