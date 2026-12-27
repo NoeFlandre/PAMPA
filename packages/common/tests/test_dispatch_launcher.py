@@ -269,3 +269,80 @@ def test_a_run_that_gave_up_on_some_work_ends_with_its_own_status_and_lists_it(m
 def test_a_nearly_full_site_is_reported(make, tmp_path):
     make(Plan(done=False, full=["nancy"]), status_file=tmp_path / "status.json").cycle(NIGHT)
     assert json.loads((tmp_path / "status.json").read_text())["full"] == ["nancy"]
+
+
+def test_a_silent_site_a_failed_move_and_a_failed_job_are_said(make, grid, monkeypatch, capsys):
+    launcher = make(submit("gres"))
+    launcher.cycle(NIGHT)
+    plan = submit("gres", site="sophia").submit
+    move = Move("nancy", "work", "enqueue", ["a"])
+    launcher.planner.plans = [Plan(done=False, moves=[move], cancel=list(launcher.state.jobs), submit=plan)]
+
+    def silent(*_args):
+        raise GridError("gone")
+
+    for name in ("folder", "submit", "cancel"):
+        monkeypatch.setattr(grid, name, silent)
+    capsys.readouterr()
+    launcher.cycle(NIGHT)
+    grid.down = {"sophia"}
+    launcher.cycle(NIGHT)
+    out = capsys.readouterr().out
+    for line in ("nancy: enqueue: gone", "nancy: cancel: gone", "sophia: gone", "sophia: sophia is down"):
+        assert line in out
+
+
+def test_each_submission_and_the_jobs_that_run_are_said(make, grid, capsys):
+    grid.refuse = {"gruss"}
+    launcher = make(submit("gres", "gruss", "grat"))
+    assert launcher.given_up == []
+    launcher.cycle(NIGHT)
+    grid.start("nancy", 100)
+    launcher.cycle(NIGHT)
+    out = capsys.readouterr().out
+    for line in ("nancy/gres (abaca): 100", "nancy/gruss (abaca): refused", "jobs running 1, waiting 1"):
+        assert line in out
+
+
+def test_the_report_names_its_launcher_and_its_files_are_easy_to_read(make, tmp_path):
+    launcher = make(submit("gres"), status_file=tmp_path / "status.json")
+    launcher.cycle(NIGHT)
+    assert (tmp_path / "status.json").read_text().startswith('{\n "name": "p",\n')
+    assert (tmp_path / "s/p.json").read_text().startswith('{\n "jobs": [\n  {\n')
+
+
+def test_the_state_file_remembers_when_a_job_was_seen_and_the_speed(make, grid, tmp_path):
+    grid.add("nancy", Job(7, "p.gres", "Running", "abaca", 60))
+    launcher = make()
+    launcher.cycle(NIGHT)
+    assert launcher.state.jobs[0].seen == NIGHT.timestamp()
+    grid.add("nancy", Job(7, "p.gres", "Waiting", "abaca", 60))
+    launcher.cycle(NIGHT + minutes(1))
+    later = (NIGHT + minutes(1)).timestamp()
+    assert (launcher.state.jobs[0].seen, launcher.state.jobs[0].started) == (later, True)
+    assert State.load(tmp_path / "s/p.json").history == [(NIGHT.timestamp(), 1), (later, 1)]
+
+
+def test_a_preview_asks_the_plan_what_a_cycle_asks(make, monkeypatch):
+    launcher = make()
+    asked = []
+    monkeypatch.setattr(launcher.planner, "digest", lambda *args: asked.append(args))
+    monkeypatch.setattr(launcher.planner, "plan", lambda *args: asked.append(args) or Plan(done=False))
+    launcher.preview(NIGHT)
+    (ended, views, health, clock), (seen, state, now) = asked
+    assert (ended, health, clock) == ([], launcher.state.health, NIGHT.timestamp())
+    assert (set(views), set(seen)) == ({"nancy", "sophia"}, {"nancy", "sophia"})
+    assert (state, now) == (launcher.state, NIGHT)
+
+
+def test_a_state_counts_the_jobs_of_an_item_that_are_not_cancelled(make, grid):
+    launcher = make(submit("gres", "gruss", "grat"))
+    launcher.cycle(NIGHT)
+    launcher.state.jobs[0].cancelled = True
+    launcher.state.jobs[1].key = "other"
+    assert launcher.state.busy_on("k") == 1
+
+
+def test_a_run_without_a_state_file_ends_too(make):
+    launcher = make()
+    assert launcher._finish() == DONE
