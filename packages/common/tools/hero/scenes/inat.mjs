@@ -33,10 +33,7 @@ const leafPhotoIcon = (x, y) => [
 /** A flat-topped hexagon of radius r centred at (cx, cy). */
 const hexagon = (cx, cy, r, fill) =>
   polygon(
-    [0, 1, 2, 3, 4, 5].map((k) => [
-      cx + r * Math.cos((Math.PI / 3) * k),
-      cy + r * Math.sin((Math.PI / 3) * k),
-    ]),
+    [0, 1, 2, 3, 4, 5].map((k) => [cx + r * Math.cos((Math.PI / 3) * k), cy + r * Math.sin((Math.PI / 3) * k)]),
     fill,
   );
 

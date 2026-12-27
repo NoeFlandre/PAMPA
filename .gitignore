@@ -1,2 +1,4 @@
 site/
 __pycache__/
+# The JavaScript checks (package.json)
+node_modules/

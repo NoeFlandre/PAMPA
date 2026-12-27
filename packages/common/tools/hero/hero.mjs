@@ -35,7 +35,7 @@ export function svg(name, counts) {
 /** Every label of ``name``'s drawing, in drawing order. */
 export const labels = (name, counts) => labelsOf(drawing(name, counts).items);
 
-async function counts(name) {
+async function publishedCounts(name) {
   if (name !== "corpus") return undefined;
   const card = await fetch(corpus.CARD_URL);
   if (!card.ok) throw new Error(`${corpus.CARD_URL}: HTTP ${card.status}`);
@@ -45,5 +45,5 @@ async function counts(name) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [name, output] = process.argv.slice(2);
   if (!name || !output) throw new Error("usage: node hero.mjs <corpus|photos|assessment|inat> <output.svg>");
-  writeFileSync(output, svg(name, await counts(name)));
+  writeFileSync(output, svg(name, await publishedCounts(name)));
 }

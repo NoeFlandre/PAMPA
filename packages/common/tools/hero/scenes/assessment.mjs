@@ -3,16 +3,7 @@
 // Sentences and photo captions go to a predictor (an LLM, or nearest neighbours in
 // embedding space); their predicted land classes are checked against the map at their
 // place (EUNIS or WorldCover), and F1 with 95% intervals scores the match.
-import {
-  arrow,
-  box,
-  dot,
-  ellipse,
-  line,
-  polygon,
-  text,
-  title,
-} from "../engine.mjs";
+import { arrow, box, dot, ellipse, line, polygon, text, title } from "../engine.mjs";
 
 export const SIZE = { width: 1460, height: 570 };
 
@@ -61,9 +52,7 @@ const neighboursIcon = (x, y) => [
     [40, 22],
     [-20, 34],
     [-50, 12],
-  ].map(([dx, dy]) =>
-    ellipse(x + 75 + dx, y + 60 + dy, 20, 20, "predict", { solid: true }),
-  ),
+  ].map(([dx, dy]) => ellipse(x + 75 + dx, y + 60 + dy, 20, 20, "predict", { solid: true })),
 ];
 
 const mapIcon = (x, y) => [
