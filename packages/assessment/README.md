@@ -52,7 +52,7 @@ Only the language model and the embeddings need a GPU. Every other step runs
 The model runs on GPU nodes of Grid'5000, from the container image that CI pushes to
 [`cr.hf.co/noeflandre/pampa-assessment`](https://huggingface.co/containers/NoeFlandre/pampa-assessment)
 on every merge to main (`docker pull cr.hf.co/noeflandre/pampa-assessment:<commit>`); see
-[docs/grid5000.md](docs/grid5000.md#container-image).
+[Grid'5000 jobs](https://noeflandre.github.io/PAMPA/common/abaca/#container-images).
 
 ## Development
 
