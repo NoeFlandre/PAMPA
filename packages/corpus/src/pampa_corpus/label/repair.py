@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from pampa_common.files import save
+from pampa_common import parquet
 from pampa_common.retry import Pacer
 from pampa_common.text_keys import text_key
 
@@ -218,7 +218,7 @@ def work(todo_path: Path, out: Path, engine: AsyncEngine, rnd: Round, encode: En
     rows = pl.read_parquet(todo_path).to_dicts()
     results = asyncio.run(resolve(engine, rows, rnd, encode))
     out.parent.mkdir(parents=True, exist_ok=True)
-    save(out, results.write_parquet)
+    parquet.save(out, results)
     return results.filter(pl.col("decision") == str(Decision.FAILED)).height
 
 
@@ -268,7 +268,7 @@ def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
     hub.snapshot(REPO, corpus, scratch / "corpus", ["unlabelled/*"])
     failed = failed_texts(pl.scan_parquet(scratch / "corpus" / "unlabelled" / "*.parquet"))
     out = scratch / "out"
-    save(scratch / "todo.parquet", todo(share(failed, index, count)).collect().write_parquet)
+    parquet.save(scratch / "todo.parquet", todo(share(failed, index, count)).collect())
     work_on_gpu(ROUNDS[key], scratch / "todo.parquet", out / f"{key}.parquet")
     files = {names[key]: out / f"{key}.parquet"}
     if "gemma4-reread" in names:
@@ -306,7 +306,7 @@ def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path
         texts_of = targets[key]
         verdicts = staged(scratch / "staged", KINDS[key])
         part = share(undecided(texts_of, verdicts), index, count)
-        save(scratch / f"{key}.parquet", todo(part).collect().write_parquet)
+        parquet.save(scratch / f"{key}.parquet", todo(part).collect())
         work_on_gpu(ROUNDS[key], scratch / f"{key}.parquet", out / f"{key}.parquet")
         files[names[key]] = out / f"{key}.parquet"
     hub.add_to_pr(REPO, pr, files, f"Repair residual {index}")
@@ -338,7 +338,7 @@ def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path)
         raw = pl.read_parquet(path, columns=["text_sha256", "raw_output", "truncated"])
         parts.append(reread(raw, GEMMA).filter(pl.col("answer").ne_missing("reasoned")))
         path.unlink()
-    save(out, pl.concat(parts).write_parquet)
+    parquet.save(out, pl.concat(parts))
     return out
 
 
@@ -404,7 +404,7 @@ def benchmark(
     predictions = pl.read_parquet(folder / "predictions.parquet", columns=["run", "item_id", "truncated"])
     rows = benchmark_rows(items, predictions).filter(pl.col("cut") | (not cut_only))
     rows = rows.sort("text_sha256").head(limit) if limit else rows
-    save(scratch / "todo.parquet", rows.select(TODO.names()).write_parquet)
+    parquet.save(scratch / "todo.parquet", rows.select(TODO.names()))
     reports = {}
     for key in keys:
         rnd = variant(MODES[key], running=running, draft=draft)

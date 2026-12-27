@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 from fake_hub import CUT, LOST, serve
 from huggingface_hub import CommitOperationCopy
+from pampa_common import parquet
 
 from pampa_corpus import contracts, hub
 
@@ -85,7 +86,7 @@ def test_a_model_file_is_downloaded_from_a_model_repository(fake, tmp_path):
 
 
 def test_files_are_added_to_a_pull_request_by_its_number(fake, tmp_path, capsys):
-    (tmp_path / "x.parquet").write_bytes(b"x")
+    parquet.save(tmp_path / "x.parquet", pl.DataFrame({"x": [1]}))
     pr = hub.open_pull_request(REPO, "staging")
     assert fake.pulls(REPO) == [(pr, "staging", "draft")]
     fake.fail("commit", 429, LOST)

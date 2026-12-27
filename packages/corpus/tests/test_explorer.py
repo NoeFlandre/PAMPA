@@ -10,6 +10,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
+from pampa_common import parquet
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
@@ -525,8 +526,8 @@ def test_publish_data_checks_each_file_as_its_own_table(fake_hub, tmp_path):
     (tmp_path / "manifest.json").write_text(
         json.dumps({"revision": "b9975a6", "resolution": 4, "sentences": 1})
     )
-    pl.DataFrame({"cell": ["a"], "n": [1]}).write_parquet(tmp_path / "cells.parquet")
-    pl.DataFrame({"id": [1], "lat": [1.0], "lon": [2.0]}).write_parquet(tmp_path / "sentences.parquet")
+    parquet.save(tmp_path / "cells.parquet", pl.DataFrame({"cell": ["a"], "n": [1]}))
+    parquet.save(tmp_path / "sentences.parquet", pl.DataFrame({"id": [1], "lat": [1.0], "lon": [2.0]}))
     explorer.publish_data(tmp_path)
     assert {"explorer/cells.parquet", "explorer/sentences.parquet"} <= fake_hub.files(
         explorer.DATA_REPO, "refs/pr/1"

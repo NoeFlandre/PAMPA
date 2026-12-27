@@ -39,7 +39,8 @@ from typing import TYPE_CHECKING, Any, TypedDict, cast
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common.files import replacing, save, save_text
+from pampa_common import parquet
+from pampa_common.files import replacing, save_text
 from pampa_common.vectors import unit_rows
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
@@ -150,7 +151,7 @@ def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SA
     keep = cap(pool.group_by("cell", "source").len()["len"].to_numpy(), target)
     chosen = pool.filter(pl.col("id").rank("ordinal").over("cell", "source") <= keep).select("id", "cell")
     path = scratch / "sample.parquet"
-    save(path, rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet)
+    parquet.save(path, rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS))
     return pl.read_parquet(path).sort("id")
 
 
@@ -498,10 +499,10 @@ def _build(
     rows = relevant(release, scratch)
     sentences = sample(rows, release / "embeddings", scratch, target)
     sentences = with_resolutions(sentences)
-    save(out / "sentences.parquet", sentences.write_parquet)
+    parquet.save(out / "sentences.parquet", sentences)
     sampled = sentences.group_by("cell").agg(sampled=pl.len().cast(pl.Int64))
     cells = cell_counts(rows).join(sampled, on="cell", how="left").fill_null(0)
-    save(out / "cells.parquet", cells.write_parquet)
+    parquet.save(out / "cells.parquet", cells)
     ids, matrix = vectors(sentences, release, scratch / "vectors.npy")
     faiss.write_index(index(matrix, ids, factory), str(out / "index.faiss"))
     texts = matrix[: np.count_nonzero(ids % 2 == TEXT)]  # they come first
@@ -520,9 +521,9 @@ def _build(
         )
         alikes.append(alike)
     colours = pl.concat(parts)
-    save(out / "breakdown.parquet", means.groups.write_parquet)
+    parquet.save(out / "breakdown.parquet", means.groups)
     _save_array(out / "breakdown.npy", means.reduced)
-    save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet)
+    parquet.save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at"))
     _save_array(out / "places.npy", np.concatenate(alikes))
     manifest: Manifest = {
         "revision": revision,

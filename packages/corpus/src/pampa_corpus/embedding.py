@@ -34,8 +34,8 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common import parquet
 from pampa_common.failures import CannotRunError
-from pampa_common.files import save
 from pampa_common.layout import code_commit, provenance, shard_file
 from pampa_common.log import say
 from pampa_common.text_keys import text_key
@@ -173,7 +173,7 @@ def _work_shards(todo: pl.DataFrame, folder: str, scratch: Path) -> list[tuple[P
     for i, start in enumerate(range(0, todo.height, ROWS_PER_SHARD)):
         local = scratch / folder / f"{i:05d}.parquet"
         shard = todo.slice(start, ROWS_PER_SHARD).select(pl.lit(folder).alias("folder"), "key", "text")
-        save(local, shard.write_parquet)
+        parquet.save(local, shard)
         pairs.append((local, f"work/{folder}/{i:05d}.parquet"))
     return pairs
 
@@ -189,7 +189,7 @@ def _plan_folder(
         bucket.put(_work_shards(todo, folder, scratch / "work"))
     dropped = orphans(files, key, texts.select("key"))
     local = scratch / f"{folder}.parquet"
-    save(local, dropped.select(pl.format(f"{folder}/{{}}", "file").alias("file"), "key").write_parquet)
+    parquet.save(local, dropped.select(pl.format(f"{folder}/{{}}", "file").alias("file"), "key"))
     bucket.put([(local, f"orphans/{folder}.parquet")])
     summary = {
         "needed": texts.height,
