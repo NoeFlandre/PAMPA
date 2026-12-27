@@ -59,4 +59,5 @@ script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css,sha384-uTttxo/a
 script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js,sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF,,1060736,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js,sha384-nKUDlg+fT0U/eEt4KWP9n034kLe/eVj6k7CVjbu6qfRhJdEyinlGajS9+9AU+UZ5,,168825,Apache-2.0,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/deck.gl@9.0.38/dist.min.js,sha384-tEG529toczQRv/bqd2PyHy5vTO49FMjQri0c1oB44gSkYiNouZz8L9yNTVx0YGl+,,1245838,MIT,,packages/common/shared/explorer_base/page.py
+script,https://unpkg.com/axe-core@4.14.1/axe.min.js,sha384-xt1SFg49QaDwsyt0Xfs2XAyBtYPClXl3X2q5OOLeGAUmq9jZTYIMdztpF99WdhiH,,653780,MPL-2.0,,packages/common/tools/visitors/accessible.py
 service,https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json,,,,CARTO basemap terms,,packages/common/shared/explorer_base/assets/base.js

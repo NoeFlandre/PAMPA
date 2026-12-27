@@ -2,9 +2,9 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples live inputs workflows mutation-gate rules doc-names columns javascript figures engines docs $(PACKAGES)
+.PHONY: check audit links examples live website inputs workflows mutation-gate rules doc-names columns javascript figures engines docs $(PACKAGES)
 
-check: workflows mutation-gate rules doc-names columns javascript figures $(PACKAGES)  ## Everything CI runs, for every package
+check: workflows mutation-gate rules doc-names columns javascript website figures $(PACKAGES)  ## Everything CI runs, for every package
 
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
@@ -25,6 +25,11 @@ REPORTS ?= live-reports
 live:  ## Visit both live explorers and the website in a real browser, and write what fails to REPORTS (needs the network)
 	cd packages/corpus/space && uv run --locked --isolated --only-group dev \
 	  python ../../common/tools/visitors/live.py $(abspath $(REPORTS))
+
+# In the Space's environment too. The explorers' own browser tests are in their packages.
+website:  ## Everyone can use the website: keyboard, screen readers and contrast (needs Chrome, and the network for axe-core)
+	cd packages/corpus/space && uv run --locked --isolated --only-group dev \
+	  pytest -q -p no:cacheprovider ../../common/tools/visitors/test_website.py
 
 workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the lock files give each library in one version; no committed file is one that git ignores; the workflows: valid (actionlint), least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
