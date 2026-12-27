@@ -53,7 +53,8 @@ OpenStreetMap place.
 
 ## Good to know
 
-- Machines labelled and translated the sentences. Some labels and translations are wrong.
+- Machines labelled and translated the sentences. Some labels and translations are wrong. To report one,
+  press *This is wrong* on its card. It opens a discussion on the dataset, already filled in.
 - Website text belongs to its owners and is shown for research.
 
 ## Licenses

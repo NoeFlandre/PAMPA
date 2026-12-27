@@ -9,6 +9,7 @@ Thanks for your interest. Bug reports, fixes and ideas are welcome.
   [Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/discussions),
   [Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment/discussions) or
   [geotagged photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos/discussions).
+  In the two explorers, *This is wrong* on a card opens one that already names the row.
 - **Security**: do not open a public issue. Follow [SECURITY.md](SECURITY.md).
 
 ## Setting up
