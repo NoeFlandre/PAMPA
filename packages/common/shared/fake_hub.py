@@ -186,11 +186,15 @@ class FakeHub:
             }
         return entry
 
-    def _info(self, _: httpx2.Request, repo: str, revision: str | None = None) -> httpx2.Response:
+    def _info(self, request: httpx2.Request, repo: str, revision: str | None = None) -> httpx2.Response:
         found = self.repos[repo]
         if revision and revision not in {*found.refs, *found.commits}:
             return _missing("RevisionNotFound")
-        return httpx2.Response(200, json={"id": repo.partition("/")[2], "sha": found.at(revision or "main")})
+        commit = found.at(revision or "main")
+        info: dict[str, Any] = {"id": repo.partition("/")[2], "sha": commit}
+        if "blobs" in request.url.params:
+            info["siblings"] = [_sibling(entry) for entry in found.commits[commit]["files"].values()]
+        return httpx2.Response(200, json=info)
 
     def _refs(self, _: httpx2.Request, repo: str) -> httpx2.Response:
         refs = self.repos[repo].refs.items()
@@ -344,6 +348,12 @@ def _missing(code: str) -> httpx2.Response:
 
 def _shown(entry: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in entry.items() if key != "data"}
+
+
+def _sibling(entry: dict[str, Any]) -> dict[str, Any]:
+    """A file as the page of its repository lists it, which has other names than the tree."""
+    large = {"lfs": {**entry["lfs"], "sha256": entry["lfs"]["oid"]}} if "lfs" in entry else {}
+    return {"rfilename": entry["path"], "size": entry["size"], "blobId": entry["oid"], **large}
 
 
 def _shown_id(entry: dict[str, Any] | None) -> str | None:
