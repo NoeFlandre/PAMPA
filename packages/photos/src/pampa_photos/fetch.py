@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pyarrow as pa
 from pampa_common import parquet
-from pampa_common.log import say
+from pampa_common.log import counted, say
 from pampa_common.rows import rows as typed_rows
 
 from pampa_photos import hub
@@ -114,7 +114,7 @@ def run_source(
     shard_dir.mkdir(parents=True, exist_ok=True)
     buffer: list[Fetched] = []
     written = 0
-    for offset in range(0, len(rows), CHUNK_ROWS):
+    for offset in counted(range(0, len(rows), CHUNK_ROWS), f"chunks of {CHUNK_ROWS} photos fetched"):
         shutil.rmtree(tmp_dir, ignore_errors=True)
         tmp_dir.mkdir(parents=True)
         buffer.extend(_fetch_chunk(rows[offset : offset + CHUNK_ROWS], tmp_dir, workers, download))

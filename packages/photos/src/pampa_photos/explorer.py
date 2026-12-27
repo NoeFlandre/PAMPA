@@ -56,12 +56,12 @@ import polars as pl
 import pyarrow.parquet as pq
 from pampa_common import parquet, pinned
 from pampa_common.files import replacing, save, save_text
-from pampa_common.log import say
+from pampa_common.log import counted, say, stage
 from pampa_common.retry import Pacer
 from pampa_common.vectors import Sums, prefetched
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
-from pampa_photos import attribution, contracts, hub, layout, shards
+from pampa_photos import attribution, contracts, hub, layout, reads, shards
 from pampa_photos.config import work_root
 from pampa_photos.embed import readable
 from pampa_photos.schema import VECTOR
@@ -226,16 +226,19 @@ def read_matching(
     keys: pl.DataFrame,
     revision: hub.Revision,
     workers: int = hub.READ_WORKERS,
+    *,
+    name: str,
 ) -> pl.DataFrame:
     """The rows of `keys` found in the files: their KEYS and `columns`, whatever the files are named.
 
-    Each file is filtered as soon as it is read, so only the matching rows stay in memory.
+    Each file is filtered as soon as it is read, so only the matching rows stay in memory. `name` is as for
+    `reads.each`.
     """
 
     def one(path: str) -> pl.DataFrame:
         return _matching(read(path, [*KEYS, *columns], revision), keys)
 
-    return pl.concat(hub.each(paths, one, workers), how="vertical_relaxed")
+    return pl.concat(reads.each(paths, one, workers, name=name), how="vertical_relaxed")
 
 
 def _under(files: list[str], folder: str) -> list[str]:
@@ -250,10 +253,14 @@ def build_plan(
     workers: int = hub.READ_WORKERS,
 ) -> pl.DataFrame:
     """The plan of the dataset at `revision` (whose files are `files`), with each photo's landscape score."""
-    tables = hub.read_each(fs, _under(files, "index/"), INDEX_COLUMNS, workers, revision)
+    tables = reads.read_each(
+        fs, _under(files, "index/"), INDEX_COLUMNS, workers, revision, name="index parts read"
+    )
     sample = plan(pl.concat(map(pl.DataFrame, tables), how="vertical_relaxed"), sources=sources)
     keys = sample.select(KEYS)
-    scores = read_matching(_under(files, "scores/"), ["score_landscape"], keys, revision, workers)
+    scores = read_matching(
+        _under(files, "scores/"), ["score_landscape"], keys, revision, workers, name="score files read"
+    )
     return sample.join(scores.unique(KEYS), on=KEYS, how="left", maintain_order="left")
 
 
@@ -308,7 +315,10 @@ def run_captions(files: list[str], keys: pl.DataFrame, part: tuple[int, int], op
         target = options.out / folder / f"part-{part[0]:05d}.parquet"
         paths = _every(_under(files, f"{folder}/"), part)
         if paths and not target.exists():
-            _write(read_matching(paths, [column], keys, options.revision, options.workers), target)
+            found = read_matching(
+                paths, [column], keys, options.revision, options.workers, name=f"files of {folder} read"
+            )
+            _write(found, target)
 
 
 def _write(frame: pl.DataFrame, path: Path) -> Path:
@@ -359,7 +369,8 @@ def run_thumbs(
         wanted = plan_frame.filter(pl.col("shard") == shard)
         return shard_thumbs(shard, wanted, revision)
 
-    batches = map(list, batched(todo, THUMB_SHARDS, strict=False))
+    groups = list(batched(todo, THUMB_SHARDS, strict=False))
+    batches = map(list, counted(groups, f"batches of shards made thumbnails, part {part[0]}"))
     return _write_pieces((pl.concat(hub.each(batch, one, workers)) for batch in batches), target)
 
 
@@ -419,7 +430,7 @@ def assemble(work: Path, revision: hub.Revision) -> dict[str, int]:
     thumbs = (_values(some, work / "thumbs", "thumb") for some in keys.iter_slices(THUMB_ROWS))
     _write_pieces(thumbs, out / "thumbs.parquet")
     _write(counts, out / "counts.parquet")
-    for model in MODELS:
+    for model in counted(MODELS, "models with their captions and vectors"):
         embeddings = _values(keys, work / "caption_embeddings" / model, VECTOR)
         with replacing(out / f"vectors-{model}.npy") as part, part.open("wb") as file:
             np.save(file, vectors(keys, embeddings))
@@ -546,6 +557,7 @@ def cell_groups(
     return pl.concat(groups), photos
 
 
+@stage("groups of each photo")
 def group_rows(paths: Sequence[Path], photos: pl.DataFrame) -> dict[Path, np.ndarray]:
     """The groups of the photo of each row of the files ``paths``, one column per resolution (-1: none).
 
@@ -585,7 +597,8 @@ def cell_means(
         vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
         return mine[used], vectors
 
-    for mine, vectors in prefetched(read, rows, ahead=2):
+    averaged = counted(prefetched(read, rows, ahead=2), "caption vector files averaged", total=len(rows))
+    for mine, vectors in averaged:
         for column in mine.T:
             sums.add(column, vectors)
     means = pl.Series(sums.means().astype(np.float32), dtype=pl.Array(pl.Float32, dims))
@@ -622,7 +635,7 @@ def local_means(
     del index
     rows = group_rows(sorted((folder / "caption_embeddings").rglob("*.parquet")), photos)
     del photos
-    for first in range(0, groups.height, MEANS_GROUPS):
+    for first in counted(range(0, groups.height, MEANS_GROUPS), "groups of cells averaged"):
         yield cell_means(groups[first : first + MEANS_GROUPS], rows, dims, first)
 
 
@@ -634,8 +647,13 @@ def _means(_api: Hub, _fs: HubFs, options: Options, _part: tuple[int, int]) -> N
 
 
 def _counts(api: Hub, fs: HubFs, options: Options, _part: tuple[int, int]) -> None:
-    tables = hub.read_each(
-        fs, _under(_files(api, options), "index/"), INDEX_COLUMNS, options.workers, options.revision
+    tables = reads.read_each(
+        fs,
+        _under(_files(api, options), "index/"),
+        INDEX_COLUMNS,
+        options.workers,
+        options.revision,
+        name="index parts read",
     )
     _write(
         cell_counts(pl.concat(map(pl.DataFrame, tables), how="vertical_relaxed")),
@@ -713,7 +731,8 @@ def process_pool(workers: int) -> ProcessPoolExecutor:
 def _step(options: Options, step: str, part: tuple[int, int] = (0, 1)) -> None:
     """Run one step with `options`, `part` for the thumbnails."""
     api, fs = hub.connect()
-    STEPS[step](api, fs, options, part)
+    with stage(f"step {step}"):
+        STEPS[step](api, fs, options, part)
 
 
 def run_all(

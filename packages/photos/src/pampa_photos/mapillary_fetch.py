@@ -28,7 +28,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import countries, parquet, retry
-from pampa_common.log import say
+from pampa_common.log import counted, say, stage
 from pampa_common.retry import Pacer
 from pampa_common.rows import rows as typed_rows
 
@@ -193,7 +193,7 @@ def row_of(source: Source, photo_id: str, result: Answer) -> PhotoRow:
 
 def read_source(fs: HubFs) -> pa.Table:
     """The source-table columns this fetch needs, read from the ananthu-data bucket."""
-    with fs.open(BUCKET_FILE, "rb") as handle:
+    with stage("source table read"), fs.open(BUCKET_FILE, "rb") as handle:
         return pq.read_table(handle, columns=SOURCE_COLUMNS)
 
 
@@ -214,7 +214,8 @@ def run(
     sources = typed_rows(chosen, Source)
     pacer = Pacer(REQUESTS_PER_SECOND)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        results = list(pool.map(lambda s: fetch_photo(token, s["photo_id"], pacer), sources))
+        fetched = pool.map(lambda s: fetch_photo(token, s["photo_id"], pacer), sources)
+        results = list(counted(fetched, "photos fetched", total=len(sources)))
 
     rows = [
         row_of(source, source["photo_id"], result)

@@ -19,8 +19,9 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common import countries, parquet
+from pampa_common.log import stage
 
-from pampa_photos import hub, links
+from pampa_photos import hub, links, reads
 from pampa_photos.config import inputs_root, work_root
 from pampa_photos.manifest import MANIFEST_COLUMNS, PHOTO_COLUMNS, RAW_COLUMNS, normalize_raw
 from pampa_photos.schema import part_name
@@ -62,7 +63,9 @@ def read_attempts(fs: HubFs, paths: list[str]) -> pl.DataFrame:
     """Attempts of every shard, with the shard that holds each one (`shard` = source/file name)."""
     frames = [
         pl.DataFrame(table).with_columns(shard=pl.lit(path.removeprefix("data/")))
-        for table, path in zip(hub.read_each(fs, paths, ATTEMPT_COLUMNS), paths, strict=True)
+        for table, path in zip(
+            reads.read_each(fs, paths, ATTEMPT_COLUMNS, name="shards read"), paths, strict=True
+        )
     ]
     if not frames:
         return pl.DataFrame(
@@ -75,7 +78,9 @@ def read_embedded(api: HubApi, fs: HubFs) -> pl.DataFrame:
     """(platform, photo_id) of every photo that has a SigLIP2 embedding, with embedded=True."""
     frames = [
         pl.DataFrame(table)
-        for table in hub.read_each(fs, hub.list_files(api, "embeddings/"), ["platform", "photo_id"])
+        for table in reads.read_each(
+            fs, hub.list_files(api, "embeddings/"), ["platform", "photo_id"], name="embedding files read"
+        )
     ]
     if not frames:
         return pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String, "embedded": pl.Boolean})
@@ -130,8 +135,10 @@ def run(api: HubApi, fs: HubFs, audit: Path, work: Path) -> pl.DataFrame:
     parquet.reads([work / "manifest.parquet"])
     manifest = pl.read_parquet(work / "manifest.parquet")
     attempts = read_attempts(fs, hub.list_shards(api))
-    index = build_index(raw, manifest, attempts, read_embedded(api, fs))
-    index = countries.place(links.public(index, links.wikimedia_links())).select(INDEX_COLUMNS)
+    embedded = read_embedded(api, fs)
+    with stage("index of the photos"):
+        index = build_index(raw, manifest, attempts, embedded)
+        index = countries.place(links.public(index, links.wikimedia_links())).select(INDEX_COLUMNS)
     parts = write_parts(index, work / "index")
     names = {f"index/{part.name}" for part in parts}
     stale = [path for path in hub.list_files(api, INDEX_PREFIX) if path not in names]

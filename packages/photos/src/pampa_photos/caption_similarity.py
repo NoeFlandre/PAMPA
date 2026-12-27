@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
+from pampa_common.log import counted
 
 from pampa_photos import hub, layout, packs
 from pampa_photos.embed import normalise
@@ -83,7 +84,7 @@ def file_pairs(folder: Path) -> Iterator[tuple[pl.DataFrame, pl.DataFrame]]:
 
 def read(folder: Path) -> pl.DataFrame:
     """`similarity` of every photo of a local copy of `caption_embeddings/`, one Gemma file at a time."""
-    frames = [similarity(gemma, lfm) for gemma, lfm in file_pairs(folder)]
+    frames = [similarity(gemma, lfm) for gemma, lfm in counted(file_pairs(folder), "caption files compared")]
     return pl.concat([pl.DataFrame(schema=_SCHEMA), *frames])
 
 

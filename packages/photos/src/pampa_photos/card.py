@@ -18,6 +18,7 @@ from pampa_common import countries
 from pampa_common.card import code_reference, newest_version, table
 from pampa_common.citation import dataset_cff
 from pampa_common.files import save_text
+from pampa_common.log import counted, stage
 from pampa_common.rows import rows as typed_rows
 from pampa_common.skeleton import require
 
@@ -516,7 +517,10 @@ def read_lengths(paths: list[str]) -> pl.DataFrame:
     """
     if not paths:
         return NO_LENGTHS
-    captions = (pl.read_parquet(path, columns=CAPTION_COLUMNS).lazy() for path in paths)
+    captions = (
+        pl.read_parquet(path, columns=CAPTION_COLUMNS).lazy()
+        for path in counted(paths, "caption files measured")
+    )
     return pl.concat((caption_lengths(file).collect() for file in captions), rechunk=False)
 
 
@@ -561,6 +565,7 @@ def _paths(folder: Path, pattern: str) -> list[str]:
     return [str(path) for path in sorted(folder.glob(pattern))]
 
 
+@stage("statistics and card")
 def write_card(root: Path, card_dir: Path) -> Path:
     """Write dataset/README.md from `root`, a local copy of the CARD_FOLDERS laid out as on the Hub.
 
@@ -594,7 +599,8 @@ def main(*, no_upload: bool = False) -> None:
     text = card.read_text(encoding="utf-8")
     require(text, (CARD_DIR / SKELETON).read_text(encoding="utf-8"))
     index = pl.scan_parquet(root / "index" / "*.parquet")
-    collection = stac.write(index, CARD_DIR, hub.REPO, datetime.now(UTC))
+    with stage("STAC Collection"):
+        collection = stac.write(index, CARD_DIR, hub.REPO, datetime.now(UTC))
     cff = CARD_DIR / CITATION
     save_text(cff, citation(text))
     if not no_upload:

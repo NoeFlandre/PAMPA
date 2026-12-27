@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 import h3.api.basic_int as h3_int
 import pyarrow as pa
 from pampa_common import parquet
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_photos import hub
 from pampa_photos.index import INDEX_PREFIX
@@ -64,7 +64,7 @@ def located_rows(api: hub.HubApi, fs: hub.HubFs, columns: list[str]) -> list[dic
     read = list(dict.fromkeys([*columns, *LOCATED_COLUMNS]))
     return [
         {name: row[name] for name in columns}
-        for path in hub.list_files(api, INDEX_PREFIX)
+        for path in counted(hub.list_files(api, INDEX_PREFIX), "index parts read")
         for row in hub.read_columns(fs, path, read).to_pylist()
         if located(row)
     ]

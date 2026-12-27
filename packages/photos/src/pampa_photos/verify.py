@@ -17,7 +17,7 @@ from itertools import chain
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_photos import hub, packs
 from pampa_photos.landscape import SUBSET_FILE
@@ -73,7 +73,8 @@ def _stored_counts(fs: HubFs, shards: list[str]) -> Counter[tuple[str, str]]:
 def _sizes(fs: HubFs, files: list[str]) -> dict[str, int]:
     """Size of each file on the Hub, several files at a time."""
     with ThreadPoolExecutor(max_workers=hub.READ_WORKERS) as pool:
-        return dict(zip(files, pool.map(lambda path: hub.file_size(fs, path), files), strict=True))
+        sizes = pool.map(lambda path: hub.file_size(fs, path), files)
+        return dict(zip(files, counted(sizes, "file sizes read", total=len(files)), strict=True))
 
 
 def _too_big(sizes: dict[str, int], max_bytes: int) -> list[str]:

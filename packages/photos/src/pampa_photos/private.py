@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, cast
 
 import polars as pl
 from pampa_common import parquet
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
-from pampa_photos import attribution, contracts, hub, shards
+from pampa_photos import attribution, contracts, hub, reads, shards
 from pampa_photos.config import job_work
 from pampa_photos.hub import PRIVATE_REPO
 from pampa_photos.index import INDEX_PREFIX
@@ -72,7 +72,7 @@ def move(api: HubApi, fs: HubFs, closed_api: HubApi, paths: Sequence[str], work:
     """
     counts = {"moved": 0, "photos": 0, "skipped": 0}
     staged: list[tuple[Path, Path, str]] = []  # (private file, public file, repo path)
-    for path, table in _tables(fs, paths):
+    for path, table in counted(_tables(fs, paths), "files checked", total=len(paths)):
         moved = _stage(table, path, work, staged)
         counts["moved" if moved else "skipped"] += 1
         counts["photos"] += moved
@@ -127,7 +127,7 @@ def check(fs: HubFs, closed_hub: HubFs, paths: Sequence[str]) -> dict[str, int]:
     ``missing`` are closed stored photos without a private copy, ``unexpected`` private rows that are not
     one, and ``public_closed_images`` the closed images still in the public files.
     """
-    found = hub.each(list(paths), lambda path: _compare(fs, closed_hub, path))
+    found = reads.each(list(paths), lambda path: _compare(fs, closed_hub, path), name="files compared")
     return {name: sum(counts[name] for counts in found) for name in COUNTS}
 
 
@@ -156,7 +156,7 @@ def _closed_index(api: HubApi, fs: HubFs) -> pl.DataFrame:
     columns = [*KEY, "license", "status", "shard"]
     found = [
         closed_rows(table)
-        for start in range(0, len(paths), READ_BATCH)
+        for start in counted(range(0, len(paths), READ_BATCH), "batches of index parts read")
         for table in hub.read_each(fs, paths[start : start + READ_BATCH], columns)
     ]
     return pl.concat(found)

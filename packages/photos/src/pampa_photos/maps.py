@@ -21,9 +21,10 @@ import h3.api.basic_int as h3_int
 import numpy as np
 import polars as pl
 from pampa_common import worldmap
+from pampa_common.log import counted, stage
 from pampa_common.world import MAP_RESOLUTION
 
-from pampa_photos import hub, layout
+from pampa_photos import hub, layout, reads
 from pampa_photos.config import work_root
 from pampa_photos.contracts import STORED
 from pampa_photos.embed import DIM
@@ -80,6 +81,7 @@ def rgb_from_scores(scores: np.ndarray, low_pct: float = 1, high_pct: float = 99
     return np.clip((scores - low) / np.where(high > low, high - low, 1.0), 0.0, 1.0)
 
 
+@stage("map of the photos")
 def counts_map(cells: np.ndarray, counts: np.ndarray, path: Path, label: str) -> Path:
     """Photos per H3 cell (CELL_RESOLUTION), in log-spaced bins."""
     return worldmap.counts_map(cells, counts, path, counts_caption(label))
@@ -90,6 +92,7 @@ def counts_caption(label: str) -> str:
     return f"Photos of {label} per H3 cell (resolution {CELL_RESOLUTION}). Light grey: land with no photo."
 
 
+@stage("map of what the photos show")
 def pca_map(
     cells: np.ndarray, means: np.ndarray, path: Path, label: str, counts: np.ndarray | None = None
 ) -> Path:
@@ -138,7 +141,7 @@ def cell_means(
     sums = np.zeros((len(cells), dim), dtype=np.float64)
     counts = np.zeros(len(cells))
     paths = hub.list_files(api, prefix)
-    for start in range(0, len(paths), hub.READ_BATCH):
+    for start in counted(range(0, len(paths), hub.READ_BATCH), "batches of embedding files averaged"):
         for table in hub.read_each(fs, paths[start : start + hub.READ_BATCH], ["photo_id", VECTOR]):
             _add_part(sums, counts, table, slot, dim)
     return cells, sums / np.maximum(counts, 1)[:, None]
@@ -156,7 +159,9 @@ def with_h3_cells(photos: pl.DataFrame) -> pl.DataFrame:
 
 def platform_photos(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
     """One row per stored photo of a platform: photo_id, its H3 cell (CELL_RESOLUTION), its rank in it."""
-    tables = hub.read_each(fs, hub.list_shards(api, source), ["photo_id", "lat", "lon", "status"])
+    tables = reads.read_each(
+        fs, hub.list_shards(api, source), ["photo_id", "lat", "lon", "status"], name=f"{source} shards read"
+    )
     # A shard also has a row for each photo that its host refused.
     frames = [_EMPTY_PHOTOS, *(pl.DataFrame(table).filter(STORED).drop("status") for table in tables)]
     return with_h3_cells(pl.concat(frames)).select(
