@@ -124,7 +124,7 @@ def mapillary_fetch(limit: Annotated[int, typer.Option(help="photos to ask for i
 
 
 @app.command()
-def cap(out: Annotated[Path | None, typer.Option(help="default: <work root>/cap")] = None) -> None:
+def cap(out: Annotated[Path | None, typer.Option(help="default: cap/ in PHOTOS_WORK")] = None) -> None:
     """Photos above the cap of 1,000 per H3 cell, selected with a fixed seed (no change on the Hub)."""
     from pampa_photos import cap as step
 
@@ -217,7 +217,7 @@ def landscape_score(
 
 @mosaic.command("preview")
 def mosaic_preview(
-    out: Annotated[Path | None, typer.Option(help="default: <work root>/preview")] = None,
+    out: Annotated[Path | None, typer.Option(help="default: preview/ in PHOTOS_WORK")] = None,
 ) -> None:
     """Quantile rows of the mosaic, written to --out."""
     from pampa_photos import landscape_mosaic as step
@@ -240,7 +240,7 @@ def mosaic_publish(source: OneSource = None) -> None:
 def caption(
     work_dir: WorkDir,
     job: Job,
-    model_dir: Annotated[Path, typer.Option(help="local model files; the weights are deleted once loaded")],
+    model_dir: Annotated[Path, typer.Option(help="local model files (the weights are deleted once loaded)")],
     gpu_memory_gb: Annotated[float, typer.Option(help="memory of the GPU, sizes vLLM")],
     budget_minutes: Annotated[float, typer.Option(help="claim no shard after this")],
     model: Annotated[str, _choice(CAPTIONERS, "the captioner")] = "gemma",
@@ -272,9 +272,9 @@ def dispatch(
     stage: Annotated[Path, typer.Option(help="local folder for the collected captions")],
     model: Annotated[str, _choice(tuple(PROFILES), "the captioner")] = "lfm",
     poll_seconds: Annotated[float, typer.Option(help="seconds between two cycles")] = 60.0,
-    code_dir: Annotated[Path | None, typer.Option(help="the code checkout; default: ~/pampa")] = None,
+    code_dir: Annotated[Path | None, typer.Option(help="the code checkout (default: ~/pampa)")] = None,
     status: Annotated[
-        Path | None, typer.Option(help="progress report; default: ~/pampa-work/status.json")
+        Path | None, typer.Option(help="progress report (default: ~/pampa-work/status.json)")
     ] = None,
     code_commit: Annotated[str, typer.Option(envvar="CODE_COMMIT", help="commit of the code")] = "unknown",
     abaca_only: Annotated[bool, typer.Option(help="workers on the Abaca queue only")] = False,
@@ -415,7 +415,7 @@ def explorer(
     ],
     revision: Annotated[str, typer.Option(help="commit of the dataset to read")],
     out: Annotated[
-        Path | None, typer.Option(help="work folder of the steps; default: <work root>/explorer")
+        Path | None, typer.Option(help="work folder of the steps (default: explorer/ in PHOTOS_WORK)")
     ] = None,
     part: PartOption = NO_PART,
     workers: Annotated[int, typer.Option(help="files read at once")] = READ_WORKERS,

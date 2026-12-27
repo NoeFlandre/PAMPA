@@ -97,7 +97,7 @@ def _control(
     root: Root,
     hours: Annotated[float, typer.Option()],
     publish: Annotated[
-        bool, typer.Option(help="Publish when every item is in; else only score (COLLECTED)")
+        bool, typer.Option(help="Publish when every item is in, else only score (COLLECTED)")
     ] = True,
 ) -> None:  # pragma: no cover
     setup = Setup(

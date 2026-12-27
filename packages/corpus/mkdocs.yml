@@ -5,6 +5,7 @@ repo_url: https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus
 nav:
   - Home: index.md
   - How it's built: pipeline.md
+  - Commands: commands.md
   - Development: development.md
   - API reference: reference.md
   - "Grid'5000": abaca.md

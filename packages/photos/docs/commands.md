@@ -1,0 +1,554 @@
+<!-- Written by "make commands" from the code. Do not edit. -->
+# Commands
+
+Recover the PAMPA Photos and publish them on the Hub, one step per command.
+
+**Usage**:
+
+```console
+$ pampa-photos [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `open-pr`: Open an empty pull request on the dataset...
+* `manifest`: Every photo with a public https link.
+* `landscape`: The iNaturalist landscape subset.
+* `fetch`: Download the photos of one source as...
+* `mapillary-fetch`: Capped fetch of the mapillary:// photos...
+* `cap`: Photos above the cap of 1,000 per H3 cell,...
+* `rewrite-cap`: Remove the photos above the cap from the...
+* `inat-source-maps`: One-off: the maps of sources/inaturalist/...
+* `private`: Move the images whose license does not...
+* `shape`: The 360° check of the stored images:...
+* `location`: Location artifacts of the stored photos...
+* `embed`: SigLIP2 embeddings of the stored photos...
+* `landscape-embeddings`: Copy the embeddings of the landscape subset.
+* `landscape-score`: Landscape score of the embedded photos:...
+* `caption`: Caption worker: the shards of the site...
+* `dispatch`: Keep caption workers running on Grid'5000...
+* `caption-embed`: Harrier embeddings of the captions (GPU if...
+* `caption-embed-queue`: Harrier embeddings of the caption shards...
+* `caption-similarity`: Cosine of each photo's Gemma and LFM...
+* `caption-agreement`: Caption similarity against random pairs:...
+* `caption-counts`: The captioned photos per H3 cell, all...
+* `caption-pca`: PCA maps of the caption embeddings, per...
+* `index`: Status of every photo of the source table.
+* `maps`: The maps of each subset (or of one with...
+* `card`: The dataset card, with statistics from the...
+* `verify`: File sizes and duplicate photos on the Hub...
+* `crosscheck`: Whether the tables, the borders and the...
+* `explorer`: The sample of the explorer Space: one...
+* `landscape-mosaic`: Mosaics of the landscape score bands, for...
+
+## `pampa-photos open-pr`
+
+Open an empty pull request on the dataset and print its name, for jobs to share as PHOTOS_PR.
+
+**Usage**:
+
+```console
+$ pampa-photos open-pr [OPTIONS] {title}
+```
+
+**Arguments**:
+
+* `title <str>`: what the pull request brings  [required]
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos manifest`
+
+Every photo with a public https link.
+
+**Usage**:
+
+```console
+$ pampa-photos manifest [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos landscape`
+
+The iNaturalist landscape subset.
+
+**Usage**:
+
+```console
+$ pampa-photos landscape [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos fetch`
+
+Download the photos of one source as Parquet shards.
+
+**Usage**:
+
+```console
+$ pampa-photos fetch [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|inaturalist`: the platform  [required]
+* `--workers <int>`: downloads at once  [default: 8]
+* `--help`: Show this message and exit.
+
+## `pampa-photos mapillary-fetch`
+
+Capped fetch of the mapillary:// photos (Graph API).
+
+**Usage**:
+
+```console
+$ pampa-photos mapillary-fetch [OPTIONS]
+```
+
+**Options**:
+
+* `--limit <int>`: photos to ask for in this run  [default: 2000]
+* `--help`: Show this message and exit.
+
+## `pampa-photos cap`
+
+Photos above the cap of 1,000 per H3 cell, selected with a fixed seed (no change on the Hub).
+
+**Usage**:
+
+```console
+$ pampa-photos cap [OPTIONS]
+```
+
+**Options**:
+
+* `--out <path>`: default: cap/ in PHOTOS_WORK
+* `--help`: Show this message and exit.
+
+## `pampa-photos rewrite-cap`
+
+Remove the photos above the cap from the shards, the index and the flags.
+
+**Usage**:
+
+```console
+$ pampa-photos rewrite-cap [OPTIONS]
+```
+
+**Options**:
+
+* `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
+* `--only-index / --no-only-index`: rewrite the index parts and the flags only  [default: no-only-index]
+* `--help`: Show this message and exit.
+
+## `pampa-photos inat-source-maps`
+
+One-off: the maps of sources/inaturalist/ from the upstream card, at resolution 5 (PAMPA#311).
+
+**Usage**:
+
+```console
+$ pampa-photos inat-source-maps [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos private`
+
+Move the images whose license does not allow sharing them to the private repo.
+
+**Usage**:
+
+```console
+$ pampa-photos private [OPTIONS]
+```
+
+**Options**:
+
+* `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
+* `--check / --no-check`: compare the public files with the private repo (no change)  [default: no-check]
+* `--help`: Show this message and exit.
+
+## `pampa-photos shape`
+
+The 360° check of the stored images: writes `is_360` to the flags table.
+
+**Usage**:
+
+```console
+$ pampa-photos shape [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos location`
+
+Location artifacts of the stored photos (index and captions): writes them to the flags table.
+
+**Usage**:
+
+```console
+$ pampa-photos location [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos embed`
+
+SigLIP2 embeddings of the stored photos (GPU if any).
+
+**Usage**:
+
+```console
+$ pampa-photos embed [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform  [required]
+* `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
+* `--budget-minutes <float>`: no new shard after this many minutes
+* `--reverse / --no-reverse`: take the shards from the last one back  [default: no-reverse]
+* `--help`: Show this message and exit.
+
+## `pampa-photos landscape-embeddings`
+
+Copy the embeddings of the landscape subset.
+
+**Usage**:
+
+```console
+$ pampa-photos landscape-embeddings [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos landscape-score`
+
+Landscape score of the embedded photos: one score file per platform.
+
+**Usage**:
+
+```console
+$ pampa-photos landscape-score [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform
+* `--thresholds / --no-thresholds`: give every source its quantile thresholds  [default: no-thresholds]
+* `--calibrate / --no-calibrate`: fit the calibration of the negatives  [default: no-calibrate]
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption`
+
+Caption worker: the shards of the site queue (GPU, vLLM).
+
+**Usage**:
+
+```console
+$ pampa-photos caption [OPTIONS]
+```
+
+**Options**:
+
+* `--work-dir <path>`: the work folder of the site  [required]
+* `--job <str>`: the OAR job id of this worker  [required]
+* `--model-dir <path>`: local model files (the weights are deleted once loaded)  [required]
+* `--gpu-memory-gb <float>`: memory of the GPU, sizes vLLM  [required]
+* `--budget-minutes <float>`: claim no shard after this  [required]
+* `--model gemma|lfm`: the captioner  [default: gemma]
+* `--prompt-version caption-v1|caption-v2`: the prompt  [default: caption-v2]
+* `--max-new-tokens <int>`: token budget of the first try  [default: 1024]
+* `--code-commit <str>`: commit of the code, recorded per row  [default: unknown]
+* `--help`: Show this message and exit.
+
+## `pampa-photos dispatch`
+
+Keep caption workers running on Grid'5000 until done (exit 3: budget spent, 4: an older one runs).
+
+**Usage**:
+
+```console
+$ pampa-photos dispatch [OPTIONS]
+```
+
+**Options**:
+
+* `--site <str>`: the site this dispatcher runs on  [required]
+* `--job-id <str>`: the OAR job of this dispatcher  [required]
+* `--budget-minutes <float>`: stop after this many minutes  [required]
+* `--stage <path>`: local folder for the collected captions  [required]
+* `--model gemma|lfm|lfm-embed`: the captioner  [default: lfm]
+* `--poll-seconds <float>`: seconds between two cycles  [default: 60.0]
+* `--code-dir <path>`: the code checkout (default: ~/pampa)
+* `--status <path>`: progress report (default: ~/pampa-work/status.json)
+* `--code-commit <str>`: commit of the code  [env var: CODE_COMMIT; default: unknown]
+* `--abaca-only / --no-abaca-only`: workers on the Abaca queue only  [default: no-abaca-only]
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-embed`
+
+Harrier embeddings of the captions (GPU if any).
+
+**Usage**:
+
+```console
+$ pampa-photos caption-embed [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform  [required]
+* `--model gemma4|lfm3_vl`: the captions  [default: gemma4]
+* `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
+* `--budget-minutes <float>`: no new shard after this many minutes
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-embed-queue`
+
+Harrier embeddings of the caption shards of a site queue (GPU).
+
+**Usage**:
+
+```console
+$ pampa-photos caption-embed-queue [OPTIONS]
+```
+
+**Options**:
+
+* `--work-dir <path>`: the work folder of the site  [required]
+* `--job <str>`: the OAR job id of this worker  [required]
+* `--model gemma4|lfm3_vl`: the captions  [required]
+* `--model-dir <path>`: local copy of the embedding model  [required]
+* `--budget-minutes <float>`: claim no shard after this  [required]
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-similarity`
+
+Cosine of each photo's Gemma and LFM caption embeddings: writes it to the flags table.
+
+**Usage**:
+
+```console
+$ pampa-photos caption-similarity [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-agreement`
+
+Caption similarity against random pairs: the card's numbers and figures, written into dataset/.
+
+**Usage**:
+
+```console
+$ pampa-photos caption-agreement [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-counts`
+
+The captioned photos per H3 cell, all platforms pooled: the card's density map, into dataset/.
+
+**Usage**:
+
+```console
+$ pampa-photos caption-counts [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-pca`
+
+PCA maps of the caption embeddings, per platform.
+
+**Usage**:
+
+```console
+$ pampa-photos caption-pca [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform  [required]
+* `--model gemma4|lfm3_vl`: the captions  [default: gemma4]
+* `--help`: Show this message and exit.
+
+## `pampa-photos index`
+
+Status of every photo of the source table.
+
+**Usage**:
+
+```console
+$ pampa-photos index [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos maps`
+
+The maps of each subset (or of one with --source).
+
+**Usage**:
+
+```console
+$ pampa-photos maps [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform
+* `--help`: Show this message and exit.
+
+## `pampa-photos card`
+
+The dataset card, with statistics from the index.
+
+**Usage**:
+
+```console
+$ pampa-photos card [OPTIONS]
+```
+
+**Options**:
+
+* `--no-upload / --no-no-upload`: write dataset/README.md only  [default: no-no-upload]
+* `--help`: Show this message and exit.
+
+## `pampa-photos verify`
+
+File sizes and duplicate photos on the Hub (exit 1 on a problem).
+
+**Usage**:
+
+```console
+$ pampa-photos verify [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+## `pampa-photos crosscheck`
+
+Whether the tables, the borders and the card agree with each other (exit 1 on a problem).
+
+**Usage**:
+
+```console
+$ pampa-photos crosscheck [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: where to download the release, or where it already is  [required]
+* `--revision <str>`: tag, commit or refs/pr/N of the dataset  [default: main]
+* `--embeddings`: check the vectors too (tens of GB)
+* `--help`: Show this message and exit.
+
+## `pampa-photos explorer`
+
+The sample of the explorer Space: one STEP, or all of them.
+
+**Usage**:
+
+```console
+$ pampa-photos explorer [OPTIONS] {counts|means|plan|thumbs|captions|assemble|publish|all}
+```
+
+**Arguments**:
+
+* `counts|means|plan|thumbs|captions|assemble|publish|all <str>`: [required]
+
+**Options**:
+
+* `--revision <str>`: commit of the dataset to read  [required]
+* `--out <path>`: work folder of the steps (default: explorer/ in PHOTOS_WORK)
+* `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
+* `--workers <int>`: files read at once  [default: 8]
+* `--parts <int>`: all: thumbnail processes at once  [default: 8]
+* `--space <str>`: publish: the Space to update  [default: NoeFlandre/PAMPA-Photos-Explorer]
+* `--sample-repo <str>`: publish: the dataset repo of the sample  [default: NoeFlandre/PAMPA-Photos]
+* `--code-only / --no-code-only`: publish: send the code, not the sample  [default: no-code-only]
+* `--help`: Show this message and exit.
+
+## `pampa-photos landscape-mosaic`
+
+Mosaics of the landscape score bands, for the card.
+
+**Usage**:
+
+```console
+$ pampa-photos landscape-mosaic [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `preview`: Quantile rows of the mosaic, written to...
+* `publish`: The mosaics of the thresholds, uploaded to...
+
+### `pampa-photos landscape-mosaic preview`
+
+Quantile rows of the mosaic, written to --out.
+
+**Usage**:
+
+```console
+$ pampa-photos landscape-mosaic preview [OPTIONS]
+```
+
+**Options**:
+
+* `--out <path>`: default: preview/ in PHOTOS_WORK
+* `--help`: Show this message and exit.
+
+### `pampa-photos landscape-mosaic publish`
+
+The mosaics of the thresholds, uploaded to the dataset.
+
+**Usage**:
+
+```console
+$ pampa-photos landscape-mosaic publish [OPTIONS]
+```
+
+**Options**:
+
+* `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform
+* `--help`: Show this message and exit.
+

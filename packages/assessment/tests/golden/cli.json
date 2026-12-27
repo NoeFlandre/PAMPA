@@ -46,7 +46,7 @@
      "--publish",
      "--no-publish"
     ],
-    "help": "Publish when every item is in; else only score (COLLECTED)",
+    "help": "Publish when every item is in, else only score (COLLECTED)",
     "metavar": null,
     "repeated": false,
     "required": false,
@@ -834,7 +834,7 @@
     "flags": [
      "--root"
     ],
-    "help": "A run root; repeat for each, the first one leads",
+    "help": "A run root (repeat for each, the first one leads)",
     "metavar": null,
     "repeated": true,
     "required": true,

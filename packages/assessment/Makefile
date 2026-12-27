@@ -1,4 +1,5 @@
 MUTATION_FLOOR := 0.89
+CLI := pampa_assessment
 DATASET := NoeFlandre/PAMPA-Assessment
 SKELETON := src/pampa_assessment/assets/card.skeleton
 HERO := assessment

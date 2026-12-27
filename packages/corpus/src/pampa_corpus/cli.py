@@ -35,7 +35,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 Work = Annotated[Path, typer.Option(help="Scratch directory for staged data.")]
 Out = Annotated[Path, typer.Option(help="Directory holding the publishable dataset.")]
 Workers = Annotated[int, typer.Option(help="Parallel memory-heavy jobs.")]
-Regions = Annotated[list[str] | None, typer.Option("--region", help="Geofabrik stems; default: all.")]
+Regions = Annotated[list[str] | None, typer.Option("--region", help="Geofabrik stems (default: all).")]
 
 
 Scratch = Annotated[Path, typer.Option(help="Node-local scratch directory.")]
@@ -70,7 +70,7 @@ def translate_fill(
 
 @app.command("translate-recheck")
 def translate_recheck(scratch: Scratch = Path("/tmp/pampa-recheck"), workers: Workers = 8) -> None:
-    """Check every NLLB translation's language again with GlotLID v3; commit changes to a PR (CPU job)."""
+    """Check every NLLB translation's language again with GlotLID v3 and commit changes to a PR (CPU job)."""
     typer.echo(recheck.recheck_all(scratch, workers))
 
 
@@ -99,7 +99,7 @@ def translate_upload_model(folder: Path) -> None:
 VectorFolder = enum.StrEnum("VectorFolder", {folder: folder for folder in embedding.FOLDERS})
 VectorFolders = Annotated[
     list[VectorFolder] | None,
-    typer.Option("--folder", help="A vector folder to work on (repeat for several); default: both."),
+    typer.Option("--folder", help="A vector folder to work on (repeat for several, default: both)."),
 ]
 
 
@@ -149,7 +149,7 @@ def pca_compute(
 ) -> None:
     """PCA of the pull request's relevant sentences, multilingual and English (CPU job).
 
-    English covers the original and the translated sentences; the outputs go to the bucket.
+    English covers the original and the translated sentences. The outputs go to the bucket.
     """
     pca.compute(pr, scratch, work, Bucket(pca.BUCKET))
 
@@ -300,7 +300,7 @@ def repair_benchmark(
     cut_only: Annotated[bool, typer.Option(help="Only the items LFM2.5's benchmark run cut off.")] = False,
     limit: Annotated[int | None, typer.Option(help="Only the first items by hash (speed canary).")] = None,
     max_running_requests: Annotated[
-        int, typer.Option(help="Requests at once (speed canary); 0: SGLang's own.")
+        int, typer.Option(help="Requests at once (speed canary), 0 for SGLang's own.")
     ] = label_config.MAX_RUNNING_REQUESTS,
     draft: Annotated[bool, typer.Option(help="Gemma's multi-token-prediction draft (speed canary).")] = False,
     scratch: Scratch = Path("/tmp/pampa-repair-benchmark"),
@@ -340,7 +340,7 @@ def repair_residual(
     count: Annotated[int, typer.Option(help="Shards in all.")] = 1,
     scratch: Scratch = Path("/tmp/pampa-repair-residual"),
 ) -> None:
-    """Label again what no staged shard decided, in each round given; stage it (GPU job, after the shards)."""
+    """Label again what no shard decided, in each round given, and stage it (GPU job after the shards)."""
     repair.residual(pr, rounds, index, count, scratch)
 
 
@@ -366,7 +366,7 @@ def explorer_build(
 @app.command("explorer-publish")
 def explorer_publish(
     data: Annotated[
-        Path | None, typer.Option(help="The data written by explorer-build; without it, only the app goes.")
+        Path | None, typer.Option(help="The data written by explorer-build. Without it, only the app goes.")
     ] = None,
     app_dir: Annotated[Path, typer.Option("--app", help="The Space's code.")] = Path("space"),
 ) -> None:
