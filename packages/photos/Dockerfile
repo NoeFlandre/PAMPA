@@ -8,7 +8,7 @@
 # Model weights are not included: jobs download them at the revisions pinned in the code.
 #   docker build -t pampa-photos -f packages/photos/Dockerfile packages   # from the repository root
 #   docker build --build-arg FLAVOUR=lfm --build-arg EXTRAS="--extra figures --group lfm" -t pampa-photos:lfm -f packages/photos/Dockerfile packages
-FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS system
 # The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
