@@ -171,7 +171,32 @@ shapes = (
 places = relevant.join(shapes, on="polygon_id")
 ```
 
-To ask many questions, download the tables once with `hf download`, and give Polars the local paths.
+To ask many questions, download the tables once and give Polars the local paths.
+
+The whole corpus is 230 GB. Half of it is the full replies of the two labelling models, which few uses need. So download only the part you need, with [`hf download`](https://huggingface.co/docs/huggingface_hub/guides/cli):
+
+```bash
+# The sentences, 9 GB
+hf download me/data --repo-type dataset --local-dir pampa-corpus --include "data/*"
+
+# Everything but the full replies, 115 GB
+hf download me/data --repo-type dataset --local-dir pampa-corpus --exclude "labels/*/raw/*"
+```
+
+For another part, put its pattern after `--include`:
+
+| Part | Pattern | Size |
+|---|---|---|
+| Sentences, with their places, labels and English translations | `data/*` | 9 GB |
+| Sentences of one language, for example French | `data/*/fra_Latn/*` | 0.7 GB |
+| Shapes of the polygons, with their EUNIS and WorldCover labels | `polygons/*` | 3 GB |
+| Labels, with the reason of each failure | `labels/*/decisions.parquet` | 9 GB |
+| Full replies of the labelling models | `labels/*/raw/*` | 115 GB |
+| Vectors of the relevant sentences | `embeddings/*` | 44 GB |
+| Fetched pages and articles | `texts/*` | 13 GB |
+| Benchmarks that chose the models | `benchmarks/*` | 2 GB |
+
+*Table: the parts of the corpus and what each one downloads.*
 
 ## Data fields
 
