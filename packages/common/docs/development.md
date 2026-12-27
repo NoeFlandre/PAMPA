@@ -38,6 +38,6 @@ answers: these still need a short real job.
 
 ## Releasing
 
-1. Bump `version` in `pyproject.toml` in a pull request; merge it.
-2. Run the Release workflow on `main`: it tags `vX.Y.Z` and publishes the release.
-3. In each package, run `uv lock` and open a pull request.
+As for every package: [Releases](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) in
+`CONTRIBUTING.md`. The other packages lock this one by path, so the pull request that changes its version also runs
+`uv lock` in each of them.

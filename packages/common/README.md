@@ -17,6 +17,10 @@ It supports Python 3.11 and later.
 | `pampa_common.files` | `replacing(path)`: write a file beside it, then swap it in whole, or drop it if the block fails | stdlib |
 | `pampa_common.dispatch` | Keep one-hour GPU jobs running on free Grid'5000 GPUs, within the usage policy, until a project reports nothing pending ([docs](docs/dispatch.md)); formerly `g5k-dispatch` | stdlib |
 | `pampa_common.log` | `say()`: one UTC-timestamped progress line per job step; one OAR log folder per package, `~/pampa-logs/<name>/`, pruned after 30 days by `python -m pampa_common.log prune` | stdlib |
+| `pampa_common.layout` | The shard file names and Parquet footer metadata of every published table ([vocabulary](docs/vocabulary.md)) | stdlib |
+| `pampa_common.digest` | The SHA-256 of a text, the key of texts, prompts and vectors | stdlib |
+| `pampa_common.front_matter`, `card`, `citation`, `stac` | A dataset card's YAML header, its link to the code and image, the `CITATION.cff` and the STAC Collection | stdlib |
+| `pampa_common.cli` | The option parsers the command lines share | stdlib |
 | `pampa_common.crap` | Fail when a function's CRAP score reaches a threshold, except the functions frozen when a package adopted the gate | `[tools]` extra |
 | `pampa_common.mutation` | Fail when the mutation score falls below a floor that only goes up | `[tools]` extra |
 | `pampa_common.card_check` | Check that a dataset card on the Hub, its code snippets included, matches the dataset's files and, with `--skeleton`, its frozen structure | `[tools]` extra |

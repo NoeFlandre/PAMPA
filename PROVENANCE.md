@@ -16,10 +16,10 @@ git bundle in the Corpus dataset at tag v4.0.2, under
 
 | Repository | Last commit | What it produced | Used by |
 |---|---|---|---|
-| `osm-polygon-description-tag` | [`5068acd`](https://github.com/NoeFlandre/PAMPA/tree/5068acd63a9111e0ddde6bd594c854c805efa846) | the polygons with a `description` tag, and their texts | Corpus `sources/description/` |
-| `osm-polygon-website-tag` | [`e1fab8b`](https://github.com/NoeFlandre/PAMPA/tree/e1fab8baec9d4c34db5acee199f104cc5f9fc0bb) | the polygons with a website, and their web pages (Trafilatura) | Corpus `sources/website/` |
-| `osm-polygon-wikidata-only` | [`d735ccb`](https://github.com/NoeFlandre/PAMPA/tree/d735ccb7cb4cd0466230397db8614e5d494595cf) | the polygons with a Wikidata or Wikipedia tag, and their Wikipedia and Wikivoyage articles (V2) | Corpus `sources/wiki/` |
-| `filter-osm-datasets-llms-landuse` | [`637bec8`](https://github.com/NoeFlandre/PAMPA/tree/637bec8b52846c66cd238b9cc9bdb269d84afe3e) | the first land-use labels of the three sources | Corpus `sources/*/labels/` |
+| `osm-polygon-description-tag` | [`5068acd`](https://github.com/NoeFlandre/PAMPA/tree/5068acd63a9111e0ddde6bd594c854c805efa846) | the polygons with a `description` tag, and their texts | Corpus `sources/description/`, up to v4.0.2 |
+| `osm-polygon-website-tag` | [`e1fab8b`](https://github.com/NoeFlandre/PAMPA/tree/e1fab8baec9d4c34db5acee199f104cc5f9fc0bb) | the polygons with a website, and their web pages (Trafilatura) | Corpus `sources/website/`, up to v4.0.2 |
+| `osm-polygon-wikidata-only` | [`d735ccb`](https://github.com/NoeFlandre/PAMPA/tree/d735ccb7cb4cd0466230397db8614e5d494595cf) | the polygons with a Wikidata or Wikipedia tag, and their Wikipedia and Wikivoyage articles (V2) | Corpus `sources/wiki/`, up to v4.0.2 |
+| `filter-osm-datasets-llms-landuse` | [`637bec8`](https://github.com/NoeFlandre/PAMPA/tree/637bec8b52846c66cd238b9cc9bdb269d84afe3e) | the first land-use labels of the three sources | Corpus `sources/*/labels/`, up to v4.0.2 |
 | `benchmark-llms-landuse-relevance` | [`d14f93c`](https://github.com/NoeFlandre/PAMPA/tree/d14f93cbd492edd12332d9b1eb1bccbb6fe54c5e) | the relevance benchmark that chose the labelling model, prompt and parser | Corpus `benchmarks/relevance/` |
 | `landuse-sentence-relevance-golden-human-set` | [`23b8919`](https://github.com/NoeFlandre/PAMPA/tree/23b891975ea1d5c6b2962630722966088c8d9f41) | the 300 human-labelled sentences of the benchmark | Corpus `benchmarks/relevance/items.parquet` |
 | `llms-xx-to-en-translation` | [`e7f67be`](https://github.com/NoeFlandre/PAMPA/tree/e7f67be4ac46912f9ae532b7f6ab25e5d75b990e) | the translation benchmark and its checks | ported to `pampa_corpus.translation_benchmark` (Corpus `benchmarks/translation/`) and `pampa_corpus/translate/checks.py` |

@@ -49,6 +49,5 @@ model's Hub id and commit.
 
 ## Frozen copies
 
-Copies kept file for file as their upstream published them keep the upstream names: `sources/` and
-`benchmarks/translation/` of the Corpus (`model_repo`, `corpus_lang`), and `sources/inaturalist/` of the photos
-(`latitude`, `longitude`).
+Copies kept file for file as their upstream published them keep the upstream names, such as `sources/inaturalist/` of the
+photos (`latitude`, `longitude`). So does `benchmarks/translation/` of the Corpus (`model_repo`, `corpus_lang`).
