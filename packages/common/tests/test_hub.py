@@ -3,6 +3,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx2
 import pytest
 from fake_hub import CUT, LOST, serve
 from huggingface_hub import CommitOperationAdd, CommitOperationCopy, CommitOperationDelete
@@ -655,3 +656,15 @@ def test_only_the_repository_of_a_path_takes_the_pull_request():
     inside = f"datasets/{DATA}/copies/datasets/{DATA}/a.parquet"
     at = hub.Hub({DATA: "refs/pr/1"})._at(inside)
     assert at == f"datasets/{DATA}@refs/pr/1/copies/datasets/{DATA}/a.parquet"
+
+
+@pytest.mark.parametrize(("job", "waited"), [(None, 62), ("OAR_JOB_ID", 1410), ("CI", 1410)])
+def test_a_person_waits_a_minute_for_a_lost_hub_and_a_job_waits_longer(fake, waits, monkeypatch, job, waited):
+    for name in ("OAR_JOB_ID", "CI"):
+        monkeypatch.delenv(name, raising=False)
+    if job:
+        monkeypatch.setenv(job, "1")
+    fake.fail("info", *[CUT] * hub.READ_ATTEMPTS)
+    with pytest.raises(httpx2.ConnectError):
+        hub.Hub().revision(DATA)
+    assert sum(waits) == waited

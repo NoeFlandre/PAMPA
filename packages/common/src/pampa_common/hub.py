@@ -51,7 +51,7 @@ from huggingface_hub.utils import (
 from huggingface_hub.utils._http import default_client_factory
 
 from pampa_common import retry
-from pampa_common.log import say
+from pampa_common.log import say, unattended
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -82,7 +82,8 @@ T = TypeVar("T")
 # stays under half of that, so the other jobs keep room.
 REQUESTS_PER_SECOND = 20.0
 PACER = retry.Pacer(REQUESTS_PER_SECOND)
-READ_ATTEMPTS, READ_FIRST_WAIT_S = 12, 2.0
+# A job waits out a cut of 23 minutes. A person at a terminal is told after one minute of waits.
+READ_ATTEMPTS, READ_ATTEMPTS_ATTENDED, READ_FIRST_WAIT_S = 12, 6, 2.0
 # The Hub allows 128 commits an hour per repository: these waits add up to almost two hours.
 COMMIT_ATTEMPTS, COMMIT_FIRST_WAIT_S = 24, 60.0
 # huggingface_hub waits for an answer for ever, so a connection that stalls would hold a job until its end.
@@ -128,7 +129,8 @@ set_client_factory(_client)
 
 def _read(call: Callable[[], T]) -> T:
     """The result of a call that changes nothing on the Hub, or that can be made twice."""
-    return retry.retry(call, attempts=READ_ATTEMPTS, first_s=READ_FIRST_WAIT_S)
+    attempts = READ_ATTEMPTS if unattended() else READ_ATTEMPTS_ATTENDED
+    return retry.retry(call, attempts=attempts, first_s=READ_FIRST_WAIT_S)
 
 
 def _raced(error: BaseException) -> bool:

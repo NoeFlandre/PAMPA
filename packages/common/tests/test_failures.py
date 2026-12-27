@@ -223,27 +223,22 @@ def test_an_unexpected_error_is_not_explained(error):
 STOPPED = CannotRunError("Work is left.", "Run embed-work.")
 
 
-def run(
-    capsys, monkeypatch, error: Exception | None = STOPPED, *, details: bool = False, job: str = ""
-) -> str:
-    """What ``pampa-x --quick fill --pr 7`` writes when it raises ``error``."""
+def run(capsys, monkeypatch, *, details: bool = False, job: str | None = None) -> str:
+    """What ``pampa-x --quick fill --pr 7`` writes when it raises ``STOPPED``."""
 
     def app(*, prog_name: str) -> None:
         assert prog_name == "pampa-x"
         failures.DETAILS.set(details)
-        if error:
-            raise error
+        raise STOPPED
 
-    monkeypatch.delenv("OAR_JOB_ID", raising=False)
+    for name in ("OAR_JOB_ID", "CI"):
+        monkeypatch.delenv(name, raising=False)
     if job:
-        monkeypatch.setenv("OAR_JOB_ID", job)
+        monkeypatch.setenv(job, "1")
     monkeypatch.setattr(sys, "argv", ["pampa-x", "--quick", "fill", "--name", "a b"])
-    if error is None:
+    with pytest.raises(SystemExit) as stopped:
         failures.run(app, "pampa-x")
-    else:
-        with pytest.raises(SystemExit) as stopped:
-            failures.run(app, "pampa-x")
-        assert stopped.value.code == 1
+    assert stopped.value.code == 1
     written = capsys.readouterr()
     assert not written.out
     return str(written.err)
@@ -270,14 +265,16 @@ def test_the_details_come_before_the_message(capsys, monkeypatch):
     assert text.endswith("\n" + SHORT)
 
 
-def test_the_log_of_a_job_always_has_the_details(capsys, monkeypatch):
-    text = run(capsys, monkeypatch, job="12")
+@pytest.mark.parametrize("job", ["OAR_JOB_ID", "CI"])
+def test_the_log_of_a_job_always_has_the_details(capsys, monkeypatch, job):
+    text = run(capsys, monkeypatch, job=job)
     assert text.startswith("Traceback (most recent call last)")
     assert text.endswith("\n" + SHORT)
 
 
-def test_a_command_that_finishes_says_nothing(capsys, monkeypatch):
-    assert not run(capsys, monkeypatch, None)
+def test_a_command_that_finishes_says_nothing(capsys):
+    failures.run(lambda prog_name: None, "pampa-x")
+    assert capsys.readouterr() == ("", "")
 
 
 def test_a_bug_goes_through(monkeypatch):
