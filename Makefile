@@ -2,9 +2,9 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples inputs workflows doc-names figures engines docs $(PACKAGES)
+.PHONY: check audit links examples inputs workflows doc-names javascript figures engines docs $(PACKAGES)
 
-check: workflows doc-names figures $(PACKAGES)  ## Everything CI runs, for every package
+check: workflows doc-names javascript figures $(PACKAGES)  ## Everything CI runs, for every package
 
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
@@ -35,6 +35,11 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 
 doc-names:  ## The docs name only commands, options, files and make targets that exist
 	git ls-files | uv run --project packages/common python -m pampa_common.doc_names
+
+javascript:  ## All the JavaScript: format and lint (Biome), and the types written in its comments (TypeScript). `npm run fix` formats it (needs Node)
+	npm ci --silent
+	cd figures && npm ci --silent  # the types of what render.mjs imports
+	npm run check --silent
 
 # Not part of `check`: it downloads several gigabytes. CI runs the environments a
 # change touches (.github/scripts/changed-engines.sh).

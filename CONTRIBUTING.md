@@ -38,6 +38,12 @@ The documentation names only what exists. `make commands` in a package writes it
 option, a file or a `make` target that does not exist. When a page tells the history of a removed name, list it in the
 page: `<!-- allowed names: old-name, old_file.py -->`.
 
+The JavaScript (the figures, the card drawings and the explorers' maps) has one configuration at the root, for the
+formatter and linter [Biome](https://biomejs.dev) and for TypeScript. It stays plain JavaScript: the types are in
+comments, such as `/** @type {(n: number) => string} */` before a function. `make javascript` checks it and
+`npm run fix` formats it. Both need Node 22. When a map uses something new of its libraries, describe it in
+`packages/common/tools/explorer-types/page.d.ts`.
+
 Code reaches the Hugging Face Hub only through `pampa_common.hub`, whose writes all go to a pull request.
 `.github/scripts/one-door.sh` checks it, and `one-door.txt` beside it lists the exceptions.
 
