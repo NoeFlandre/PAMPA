@@ -12,14 +12,12 @@ Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-embed --source
 
 from __future__ import annotations
 
-import time
 from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 import pyarrow as pa
 from pampa_common import harrier, parquet
-from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 from pampa_common.vectors import unit_rows, vector_column
 
@@ -29,7 +27,7 @@ from pampa_photos.config import work_root
 from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
     from pathlib import Path
 
     from pampa_photos.hub import HubApi, HubFs
@@ -154,37 +152,26 @@ def main(*, source: str, model: str = layout.GEMMA, share: shards.Share = shards
     say(f"{source}: {done} caption shards embedded")
 
 
-def work_queue(
-    site: WorkSite,
-    job: str,
-    encoder: Encoder,
-    fs: HubFs,
-    *,
-    model: str = layout.GEMMA,
-    deadline: float | None = None,
-    idle_s: float = worker.IDLE_S,
-    poll_s: float = worker.POLL_S,
-    sleep: Callable[[float], None] = time.sleep,
-) -> int:
+def work_queue(shift: worker.Shift, encoder: Encoder, fs: HubFs, *, model: str = layout.GEMMA) -> int:
     """Embed the caption shards claimed from a site's queue, as the caption workers do with photo shards.
 
     Each shard is read from captions/<model>/ on the Hub and its embeddings are written to the site's outbox;
-    the launcher publishes them. Stops when the deadline passes or the queue stays empty for idle_s.
+    the launcher publishes them. Stops when the shift ends.
     """
     done, idle = 0, 0.0
-    while deadline is None or time.monotonic() < deadline:
-        item = site.claim(job)
+    while shift.open():
+        item = shift.site.claim(shift.job)
         if item is None:
-            if idle >= idle_s:
+            if idle >= shift.idle_s:
                 break
-            sleep(poll_s)
-            idle += poll_s
+            shift.sleep(shift.poll_s)
+            idle += shift.poll_s
             continue
         idle = 0.0
         table = embed_table(
             hub.read_columns(fs, f"captions/{model}/{item}", ["platform", "photo_id", "caption"]), encoder
         )
-        site.complete(job, item, partial(parquet.save, table=table, compression="zstd"))
+        shift.site.complete(shift.job, item, partial(parquet.save, table=table, compression="zstd"))
         done += 1
     return done
 
@@ -192,8 +179,6 @@ def work_queue(
 def queue_main(*, work_dir: Path, job: str, model: str, model_dir: Path, budget_minutes: float) -> None:
     """A caption-embedding worker: embeds the caption shards of its site queue until the budget ends."""
     _, fs = hub.connect()
-    deadline = time.monotonic() + budget_minutes * 60
-    done = work_queue(
-        WorkSite(work_dir), job, HarrierEncoder(str(model_dir)), fs, model=model, deadline=deadline
-    )
+    shift = worker.Shift.lasting(budget_minutes, work_dir, job)
+    done = work_queue(shift, HarrierEncoder(str(model_dir)), fs, model=model)
     say(f"{done} caption shards embedded")

@@ -9,6 +9,7 @@ The folders the card reads are downloaded first. Then each file is read alone, w
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict, cast
 
@@ -31,6 +32,7 @@ from pampa_photos.publish import stac
 from pampa_photos.schema import FLAGS_DIR
 
 if TYPE_CHECKING:
+    from collections.abc import Collection, Mapping
     from datetime import date
 
     from pampa_photos.publish.caption_agreement import DatedAgreement
@@ -322,7 +324,7 @@ def location_table(flags: pl.DataFrame) -> str:
     return table(["flag", "photos", "share"], rows)
 
 
-def landscape_score_table(scores: pl.DataFrame, thresholds: dict[str, tuple[float, ...]]) -> str:
+def landscape_score_table(scores: pl.DataFrame, thresholds: Mapping[str, tuple[float, ...]]) -> str:
     """Per platform: its thresholds, and the photos at or above each one."""
     headers = ["platform", "thresholds", *(f"at or above the {r}" for r in LANDSCAPE_RANKS)]
     rows = []
@@ -433,24 +435,24 @@ def agreement_placeholders(data: DatedAgreement | None) -> dict[str, str]:
     }
 
 
-def render(
-    index: pl.DataFrame,
-    template: str,
-    generated: date,
-    *,
-    shape: pl.DataFrame = NO_SHAPE,
-    scores: pl.DataFrame = NO_SCORES,
-    thresholds: dict[str, tuple[float, ...]] | None = None,
-    captioned: set[str] | frozenset[str] = frozenset(),
-    lengths: pl.DataFrame = NO_LENGTHS,
-    lfm_lengths: pl.DataFrame = NO_LENGTHS,
-    agreement: DatedAgreement | None = None,
-) -> str:
-    """The card: the template with every statistic filled in.
+@dataclass(frozen=True)
+class Sources:
+    """What the card's statistics are computed from."""
 
-    The statistics come from the index, the shape flags, the scores, the captioned shards, the caption
-    lengths and the caption agreement (`caption_agreement`, read from layout.CAPTION_AGREEMENT).
-    """
+    index: pl.DataFrame
+    shape: pl.DataFrame = field(default_factory=NO_SHAPE.clone)  # the shape flags
+    scores: pl.DataFrame = field(default_factory=NO_SCORES.clone)  # the landscape scores
+    thresholds: Mapping[str, tuple[float, ...]] = field(default_factory=dict)  # of the scores, per platform
+    captioned: Collection[str] = ()  # the shards with a Gemma caption
+    lengths: pl.DataFrame = field(default_factory=NO_LENGTHS.clone)  # of the Gemma captions
+    lfm_lengths: pl.DataFrame = field(default_factory=NO_LENGTHS.clone)
+    agreement: DatedAgreement | None = None  # `caption_agreement`, read from layout.CAPTION_AGREEMENT
+
+
+def render(sources: Sources, template: str, generated: date) -> str:
+    """The card: the template with every statistic filled in."""
+    index, shape = sources.index, sources.shape
+    lengths, lfm_lengths = sources.lengths, sources.lfm_lengths
     counts = totals(index)
     share = counts["stored"] / counts["photos"] if counts["photos"] else 0.0
     embedded = int((index["embedded"] & (index["status"] == "ok")).sum())
@@ -471,12 +473,12 @@ def render(
         **shape_totals(shape),
         shape_table=shape_table(shape),
         location_table=location_table(shape),
-        landscape_scored=f"{scores.height:,}",
-        landscape_score_table=landscape_score_table(scores, thresholds or {}),
-        **caption_stats(index, set(captioned)),
+        landscape_scored=f"{sources.scores.height:,}",
+        landscape_score_table=landscape_score_table(sources.scores, sources.thresholds),
+        **caption_stats(index, set(sources.captioned)),
         **caption_text_stats(lengths),
         **{f"lfm_{key}": value for key, value in caption_text_stats(lfm_lengths).items()},
-        **agreement_placeholders(agreement),
+        **agreement_placeholders(sources.agreement),
         ne_sha256=countries.SHA256,
         summary_table=summary_table(index, shape, lengths, lfm_lengths),
         coverage=coverage(
@@ -525,37 +527,6 @@ def _agreement(path: Path) -> DatedAgreement | None:
     return cast("DatedAgreement", json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
 
 
-def _write(
-    card_dir: Path,
-    index: pl.DataFrame,
-    *,
-    shape: pl.DataFrame,
-    scores: pl.DataFrame,
-    captioned: set[str] | frozenset[str],
-    lengths: pl.DataFrame,
-    lfm_lengths: pl.DataFrame,
-) -> Path:
-    """Write dataset/README.md in `card_dir`: the template filled from the inputs read above."""
-    thresholds_file = card_dir / "landscape_thresholds.json"
-    thresholds = load_thresholds(thresholds_file) if thresholds_file.exists() else {}
-    template = (card_dir / "TEMPLATE.md").read_text(encoding="utf-8")
-    text = render(
-        index,
-        template,
-        clock.now().date(),
-        shape=shape,
-        scores=scores,
-        thresholds=thresholds,
-        captioned=captioned,
-        lengths=lengths,
-        lfm_lengths=lfm_lengths,
-        agreement=_agreement(card_dir / layout.CAPTION_AGREEMENT),
-    )
-    target = card_dir / "README.md"
-    save_text(target, text)
-    return target
-
-
 def _paths(folder: Path, pattern: str) -> list[str]:
     """The local files of `folder` that match `pattern`, sorted, as strings."""
     return [str(path) for path in sorted(folder.glob(pattern))]
@@ -569,15 +540,21 @@ def write_card(root: Path, card_dir: Path) -> Path:
     """
     gemma = root / "captions" / layout.GEMMA
     captioned = packs.expand(str(Path(path).relative_to(gemma)) for path in _paths(gemma, "*/*.parquet"))
-    return _write(
-        card_dir,
+    thresholds_file = card_dir / "landscape_thresholds.json"
+    sources = Sources(
         read_index(_paths(root / "index", "*.parquet")),
         shape=read_shape(_paths(root / FLAGS_DIR, "*/*.parquet")),
         scores=read_scores(_paths(root / "scores", "*/*.parquet")),
+        thresholds=load_thresholds(thresholds_file) if thresholds_file.exists() else {},
         captioned=captioned,
         lengths=read_lengths(_paths(gemma, "*/*.parquet")),
         lfm_lengths=read_lengths(_paths(root / "captions" / layout.LFM, "*/*.parquet")),
+        agreement=_agreement(card_dir / layout.CAPTION_AGREEMENT),
     )
+    template = (card_dir / "TEMPLATE.md").read_text(encoding="utf-8")
+    target = card_dir / "README.md"
+    save_text(target, render(sources, template, clock.now().date()))
+    return target
 
 
 def main(*, no_upload: bool = False) -> None:

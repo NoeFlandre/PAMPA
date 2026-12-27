@@ -204,7 +204,7 @@ def main(grid, hub, tmp_path, monkeypatch):
         "model": "gemma",
         "home": tmp_path,
     }
-    return lambda **more: (dispatch.main(**options, **more), *seen)
+    return lambda **more: (dispatch.main(options=dispatch.Options(**options, **more)), *seen)
 
 
 def test_main_runs_the_launcher_on_the_shards_without_a_caption(main, hub, tmp_path):

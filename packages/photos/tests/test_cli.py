@@ -9,6 +9,8 @@ from typer.main import get_command
 from typer.testing import CliRunner
 
 from pampa_photos import cli, hub
+from pampa_photos.caption import worker
+from pampa_photos.g5k import dispatch
 from pampa_photos.parts import Part
 from pampa_photos.publish import explorer
 from pampa_photos.shards import Share
@@ -193,15 +195,17 @@ WITH_OPTIONS = [
         "caption.worker",
         "main",
         {
-            "work_dir": WORK,
-            "job": "7",
-            "model_dir": Path("m"),
-            "gpu_memory_gb": 80.0,
-            "budget_minutes": 60.0,
-            "model": "lfm",
-            "prompt_version": "caption-v2",
-            "max_new_tokens": 1024,
-            "code_commit": "abc",
+            "options": worker.Options(
+                work_dir=WORK,
+                job="7",
+                model_dir=Path("m"),
+                gpu_memory_gb=80.0,
+                budget_minutes=60.0,
+                model="lfm",
+                prompt_version="caption-v2",
+                max_new_tokens=1024,
+                code_commit="abc",
+            )
         },
     ),
     (["shape"], "curate.shape", "main", {}),
@@ -266,15 +270,17 @@ def test_dispatch_passes_its_options_and_exits_with_the_launchers_status(monkeyp
     assert result.exit_code == 3, result.output
     assert calls == [
         {
-            "site": "nancy",
-            "budget_minutes": 700.0,
-            "stage": Path("s"),
-            "model": "lfm",
-            "poll_seconds": 60.0,
-            "code_dir": Path.home() / "pampa",
-            "home": Path.home(),
-            "code_commit": "abc",
-            "trial": "",
+            "options": dispatch.Options(
+                site="nancy",
+                budget_minutes=700.0,
+                stage=Path("s"),
+                model="lfm",
+                poll_seconds=60.0,
+                code_dir=Path.home() / "pampa",
+                home=Path.home(),
+                code_commit="abc",
+                trial="",
+            )
         }
     ]
 

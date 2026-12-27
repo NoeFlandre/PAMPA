@@ -298,7 +298,31 @@ def _wants_more(batch: Batch, photos: int) -> bool:
     return len(batch) < MAX_SHARDS_PER_BATCH and _photos(batch) < photos
 
 
-def _read(site: WorkSite, job: str, fs: HubFs, item: str, batch: Batch) -> None:
+@dataclass(frozen=True)
+class Shift:
+    """A worker's time at the queue of its site: until the deadline, or `idle_s` with an empty queue.
+
+    While the queue is empty, the worker looks at it again every `poll_s`.
+    """
+
+    site: WorkSite
+    job: str
+    deadline: float | None = None
+    idle_s: float = IDLE_S
+    poll_s: float = POLL_S
+    sleep: Callable[[float], None] = time.sleep
+
+    @classmethod
+    def lasting(cls, minutes: float, work_dir: Path, job: str) -> Shift:
+        """The shift of `job` at the site whose work folder is `work_dir`, for this many minutes from now."""
+        return cls(WorkSite(work_dir), job, time.monotonic() + minutes * 60, IDLE_S)
+
+    def open(self) -> bool:
+        """Whether there is time to start new work."""
+        return shards.budget_left(self.deadline)
+
+
+def _read(shift: Shift, fs: HubFs, item: str, batch: Batch) -> None:
     """Add the decoded photos of a claimed shard to `batch`.
 
     When it cannot be read, the others go back to the queue and the error is raised: it alone is blamed
@@ -307,32 +331,32 @@ def _read(site: WorkSite, job: str, fs: HubFs, item: str, batch: Batch) -> None:
     try:
         batch.append((item, prepare(read_shard(fs, item))))
     except Exception:
-        _release(site, job, batch)
+        _release(shift, batch)
         raise
 
 
-def _fetch(site: WorkSite, job: str, fs: HubFs, photos: int) -> Batch:
+def _fetch(shift: Shift, fs: HubFs, photos: int) -> Batch:
     """Claim whole shards until they hold `photos` photos, decoded.
 
     At most MAX_SHARDS_PER_BATCH shards; an empty batch when the queue is empty.
     """
     batch: Batch = []
-    for item in site.claims(job):
-        _read(site, job, fs, item, batch)
+    for item in shift.site.claims(shift.job):
+        _read(shift, fs, item, batch)
         if not _wants_more(batch, photos):
             break
     return batch
 
 
-def _release(site: WorkSite, job: str, batch: Batch) -> None:
+def _release(shift: Shift, batch: Batch) -> None:
     for item, _ in batch:
-        site.release(job, item)
+        shift.site.release(shift.job, item)
 
 
-def _finish(site: WorkSite, job: str, captioner: Captioner, batch: Batch, settings: Settings) -> int:
+def _finish(shift: Shift, captioner: Captioner, batch: Batch, settings: Settings) -> int:
     start = time.monotonic()
     for (item, _), made in zip(batch, caption_batch(captioner, batch, settings), strict=True):
-        site.complete(job, item, partial(parquet.save, table=made, compression="zstd"))
+        shift.site.complete(shift.job, item, partial(parquet.save, table=made, compression="zstd"))
     photos, seconds = _photos(batch), time.monotonic() - start
     rate = photos / max(seconds, 1e-9)
     say(f"{len(batch)} shards, {photos} photos in {seconds:.0f} s ({rate:.1f}/s)")
@@ -348,39 +372,34 @@ class _Feed:
     """
 
     pool: ThreadPoolExecutor
-    site: WorkSite
-    job: str
+    shift: Shift
     fs: HubFs
     photos: int
-    deadline: float | None
-    idle_s: float
-    poll_s: float
-    sleep: Callable[[float], None]
     pending: Future[Batch] | None = None
 
     def _claim(self) -> Future[Batch]:
-        return self.pool.submit(_fetch, self.site, self.job, self.fs, self.photos)
+        return self.pool.submit(_fetch, self.shift, self.fs, self.photos)
 
     def _wait(self, pending: Future[Batch]) -> Batch:
-        """The claimed batch, or, while the queue is empty, a new try every `poll_s` for up to `idle_s`."""
+        """The claimed batch, or, while the queue is empty, a new try until the shift ends."""
         idle = 0.0
         while not (batch := pending.result()):
-            if idle >= self.idle_s or not shards.budget_left(self.deadline):
+            if idle >= self.shift.idle_s or not self.shift.open():
                 return []
-            self.sleep(self.poll_s)
-            idle += self.poll_s
+            self.shift.sleep(self.shift.poll_s)
+            idle += self.shift.poll_s
             pending = self._claim()
         return batch
 
     def first(self) -> Batch:
-        return self._wait(self._claim()) if shards.budget_left(self.deadline) else []
+        return self._wait(self._claim()) if self.shift.open() else []
 
     def ahead(self) -> None:
         """Start claiming the next batch, unless the deadline passed."""
-        self.pending = self._claim() if shards.budget_left(self.deadline) else None
+        self.pending = self._claim() if self.shift.open() else None
 
     def next(self) -> Batch:
-        if self.pending is not None and not shards.budget_left(self.deadline):
+        if self.pending is not None and not self.shift.open():
             self.drop()
         pending, self.pending = self.pending, None
         return [] if pending is None else self._wait(pending)
@@ -388,35 +407,22 @@ class _Feed:
     def drop(self) -> None:
         """Give back the batch claimed ahead, if any."""
         if self.pending is not None:
-            _release(self.site, self.job, self.pending.result())
+            _release(self.shift, self.pending.result())
             self.pending = None
 
 
 def work(
-    site: WorkSite,
-    job: str,
-    captioner: Captioner,
-    fs: HubFs,
-    settings: Settings,
-    *,
-    photos_per_batch: int = 1,
-    deadline: float | None = None,
-    idle_s: float = IDLE_S,
-    poll_s: float = POLL_S,
-    sleep: Callable[[float], None] = time.sleep,
+    shift: Shift, captioner: Captioner, fs: HubFs, settings: Settings, *, photos_per_batch: int = 1
 ) -> int:
-    """Caption the shards of the site's queue until it stays empty for `idle_s` or the deadline passes.
-
-    Returns the shards captioned.
-    """
+    """Caption the shards of the site's queue until the shift ends. Returns the shards captioned."""
     done = 0
     with ThreadPoolExecutor(max_workers=1) as pool:
-        feed = _Feed(pool, site, job, fs, photos_per_batch, deadline, idle_s, poll_s, sleep)
+        feed = _Feed(pool, shift, fs, photos_per_batch)
         batch = feed.first()
         while batch:
             feed.ahead()
             try:
-                done += _finish(site, job, captioner, batch, settings)
+                done += _finish(shift, captioner, batch, settings)
             except Exception:
                 feed.drop()  # the shards claimed ahead have nothing to do with it
                 raise
@@ -570,35 +576,31 @@ def drop_weights(model_dir: Path) -> None:
         weights.unlink()
 
 
-def main(
-    *,
-    work_dir: Path,
-    job: str,
-    model_dir: Path,
-    gpu_memory_gb: float,
-    budget_minutes: float,
-    model: str = "gemma",
-    prompt_version: str = PROMPT_VERSION,
-    max_new_tokens: int = MAX_NEW_TOKENS,
-    code_commit: str = "unknown",
-) -> None:
+@dataclass(frozen=True)
+class Options:
+    """The options of a caption worker (`pampa-photos caption --help`)."""
+
+    work_dir: Path
+    job: str
+    model_dir: Path
+    gpu_memory_gb: float
+    budget_minutes: float
+    model: str = "gemma"
+    prompt_version: str = PROMPT_VERSION
+    max_new_tokens: int = MAX_NEW_TOKENS
+    code_commit: str = "unknown"
+
+
+def main(*, options: Options) -> None:
     """Caption the shards of the site queue until the queue or the time budget runs out."""
-    deadline = time.monotonic() + budget_minutes * 60
-    settings = settings_for(model, prompt_version, code_commit, max_new_tokens)
-    sizes = tuning(gpu_memory_gb)
-    say(f"GPU {gpu_memory_gb:.0f} GB: {sizes}")
-    captioner = captioner_for(model, settings.prompt, model_dir, sizes)
-    drop_weights(model_dir)
-    site = WorkSite(work_dir)
-    _, fs = hub.connect()
-    done = work(
-        site,
-        job,
-        captioner,
-        fs,
-        settings,
-        photos_per_batch=sizes.photos_per_batch,
-        deadline=deadline,
-        idle_s=IDLE_S,
+    shift = Shift.lasting(options.budget_minutes, options.work_dir, options.job)
+    settings = settings_for(
+        options.model, options.prompt_version, options.code_commit, options.max_new_tokens
     )
-    say(f"job {job}: {done} shards captioned")
+    sizes = tuning(options.gpu_memory_gb)
+    say(f"GPU {options.gpu_memory_gb:.0f} GB: {sizes}")
+    captioner = captioner_for(options.model, settings.prompt, options.model_dir, sizes)
+    drop_weights(options.model_dir)
+    _, fs = hub.connect()
+    done = work(shift, captioner, fs, settings, photos_per_batch=sizes.photos_per_batch)
+    say(f"job {options.job}: {done} shards captioned")

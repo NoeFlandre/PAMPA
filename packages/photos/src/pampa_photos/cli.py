@@ -255,7 +255,7 @@ def caption(
     from pampa_photos.caption import worker as step
 
     with ends_at_once():
-        step.main(
+        options = step.Options(
             work_dir=work_dir,
             job=job,
             model_dir=model_dir,
@@ -266,6 +266,7 @@ def caption(
             max_new_tokens=max_new_tokens,
             code_commit=code_commit,
         )
+        step.main(options=options)
 
 
 @app.command()
@@ -286,7 +287,7 @@ def dispatch(
     from pampa_photos.g5k import dispatch as step
 
     home = Path.home()
-    status = step.main(
+    options = step.Options(
         site=site,
         budget_minutes=budget_minutes,
         stage=stage,
@@ -297,7 +298,7 @@ def dispatch(
         code_commit=code_commit,
         trial=trial,
     )
-    raise typer.Exit(status)
+    raise typer.Exit(step.main(options=options))
 
 
 @app.command("caption-embed")

@@ -3,6 +3,7 @@ import io
 import sys
 import time
 import types
+from dataclasses import replace
 from typing import Any
 
 import pyarrow.parquet as pq
@@ -182,11 +183,16 @@ def _items(count):
     return [f"flickr/shard-{n:05d}.parquet" for n in range(count)]
 
 
+def shift(site: WorkSite, **changes: Any) -> worker.Shift:
+    """A worker's shift that never really waits."""
+    return replace(worker.Shift(site, "7", sleep=lambda _seconds: None), **changes)
+
+
 def test_work_captions_every_queued_shard_into_the_outbox(tmp_path):
     hub = _hub_with_shards(tmp_path, 3, photos=2)
     site = WorkSite(tmp_path / "work")
     site.enqueue(_items(3))
-    done = worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, idle_s=0, sleep=lambda s: None)
+    done = worker.work(shift(site, idle_s=0), FakeCaptioner(), hub, SETTINGS)
     assert done == 3
     snap = site.snapshot()
     assert snap["outbox"] == _items(3)
@@ -203,7 +209,7 @@ def test_work_takes_shards_until_the_batch_has_its_photos(tmp_path):
     site = WorkSite(tmp_path / "work")
     site.enqueue(_items(5))
     captioner = FakeCaptioner()
-    worker.work(site, "7", captioner, hub, SETTINGS, photos_per_batch=3, idle_s=0, sleep=lambda s: None)
+    worker.work(shift(site, idle_s=0), captioner, hub, SETTINGS, photos_per_batch=3)
     assert [len(seeds) for _, seeds in captioner.calls] == [4, 4, 2]
 
 
@@ -213,7 +219,7 @@ def test_a_batch_has_at_most_its_number_of_shards(tmp_path, monkeypatch):
     site = WorkSite(tmp_path / "work")
     site.enqueue(_items(3))
     captioner = FakeCaptioner()
-    worker.work(site, "7", captioner, hub, SETTINGS, photos_per_batch=100, idle_s=0, sleep=lambda s: None)
+    worker.work(shift(site, idle_s=0), captioner, hub, SETTINGS, photos_per_batch=100)
     assert [len(seeds) for _, seeds in captioner.calls] == [2, 1]
 
 
@@ -228,7 +234,7 @@ def test_work_waits_for_more_shards_before_it_stops(tmp_path):
         if len(sleeps) == 1:
             site.enqueue(_items(2)[1:])
 
-    done = worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, idle_s=30, poll_s=10, sleep=sleep)
+    done = worker.work(shift(site, idle_s=30, poll_s=10, sleep=sleep), FakeCaptioner(), hub, SETTINGS)
     assert done == 2
     assert sleeps == [10, 10, 10, 10]
 
@@ -237,7 +243,7 @@ def test_work_starts_no_batch_once_the_budget_is_spent(tmp_path):
     hub = _hub_with_shards(tmp_path, 3)
     site = WorkSite(tmp_path / "work")
     site.enqueue(_items(3))
-    assert worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, deadline=0.0, sleep=lambda s: None) == 0
+    assert worker.work(shift(site, deadline=0.0), FakeCaptioner(), hub, SETTINGS) == 0
     assert site.snapshot()["queue"] == _items(3)
 
 
@@ -247,7 +253,7 @@ def test_work_gives_a_prefetched_batch_back_when_the_budget_ends(tmp_path, monke
     site.enqueue(_items(3))
     ticks, asked = iter([True, True, False]), []
     monkeypatch.setattr(shards, "budget_left", lambda deadline: asked.append(deadline) or next(ticks, False))
-    assert worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, deadline=1.0, sleep=lambda s: None) == 1
+    assert worker.work(shift(site, deadline=1.0), FakeCaptioner(), hub, SETTINGS) == 1
     snap = site.snapshot()
     assert set(asked) == {1.0}
     assert len(snap["outbox"]) == 1
@@ -267,7 +273,7 @@ def test_a_shard_that_cannot_be_read_is_the_only_one_its_worker_still_holds(tmp_
 
     monkeypatch.setattr(worker, "read_shard", fail_on_the_second)
     with pytest.raises(FileNotFoundError):
-        worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, photos_per_batch=9, sleep=lambda s: None)
+        worker.work(shift(site), FakeCaptioner(), hub, SETTINGS, photos_per_batch=9)
     snap = site.snapshot()
     assert snap["claimed"] == {"7": [seen[1]]}
     assert len(snap["queue"]) == 2
@@ -285,7 +291,7 @@ def test_a_captioner_that_fails_holds_its_own_batch_and_not_the_next_one(tmp_pat
     site = WorkSite(tmp_path / "work")
     site.enqueue(_items(3))
     with pytest.raises(MemoryError):
-        worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, sleep=lambda s: None)
+        worker.work(shift(site), FakeCaptioner(), hub, SETTINGS)
     snap = site.snapshot()
     assert len(snap["claimed"]["7"]) == 1
     assert len(snap["queue"]) == 2
@@ -340,7 +346,7 @@ def test_main_runs_a_worker_and_drops_the_model_weights(tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "VllmCaptioner", fake_captioner)
     monkeypatch.setattr(worker.hub, "connect", lambda: (None, hub))
     monkeypatch.setattr(worker, "IDLE_S", 0)
-    worker.main(
+    options = worker.Options(
         model="gemma",
         work_dir=work,
         job="9",
@@ -349,6 +355,7 @@ def test_main_runs_a_worker_and_drops_the_model_weights(tmp_path, monkeypatch):
         budget_minutes=30,
         code_commit="c0ffee",
     )
+    worker.main(options=options)
     assert made["tuning"] == worker.tuning(96)
     assert made["prompt"] == worker.load_prompt(worker.PROMPT_VERSION)
     assert sorted(p.name for p in model.iterdir()) == ["processor_config.json"]
@@ -365,7 +372,7 @@ def test_work_claims_nothing_ahead_once_the_budget_ends_during_a_batch(tmp_path,
     monkeypatch.setattr(shards, "budget_left", lambda deadline: next(ticks, False))
     claims, claim = [], WorkSite.claim
     monkeypatch.setattr(WorkSite, "claim", lambda self, job: claims.append(job) or claim(self, job))
-    assert worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, deadline=1.0, sleep=lambda s: None) == 1
+    assert worker.work(shift(site, deadline=1.0), FakeCaptioner(), hub, SETTINGS) == 1
     assert len(site.snapshot()["queue"]) == 2
     assert claims == ["7"]
 
@@ -468,7 +475,7 @@ def test_lfm_rows_record_the_lfm_sampling_they_ran_with():
 def test_work_waits_the_whole_idle_time(tmp_path):
     sleeps = []
     site, hub = WorkSite(tmp_path / "work"), _hub_with_shards(tmp_path, 0)
-    worker.work(site, "7", FakeCaptioner(), hub, SETTINGS, idle_s=1, poll_s=1, sleep=sleeps.append)
+    worker.work(shift(site, idle_s=1, poll_s=1, sleep=sleeps.append), FakeCaptioner(), hub, SETTINGS)
     assert sleeps == [1]
 
 
@@ -497,7 +504,7 @@ def test_a_finished_batch_reports_its_photos_a_second(tmp_path, monkeypatch, cap
         site.claim("7")
     ticks = iter([100.0, 104.0])
     monkeypatch.setattr(worker.time, "monotonic", lambda: next(ticks))
-    assert worker._finish(site, "7", FakeCaptioner(), batch, SETTINGS) == 2
+    assert worker._finish(shift(site), FakeCaptioner(), batch, SETTINGS) == 2
     assert "2 shards, 3 photos in 4 s (0.8/s)" in capsys.readouterr().out
 
 
@@ -506,7 +513,7 @@ def test_main_gives_the_worker_its_settings_its_batch_size_and_its_deadline(tmp_
     monkeypatch.setattr(worker.hub, "connect", lambda: (None, "fs"))
     monkeypatch.setattr(worker, "captioner_for", lambda *args: made.append(args) or "captioner")
     monkeypatch.setattr(worker, "work", lambda *args, **options: ran.append((args, options)) or 5)
-    worker.main(
+    options = worker.Options(
         work_dir=tmp_path,
         job="9",
         model_dir=tmp_path / "model",
@@ -514,12 +521,13 @@ def test_main_gives_the_worker_its_settings_its_batch_size_and_its_deadline(tmp_
         budget_minutes=30,
         max_new_tokens=99,
     )
-    [((_, job, captioner, fs, settings), options)] = ran
-    assert (job, captioner, fs) == ("9", "captioner", "fs")
+    worker.main(options=options)
+    [((shift, captioner, fs, settings), options)] = ran
+    assert (shift.job, captioner, fs) == ("9", "captioner", "fs")
     assert settings == worker.settings_for("gemma", worker.PROMPT_VERSION, "unknown", 99)
     assert settings.max_new_tokens == 99
-    assert options["photos_per_batch"] == 512
-    assert options["deadline"] == pytest.approx(time.monotonic() + 30 * 60, abs=10)
+    assert options == {"photos_per_batch": 512}
+    assert shift.deadline == pytest.approx(time.monotonic() + 30 * 60, abs=10)
     assert made == [("gemma", settings.prompt, tmp_path / "model", worker.tuning(48))]
     out = capsys.readouterr().out
     assert "GPU 48 GB: Tuning(max_num_seqs=256" in out

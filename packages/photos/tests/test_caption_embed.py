@@ -10,7 +10,7 @@ from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.layout import read_provenance
 
 from pampa_photos import shards
-from pampa_photos.caption import caption_embed
+from pampa_photos.caption import caption_embed, worker
 
 EXPLORER = Path(__file__).parents[1] / "space/photos_explorer/search.py"
 
@@ -100,7 +100,7 @@ def test_the_queue_worker_embeds_each_claimed_caption_shard_into_its_outbox(tmp_
     site = WorkSite(tmp_path / "work")
     site.enqueue(["flickr/shard-00000.parquet"])
     done = caption_embed.work_queue(
-        site, "7", FakeEncoder(), fake, model="lfm3_vl", idle_s=0, sleep=lambda s: None
+        worker.Shift(site, "7", idle_s=0, sleep=lambda s: None), FakeEncoder(), fake, model="lfm3_vl"
     )
     assert done == 1
     out = pq.read_table(site.outbox_file("flickr/shard-00000.parquet"))
@@ -113,7 +113,7 @@ def test_work_queue_waits_while_the_queue_is_empty_and_stops_after_idle_s(tmp_pa
     waits = []
     site = WorkSite(tmp_path / "work")
     done = caption_embed.work_queue(
-        site, "7", FakeEncoder(), FakeHub(hub_root), idle_s=2, poll_s=1, sleep=waits.append
+        worker.Shift(site, "7", idle_s=2, poll_s=1, sleep=waits.append), FakeEncoder(), FakeHub(hub_root)
     )
     assert done == 0
     assert waits == [1, 1]
@@ -123,7 +123,9 @@ def test_work_queue_stops_at_the_deadline_without_claiming(tmp_path, hub_root):
 
     site = WorkSite(tmp_path / "work")
     site.enqueue(["flickr/shard-00000.parquet"])
-    assert caption_embed.work_queue(site, "7", FakeEncoder(), FakeHub(hub_root), deadline=0.0) == 0
+    assert (
+        caption_embed.work_queue(worker.Shift(site, "7", deadline=0.0), FakeEncoder(), FakeHub(hub_root)) == 0
+    )
     assert site.outbox_file("flickr/shard-00000.parquet").exists() is False
 
 
@@ -152,19 +154,20 @@ def test_the_command_embeds_one_part_of_a_source_within_its_budget(tmp_path, mon
 def test_the_queue_command_gives_the_worker_its_model_and_its_deadline(tmp_path, monkeypatch, capsys):
     asked = {}
 
-    def work_queue(site, *args, **settings):
-        asked.update(root=site.root, args=args, **settings)
+    def work_queue(shift, *args, **settings):
+        asked.update(root=shift.site.root, job=shift.job, deadline=shift.deadline, args=args, **settings)
         return 3
 
     monkeypatch.setattr(caption_embed, "work_queue", work_queue)
     monkeypatch.setattr(caption_embed.hub, "connect", lambda: ("api", "fs"))
     monkeypatch.setattr(caption_embed, "HarrierEncoder", lambda name: f"encoder of {name}")
-    monkeypatch.setattr(caption_embed.time, "monotonic", lambda: 1000.0)
+    monkeypatch.setattr(worker.time, "monotonic", lambda: 1000.0)
     model = tmp_path / "model"
     caption_embed.queue_main(work_dir=tmp_path, job="7", model="lfm3_vl", model_dir=model, budget_minutes=2)
     assert asked == {
         "root": tmp_path,
-        "args": ("7", f"encoder of {model}", "fs"),
+        "job": "7",
+        "args": (f"encoder of {model}", "fs"),
         "model": "lfm3_vl",
         "deadline": 1120.0,
     }
