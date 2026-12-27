@@ -254,7 +254,9 @@ def _square(rows: np.ndarray) -> np.ndarray:
     ``svd`` starts with the same step on a tall matrix, so the axes are the same to the last bit. But it also
     makes a second matrix as large as ``rows``, which takes 2 GB for the smallest places.
     """
-    return np.linalg.qr(rows.astype(np.float64), mode="r") if len(rows) > 2 * rows.shape[1] else rows
+    if len(rows) <= 2 * rows.shape[1]:
+        return rows
+    return np.asarray(np.linalg.qr(rows.astype(np.float64), mode="r"))  # NumPy's types say a tuple
 
 
 def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.ndarray]:
