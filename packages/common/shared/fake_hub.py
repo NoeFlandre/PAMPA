@@ -192,6 +192,15 @@ class FakeHub:
             return _missing("RevisionNotFound")
         return httpx2.Response(200, json={"id": repo.partition("/")[2], "sha": found.at(revision or "main")})
 
+    def _refs(self, _: httpx2.Request, repo: str) -> httpx2.Response:
+        refs = self.repos[repo].refs.items()
+        tags = [
+            {"name": name, "ref": f"refs/tags/{name}", "targetCommit": commit}
+            for name, commit in refs
+            if name != "main" and not name.startswith("refs/")
+        ]
+        return httpx2.Response(200, json={"branches": [], "converts": [], "tags": tags})
+
     def _tree(self, request: httpx2.Request, repo: str, revision: str, folder: str | None) -> httpx2.Response:
         found = self.repos[repo]
         under = f"{folder.rstrip('/')}/" if folder else ""
@@ -359,6 +368,7 @@ ROUTES: list[tuple[str, tuple[str, ...], str, Callable[..., httpx2.Response]]] =
     ),
     ("create", ("POST",), r"/api/repos/create", FakeHub._create),
     ("yaml", ("POST",), r"/api/validate-yaml", FakeHub._yaml),
+    ("refs", ("GET",), _REPO + r"/refs", FakeHub._refs),
     ("tree", ("GET",), _REPO + r"/tree/(refs/pr/\d+|[^/]+)(?:/(.+))?", FakeHub._tree),
     ("paths", ("POST",), _REPO + r"/paths-info/(.+)", FakeHub._paths),
     ("modes", ("POST",), _REPO + r"/preupload/(.+)", FakeHub._modes),

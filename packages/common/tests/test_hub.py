@@ -354,6 +354,13 @@ def test_a_revision_is_the_commit_a_reference_points_to(fake):
     assert hub.Hub().revision(DATA, pull) == fake.repos["datasets/me/data"].refs[pull] != main
 
 
+def test_the_releases_of_a_dataset_are_its_tags(fake):
+    refs = fake.repos["datasets/me/data"].refs
+    refs["v1.0"] = refs["v1.1"] = refs["main"]
+    fake.fail("refs", 503)
+    assert hub.Hub().releases(DATA) == ["v1.0", "v1.1"]
+
+
 def test_a_listing_is_the_pull_request_of_the_step_unless_it_names_a_revision(fake):
     door = hub.Hub()
     main = door.list_repo_files(DATA)
