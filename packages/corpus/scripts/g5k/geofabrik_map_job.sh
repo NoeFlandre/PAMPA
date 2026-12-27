@@ -10,5 +10,5 @@ source "$(dirname "$0")/env.sh"
 CELLS="${CELLS:-$HOME/geofabrik-cells}"
 POLYGONS="${POLYGONS:-846079346}"
 [ "$(ls "$CELLS"/*.parquet | wc -l)" -eq 386 ] || { echo "expected 386 extracts in $CELLS" >&2; exit 1; }
-pampa-corpus geofabrik-map --cells "$CELLS" --out "$WORK/polygons_map.png" \
+pampa-corpus geofabrik-map --folder "$CELLS" --out "$WORK/polygons_map.png" \
   --counts "$WORK/polygons_per_cell.parquet" --expect "$POLYGONS" --publish

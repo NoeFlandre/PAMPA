@@ -63,7 +63,7 @@ private buckets of these jobs. On each site, from a computer: `ssh <site> 'bash 
 
 ```bash
 cpu 1:00 "bash ~/pampa-src/scripts/g5k/convert_model.sh"                     # once: the model goes to the bucket
-cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh plan --release v5.3"
+cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh plan --revision v5.3"
 gpu 1:00 "bash ~/pampa-src/scripts/g5k/translate_job.sh"                     # on both sites
 gpu 1:00 "bash ~/pampa-src/scripts/g5k/embed_job.sh"                         # on both sites
 cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh report"

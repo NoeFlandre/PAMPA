@@ -200,9 +200,7 @@ def test_draw_and_the_commands(tmp_path, monkeypatch):
     counted = []
     monkeypatch.setattr(geofabrik, "count_regions", lambda stems, out, work: counted.append((stems, out)))
     runner = CliRunner()
-    result = runner.invoke(
-        cli.app, ["geofabrik-count", "--out", str(cells), "--shard", "3", "--shards", "40"]
-    )
+    result = runner.invoke(cli.app, ["geofabrik-count", "--out", str(cells), "--part", "3/40"])
     assert result.exit_code == 0, result.output
     assert counted == [(["3/40"], cells)]
     png, counts = tmp_path / "map.png", tmp_path / "counts.parquet"
@@ -212,7 +210,7 @@ def test_draw_and_the_commands(tmp_path, monkeypatch):
     monkeypatch.setattr(worldmap, "counts_map", lambda *a, **k: labels.append(a[3]) or counts_map(*a, **k))
     sent = []
     monkeypatch.setattr(hub, "publish_files", lambda *args: sent.append(args) or "url")
-    drawing = ["geofabrik-map", "--cells", str(cells), "--out", str(png), "--counts", str(counts)]
+    drawing = ["geofabrik-map", "--folder", str(cells), "--out", str(png), "--counts", str(counts)]
     result = runner.invoke(cli.app, drawing)
     assert result.exit_code == 0, result.output
     assert result.output.splitlines()[-1] == "2 polygons"

@@ -14,7 +14,7 @@ MOST_LINES = 4
     "args",
     [
         ["crosscheck", "--folder", "data", "--revision", "v9"],
-        ["explorer-build", "--release", "v9", "--scratch", "scratch", "--out", "out"],
+        ["explorer-build", "--revision", "v9", "--work", "scratch", "--out", "out"],
         ["relevance-pareto"],
         ["relevance-card", "benchmark"],
         ["geofabrik-fetch", "--out", "pbf"],

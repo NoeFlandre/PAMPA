@@ -5,4 +5,4 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 # shellcheck disable=SC2086  # $UNITS is a space-separated list: one --unit per word
-pampa-corpus translate-plan --scratch "$WORK/scratch" --workers "${WORKERS:-$(( $(nproc) / 4 ))}" ${UNITS:+$(printf -- '--unit %s ' $UNITS)} --pr "${PR:?}"
+pampa-corpus translate-plan --work "$WORK/scratch" --workers "${WORKERS:-$(( $(nproc) / 4 ))}" ${UNITS:+$(printf -- '--unit %s ' $UNITS)} --pr "${PR:?}"

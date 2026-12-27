@@ -10,7 +10,7 @@ source "$(dirname "$0")/env.sh"
 OUT="${OUT:-$HOME/geofabrik-cells}"
 pids=()
 for shard in $(seq "$FIRST" $((FIRST + WORKERS - 1))); do
-  pampa-corpus geofabrik-count --out "$OUT" --shard "$shard" --shards "$SHARDS" --work "$WORK/pbf-$shard" &
+  pampa-corpus geofabrik-count --out "$OUT" --part "$shard/$SHARDS" --work "$WORK/pbf-$shard" &
   pids+=($!)
 done
 status=0

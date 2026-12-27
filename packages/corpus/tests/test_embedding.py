@@ -95,11 +95,10 @@ def test_work_runs_a_queue_worker_with_the_dispatchers_dtype(tmp_path, monkeypat
         def run(self):
             return 4
 
-    monkeypatch.setenv("DTYPE", "float16")
     monkeypatch.setattr(embedding, "encoder", lambda dtype: f"encode in {dtype}")
     monkeypatch.setattr(embedding, "Bucket", lambda bucket_id: f"bucket {bucket_id}")
     monkeypatch.setattr(embedding.workqueue, "Worker", Worker)
-    assert embedding.work(tmp_path, 3, 60.0) == 4
+    assert embedding.work(tmp_path, 3, 60.0, "float16") == 4
     ((bucket, transform, *rest),) = made
     assert (bucket, rest) == (f"bucket {embedding.BUCKET}", [tmp_path, 3, 60.0])
     assert (transform.func, transform.args) == (embedding.embed_shard, ("encode in float32",))

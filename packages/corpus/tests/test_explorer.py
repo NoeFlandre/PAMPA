@@ -214,7 +214,7 @@ def test_the_command_builds_from_the_tagged_release(release, tmp_path, monkeypat
     build = explorer.build  # a small index: the release fixture holds a few vectors, too few for FACTORY
     monkeypatch.setattr(explorer, "build", lambda *args: build(*args, factory="IVF1,Flat"))
     out = tmp_path / "out"
-    args = ["explorer-build", "--release", "v2.3", "--scratch", str(release), "--out", str(out)]
+    args = ["explorer-build", "--revision", "v2.3", "--work", str(release), "--out", str(out)]
     result = CliRunner().invoke(cli.app, args)
     assert result.exit_code == 0, result.output
     assert fetched == [("NoeFlandre/PAMPA-Corpus@v2.3", release)]
@@ -273,7 +273,7 @@ def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(fake_hub
         json.dumps({"revision": "b9975a6eb6a3", "resolution": 4, "sentences": 7})
     )
     app_dir = _space(tmp_path / "space")
-    result = CliRunner().invoke(cli.app, ["explorer-publish", "--data", str(data), "--app", str(app_dir)])
+    result = CliRunner().invoke(cli.app, ["explorer-publish", "--folder", str(data), "--app", str(app_dir)])
     assert result.exit_code == 0, result.output
     assert explorer.DATA_REPO == "NoeFlandre/PAMPA-Corpus"  # the explorer's data is a folder of the corpus
     sent = fake_hub.files(explorer.DATA_REPO, "refs/pr/1")

@@ -408,11 +408,11 @@ def test_the_maps_are_computed_from_the_pull_request_and_put_in_the_bucket(tmp_p
     monkeypatch.setattr(pca, "sentence_shards", lambda data, folder, scratch: ((data, folder), scratch))
     monkeypatch.setattr(pca, "pools", lambda *shards: [(name, shards, "vectors", ["fra_Latn"])])
     monkeypatch.setattr(pca.themes, "compute", compute)
-    scratch, work, bucket = tmp_path / "scratch", tmp_path / "work", Bucket()
+    work, bucket = tmp_path / "work", Bucket()
     opened: Any = bucket
-    pca.compute(5, scratch, work, opened)
-    folder = scratch / "release"
-    shards = (((folder, scratch), folder), scratch, folder)
+    pca.compute(5, work, opened)
+    folder = work / "release"
+    shards = (((folder, work), folder), work, folder)
     assert given["computed"] == (shards, "vectors", work, themes.CORPORA[name], ["fra_Latn"])
     decisions = f"{attach.folder(attach.CURRENT)}/decisions.parquet"
     patterns = ["data/*", decisions, "embeddings/*", "embeddings_en/*"]

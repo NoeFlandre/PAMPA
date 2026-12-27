@@ -5,4 +5,4 @@ set -euo pipefail
 RELEASE="${1:?give the corpus release, a tag or a commit}"
 source "$(dirname "$0")/env.sh"
 OUT="$WORK/release"
-pampa-corpus pca-propose --release "$RELEASE" --out "$OUT/out" --work "$OUT/work"
+pampa-corpus pca-propose --revision "$RELEASE" --out "$OUT/out" --work "$OUT/work"
