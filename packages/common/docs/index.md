@@ -9,7 +9,8 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
   ([decision](adr/0001-one-door-to-the-hub.md)).
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy), `files` (write a
   file whole or not at all), `log` (the jobs' progress lines and log folder), `pinned` (files from outside the Hub,
-  checked by SHA-256), `dispatch` (the [Grid'5000 launcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `stac` and
+  checked by SHA-256), `dispatch` (the [Grid'5000 launcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `marks`
+  (the pass marks of the [checks of the real models](real-check.md)), `stac` and
   `citation` (each dataset's STAC Collection and `CITATION.cff`), `front_matter` (each card's YAML header), `tables` (the
   one description of each dataset's tables), `card` (the tables of the three dataset cards, the version they describe and the image the job ran from), `rows` (table rows as typed dictionaries), `skeleton` (a card's frozen structure), `layout` (the shard
   file names and footer metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys
