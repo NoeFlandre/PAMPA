@@ -38,7 +38,7 @@ ignore-until-fixed = [
 extend = "../pyproject.toml"  # the same rules as the package
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "../../common/tools/visitors"]
 testpaths = ["tests"]
 # langcodes' name table is a 4.6 MB Python module: Python 3.12 runs it in 0.04 s, but 47 s under the coverage
 # tracer (sys.settrace). Loading it as a plugin imports it before pytest-cov starts tracing.
