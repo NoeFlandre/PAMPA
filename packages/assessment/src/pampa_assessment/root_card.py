@@ -10,20 +10,17 @@ against the files, and the root figures it no longer shows are deleted.
 
 from __future__ import annotations
 
-import json
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
-from pampa_assessment import settings
 from pampa_assessment.balanced import BALANCED, read_balanced
 from pampa_assessment.card import KnnResults
-from pampa_assessment.comparison import (
-    Variant,
-)
 from pampa_assessment.comparison.figures import card_figures
+from pampa_assessment.comparison.pools import scored_run
 from pampa_assessment.folder_readme import folder_readme
 from pampa_assessment.held_out import LLM_HELD_OUT, read_held_out
 from pampa_assessment.layout import (
@@ -42,11 +39,14 @@ from pampa_assessment.publish import (
     legacy_deletions,
 )
 from pampa_assessment.results import results_operation
-from pampa_assessment.scoring import Summary
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
+
+    from pampa_assessment.comparison import (
+        Variant,
+    )
 
 # The pools of the root card, in the order it lists them.
 ROOT_POOLS = (
@@ -92,28 +92,24 @@ _FIGURE = (".png", ".jpg", ".svg")
 
 def hub_variant(folder: Path, name: str | None = None) -> Variant:
     """Return the pool whose files the Hub keeps in ``folder``."""
-    record = json.loads((folder / SUMMARY).read_text(encoding="utf-8"))
     knn = folder / KNN_DIR
-    return Variant(
-        landuse=record["landuse"],
-        metrics=pl.read_parquet(folder / LLM_METRICS),
-        summary=Summary(**record["summary"]),
-        pool=record["pool"],
+    return replace(
+        scored_run(folder),
         knn=KnnResults(pl.read_parquet(knn / METRICS), pl.read_parquet(knn / REGIONS))
         if (knn / METRICS).exists()
         else None,
         places=_table(folder / PLACES_DIR / METRICS),
-        labelling_round=record.get("labelling_round", settings.DEFAULT_ROUND),
         folder=f"{name or folder.name}/",
-        task=record.get("task", "eunis"),
-        unit=record.get("unit", "sentence"),
-        captioner=record.get("captioner", ""),
-        sentences=record.get("sentences", "original"),
         location=_table(folder / GEO_DIR / GAP),
         location_metrics=_table(folder / GEO_DIR / METRICS),
         held_out=read_held_out(folder),
         balanced=read_balanced(folder),
     )
+
+
+def _pools(root: Path) -> dict[str, Variant]:
+    """Return the pools of the root card that ``root`` holds, by folder."""
+    return {name: hub_variant(root / name, name) for name in ROOT_POOLS if (root / name).is_dir()}
 
 
 def _table(path: Path) -> pl.DataFrame | None:
@@ -161,7 +157,7 @@ def refresh_operations(root: Path, files: Sequence[str]) -> list[CommitOperation
     root figures it no longer shows are deleted, and the refresh is refused if it links to a file
     the repo lacks.
     """
-    pools = {name: hub_variant(root / name, name) for name in ROOT_POOLS if (root / name).is_dir()}
+    pools = _pools(root)
     card = (root / "README.md").read_text(encoding="utf-8")
     figures = _shown_figures(card, list(pools.values()))
     listed = sorted({*files, RESULTS, *figures})
@@ -187,8 +183,7 @@ def folder_operations(root: Path, files: Sequence[str]) -> list[CommitOperationA
     ``root`` is a download of the dataset's ``SMALL_FILES``, ``files`` its file list. The root card
     and its figures are left as they are.
     """
-    pools = {name: hub_variant(root / name, name) for name in ROOT_POOLS if (root / name).is_dir()}
-    return [*_folder_cards(pools, files), *legacy_deletions(files)]
+    return [*_folder_cards(_pools(root), files), *legacy_deletions(files)]
 
 
 def _folder_cards(pools: dict[str, Variant], files: Sequence[str]) -> list[CommitOperationAdd]:

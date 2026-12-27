@@ -10,7 +10,7 @@ import pytest
 from pampa_common.hub import Hub
 
 from pampa_assessment import settings
-from pampa_assessment.cli import prepare
+from pampa_assessment.cli import hub_io, prepare
 from pampa_assessment.labelling import Label
 
 ROUND = settings.DEFAULT_ROUND
@@ -87,7 +87,12 @@ def outside(corpus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
     names = [path.relative_to(corpus).as_posix() for path in corpus.rglob("*.parquet")]
     monkeypatch.setattr(Hub, "snapshot", snapshot)
-    monkeypatch.setattr(prepare, "source_files", lambda prefix: [n for n in names if n.startswith(prefix)])
+
+    def source_files(prefix: str, _revision: str = "") -> list[str]:
+        return [name for name in names if name.startswith(prefix)]
+
+    monkeypatch.setattr(prepare, "source_files", source_files)
+    monkeypatch.setattr(hub_io, "source_files", source_files)
     monkeypatch.setattr(prepare, "label_wkb", _labels)
     monkeypatch.setattr("pampa_assessment.photos.point_codes", _codes)
     monkeypatch.setattr(prepare, "label_points", _codes)
