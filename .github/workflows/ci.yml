@@ -187,6 +187,9 @@ jobs:
       - name: The docs name only what exists
         if: ${{ !cancelled() }}
         run: make doc-names
+      - name: The code reads only columns that exist
+        if: ${{ !cancelled() }}
+        run: make columns
       - name: The report's figures
         if: ${{ !cancelled() }}
         run: make figures

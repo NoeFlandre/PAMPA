@@ -305,3 +305,53 @@ DEP002 = [
     "language-data", "torch", "sentencepiece", "nvidia-cublas-cu12", "nvidia-cudnn-cu12", "cuda-tile",
     "flash-attn-4", "jinja2",
 ]
+
+# --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
+
+[tool.columns]
+datasets = ["pampa_corpus.tables"]
+
+# The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
+[tool.columns.others]
+"the counts of the release, per source, theme and cell" = [
+    "cell", "distinct", "embeddings", "english_pool", "gemma", "hexagon", "landuse", "languages", "lfm",
+    "lfm_failed", "lower_m2", "n", "p25", "p50", "p75", "polygons", "regions", "sentences", "threshold",
+    "thresholds", "upper_m2", "words",
+]
+"the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
+"the texts of a rebuild" = [
+    "carried", "doc_key", "document_id", "documents", "position", "problems", "project", "revision_id",
+    "wikipedia", "wikivoyage",
+]
+"the texts of the Hub's texts/ folder" = ["fetch_status", "text_status"]
+"a staged extract" = ["file", "stem", "tags", "wkb"]
+"the parts of a split polygon id" = ["field_0", "field_1"]
+"the keys of an OpenStreetMap object" = [
+    "aeroway", "amenity", "barrier", "boundary", "building", "craft", "emergency", "healthcare", "highway",
+    "historic", "leisure", "man_made", "military", "natural", "office", "place", "power", "public_transport",
+    "railway", "shop", "sport", "tourism", "water", "waterway",
+]
+"the header that osmium prints" = [
+    "boxes", "header", "option", "osmosis_replication_base_url", "osmosis_replication_sequence_number",
+    "osmosis_replication_timestamp",
+]
+"the manifest of an extract" = ["counts", "emitted_features"]
+"the STAC collection" = ["bbox", "extent", "spatial"]
+"the rows without a label, up to v3.1" = ["failure_reason", "status"]
+"the rounds of the repair" = ["gemma4-reread", "truncated"]
+"the checks of a translation" = [
+    "empty", "length_ratio_outlier", "repetition_loop", "untranslated_copy", "wrong_language",
+]
+"the relevance benchmark" = [
+    "balanced_accuracy", "generative", "item_id", "label", "language_count", "model_id", "parameters",
+    "predicted", "roc_auc_macro", "run", "sentence", "unparsed_rate_macro",
+]
+"the translation benchmark" = [
+    "backend", "benchmark", "best_languages", "chosen", "chrf_pp", "comet22", "corpus_lang", "failures",
+    "finish_reason", "hypothesis", "metricx24", "neural", "prompt", "prompt_code", "prompt_template",
+    "reference", "segment_id",
+]
+"the FLORES+ test set" = ["sourceLang", "sourceString", "targetString"]
+"a tokenised text" = ["input_ids"]
+"a model's id and commit" = ["model", "revision"]
+"the sides of a chart" = ["bottom", "left", "right", "top"]

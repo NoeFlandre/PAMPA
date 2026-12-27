@@ -38,6 +38,10 @@ The documentation names only what exists. `make commands` in a package writes it
 option, a file or a `make` target that does not exist. When a page tells the history of a removed name, list it in the
 page: `<!-- allowed names: old-name, old_file.py -->`.
 
+A column's name is plain text, so `make columns` at the root checks that each one the code reads exists. Describe a
+new column of a published table in the package's `tables.py`. List one of another table under `[tool.columns.others]`
+in its `pyproject.toml`, when a file other than the one that makes it reads it.
+
 Code reaches the Hugging Face Hub only through `pampa_common.hub`, whose writes all go to a pull request.
 `.github/scripts/one-door.sh` checks it, and `one-door.txt` beside it lists the exceptions.
 
