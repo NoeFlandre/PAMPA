@@ -1,11 +1,14 @@
 """The questions both explorers ask their data: rows of a sample, each in an H3 cell at every Detail size."""
 
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import Any, ClassVar, NewType
 
 import numpy as np
 import polars as pl
+
+EARTH_RADIUS = 6371.0088  # km, its mean
 
 # An H3 cell, as the hex string h3 writes (``841fb47ffffffff``): never a place's name or a row's id.
 Cell = NewType("Cell", str)
@@ -27,7 +30,7 @@ class Sample(ABC):
     """
 
     FILTERS: ClassVar[tuple[str, ...]]  # the columns of ``sentences`` the page filters by
-    sentences: pl.DataFrame  # the sample: ``row``, ``cell`` (and ``cell_r<n>`` for the other sizes), ...
+    sentences: pl.DataFrame  # the sample: ``row``, ``lat``, ``lon``, ``cell`` and ``cell_r<n>`` ...
     manifest: dict[str, Any]
     resolution: int
     resolutions: list[int]
@@ -61,6 +64,17 @@ class Sample(ABC):
         """The rows of the sample inside ``cell`` at ``resolution``, in sample order."""
         inside = self.sentences.filter(pl.col(self.column(resolution)) == cell)
         return keep(inside, self.FILTERS, filters)
+
+    def near(self, lat: float, lon: float, radius_km: float) -> pl.DataFrame:
+        """The ``row`` of everything at most ``radius_km`` from a point, and its distance ``km``.
+
+        Closest first, by great circle.
+        """
+        north, east = (pl.col("lat") - lat).radians(), (pl.col("lon") - lon).radians()
+        shrink = pl.col("lat").radians().cos() * math.cos(math.radians(lat))
+        chord = (north / 2).sin() ** 2 + shrink * (east / 2).sin() ** 2
+        km = 2 * EARTH_RADIUS * chord.sqrt().arcsin()
+        return self.sentences.select("row", km=km).filter(pl.col("km") <= radius_km).sort("km", "row")
 
     def per_cell(self, hits: pl.DataFrame, resolution: int | None = None) -> pl.DataFrame:
         """``cell``, matches ``n`` and ``best`` score per cell of ``hits`` at ``resolution``.
