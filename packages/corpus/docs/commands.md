@@ -823,7 +823,9 @@ $ pampa-corpus rebuild-check [OPTIONS]
 
 ## `pampa-corpus grow`
 
-Read the web pages and articles of a region that a release does not have, and add them. No upload.
+Read the web pages and articles of a region that a release does not have, and add them.
+
+Nothing is uploaded without --propose.
 
 **Usage**:
 
@@ -838,6 +840,7 @@ $ pampa-corpus grow [OPTIONS]
 * `--pbf <path>`: A newer extract of the region. Default: the one of the releases.
 * `--lost`: Also read the pages that the release could not, or an archive&#x27;s copy.
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow]
+* `--propose`: Open a draft pull request of the dataset with the files.
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus grow-check`

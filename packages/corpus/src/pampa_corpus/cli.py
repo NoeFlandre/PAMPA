@@ -698,12 +698,26 @@ def grow_corpus(
         typer.Option("--lost", help="Also read the pages that the release could not, or an archive's copy."),
     ] = False,
     work: Work = Path("/tmp/pampa-grow"),
+    *,
+    propose: Annotated[
+        bool, typer.Option("--propose", help="Open a draft pull request of the dataset with the files.")
+    ] = False,
 ) -> None:
-    """Read the web pages and articles of a region that a release does not have, and add them. No upload."""
+    """Read the web pages and articles of a region that a release does not have, and add them.
+
+    Nothing is uploaded without --propose.
+    """
     from pampa_corpus.grow import run
 
-    for path in run.grow(revision, region, pbf, work, lost=lost):
+    if propose:
+        run.refuse(revision, lost=lost)
+    files = run.grow(revision, region, pbf, work, lost=lost)
+    for path in files:
         typer.echo(path)
+    if propose and files:
+        number = run.propose(files, work, revision, region)
+        typer.echo(f"Draft pull request {number}. The jobs that it needs, in order:")
+        typer.echo(f"make next-steps DATASET=corpus REVISION=refs/pr/{number}")
 
 
 @app.command("grow-check")

@@ -219,7 +219,7 @@ def _vector_files(folder: str, key: str, texts: Sequence[str]) -> dict[str, byte
     }
 
 
-def _shapes() -> bytes:
+def shapes() -> bytes:
     boxes = [shapely.multipolygons([shapely.box(x - 0.1, y - 0.1, x + 0.1, y + 0.1)]) for y, x in PLACES]
     n = len(PLACES)
     return parquet(
@@ -253,7 +253,7 @@ def files() -> dict[str, bytes]:
         "labels/gemma4/decisions.parquet": decisions(data),
         **_vector_files("embeddings", "text_sha256", [row["text"] for row in kept]),
         **_vector_files("embeddings_en", "text_en_sha256", translated),
-        shard("polygons/shapes"): _shapes(),
+        shard("polygons/shapes"): shapes(),
         "README.md": CARD.encode(),
     }
 

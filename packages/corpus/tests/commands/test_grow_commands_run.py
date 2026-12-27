@@ -8,9 +8,10 @@ from functools import partial
 import polars as pl
 import pytest
 import release
+from pampa_common.failures import CannotRunError
 from rehearsal.in_process import gpu_libraries
 
-from pampa_corpus import geofabrik
+from pampa_corpus import crosscheck, geofabrik, links
 from pampa_corpus.build.assemble import hashed
 from pampa_corpus.build.release import REPO
 from pampa_corpus.grow import archive, split, web, wiki
@@ -18,6 +19,7 @@ from pampa_corpus.grow import run as grow_run
 from pampa_corpus.translate import models
 
 RELEASE = "v9.0"
+WEBSITE_LINKS = "texts/osm/website_links"
 PAGE, OLD_PAGE, LOST_PAGE = release.page(0), release.page(1), release.page(3)
 SENTENCES = pl.List(pl.String)
 
@@ -143,12 +145,7 @@ def growing(stored, monkeypatch):
         release.extract_files({"testland-latest": range(4)}),
         tags=(geofabrik.EXTRACTS_REVISION,),
     )
-    known = [release.sentence("website", "fra_Latn", "", place) for place in range(3)]
-    shapes = (
-        pl.DataFrame(known)
-        .drop("polygon_ids")
-        .with_columns(polygon_id=pl.Series(["way/1", "way/2", "way/3"]))
-    )
+    shapes = pl.read_parquet(release.shapes()).head(3)
     files = {name: stored.read(REPO, name, RELEASE) for name in stored.files(REPO, RELEASE)}
     # A file for the regions before the one of the new rows, one for theirs, and one for the regions after.
     rows = pl.read_parquet(files.pop(release.shard(DATA)))
@@ -182,8 +179,16 @@ def test_the_new_pages_of_a_region_join_the_file_of_their_region(stored, growing
     printed = str(run("grow", *options))
     path = release.shard(DATA, 1, 3)
     assert "pages: 2 success" in printed
-    assert printed.splitlines()[-1] == str(tmp_path / "out" / path)
-    assert [file for file in (tmp_path / "out").rglob("*") if file.is_file()] == [tmp_path / "out" / path]
+    pages, shapes = release.shard("texts/website/pages", 1, 2), release.shard(SHAPES, 1, 2)
+    files = sorted(str(tmp_path / "out" / name) for name in (path, pages, shapes))
+    assert sorted(printed.splitlines()[-3:]) == files
+    assert sorted(str(file) for file in (tmp_path / "out").rglob("*") if file.is_file()) == files
+    made = pl.read_parquet(tmp_path / "out" / pages)
+    assert made.select("field", "url", "sentences").rows() == [
+        ("website", release.page(2), None),
+        ("website", release.page(3), None),
+    ]
+    assert pl.read_parquet(tmp_path / "out" / shapes)["polygon_id"].to_list() == ["way/4"]
 
     rows = pl.read_parquet(tmp_path / "out" / path)
     old = pl.read_parquet(stored.read(REPO, path, "v9.1"))
@@ -218,22 +223,87 @@ def test_a_language_without_a_file_gets_one(stored, growing, run, tmp_path):
     files = {name: stored.read(REPO, name, "v9.1") for name in stored.files(REPO, "v9.1")}
     commit = stored.publish(REPO, {name: data for name, data in files.items() if not name.startswith(DATA)})
     printed = str(run("grow", "--region", "testland", "--revision", commit, "--work", tmp_path))
-    assert printed.splitlines()[-1] == str(tmp_path / "out" / release.shard(DATA))
+    assert str(tmp_path / "out" / release.shard(DATA)) in printed.splitlines()
 
 
-def test_the_new_articles_of_a_region_join_the_file_of_their_region(stored, growing, run, tmp_path):
+@pytest.fixture
+def with_article(tmp_path):
+    """An extract with a new web page, and a new polygon that names an entity of Wikidata."""
     pbf = tmp_path / "newer.osm.pbf"
     website = json.dumps(release.page(3)).encode()
-    exported = release.extract_files({"x": [3]})["x.osm.pbf"]
+    exported = release.extract_files({"x": [2, 3]})["x.osm.pbf"]
     pbf.write_bytes(exported.replace(b'"website": ' + website, b'"wikidata": "Q9"'))
+    return pbf
+
+
+def test_the_new_articles_of_a_region_join_the_file_of_their_region(
+    stored, growing, run, tmp_path, with_article
+):
+    pbf = with_article
     printed = str(run("grow", "--region", "testland", "--revision", "v9.1", "--work", tmp_path, "--pbf", pbf))
     assert "articles: 1 success" in printed
     path = tmp_path / "out" / release.shard("data/wikipedia/fra_Latn")
-    assert printed.splitlines()[-1] == str(path)
+    assert str(path) in printed.splitlines()
     new = pl.read_parquet(path).filter(url=release.ARTICLE.format(1077))
     assert [text.strip() for text in new["text"]] == ["Un lac profond.", "Il est froid."]
     assert new["polygon_ids"].to_list() == [["way/4"], ["way/4"]]
     assert set(new["license"]) == {"CC-BY-SA-4.0"}
+
+
+@pytest.fixture
+def rebuilt(stored, growing):
+    """The release above, rebuilt with ``pampa_corpus.links``: each address and description has its places."""
+    descriptions = release.shard("texts/osm/descriptions")
+    tags = pl.read_parquet(stored.read(REPO, descriptions, "main"))
+    places = pl.DataFrame({"polygon_id": ["way/1", "way/2"], "url": [PAGE, OLD_PAGE]})
+    files = {name: stored.read(REPO, name, "main") for name in stored.files(REPO, "main")}
+    files[descriptions] = release.parquet(links.descriptions(tags))
+    files[release.shard(WEBSITE_LINKS)] = release.parquet(places)
+    stored.publish(REPO, files)
+    return stored
+
+
+def test_a_pull_request_holds_the_release_and_what_the_new_sentences_need(
+    rebuilt, run, tmp_path, with_article
+):
+    options = ("--region", "testland", "--work", tmp_path / "work", "--pbf", with_article, "--propose")
+    printed = str(run("grow", *options))
+    assert printed.splitlines()[-1] == "make next-steps DATASET=corpus REVISION=refs/pr/1"
+    names = rebuilt.files(REPO, "refs/pr/1")
+    wiki = "texts/osm/wiki_links"
+    for folder in (SHAPES, "texts/website/pages", wiki, WEBSITE_LINKS, "texts/wikipedia/documents"):
+        assert [name for name in names if name.startswith(folder)] == [
+            release.shard(folder, i, 2) for i in range(2)
+        ]
+        assert rebuilt.read(REPO, release.shard(folder, 0, 2), "refs/pr/1") == rebuilt.read(
+            REPO, release.shard(folder), "main"
+        )
+    root = tmp_path / "proposed"
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(rebuilt.read(REPO, name, "refs/pr/1"))
+    assert crosscheck.texts_broken(root).rows() == []
+    assert crosscheck.polygons_broken(root).rows() == []
+    assert crosscheck.pages_broken(root).rows() == []
+    # The release of this test repeats some rows in two other regions.
+    assert set(crosscheck.places_broken(root)["region"]) <= {"france", "zambia"}
+
+    place = pl.read_parquet(root / release.shard(wiki, 1, 2)).select("polygon_id", "osm_type", "osm_id")
+    assert place.rows() == [("way/4", "way", 4)]
+    article = pl.read_parquet(root / release.shard("texts/wikipedia/documents", 1, 2))
+    assert article["title"].to_list() == ["Lac"]
+    assert article["full_text"].to_list() == ["Un lac profond. Il est froid."]
+    outline = pl.read_parquet(root / release.shard(SHAPES, 1, 2)).row(0, named=True)
+    assert (outline["polygon_id"], outline["region"]) == ("way/4", "testland")
+
+
+def test_a_pull_request_adds_to_the_newest_version_only(stored, growing, run, tmp_path):
+    stored.publish(REPO, {"README.md": b"newer"})
+    with pytest.raises(CannotRunError, match=r"^v9.1 is not the newest version"):
+        run("grow", "--region", "testland", "--revision", "v9.1", "--work", tmp_path, "--propose")
+    with pytest.raises(CannotRunError, match=r"^--propose does not work with --lost"):
+        run("grow", "--region", "testland", "--work", tmp_path, "--propose", "--lost")
+    assert growing == []
 
 
 def test_the_pages_that_the_release_could_not_read_are_read_again_only_when_asked(
@@ -269,7 +339,7 @@ def test_the_pages_that_the_release_could_not_read_are_read_again_only_when_aske
     monkeypatch.setattr(grow_run, "CommonCrawl", Archive)
     printed = str(run("grow", *options, "--work", tmp_path / "lost", "--lost"))
     assert "copies: 1 success" in printed
-    new = pl.concat(pl.read_parquet(file) for file in (tmp_path / "lost" / "out").rglob("*.parquet"))
+    new = pl.concat(pl.read_parquet(file) for file in (tmp_path / "lost" / "out" / "data").rglob("*.parquet"))
     assert "Une page perdue." in set(new.filter(url=LOST_PAGE)["text"])
     assert new.filter(url=release.page(2)).height
     captured = pl.read_parquet(tmp_path / "lost" / "copies.parquet")["captured"]

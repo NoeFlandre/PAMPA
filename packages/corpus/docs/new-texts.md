@@ -7,7 +7,10 @@ a region ([#712](https://github.com/NoeFlandre/PAMPA/issues/712) says what comes
 uv run --extra grow pampa-corpus grow --region andorra --pbf andorra-latest.osm.pbf
 ```
 
-It uploads nothing. The files of `data/` that change are in `out/` of the `--work` folder. Without `--pbf`, it reads
+It uploads nothing. The files that change are in `out/` of the `--work` folder. With `--propose`, it also opens a pull
+request of the dataset with them, a draft, and prints the command that lists
+[the GPU jobs](grid5000.md#add-rows-to-a-release) to run on it. Only those jobs give the new sentences their labels,
+translations and vectors, so do not merge it before. Without `--pbf`, it reads
 the extract that the releases are made from. That finds few new addresses, so download a newer one from
 [Geofabrik](https://download.geofabrik.de). It needs [osmium](https://osmcode.org/osmium-tool/).
 
@@ -49,6 +52,7 @@ all. Those that are gone are then looked up in [Common Crawl](https://commoncraw
 - `grow/archive.py` takes the newest copy with a text, from five crawls of 2017 to 2023. The time of the copy is in
   `copies.parquet` of the `--work` folder: the text describes the place at that time.
 - It asks once per second, and waits when the archive refuses. The lists of blocks of the crawls take 750 MB.
+- It does not work with `--propose` yet: a page read again would be in `texts/website/pages` twice.
 
 ## Finding and reading the articles
 
@@ -108,6 +112,17 @@ The models run on a processor, with the libraries of the `grow` extra: `uv sync 
 again once written: without the new rows, it must be the published one, row for row. A language without a file gets one. The
 translation and the labels stay empty until [their jobs](grid5000.md#add-rows-to-a-release) run.
 
+## Their texts and their polygons
+
+`grow/tables.py` adds one file to each table of `texts/` that gets rows, and one to `polygons/shapes/` for the polygons
+that the release does not have. The published files only get a new number in their name, and the Hub copies them. A column
+that the command has no value for is empty, such as the thumbnail of an article. An address that could not be read is not
+recorded, so the next run asks it again. `texts/osm/website_links` exists since the rebuild that made it: on an older release
+it is left out.
+
+A full rebuild starts from the extracts of the releases. It cannot find a polygon that only a newer extract has: update
+those extracts first.
+
 ## Checking the split and the new rows
 
 `make grow-check` uses the newest release and Andorra. It uploads nothing, and runs every week.
@@ -124,3 +139,26 @@ In the second part, at least 99.9% of the sentences must have the same id, text 
 - The published sentences were split on a graphics card with half the digits, which rarely moves a cut.
 - A web page that was fetched twice can have the sentences of one fetch in `data/` and the text of the other in `texts/`.
 - The pages that v4.0 split by another rule are not compared.
+
+Every week, the same workflow also runs `grow` itself on the newest extract of Andorra. It fails when the command
+does, and not when a site is down.
+
+## With the real models
+
+The jobs were only rehearsed with small stand-ins for the models. This tries them on the new texts of Andorra, with
+today's extract, as the last step of
+[Check the real models](https://noeflandre.github.io/PAMPA/common/real-check/), whose `cpu` and `gpu` it uses:
+
+```bash
+uv run --extra grow pampa-corpus grow --region andorra --pbf andorra-latest.osm.pbf --propose
+```
+
+It opens a draft pull request of the dataset, which cannot be merged. With its number as `PR`, run on Nancy the jobs of
+[Add rows to a release](grid5000.md#add-rows-to-a-release), in order, up to the vectors. Then:
+
+```bash
+cpu 6:00 "bash ~/pampa-src/scripts/g5k/crosscheck_job.sh refs/pr/$PR"
+```
+
+**Pass:** the cross-check finds the same problems as on the published version, but for the numbers of the card and of the
+Explorer, which these jobs do not make again. Then close the pull request.
