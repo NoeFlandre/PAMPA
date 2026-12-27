@@ -3,6 +3,7 @@ CLI := pampa_photos
 TABLES := pampa_photos.tables
 SKELETON := dataset/card.skeleton
 HAS_SPACE := 1
+TEST_PROCESSES := 4
 HERO := photos
 HERO_OUT := dataset/assets/pipeline.svg
 include ../package.mk
