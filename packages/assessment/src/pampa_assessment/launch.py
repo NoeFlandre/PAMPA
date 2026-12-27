@@ -8,9 +8,11 @@ does each cycle is in ``pampa_common.dispatch`` (``feed`` for the plan). This mo
 
 from __future__ import annotations
 
+import math
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+import polars as pl
 from pampa_common.dispatch.feed import Feeder, Limits, Project
 from pampa_common.dispatch.grid import GridError
 from pampa_common.dispatch.launcher import Launcher
@@ -93,9 +95,10 @@ def project(name: str, root: str) -> Project:
 
 
 def launcher(name: str, root: Path, grid: Grid, home: Path) -> Launcher[Shelf]:
-    """Return the launcher ``name`` of the run in ``root``, a folder of ``home``."""
+    """Return the launcher ``name`` of the run in ``root``, a folder of ``home``: the items of its order."""
     folder = str(root.relative_to(home))
-    items = [item_name(index) for index in range(settings.LIMIT // settings.ITEM_SIZE)]
+    sentences = pl.read_parquet(root / "order.parquet", columns=["position"]).height
+    items = [item_name(index) for index in range(math.ceil(sentences / settings.ITEM_SIZE))]
     store = FolderStore(grid, folder, root / "results")
     return Launcher(
         name,
