@@ -56,7 +56,7 @@ embed = ["sentence-transformers>=5.4", "torch>=2.8,<2.16"]
 # New texts: the reader of web pages, the sentence splitter (SaT) and GlotLID. The models run on a processor, so
 # PyTorch comes without CUDA. Its limit keeps uv from moving the version of the `embed` jobs too.
 grow = [
-    "protego>=0.4", "trafilatura>=2.1,<3", "pysocks>=1.7", "w3lib>=2.6",
+    "lxml>=6", "protego>=0.4", "trafilatura>=2.1,<3", "pysocks>=1.7", "w3lib>=2.6",
     "wtpsplit==2.2.3", "torch>=2.8", "fasttext-turbo==0.1.1",
 ]
 # Grid'5000 CPU jobs only: the explorer Space's search index.
@@ -122,6 +122,7 @@ dev = [
     "pampa-common[tools]",
     "pampa-corpus[benchmark,figures]",
     "faiss-cpu>=1.12",
+    "lxml>=6",
     "protego>=0.4",
     "pysocks>=1.7",
     "trafilatura>=2.1,<3",
@@ -223,8 +224,8 @@ ignore_names = [
     "generated_tokens", "accepted_drafts", "proposed_drafts", "finish_reason", "verify_steps", "latency_s",
     # settings of library objects (sentence-transformers, the NLLB tokenizer) and enum values parsed from text
     "max_seq_length", "src_lang", "YES", "NO",
-    # a column of pages.parquet, written from a named tuple
-    "text_status",
+    # columns of what `grow` reads, written from named tuples
+    "text_status", "section_index",
     # what the standard library calls when a site answers, or when a server of the tests does
     "redirect_request", "do_GET", "log_message",
     # settings of FAISS's rotation, which it reads itself
@@ -360,7 +361,10 @@ datasets = ["pampa_corpus.tables"]
     "doc_key", "document_id", "position", "project", "revision_id",
     "wikipedia", "wikivoyage",
 ]
-"the texts of the Hub's texts/ folder" = ["fetch_status", "section_index", "text_status"]
+"the texts of the Hub's texts/ folder" = ["fetch_status", "section_index", "text_status", "title", "wikidata"]
+"the header of a web page" = ["content-type"]
+"an entity of Wikidata" = ["entities", "sitelinks"]
+"the settings of a page of Wikipedia" = ["ArticleId", "RevisionId"]
 "a staged extract" = ["file", "stem", "tags", "wkb"]
 "the parts of a split polygon id" = ["field_0", "field_1"]
 "the keys of an OpenStreetMap object" = [
