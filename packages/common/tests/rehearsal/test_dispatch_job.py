@@ -74,3 +74,10 @@ def test_a_dispatcher_that_cannot_start_gives_up(grid, toy):
     grid.cluster.run_queue(limit=10)
     log = grid.cluster.home() / "pampa-logs" / "dispatch" / "toy.log"
     assert "5 dispatchers in a row stopped at once" in log.read_text()
+
+
+def test_the_dispatcher_starts_at_noon_whatever_the_time_of_the_test(grid):
+    """In the hour before 09:00 or 19:00 it submits no job to the default queue, and a test would wait."""
+    code = "from pampa_common.dispatch.policy import paris_now; print(paris_now().hour)"
+    done = grid.cluster.shell(f"{grid.cluster.python()} -c '{code}'")
+    assert done.stdout.strip() == "12", done.stderr
