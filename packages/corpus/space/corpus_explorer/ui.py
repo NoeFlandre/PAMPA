@@ -21,6 +21,7 @@ from explorer_base.sample import Cell, Filter
 
 DATASET = views.WORDS.dataset
 ASSESSMENT = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
+ASSISTANTS = "https://noeflandre-pampa-corpus-explorer.hf.space/gradio_api/mcp/"
 CODE = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus"
 EXAMPLES = (
     "vineyards on terraced hillsides",
@@ -172,6 +173,8 @@ tied to the OpenStreetMap place it talks about.
   same number, so quiet corners of the world show up too.
 * **Search:** [`{m["model"]}`](https://huggingface.co/{m["model"]}) turns your words into a vector. It is
   compared with each sentence and its English translation. Each sentence counts once, with its better match.
+* **From an AI assistant:** add `{ASSISTANTS}` to Claude or another
+  assistant. It can then search these sentences and look around any point.
 * **Data:** [PAMPA Corpus]({DATASET}), at revision `{m["revision"][:7]}`. See also the [code]({CODE}).
 * **How good are the labels?** See the [PAMPA Assessment]({ASSESSMENT}).
 * **A mistake?** Press *This is wrong* on its card. A report opens on Hugging Face, already filled in. Say
