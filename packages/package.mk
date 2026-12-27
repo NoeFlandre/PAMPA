@@ -56,14 +56,19 @@ duplicates:
 type:
 	uv run ty check --error-on-warning src tests
 
-test:
-	uv run pytest -q --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+# Four test processes, for the 4 processors of GitHub's runners. Each keeps to one maths thread: a pool of threads
+# per process would fight over the cores, and the tests of Photos would take three times as long. Hypothesis has its
+# settings of GitHub (`ci`) everywhere: a slow example on a busy machine is not a failure.
+PYTEST := uv run pytest -q -n 4 --dist loadgroup --hypothesis-profile=ci
+test rehearse space: export OPENBLAS_NUM_THREADS := 1
+test rehearse space: export OMP_NUM_THREADS := 1
 
-# Apart from `test`: the jobs run in processes of their own, where no coverage is measured. Four files at a time,
-# each printed once it is done.
+test:
+	$(PYTEST) --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+
+# Apart from `test`: the jobs run in processes of their own, where no coverage is measured.
 rehearse:  ## Every Grid'5000 job script, on a fake Grid'5000 with a fake Hub (common/shared/rehearsal)
-	printf '%s\n' tests/rehearsal/test_*.py | xargs -P 4 -I{} \
-	  sh -c 'out=$$(uv run pytest -q {} 2>&1); status=$$?; echo "{}: $$out"; exit $$status'
+	$(PYTEST) tests/rehearsal
 
 crap: test
 	uv run python -m pampa_common.crap coverage.json 6
