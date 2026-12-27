@@ -1,4 +1,4 @@
-"""The report's Photos figures, drawn by ``pampa_photos`` from PAMPA-Photos at REVISION.
+"""The report's Photos figures, drawn by ``pampa_photos`` from the PAMPA-Photos release.
 
 Writes, into this folder (or OUTPUT_DIR):
 
@@ -22,10 +22,12 @@ import polars as pl
 from pampa_photos import caption_agreement, caption_counts, caption_similarity, hub, layout
 from pampa_photos.caption_similarity import KEYS
 from PIL import Image
+from release import record, revision
 from style import DEJAVU, INTER, style
 
-# Tag v4.1.3, the release the report cites.
-REVISION = hub.Revision("2103c407fc8c5d02dbd3e270d635d469a606bc4c")
+REVISION = hub.Revision(revision("photos"))
+# The mosaic is not committed, so it is not recorded.
+DRAWN = ("photos_caption_counts.pdf", "histogram_captioner_agreement.pdf")
 MOSAIC = layout.LANDSCAPE_MOSAIC.format(source="wikimedia")
 MOSAIC_QUALITY = 85  # the card's mosaic is 1.1 MB, this one 0.9 MB, lighter for the report's compiler
 
@@ -61,6 +63,7 @@ def main(out: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         for figure in (counts, agreement, mosaic):
             figure(Path(tmp), out)
+    record("photos", DRAWN, out)
 
 
 if __name__ == "__main__":

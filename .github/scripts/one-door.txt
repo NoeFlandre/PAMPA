@@ -20,7 +20,6 @@ packages/photos/scripts/g5k/prepare.sh
 .github/scripts/hub-login.sh
 
 # These move to pampa_common.hub next (issue 577).
-figures/knn-by-k/build.py
 packages/assessment/src
 packages/corpus/scripts/g5k/geofabrik_map_job.sh
 packages/corpus/src

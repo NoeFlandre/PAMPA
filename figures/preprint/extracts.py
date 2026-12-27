@@ -14,13 +14,17 @@ from pathlib import Path
 
 from pampa_common.log import say
 from pampa_corpus import geofabrik
+from release import record
 from style import DEJAVU, style
+
+DRAWN = "pbf_extracts_polygons_map.pdf"
 
 
 def main(cells: Path, out: Path) -> None:
     """Draw the counts of ``cells`` into ``out``, with no line under the colour scale."""
     with style(DEJAVU):
-        polygons = geofabrik.draw(cells, out / "pbf_extracts_polygons_map.pdf", label="")
+        polygons = geofabrik.draw(cells, out / DRAWN, label="")
+    record("extracts", (DRAWN,), out)
     say(f"{polygons:,} polygons")
 
 

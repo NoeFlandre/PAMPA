@@ -1,0 +1,62 @@
+{
+  "areas.pdf": {
+    "dataset": "corpus",
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sha256": "8da660b9e526c35ea9dfb39ed608ff7c2b69274bfea5ec36324450752a53e2fa"
+  },
+  "evals_heldout_regions.pdf": {
+    "dataset": "assessment",
+    "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
+    "sha256": "a4427278e6b5d5e7574574662ac58aa6ebdd99e6cd61cb2b890ed7c23a7c1b65"
+  },
+  "evals_knn_llm.pdf": {
+    "dataset": "assessment",
+    "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
+    "sha256": "68a1b7ec03289ee1f0c9abc573181973b76bce1108ab670b8c9afce0ba1320a9"
+  },
+  "evals_landuse_translation.pdf": {
+    "dataset": "assessment",
+    "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
+    "sha256": "2b0fd4fc60c263168f85b0e376f4cc211f72eba8f677da74ca820170d324bea2"
+  },
+  "histogram_captioner_agreement.pdf": {
+    "dataset": "photos",
+    "revision": "2103c407fc8c5d02dbd3e270d635d469a606bc4c",
+    "sha256": "1f1bc89f7d8cb55301b0b40ef597dfd10fd0c355984cb3978239b93a566e08d7"
+  },
+  "languages.pdf": {
+    "dataset": "corpus",
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sha256": "7c7c3d80651172d899d8ef6bbea7751d54ef75cbb5aaec3a234eab774d9037e2"
+  },
+  "map_landuse_LFM.pdf": {
+    "dataset": "corpus",
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sha256": "565e724f1502b13d01939a47a7445689618e9846e9baec1dd81315d725ffa609"
+  },
+  "map_with_text_regardless_labels.pdf": {
+    "dataset": "corpus",
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sha256": "139af0653f31a6b155097dd17bd902a55348b3973f6bfd1425544b96e5740d8c"
+  },
+  "pareto-frontier.pdf": {
+    "dataset": "corpus",
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sha256": "209a2679434b49cd444da9903c3a7b5cfcd94463461971ecf587e633d5ab9546"
+  },
+  "pbf_extracts_polygons_map.pdf": {
+    "dataset": "extracts",
+    "revision": "33a120e206c8fc896e01f4c0c757198befae103d",
+    "sha256": "47a26ea62cb0b76a2674479c86f946d2e7bc10ca485ec360e038f15d08621cd1"
+  },
+  "photos_caption_counts.pdf": {
+    "dataset": "photos",
+    "revision": "2103c407fc8c5d02dbd3e270d635d469a606bc4c",
+    "sha256": "31597f59577d8ea4f45d469d6872f5f1742e449ee78ec89279f269c9f2feed79"
+  },
+  "translation_pareto.pdf": {
+    "dataset": "corpus",
+    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
+    "sha256": "e0901feb229fb0f35174f4a3fa05684230000f089f73ca8bc617a4b2ce512af8"
+  }
+}
