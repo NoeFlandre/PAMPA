@@ -98,7 +98,7 @@ def _legend() -> pl.DataFrame:
 def prepare_translated(folder: Path) -> int:
     """``prepare-translated --task worldcover``, on the local copy of the Corpus that it asks for."""
     translated, matched = folder / "translated", folder / "matched"
-    with patch.object(worldcover, "label_wkb", _one_class):
+    with patch.multiple(worldcover, label_wkb=_one_class, tile_keys=list):
         prepare._prepare_translated(folder, settings.DEFAULT_ROUND, "worldcover", translated, matched)
     return min(rows_in(root / "order.parquet") for root in (translated, matched))
 
