@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 TIMEOUT_S = 120
-CHUNK = 1 << 20
 # One server's own listing, in one fixed form, and the check of the checksums fails if it changes.
 # ast-grep-ignore: no-markup-by-regex
 _OBJECT = re.compile(r"<Key>([^<]+)</Key>.*?<ETag>&quot;([^&]+)&quot;</ETag>.*?<Size>(\d+)</Size>", re.DOTALL)
@@ -37,7 +36,7 @@ def _get(url: str, path: Path) -> None:
     # `fetch` gives a file of its own, and renames it once its checksum is right.
     # ast-grep-ignore: whole-files
     with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response, path.open("wb") as out:  # noqa: S310
-        shutil.copyfileobj(response, out, CHUNK)
+        shutil.copyfileobj(response, out)
 
 
 def read(url: str | urllib.request.Request) -> str:
@@ -48,11 +47,8 @@ def read(url: str | urllib.request.Request) -> str:
 
 def checksum(path: Path, algorithm: str = "sha256") -> str:
     """The checksum of the file at `path`, in hexadecimal."""
-    digest = hashlib.new(algorithm)
     with path.open("rb") as file:
-        for block in iter(lambda: file.read(CHUNK), b""):
-            digest.update(block)
-    return digest.hexdigest()
+        return hashlib.file_digest(file, algorithm).hexdigest()
 
 
 def _check(path: Path, url: str, expected: str) -> None:

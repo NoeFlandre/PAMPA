@@ -85,7 +85,6 @@ def projected(lon: np.ndarray, lat: np.ndarray) -> list[np.ndarray]:
     Such a ring's longitudes jump by a full turn; it is made continuous past 180°, then copied a turn west.
     The map's frame crops what lies outside.
     """
-    lon, lat = np.asarray(lon, float), np.asarray(lat, float)
     if np.ptp(lon) <= HALF_TURN:
         return [np.column_stack(equal_earth(lon, lat))]
     lon = np.where(lon < 0, lon + 2 * HALF_TURN, lon)

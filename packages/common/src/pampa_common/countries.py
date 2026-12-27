@@ -83,8 +83,8 @@ def _nearest(borders: Borders, lon: np.ndarray, lat: np.ndarray) -> tuple[np.nda
 
 def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarray, np.ndarray]:
     """The country and continent of each point (None where there is none), as two object arrays."""
-    country = np.full(len(lat), None, dtype=object)
-    continent = np.full(len(lat), None, dtype=object)
+    country = np.full(len(lat), None)
+    continent = np.full(len(lat), None)
     known = np.flatnonzero(~(np.isnan(lat) | np.isnan(lon)))
     points = shapely.points(lon[known], lat[known])
     inside, polygon = holding(points, borders.tree)
