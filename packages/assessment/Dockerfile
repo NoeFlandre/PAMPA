@@ -1,6 +1,6 @@
 # Runtime image of the Grid'5000 jobs (scripts/g5k), pushed by CI (.github/workflows/image.yml) to
 # cr.hf.co/noeflandre/pampa-assessment, tagged with the commit it was built from: the package with
-# the gpu (vLLM), labelling and tracking extras. Model weights are not included: jobs download them at the
+# the gpu (vLLM) and labelling extras. Model weights are not included: jobs download them at the
 # revisions pinned in settings.py.
 #   docker build -t pampa-assessment -f packages/assessment/Dockerfile packages   # from the repository root
 FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
