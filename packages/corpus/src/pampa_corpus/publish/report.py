@@ -6,6 +6,7 @@ from dataclasses import replace
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
+from typing import TypedDict, cast
 
 import numpy as np
 import polars as pl
@@ -76,13 +77,22 @@ def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
 TRANSLATION_COLUMNS = ["source", "language", "translation", "translation_language", "translation_flags"]
 
 
+class TranslationSummary(TypedDict):
+    """``work/translation.json``: how many texts were translated, by which model, from which score on."""
+
+    distinct: int
+    model: str
+    revision: str
+    threshold: float
+
+
 def translation_context(out: Path, work: Path) -> card.Translation | None:
     """Stats of the English translations (``work/translation.json`` and the shards), if they were added."""
     summary = work / "translation.json"
     if not summary.is_file():
         return None
     rows = pl.scan_parquet(out / "data" / "*" / "*" / "*.parquet").select(TRANSLATION_COLUMNS)
-    meta = json.loads(summary.read_text(encoding="utf-8"))
+    meta = cast("TranslationSummary", json.loads(summary.read_text(encoding="utf-8")))
     languages, sentences = stats.redetected_languages(rows)
     return card.Translation(
         kinds=stats.translation_kinds(rows),

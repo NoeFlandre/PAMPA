@@ -3,11 +3,17 @@
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from pampa_corpus.label.config import MAX_RUNNING_REQUESTS
 from pampa_corpus.label.engine import ContextLengthExceededError
-from pampa_corpus.label.records import Generation, from_sglang, input_too_long_failure, rule_decided_no
+from pampa_corpus.label.records import (
+    Answer,
+    Generation,
+    from_sglang,
+    input_too_long_failure,
+    rule_decided_no,
+)
 from pampa_corpus.label.text import has_no_letters
 
 
@@ -23,7 +29,7 @@ class Item:
 class AsyncEngine(Protocol):
     """An engine that generates one answer from prompt token ids."""
 
-    async def generate(self, input_ids: list[int]) -> dict[str, Any]:
+    async def generate(self, input_ids: list[int]) -> Answer:
         """One answer from prompt token ids."""
         ...
 
