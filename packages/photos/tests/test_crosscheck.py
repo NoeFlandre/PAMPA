@@ -104,6 +104,7 @@ def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     tables = {
         "scores": keys.with_columns(score_landscape=0.5),
         "embeddings": keys.with_columns(vector=pl.lit(0.0)),
+        "polygons": keys.with_columns(polygon_id=pl.lit("way/1"), area_m2=pl.lit(1e4)),
         **{f"captions/{model}": _captions(stored, model) for model in layout.CAPTION_MODELS},
         **{
             f"caption_embeddings/{model}": keys.with_columns(vector=pl.lit(0.0))
@@ -169,6 +170,7 @@ def _with_folder(rows: pl.DataFrame) -> pl.DataFrame:
 
 INDEX = "index/part-00000.parquet"
 FLAGS = f"flags/flickr/{PACK}"
+POLYGONS = f"polygons/flickr/{PACK}"
 GEMMA = f"captions/{layout.GEMMA}/flickr/{PACK}"
 BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("every table keeps", INDEX, _first("license", None)),
@@ -191,6 +193,8 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
         GEMMA,
         lambda rows: rows.with_columns(finish_reason=pl.lit("stop"), n_new_tokens=257),
     ),
+    ("every photo in a Corpus polygon", POLYGONS, _first("photo_id", "gone")),
+    ("every photo in a Corpus polygon", POLYGONS, _first("shard", "elsewhere")),
     ("every flag is", FLAGS, _first("at_sea", value=True)),
     ("every flag is", FLAGS, _first("is_360", value=True)),
     ("every flag is", FLAGS, _first("sea_km", 0.01)),

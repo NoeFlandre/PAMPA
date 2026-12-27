@@ -14,10 +14,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 import pyarrow as pa
+import shapely
 from photos import parquet
 from PIL import Image
 
-from pampa_photos.curate import location
+from pampa_photos.curate import location, polygons
 from pampa_photos.embed import landscape_embeddings
 from pampa_photos.embed.images import DIM
 from pampa_photos.fetch import landscape, links, mapillary_fetch
@@ -132,6 +133,10 @@ def publish(hub: FakeHub, private: str) -> None:
     files = {f"data/{platform}/shard-00000.parquet": parquet(_older(platform)) for platform in EXTRA_SOURCES}
     hub.publish(REPO, {**files, landscape.SUBSET_FILE: parquet(_inaturalist().to_arrow())})
     hub.publish(private, {".gitattributes": b""})
+    square = shapely.to_wkb(shapely.box(1.9, 1.9, 2.1, 2.1))
+    shapes = pl.DataFrame({"polygon_id": ["way/1"], "area_m2": [1e6], "geometry": [square]})
+    path = "polygons/shapes/train-00000-of-00001.parquet"
+    hub.publish(polygons.CORPUS, {path: parquet(shapes.to_arrow())}, tags=(polygons.CORPUS_VERSION,))
     vectors = np.random.default_rng(0).normal(size=(len(INATURALIST), DIM)).astype(np.float32)
     upstream = pl.DataFrame({"photo_id": INATURALIST, "vector": pl.Series(vectors)})
     path = f"{landscape_embeddings.SOURCE_PREFIX}part-00000.parquet"

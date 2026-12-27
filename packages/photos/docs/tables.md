@@ -89,6 +89,18 @@ One row per photo. Files: `flags/*/*.parquet`.
 | `pile` | int32 | no | `flags`: distance to the coast in km (0 on land), photos of the platform on the same point | any |
 | `caption_similarity` | float32 | no | `flags`: cosine of the photo's two caption embeddings | any |
 
+## `polygons`
+
+One row per photo and Corpus polygon that holds its point, of at most 100 km². Files: `polygons/*/*.parquet`.
+
+| Column | Type | Can be empty | Meaning | Allowed values |
+|---|---|---|---|---|
+| `platform` | string | no | the photo on its platform; joins every config | `flickr`, `inaturalist`, `iwildcam`, `mapillary`, `snapshotusa`, `wikimedia`, `wildlife_insights`, `wildobs` |
+| `photo_id` | string | no | the photo on its platform; joins every config | any |
+| `polygon_id` | string | no | `polygons`: a polygon of [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) that the photo was taken in, for example `way/123`, and its area in m² | any |
+| `area_m2` | float64 | no | `polygons`: a polygon of [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) that the photo was taken in, for example `way/123`, and its area in m² | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
+
 ## `captions_gemma4`
 
 One row per photo, with the caption of Gemma 4 E4B. Files: `captions/gemma4/*/*.parquet`.

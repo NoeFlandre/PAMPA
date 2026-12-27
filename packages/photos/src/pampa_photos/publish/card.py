@@ -25,6 +25,7 @@ from pampa_common.skeleton import require
 from pampa_photos import attribution, hub, layout, packs, tables
 from pampa_photos.config import work_root
 from pampa_photos.curate import location
+from pampa_photos.curate.polygons import POLYGONS_DIR
 from pampa_photos.curate.shape import wrap_max
 from pampa_photos.embed.landscape_score import SCORE, load_thresholds
 from pampa_photos.layout import LANDSCAPE
@@ -43,7 +44,7 @@ CODE = f"[`packages/photos`]({CODE_URL})"  # the card's link to the code (``pamp
 HERO = layout.HERO
 # The figures kept in dataset/ and uploaded with the card: the hero and the caption-similarity figures.
 ASSETS = (HERO, layout.CAPTION_AGREEMENT_HISTOGRAM, layout.CAPTION_AGREEMENT_MAP)
-CARD_FOLDERS = ("index", FLAGS_DIR, "scores", "captions")  # what the card is built from
+CARD_FOLDERS = ("index", FLAGS_DIR, "scores", POLYGONS_DIR, "captions")  # what the card is built from
 # The card's frozen structure in dataset/ (headings in order, table columns). Only generated numbers change
 # between releases: a change of structure rewrites it in the same pull request
 # (`python -m pampa_common.skeleton write dataset/README.md dataset/card.skeleton`).
@@ -52,6 +53,7 @@ CITATION = "CITATION.cff"
 TOP_LICENSES = 8
 NO_SHAPE = pl.DataFrame(schema={"platform": pl.String, "edge_score": pl.Float64, "is_360": pl.Boolean})
 NO_SCORES = pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String, SCORE: pl.Float64})
+NO_LINKS = pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String, "polygon_id": pl.String})
 LANDSCAPE_RANKS = ("1st", "2nd", "3rd", "4th", "5th", "6th")
 CAPTION_COLUMNS = ["platform", "caption", "finish_reason", "n_new_tokens"]
 NO_LENGTHS = pl.DataFrame(
@@ -324,6 +326,14 @@ def location_table(flags: pl.DataFrame) -> str:
     return table(["flag", "photos", "share"], rows)
 
 
+def polygon_totals(links: pl.DataFrame) -> dict[str, str]:
+    """The photos taken in a Corpus polygon, and the polygons with a photo."""
+    return {
+        "polygon_photos": f"{links.select('platform', 'photo_id').n_unique():,}",
+        "polygons": f"{links['polygon_id'].n_unique():,}",
+    }
+
+
 def landscape_score_table(scores: pl.DataFrame, thresholds: Mapping[str, tuple[float, ...]]) -> str:
     """Per platform: its thresholds, and the photos at or above each one."""
     headers = ["platform", "thresholds", *(f"at or above the {r}" for r in LANDSCAPE_RANKS)]
@@ -443,6 +453,7 @@ class Sources:
     shape: pl.DataFrame = field(default_factory=NO_SHAPE.clone)  # the shape flags
     scores: pl.DataFrame = field(default_factory=NO_SCORES.clone)  # the landscape scores
     thresholds: Mapping[str, tuple[float, ...]] = field(default_factory=dict)  # of the scores, per platform
+    links: pl.DataFrame = field(default_factory=NO_LINKS.clone)  # the Corpus polygons of the photos
     captioned: Collection[str] = ()  # the shards with a Gemma caption
     lengths: pl.DataFrame = field(default_factory=NO_LENGTHS.clone)  # of the Gemma captions
     lfm_lengths: pl.DataFrame = field(default_factory=NO_LENGTHS.clone)
@@ -473,6 +484,7 @@ def render(sources: Sources, template: str, generated: date) -> str:
         **shape_totals(shape),
         shape_table=shape_table(shape),
         location_table=location_table(shape),
+        **polygon_totals(sources.links),
         landscape_scored=f"{sources.scores.height:,}",
         landscape_score_table=landscape_score_table(sources.scores, sources.thresholds),
         **caption_stats(index, set(sources.captioned)),
@@ -499,6 +511,11 @@ def read_index(paths: list[str]) -> pl.DataFrame:
 def read_shape(paths: list[str]) -> pl.DataFrame:
     """The shape flags of the paths, or none when there is no path."""
     return pl.concat(map(pl.read_parquet, paths), rechunk=False) if paths else NO_SHAPE
+
+
+def read_links(paths: list[str]) -> pl.DataFrame:
+    """The Corpus polygons of the photos (polygons/<source>/*.parquet), or none when there is no path."""
+    return pl.read_parquet(paths, columns=NO_LINKS.columns) if paths else NO_LINKS
 
 
 def read_scores(paths: list[str]) -> pl.DataFrame:
@@ -545,6 +562,7 @@ def write_card(root: Path, card_dir: Path) -> Path:
         read_index(_paths(root / "index", "*.parquet")),
         shape=read_shape(_paths(root / FLAGS_DIR, "*/*.parquet")),
         scores=read_scores(_paths(root / "scores", "*/*.parquet")),
+        links=read_links(_paths(root / POLYGONS_DIR, "*/*.parquet")),
         thresholds=load_thresholds(thresholds_file) if thresholds_file.exists() else {},
         captioned=captioned,
         lengths=read_lengths(_paths(gemma, "*/*.parquet")),
