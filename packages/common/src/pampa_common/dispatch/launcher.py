@@ -75,7 +75,7 @@ class Move:
 
 @dataclass(frozen=True)
 class Submission:
-    """One job to submit on a site, for its cluster or `prepare` (`role`) and maybe one work item (`key`)."""
+    """One job to submit on a site, for its cluster (`role`) and maybe one work item (`key`)."""
 
     site: str
     role: str

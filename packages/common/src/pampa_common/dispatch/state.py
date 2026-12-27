@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class Tracked:
-    """One of the launcher's jobs, as last seen. `role` is its cluster, or `prepare`."""
+    """One of the launcher's jobs, as last seen. `role` is its cluster."""
 
     id: int
     site: str

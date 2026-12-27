@@ -1,9 +1,8 @@
 """OAR, the batch scheduler of Grid'5000: the jobs `oarstat` shows and the lines `oarsub` takes.
 
-A launcher's jobs are named `<launcher>.<role>`: the cluster of a worker, `prepare` for the job that prepares
-a site, `launcher` for the launcher itself. The name alone tells whose job it is, so launchers can share a
-site and a launcher that lost its state finds its jobs again. Standard library only: the nodes run it with
-their own Python.
+A launcher's jobs are named `<launcher>.<role>`: the cluster of a worker, `launcher` for the launcher
+itself. The name alone tells whose job it is, so launchers can share a site and a launcher that lost its state
+finds its jobs again. Standard library only: the nodes run it with their own Python.
 """
 
 from __future__ import annotations
@@ -16,7 +15,6 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from datetime import timedelta
 
-PREPARE = "prepare"
 LAUNCHER = "launcher"
 OAR_ID = re.compile(r"OAR_JOB_ID=(\d+)")
 WAITING_STATES = frozenset({"Waiting", "Hold", "toLaunch", "toAckReservation"})
@@ -44,7 +42,7 @@ class Job:
         return self.name.endswith(f".{LAUNCHER}")
 
     def role(self, launcher: str) -> str | None:
-        """What the job does for `launcher` (a cluster, `prepare` or `launcher`), None for another's job."""
+        """What the job does for `launcher` (a cluster or `launcher`), None for another's job."""
         name, _, role = self.name.rpartition(".")
         return role if name == launcher else None
 

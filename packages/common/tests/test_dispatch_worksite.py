@@ -32,7 +32,6 @@ def test_an_empty_site_has_an_empty_snapshot(site):
         "outbox": [],
         "stats": {},
         "crashes": {},
-        "ready": None,
     }
 
 
@@ -162,12 +161,6 @@ def test_partial_outbox_files_are_not_listed(site):
     site.outbox_file(A).parent.mkdir(parents=True)
     (site.outbox_file(A).parent / ".shard-00001.parquet.7.part").write_text("x")
     assert site.snapshot()["outbox"] == []
-
-
-def test_ready_is_the_fingerprint_of_the_prepared_environment(site):
-    site.root.mkdir(parents=True)
-    (site.root / "READY").write_text("abc\n")
-    assert site.snapshot()["ready"] == "abc"
 
 
 def test_a_stats_file_that_is_not_a_number_counts_zero(site):
