@@ -12,6 +12,7 @@ from pampa_assessment.folder_readme import folder_readme
 from pampa_assessment.knn import CARD_K
 from pampa_assessment.layout import FOLDERS
 from pampa_assessment.scoring import Summary
+from support import gap_table, score_frame
 
 SUMMARY = Summary(
     sentences=100_000,
@@ -23,40 +24,22 @@ SUMMARY = Summary(
 )
 
 
-def scores(**values: float) -> dict[str, float]:
-    """Return a score row with an interval of 0.01 around each value."""
-    row: dict[str, float] = {}
-    for name, value in values.items():
-        row |= {name: value, f"{name}_low": value - 0.01, f"{name}_high": value + 0.01}
-    return row
-
-
-LOCATION = pl.DataFrame(
-    [
-        {"level": 1, "metric": "micro_f1", "location": 0.314, "gap": 0.050},
-        {"level": 1, "metric": "macro_f1", "location": 0.185, "gap": 0.001},
-    ]
-)
+LOCATION = gap_table((0.364, 0.314), (0.186, 0.185))
+MODEL = {"micro_f1": 0.333, "macro_f1": 0.204, "baseline_micro_f1": 0.282, "baseline_macro_f1": 0.038}
 
 
 def pool(**changes: object) -> Variant:
     """Return a EUNIS sentence pool with its held-out, neighbour and location scores."""
-    model = scores(micro_f1=0.333, macro_f1=0.204, baseline_micro_f1=0.282, baseline_macro_f1=0.038)
-    held_out = pl.DataFrame([{"sentences": 18_530, "level": 1, "baseline": "URBAN", **model}])
-    knn = pl.DataFrame([{"k": CARD_K, "level": 1, **scores(micro_f1=0.364, macro_f1=0.186)}])
-    balanced = pl.DataFrame(
-        [{"level": 1, "sentences": 97_060, **scores(micro_f1=0.360, baseline_micro_f1=0.347)}]
-    )
     base = Variant(
         landuse="yes",
-        metrics=pl.DataFrame([{"prefix": 100_000, "level": 1, **model}]),
+        metrics=score_frame(prefix=100_000, **MODEL),
         summary=SUMMARY,
         pool=2_228_299,
-        knn=KnnResults(knn, pl.DataFrame()),
+        knn=KnnResults(score_frame(k=CARD_K, micro_f1=0.364, macro_f1=0.186), pl.DataFrame()),
         labelling_round="gemma4-e4b-p2fb4856",
-        held_out=held_out,
+        held_out=score_frame(sentences=18_530, **MODEL),
         location=LOCATION,
-        balanced=balanced,
+        balanced=score_frame(sentences=97_060, micro_f1=0.360, baseline_micro_f1=0.347),
     )
     return replace(base, **changes)
 

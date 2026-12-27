@@ -13,13 +13,13 @@ from pampa_assessment.comparison.headline import (
     text_takeaways,
 )
 from pampa_assessment.legend import Legend
-from support import gap_table, make_variant
+from support import gap_table, make_variant, score_frame
 
 
 def paired(legend: Legend, micro_f1: float, **fields: str) -> Variant:
     """Return a pool whose scores against its paired group have this micro F1."""
     pool = make_variant(legend, fields.pop("landuse", "yes"), 10)
-    return replace(pool, balanced=pl.DataFrame({"micro_f1": [micro_f1]}), **fields)
+    return replace(pool, balanced=score_frame(micro_f1=micro_f1), **fields)
 
 
 def test_text_takeaways_give_one_bullet_per_finding(legend: Legend) -> None:
@@ -61,7 +61,7 @@ def test_the_best_pools_leave_out_the_matched_control_pools(legend: Legend) -> N
 
 
 def test_the_sizes_are_those_of_the_texts_scored(legend: Legend) -> None:
-    counts = [pl.DataFrame({"level": [1], "sentences": [texts]}) for texts in (1_700, 1_900)]
+    counts = [score_frame(sentences=texts) for texts in (1_700, 1_900)]
     small, large = (
         replace(make_variant(legend, "yes", 10), task=task, held_out=count, balanced=count)
         for task, count in zip(("eunis", "worldcover"), counts, strict=True)
