@@ -96,3 +96,15 @@ def test_fetch_takes_the_published_answers_back_to_be_scored_again(results, root
     run("finalize", "--root", root)
     scored = pl.read_parquet(root / "final" / LLM_METRICS)
     assert scored.equals(published.select(scored.columns))  # the published table also names its inputs
+
+
+def test_a_run_like_the_published_one_passes_the_check(results, root, run):
+    said = run("answers-check", "--root", root, "--pool", POOL)
+    assert said.count("PASS") == 2
+    assert "NOTE: answers with the published words: 1.0000" in said
+
+
+def test_a_shorter_sample_has_the_first_texts_of_the_published_one(results, root, tmp_path, run):
+    run("knn-root", "--root", tmp_path / "short", "--pool", POOL, "--limit", 5)
+    whole = pl.read_parquet(root / "order.parquet")
+    assert pl.read_parquet(tmp_path / "short" / "order.parquet")["id"].to_list() == whole["id"].to_list()[:5]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import subprocess
 import time
 from datetime import UTC, datetime
@@ -11,18 +12,23 @@ from typing import Annotated
 
 import polars as pl
 import typer
+from pampa_common.hub import Hub
 from pampa_common.log import say
+from pampa_common.marks import settle
 
 from pampa_assessment import settings
+from pampa_assessment.agreement import answer_marks
 from pampa_assessment.cli.files import write_atomic
-from pampa_assessment.cli.options import Folder, Root, Workers
+from pampa_assessment.cli.options import Folder, Pool, Root, Workers
 from pampa_assessment.cli.runs import finish
 from pampa_assessment.control import Setup, cycle
 from pampa_assessment.controller import dump_memory, load_memory
 from pampa_assessment.engine import max_num_seqs
 from pampa_assessment.g5k import CommandError, Grid, home_relative
+from pampa_assessment.layout import LLM_PREDICTIONS
 from pampa_assessment.legend import load_legend
 from pampa_assessment.pipeline import RunConfig
+from pampa_assessment.publish import result_files
 from pampa_assessment.record import RunRecord
 from pampa_assessment.worker import Limits, WorkerJob, claim_count, work
 
@@ -100,8 +106,9 @@ def _control(
         bool, typer.Option(help="Publish when every item is in, else only score (COLLECTED)")
     ] = True,
 ) -> None:
+    sentences = pl.scan_parquet(root / "order.parquet").select(pl.len()).collect().item()
     setup = Setup(
-        items=settings.LIMIT // settings.ITEM_SIZE,
+        items=math.ceil(sentences / settings.ITEM_SIZE),
         item_size=settings.ITEM_SIZE,
         results=root / "results",
         clusters=settings.CLUSTERS,
@@ -119,3 +126,11 @@ def _control(
             finish(root, publish=publish)
             return
         time.sleep(CYCLE_SECONDS)
+
+
+@app.command("answers-check", help="Compare a run's answers with a pool's published ones (exit 1 on a miss)")
+def _answers_check(root: Root, pool: Pool) -> None:
+    path = f"{pool}/{LLM_PREDICTIONS}"
+    published = pl.scan_parquet(Hub().snapshot(settings.RESULTS_DATASET, [path]) / path)
+    sample = pl.read_parquet(root / "order.parquet", columns=["id"])
+    settle(answer_marks(sample, pl.read_parquet(result_files(root / "results")), published))

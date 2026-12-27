@@ -9,6 +9,7 @@ import typer
 from pampa_common.cli import one_of
 
 from pampa_assessment import settings
+from pampa_assessment.root_card import ROOT_POOLS
 
 
 def choice(choices: tuple[str, ...], *flags: str, help_text: str | None = None) -> typer.models.OptionInfo:
@@ -24,6 +25,9 @@ TASKS = ("eunis", "worldcover")
 
 
 Root = Annotated[Path, typer.Option(help="The run root")]
+
+
+Pool = Annotated[str, choice(ROOT_POOLS, "--pool", help_text="The run's published pool folder")]
 
 
 Folder = Annotated[Path, typer.Option()]
