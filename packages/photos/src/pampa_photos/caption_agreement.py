@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 import polars as pl
@@ -27,6 +27,7 @@ from matplotlib.ticker import FuncFormatter
 from pampa_common import worldmap
 from pampa_common.files import save_text
 from pampa_common.log import say
+from pampa_common.rows import rows
 
 from pampa_photos import caption_similarity, hub, layout, maps
 from pampa_photos.caption_similarity import KEYS, cosine, joined
@@ -92,18 +93,45 @@ def by_platform(scores: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def summary(scores: pl.DataFrame) -> dict[str, Any]:
+class PlatformAgreement(TypedDict):
+    """One row of `by_platform`."""
+
+    platform: str
+    photos: int
+    mean: float
+    median: float
+    p05: float
+    random_pair_mean: float
+
+
+class Agreement(TypedDict):
+    """The caption agreement that the card shows."""
+
+    photos: int
+    mean: float
+    random_mean: float
+    platforms: list[PlatformAgreement]
+
+
+class DatedAgreement(Agreement):
+    """What dataset/caption_agreement.json holds: also the version of the dataset, and the day."""
+
+    revision: str
+    measured: str
+
+
+def summary(scores: pl.DataFrame) -> Agreement:
     """What the card shows, as plain JSON values."""
     return {
         "photos": scores.height,
         "mean": _value(scores, pl.col("caption_similarity").mean()),
         "random_mean": _value(scores, pl.col("random_pair").mean()),
-        "platforms": by_platform(scores).to_dicts(),
+        "platforms": rows(by_platform(scores), PlatformAgreement),
     }
 
 
-def write_summary(data: dict[str, Any], path: Path) -> Path:
-    """Write `summary` to `path` as indented JSON."""
+def write_summary(data: DatedAgreement, path: Path) -> Path:
+    """Write `data` to `path` as indented JSON."""
     path.parent.mkdir(parents=True, exist_ok=True)
     save_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return path
@@ -191,7 +219,7 @@ def main() -> None:
     scores = measure(caption_similarity.download(work, revision))
     local = hub.download_folders(["index"], work / "caption-agreement-hub", revision)
     points = pl.scan_parquet(local / "index" / "*.parquet").select(*KEYS, "lat", "lon").collect()
-    data = {
+    data: DatedAgreement = {
         "revision": revision,
         "measured": datetime.now(UTC).date().isoformat(),
         **summary(scores),

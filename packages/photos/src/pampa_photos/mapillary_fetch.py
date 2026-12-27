@@ -22,7 +22,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import polars as pl
 import pyarrow as pa
@@ -30,6 +30,7 @@ import pyarrow.parquet as pq
 from pampa_common import countries, retry
 from pampa_common.log import say
 from pampa_common.retry import Pacer
+from pampa_common.rows import rows as typed_rows
 
 from pampa_photos import hub, links
 from pampa_photos.config import work_root
@@ -38,6 +39,8 @@ from pampa_photos.schema import SCHEMA
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from pampa_photos.schema import PhotoRow
 
 SOURCE = "mapillary"
 MLY_PREFIX = "mapillary://"
@@ -66,6 +69,26 @@ RETRY_CODES = frozenset({429, 500, 502, 503, 504})
 # No answer, or one cut short
 NO_ANSWER = (urllib.error.URLError, TimeoutError, ConnectionError, HTTPException)
 REFUSED = frozenset({403, 404, 410})
+
+
+class Source(TypedDict):
+    """One photo to fetch: its id, and what the source table says of it."""
+
+    photo_id: str
+    Platform: str
+    Image_URL: str
+    Latitude: float | None
+    Longitude: float | None
+    Captured_At: str | None
+    License: str | None
+
+
+class Answer(TypedDict):
+    """How the fetch of a photo ended: its bytes and their address when it worked."""
+
+    status: str
+    data: bytes | None
+    fetch_url: str | None
 
 
 def candidates(table: pa.Table) -> pl.DataFrame:
@@ -129,7 +152,7 @@ def _call[T](function: Callable[..., T], *args: object, sleep: Callable[[float],
 
 def fetch_photo(
     token: str, photo_id: str, pacer: Pacer, *, sleep: Callable[[float], None] | None = None
-) -> dict[str, Any] | None:
+) -> Answer | None:
     """The result of one photo: status ok with its bytes, or a refusal for good. None: failed for now.
 
     `sleep` is the wait between retries, a real wait by default.
@@ -148,7 +171,7 @@ def fetch_photo(
         return None
 
 
-def row_of(source: dict[str, Any], photo_id: str, result: dict[str, Any]) -> dict[str, Any]:
+def row_of(source: Source, photo_id: str, result: Answer) -> PhotoRow:
     """One row of a shard in the dataset schema, from the source row and the fetch result."""
     data = result["data"]
     return {
@@ -183,12 +206,12 @@ def run(
     work: Path,
     table: pa.Table,
     borders: countries.Borders | None = None,
-) -> dict[str, Any]:
+) -> dict[str, int]:
     """Fetch the chosen photos and store them as shards, each placed by `countries`. Returns the counts."""
     stored, _ = hub.stored_photos(api, fs, SOURCE)
     stored_ids = {photo_id for platform, photo_id in stored if platform == SOURCE}
     chosen = choose(candidates(table), stored_ids, limit)
-    sources = chosen.select("photo_id", *SOURCE_COLUMNS).to_dicts()
+    sources = typed_rows(chosen, Source)
     pacer = Pacer(REQUESTS_PER_SECOND)
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         results = list(pool.map(lambda s: fetch_photo(token, s["photo_id"], pacer), sources))
@@ -199,12 +222,12 @@ def run(
         if result is not None
     ]
     placed = countries.place(pl.DataFrame(pa.Table.from_pylist(rows, schema=SCHEMA)), borders)
-    rows = placed.to_arrow().cast(SCHEMA).to_pylist()
-    _store(api, work, rows)
-    return _counts(sources, rows)
+    stored_rows = cast("list[PhotoRow]", placed.to_arrow().cast(SCHEMA).to_pylist())
+    _store(api, work, stored_rows)
+    return _counts(sources, stored_rows)
 
 
-def _store(api: HubApi, work: Path, rows: list[dict[str, Any]]) -> None:
+def _store(api: HubApi, work: Path, rows: list[PhotoRow]) -> None:
     """Write the rows as new shards of PHOTOS_PER_SHARD photos and commit them."""
     number = hub.next_shard_number(hub.list_shards(api, SOURCE))
     buffer = CommitBuffer(api, f"{SOURCE} photos, capped fetch", limit=hub.COMMIT_BYTES)
@@ -216,7 +239,7 @@ def _store(api: HubApi, work: Path, rows: list[dict[str, Any]]) -> None:
     buffer.flush()
 
 
-def _counts(sources: list[dict[str, Any]], rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _counts(sources: list[Source], rows: list[PhotoRow]) -> dict[str, int]:
     """The counts of a run: photos chosen, stored ok, refused for good, left for later, and shards written."""
     statuses = [r["status"] for r in rows]
     return {
