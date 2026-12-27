@@ -1,7 +1,7 @@
 """What one generation records: the row a labelling run writes for each distinct text."""
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TypedDict
 
 MAX_RECORDED_TOKEN_COUNT = 2_147_483_647
 # finish_reason of a row decided by rule instead of by the model (a letterless text).
@@ -25,6 +25,24 @@ class Generation:
     latency_s: float | None
 
 
+class AnswerMeta(TypedDict, total=False):
+    """What SGLang says of one answer. The last three only come with speculative decoding."""
+
+    finish_reason: object
+    completion_tokens: int | None
+    e2e_latency: float | None
+    spec_verify_ct: int | None
+    spec_num_correct_drafts: int | None
+    spec_num_proposed_drafts: int | None
+
+
+class Answer(TypedDict, total=False):
+    """One completion, as SGLang returns it."""
+
+    text: str
+    meta_info: AnswerMeta
+
+
 def _finish_kind(finish: object) -> str:
     """The finish type of SGLang's ``finish_reason``: a dict with ``type``, or a plain string."""
     if isinstance(finish, dict):
@@ -32,7 +50,7 @@ def _finish_kind(finish: object) -> str:
     return str(finish) if finish else "unknown"
 
 
-def from_sglang(text_sha256: str, output: dict[str, Any], prompt_tokens: int) -> Generation:
+def from_sglang(text_sha256: str, output: Answer, prompt_tokens: int) -> Generation:
     """Read one SGLang completion dict (``text`` + ``meta_info``)."""
     meta = output.get("meta_info", {})
     kind = _finish_kind(meta.get("finish_reason"))

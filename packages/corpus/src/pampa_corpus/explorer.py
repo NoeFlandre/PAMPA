@@ -34,7 +34,7 @@ import tempfile
 from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 import numpy as np
 import polars as pl
@@ -461,9 +461,25 @@ def _save_array(path: Path, array: np.ndarray) -> None:
         np.save(file, array)
 
 
+class Manifest(TypedDict):
+    """``manifest.json``: what the explorer's data was built from, and the model its queries need."""
+
+    revision: str
+    resolution: int
+    sentences: int
+    vectors: int
+    places: int
+    resolutions: list[int]
+    areas: dict[str, str]
+    factory: str
+    model: str
+    prompt: str
+    max_tokens: int
+
+
 def build(
     release: Path, out: Path, revision: Revision, target: int = SAMPLE, factory: str = FACTORY
-) -> dict[str, Any]:
+) -> Manifest:
     """Every file of the explorer's data into ``out``, from the release downloaded in ``release``.
 
     What does not fit in memory is in a folder of ``release``, deleted at the end.
@@ -474,7 +490,7 @@ def build(
 
 def _build(
     release: Path, scratch: Path, out: Path, revision: Revision, *, target: int, factory: str
-) -> dict[str, Any]:
+) -> Manifest:
     """``build``, with its folder of temporary files."""
     import faiss
 
@@ -508,7 +524,7 @@ def _build(
     _save_array(out / "breakdown.npy", means.reduced)
     save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet)
     _save_array(out / "places.npy", np.concatenate(alikes))
-    manifest = {
+    manifest: Manifest = {
         "revision": revision,
         "resolution": RESOLUTION,
         "sentences": sentences.height,
@@ -559,7 +575,7 @@ def publish_data(data: Path) -> str:
     Data that breaks its contracts (``contracts.enforce``) raises before anything is sent. It goes as a
     pull request for the dataset's owner to merge, whose URL is returned.
     """
-    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+    manifest = cast("Manifest", json.loads((data / "manifest.json").read_text(encoding="utf-8")))
     card = DATA_CARD.format(
         revision=manifest["revision"][:7],
         resolution=manifest["resolution"],
