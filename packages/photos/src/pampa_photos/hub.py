@@ -180,7 +180,7 @@ class CommitBuffer:
         self._staged, self._size = [], 0
 
 
-def _entries(api: HubApi, prefix: str, repo: str) -> list[Any]:
+def _entries(api: HubApi, prefix: str, repo: str, revision: Revision | None = None) -> list[Any]:
     """The entries under the folder of `prefix` whose path starts with it (none if the folder is missing).
 
     Only that folder is listed: a listing of the whole repo costs one Hub API request per page of entries,
@@ -188,15 +188,17 @@ def _entries(api: HubApi, prefix: str, repo: str) -> list[Any]:
     """
     folder = prefix.rsplit("/", 1)[0] if "/" in prefix else None
     try:
-        entries = api.list_repo_tree(repo, path_in_repo=folder, recursive=True, repo_type="dataset")
+        entries = api.list_repo_tree(
+            repo, path_in_repo=folder, recursive=True, repo_type="dataset", revision=revision
+        )
         return [e for e in entries if e.path.startswith(prefix)]
     except EntryNotFoundError:
         return []
 
 
-def list_files(api: HubApi, prefix: str, repo: str = REPO) -> list[str]:
-    """Parquet files of the dataset repo (or of `repo`) under `prefix`."""
-    return sorted(e.path for e in _entries(api, prefix, repo) if e.path.endswith(".parquet"))
+def list_files(api: HubApi, prefix: str, repo: str = REPO, revision: Revision | None = None) -> list[str]:
+    """Parquet files of the dataset repo (or of `repo`) under `prefix`, at `revision` if given."""
+    return sorted(e.path for e in _entries(api, prefix, repo, revision) if e.path.endswith(".parquet"))
 
 
 def list_shards(api: HubApi, source: str | None = None) -> list[str]:
