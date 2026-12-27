@@ -167,7 +167,7 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 # Grid'5000 jobs: progress goes to the job's output.
 "src/pampa_corpus/{translate/jobs,workqueue}.py" = ["T201"]
 # Optional extras (figures, sacrebleu, GPU libraries, FAISS) are imported where they are used, so the base install runs.
-"src/pampa_corpus/{embedding,explorer,geofabrik,leftovers,label/engine,label/tokenizer,publish/report,publish/themes,translate/models,translate/worker,translation_benchmark/card,translation_benchmark/generate,translation_benchmark/jobs,translation_benchmark/score}.py" = ["PLC0415"]
+"src/pampa_corpus/{embedding,explorer,geofabrik,label/engine,label/tokenizer,publish/report,publish/themes,translate/models,translate/worker,translation_benchmark/card,translation_benchmark/generate,translation_benchmark/jobs,translation_benchmark/score}.py" = ["PLC0415"]
 # Wrappers of untyped GPU libraries (transformers, CTranslate2, fastText): their objects are Any.
 "src/pampa_corpus/label/tokenizer.py" = ["ANN401"]
 "src/pampa_corpus/translate/models.py" = ["ANN401"]
@@ -272,7 +272,7 @@ layers = [
     "pampa_corpus.rebuild",
     "pampa_corpus.extract",
     "pampa_corpus.embedding | pampa_corpus.explorer | pampa_corpus.geofabrik | pampa_corpus.pca",
-    "pampa_corpus.next_release | pampa_corpus.leftovers",
+    "pampa_corpus.next_release",
     "pampa_corpus.publish",
     "pampa_corpus.label | pampa_corpus.translate",
     "pampa_corpus.workqueue",
@@ -350,8 +350,8 @@ datasets = ["pampa_corpus.tables"]
 ]
 "the manifest of an extract" = ["counts", "emitted_features"]
 "the STAC collection" = ["bbox", "extent", "spatial"]
-"the rows without a label, up to v3.1" = ["failure_reason", "status"]
-"the rounds of the repair" = ["gemma4-reread", "truncated"]
+"the rows without a label, up to v3.1" = ["status"]
+"the rounds of the repair" = ["truncated"]
 "the checks of a translation" = [
     "empty", "length_ratio_outlier", "repetition_loop", "untranslated_copy", "wrong_language",
 ]

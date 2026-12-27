@@ -54,7 +54,7 @@ requests that change the rebuild. `make rebuild-check` runs it by hand, in about
   on each. A new shared file needs a link in each Space.
 * **Commands** (`tests/commands/`): the commands run from start to finish on a tiny
   Corpus, with a fake Hugging Face on disk (`common/shared/rehearsal/in_process.py`) and stand-ins for the model
-  libraries: translate, embed, label, repair, benchmark, maps, card and explorer. A command that can be long must
+  libraries: translate, embed, label, benchmark, maps, card and explorer. A command that can be long must
   [say where it is](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#saying-where-a-long-step-is).
 * **Smoke test** (`space/tests/test_smoke.py`): the Space serves the page on a local port and answers a click on
   a map cell.
