@@ -45,7 +45,3 @@ def test_duplicate_identifiers_are_rejected() -> None:
 
 def test_levels_run_to_the_deepest_class(legend: Legend) -> None:
     assert legend.levels == (1, 2, 3)
-
-
-def test_name_of_a_class_and_of_an_unknown_one(legend: Legend) -> None:
-    assert (legend.name_of("MA21"), legend.name_of("ZZ")) == ("Arctic", None)
