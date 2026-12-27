@@ -38,14 +38,20 @@ The documentation names only what exists. `make commands` in a package writes it
 option, a file or a `make` target that does not exist. When a page tells the history of a removed name, list it in the
 page: `<!-- allowed names: old-name, old_file.py -->`.
 
+A column's name is plain text, so `make columns` at the root checks that each one the code reads exists. Describe a
+new column of a published table in the package's `tables.py`. List one of another table under `[tool.columns.others]`
+in its `pyproject.toml`, when a file other than the one that makes it reads it.
+
+The JavaScript (the figures, the card drawings and the explorers' maps) has one configuration at the root, for the
+formatter and linter [Biome](https://biomejs.dev) and for TypeScript. It stays plain JavaScript: the types are in
+comments, such as `/** @type {(n: number) => string} */` before a function. `make javascript` checks it and
+`npm run fix` formats it. Both need Node 22. When a map uses something new of its libraries, describe it in
+`packages/common/tools/explorer-types/page.d.ts`.
+
 Code reaches the Hugging Face Hub only through `pampa_common.hub`, whose writes all go to a pull request.
 `.github/scripts/one-door.sh` checks it, and `one-door.txt` beside it lists the exceptions.
 
-There is one exception to the shared `packages/common`. The two caption environments of Photos (`packages/photos/scripts/g5k/*-env`) use a fixed
-commit of `packages/common`. When a caption worker needs something new from common, `make pinned-common` fails until
-that commit moves. Merge the change to common first, then move the commit in the pull request that uses it.
-
-Each package, Space and job environment has its own `uv.lock`, and they all give a library in the same version, so the
+Each package and Space has its own `uv.lock`, and they all give a library in the same version, so the
 shared code runs with the versions it was tested with. `make workflows` fails when two locks differ. To move a library,
 run `uv lock --upgrade-package <name>==<version>` in every folder that has it. When an engine of the GPU jobs refuses
 the common version, list the exception and its reason in `.github/scripts/library-versions.txt`. The check compares the
@@ -56,6 +62,11 @@ every night, and on pull requests that change a lock. Update the library it name
 `uv lock --upgrade-package <name>`. If that is not possible, list the flaw under `[tool.uv.audit]` in the package's
 `pyproject.toml` with the reason.
 
+The explorers load their map libraries by link, so no lock file lists them. `make audit` reads their versions from
+`inputs.csv` and asks the same public list. To update one, change its address and its hash in
+`packages/common/shared/explorer_base/page.py` and in `inputs.csv`. The check does not see a library that is bundled
+inside another one.
+
 Every week, the Readers workflow opens the links and runs the code examples of the website, the READMEs and the
 dataset cards. When it fails, its summary names the broken link or example and its page. To run it by hand, use
 `make links` or `make examples` at the root. Sites that refuse robots are listed as not checked.
@@ -64,6 +75,16 @@ Every week, the Rebuild workflow makes one small country of the Corpus again fro
 it with the published rows. It also runs on pull requests that change the rebuild. When it fails, its summary names a
 few of the polygons and sentences that differ, and the columns. To run it by hand, use `make rebuild-check` in
 `packages/corpus` (it needs `osmium-tool`).
+
+Every day, the Live workflow visits both live explorers and the website in a real browser: it clicks the map of each
+explorer and searches once. A page that still fails after 35 minutes gets an issue, which closes by itself once a visit
+works. To make the same visit by hand, use `make live` at the root.
+
+Every week, the Limits workflow runs the heaviest steps that need no GPU on large made-up data. It fails when a step
+needs more memory or time than its limit, which small tests cannot show. The steps, the size of their data and their
+limits are in `tests/limits/steps.py` of each package. Run `make limits` in the package after a change to one of these
+steps, with about 40 GB free on the disk. When a new limit is right, change it in the same pull request and say why. To
+measure any other command, use `python -m pampa_common.watch -- <command>`.
 
 The Audit workflow also scans the system packages of the container images that the jobs run in. It fails on a serious
 flaw that has a fix. To install the fix, move `APT_DAY` to a later day in the `Dockerfile` of the image it names:
@@ -84,7 +105,8 @@ online and unchanged. To run it by hand, use `make inputs` at the root.
    coverage skips is listed with its reasons in `.github/scripts/not-covered.txt`, which a check compares with it.
 4. Document every public module, class and function with a docstring.
 5. Every bug gets a permanent test: first a test that fails because of the bug, then the fix. The test
-   stays, so the bug cannot come back.
+   stays, so the bug cannot come back. When a type or a lint rule would have refused the code, add it too: it
+   also stops the next bug of the same kind ([.github/rules](.github/rules/README.md)).
 6. Record a decision that shapes the code as a short record in the package's `docs/adr/`, and a known
    weakness, with its cause and cleanup, in its `docs/tech-debt.md`.
 7. Run `make check`, then open a pull request against `main`. Fill in the template.

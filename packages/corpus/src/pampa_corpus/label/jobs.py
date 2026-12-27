@@ -12,10 +12,12 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import polars as pl
 from pampa_common.digest import sha256_text
+from pampa_common.files import save
+from pampa_common.rows import rows
 
 from pampa_corpus import hub
 from pampa_corpus.bucket import Bucket
@@ -64,7 +66,24 @@ def work(bucket: Bucket, scratch: Path, engine: worker.AsyncEngine) -> None:
     _put(bucket, scratch, _results(generations), RESULTS)
 
 
-def report(bucket: Bucket, scratch: Path) -> dict[str, Any]:
+class Mismatch(TypedDict):
+    """A sampled row whose decision is not its existing label."""
+
+    id: str
+    decision: str | None
+    landuse: bool | None
+
+
+class Report(TypedDict):
+    """The agreement of a sample's decisions with the existing labels."""
+
+    rows: int
+    matches: int
+    failed: int
+    mismatches: list[Mismatch]
+
+
+def report(bucket: Bucket, scratch: Path) -> Report:
     """Agreement of each sampled row's decision with its existing ``landuse`` label."""
     sample = _get(bucket, scratch, SAMPLE)
     results = _get(bucket, scratch, RESULTS).select("text_sha256", "decision")
@@ -75,7 +94,7 @@ def report(bucket: Bucket, scratch: Path) -> dict[str, Any]:
         "rows": joined.height,
         "matches": joined.filter(agrees).height,
         "failed": joined.filter(pl.col("decision") == "failed").height,
-        "mismatches": joined.filter(~agrees).select("id", "decision", "landuse").to_dicts(),
+        "mismatches": rows(joined.filter(~agrees).select("id", "decision", "landuse"), Mismatch),
     }
 
 
@@ -150,7 +169,7 @@ def _results(generations: list[Generation]) -> pl.DataFrame:
 def _put(bucket: Bucket, scratch: Path, frame: pl.DataFrame, path: str) -> None:
     local = scratch / path
     local.parent.mkdir(parents=True, exist_ok=True)
-    frame.write_parquet(local)
+    save(local, frame.write_parquet)
     bucket.put([(local, path)])
 
 

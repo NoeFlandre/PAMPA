@@ -25,6 +25,8 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 
+from pampa_common.files import save_text
+
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 _CODE = re.compile(r"^```.*?^```[^\n]*$", re.MULTILINE | re.DOTALL)
 _HEADING = re.compile(r"^#{1,6} \S")
@@ -124,7 +126,7 @@ def main(argv: list[str]) -> int:
         return _report(missing_legends(card), f"every table and figure of {card_path} has a legend")
     snapshot = Path(*snapshot_path)
     if command == "write":
-        snapshot.write_text(skeleton(card), encoding="utf-8")
+        save_text(snapshot, skeleton(card))
         return 0
     found = changes(card, snapshot.read_text(encoding="utf-8"))
     return _report(found, f"{card_path} keeps the structure of {snapshot}")

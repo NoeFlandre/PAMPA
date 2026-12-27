@@ -17,8 +17,6 @@ updates:
       - /packages/corpus/space
       - /packages/photos
       - /packages/photos/space
-      - /packages/photos/scripts/g5k/caption-env
-      - /packages/photos/scripts/g5k/lfm-env
     schedule:
       interval: weekly
     cooldown:
@@ -35,8 +33,10 @@ updates:
       - dependency-name: cuda-tile
       - dependency-name: flash-attn-4
       - dependency-name: transformers
+      - dependency-name: tokenizers
       - dependency-name: torch
       - dependency-name: numpy
+      - dependency-name: pillow
       - dependency-name: huggingface-hub
       # The language detection of the Corpus, at the version of its published labels.
       - dependency-name: fasttext-turbo
@@ -46,14 +46,17 @@ updates:
       # The build tool is in no lock, and one new version of it stops the updates of the whole folder.
       - dependency-name: uv-build
   - package-ecosystem: npm
-    directories: [/figures, /packages/common/tools/hero]
+    directories: [/, /figures, /packages/common/tools/hero]
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
     groups:
-      drawings:
+      javascript:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "@types/node"  # the major version is that of the Node that runs the scripts
+        update-types: ["version-update:semver-major"]
   # The starting images of the job images, locked by digest. Monthly: each update rebuilds several GB of layers.
   - package-ecosystem: docker
     directories: [/packages/assessment, /packages/corpus, /packages/photos]

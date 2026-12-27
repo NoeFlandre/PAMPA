@@ -15,8 +15,7 @@ Exit status:
 - 0: the step finished.
 - 1: the step failed, or `verify` found a problem.
 - 2: a usage error: an unknown command or option, or a bad value.
-- 3: `dispatch` spent its time budget; the next dispatcher job takes over.
-- 4: `dispatch` found an older dispatcher running and stepped aside.
+- 3: `dispatch` spent its time budget, and the next launcher job takes over.
 """
 
 from __future__ import annotations
@@ -26,6 +25,7 @@ from typing import Annotated, cast
 
 import typer
 from pampa_common.cli import one_of
+from pampa_common.dispatch.guard import ends_at_once
 
 from pampa_photos import layout, shards
 from pampa_photos.config import work_root
@@ -243,49 +243,50 @@ def caption(
     """Caption worker: the shards of the site queue (GPU, vLLM)."""
     from pampa_photos import caption as step
 
-    step.main(
-        work_dir=work_dir,
-        job=job,
-        model_dir=model_dir,
-        gpu_memory_gb=gpu_memory_gb,
-        budget_minutes=budget_minutes,
-        model=model,
-        prompt_version=prompt_version,
-        max_new_tokens=max_new_tokens,
-        code_commit=code_commit,
-    )
+    with ends_at_once():
+        step.main(
+            work_dir=work_dir,
+            job=job,
+            model_dir=model_dir,
+            gpu_memory_gb=gpu_memory_gb,
+            budget_minutes=budget_minutes,
+            model=model,
+            prompt_version=prompt_version,
+            max_new_tokens=max_new_tokens,
+            code_commit=code_commit,
+        )
 
 
 @app.command()
 def dispatch(
-    site: Annotated[str, typer.Option(help="the site this dispatcher runs on")],
-    job_id: Annotated[str, typer.Option(help="the OAR job of this dispatcher")],
+    site: Annotated[str, typer.Option(help="the site this launcher runs on")],
     budget_minutes: Annotated[float, typer.Option(help="stop after this many minutes")],
     stage: Annotated[Path, typer.Option(help="local folder for the collected captions")],
+    code_commit: Annotated[str, typer.Option(envvar="CODE_COMMIT", help="commit of the code")],
     model: Annotated[str, _choice(tuple(PROFILES), "the captioner")] = "lfm",
     poll_seconds: Annotated[float, typer.Option(help="seconds between two cycles")] = 60.0,
     code_dir: Annotated[Path | None, typer.Option(help="the code checkout (default: ~/pampa)")] = None,
-    status: Annotated[
-        Path | None, typer.Option(help="progress report (default: ~/pampa-work/status.json)")
-    ] = None,
-    code_commit: Annotated[str, typer.Option(envvar="CODE_COMMIT", help="commit of the code")] = "unknown",
-    abaca_only: Annotated[bool, typer.Option(help="workers on the Abaca queue only")] = False,
+    trial: Annotated[
+        str,
+        typer.Option(help="only these shards, published or not, their captions kept in ~/pampa-work/trial"),
+    ] = "",
 ) -> None:
-    """Keep caption workers running on Grid'5000 until done (exit 3: budget spent, 4: an older one runs)."""
+    """Keep caption workers running on Grid'5000 until done (exit 3: budget spent)."""
     from pampa_photos.g5k import dispatch as step
 
-    step.main(
+    home = Path.home()
+    status = step.main(
         site=site,
-        job_id=job_id,
         budget_minutes=budget_minutes,
         stage=stage,
         model=model,
         poll_seconds=poll_seconds,
-        code_dir=code_dir or Path.home() / "pampa",
-        status=status or Path.home() / step.ROOT / "status.json",
+        code_dir=code_dir or home / step.CODE,
+        home=home,
         code_commit=code_commit,
-        abaca_only=abaca_only,
+        trial=trial,
     )
+    raise typer.Exit(status)
 
 
 @app.command("caption-embed")
@@ -312,9 +313,10 @@ def caption_embed_queue(
     """Harrier embeddings of the caption shards of a site queue (GPU)."""
     from pampa_photos import caption_embed as step
 
-    step.queue_main(
-        work_dir=work_dir, job=job, model=model, model_dir=model_dir, budget_minutes=budget_minutes
-    )
+    with ends_at_once():
+        step.queue_main(
+            work_dir=work_dir, job=job, model=model, model_dir=model_dir, budget_minutes=budget_minutes
+        )
 
 
 @app.command("caption-check")

@@ -8,10 +8,11 @@ first: the fresh vectors must match the stored ones.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 import polars as pl
+from pampa_common.vectors import unit_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -28,6 +29,21 @@ CANARY_SIZE = 1_000
 CANARY_MIN_COSINE = 0.99
 CANARY_MEAN_COSINE = 0.999
 BATCH = 50_000
+
+
+class Canary(TypedDict):
+    """What the check on stored texts found: how many, and how close the fresh vectors are."""
+
+    model: str
+    canary_rows: int
+    canary_min_cosine: float | None
+    canary_mean_cosine: float | None
+
+
+class Embedded(Canary):
+    """The record of a run: its check, and how many texts it embedded."""
+
+    embedded: int
 
 
 def missing_texts(sample: pl.DataFrame, vectors: pl.DataFrame) -> pl.DataFrame:
@@ -52,10 +68,7 @@ def canary_rows(sample: pl.DataFrame, vectors: pl.DataFrame) -> pl.DataFrame:
 
 def cosines(stored: np.ndarray, fresh: np.ndarray) -> np.ndarray:
     """Return the cosine of each stored vector with its fresh one."""
-    stored = stored.astype(np.float32)
-    fresh = fresh.astype(np.float32)
-    dots = (stored * fresh).sum(axis=1)
-    return dots / (np.linalg.norm(stored, axis=1) * np.linalg.norm(fresh, axis=1))
+    return (unit_rows(stored.astype(np.float32)) * unit_rows(fresh.astype(np.float32))).sum(axis=1)
 
 
 def canary_passes(found: np.ndarray) -> bool:
@@ -76,7 +89,7 @@ def as_rows(ids: Sequence[str], matrix: np.ndarray, like: pl.DataFrame) -> pl.Da
 
 def embed_missing(
     sample: pl.DataFrame, vectors: pl.DataFrame, encode: Encode, batch: int = BATCH
-) -> tuple[pl.DataFrame, dict[str, Any]]:
+) -> tuple[pl.DataFrame, Embedded]:
     """Return the vectors with every missing sample text added, and the run's record.
 
     Raises ``RuntimeError`` when the canary fails, before anything new is embedded.
@@ -88,31 +101,27 @@ def embed_missing(
         chunk = missing.slice(start, batch)
         texts = chunk["text"].to_list()
         parts.append(as_rows(chunk["id"].to_list(), encode(texts), vectors))
-    record["embedded"] = missing.height
-    return (pl.concat(parts, how="vertical") if parts else vectors), record
+    filled = pl.concat(parts, how="vertical") if parts else vectors
+    return filled, {**record, "embedded": missing.height}
 
 
-def run_canary(sample: pl.DataFrame, vectors: pl.DataFrame, encode: Encode) -> dict[str, Any]:
+def run_canary(sample: pl.DataFrame, vectors: pl.DataFrame, encode: Encode) -> Canary:
     """Re-embed stored texts; return the record, or raise when they do not match."""
     canary = canary_rows(sample, vectors)
     found = np.array([], dtype=np.float32)
     if canary.height:
         stored = np.asarray(canary["vector"].to_list(), dtype=np.float32)
         found = cosines(stored, encode(canary["text"].to_list()))
-    record = {"model": MODEL_ID, "canary_rows": canary.height, **_spread(found)}
+    record: Canary = {
+        "model": MODEL_ID,
+        "canary_rows": canary.height,
+        "canary_min_cosine": float(found.min()) if found.size else None,
+        "canary_mean_cosine": float(found.mean()) if found.size else None,
+    }
     if not canary_passes(found):
         msg = f"canary failed: {record}"
         raise RuntimeError(msg)
     return record
-
-
-def _spread(found: np.ndarray) -> dict[str, Any]:
-    if not found.size:
-        return {"canary_min_cosine": None, "canary_mean_cosine": None}
-    return {
-        "canary_min_cosine": float(found.min()),
-        "canary_mean_cosine": float(found.mean()),
-    }
 
 
 class VllmEncoder:  # pragma: no cover
@@ -150,4 +159,4 @@ class VllmEncoder:  # pragma: no cover
         )["input_ids"]
         outputs = self._llm.embed([{"prompt_token_ids": row} for row in ids], use_tqdm=False)
         matrix = np.asarray([o.outputs.embedding for o in outputs], dtype=np.float32)
-        return matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
+        return unit_rows(matrix)

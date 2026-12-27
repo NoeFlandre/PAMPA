@@ -1,0 +1,13 @@
+id: no-markup-by-regex
+language: python
+severity: error
+message: A regular expression that reads HTML or XML.
+note: |
+  The web page charset and text needed eighteen fixes, one per page that the expression had not met.
+  Use a parser: html.parser, xml.etree or the library that the package already has.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  kind: string
+  regex: '(^[rRbBfF]*["'']|[^P])</?\??[A-Za-z]+(>|\\b|\[|\\s)'
+  inside: {kind: call, stopBy: end, has: {field: function, regex: '^re\.\w+$'}}

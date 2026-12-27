@@ -1,389 +1,134 @@
-"""The dispatcher: keeps caption workers running on Grid'5000 GPUs until every photo shard has its caption.
+"""The launcher of the caption workers: keeps them running on Grid'5000 until every shard has its caption.
 
-It runs in an Abaca CPU job (scripts/g5k/dispatch.sh), never on a frontend, and reaches the sites through
-their frontends over ssh. Every POLL_S seconds it reads each site's jobs and work folder, takes the finished
-captions out of the outboxes, and applies one step of `plan`. It is the only process that writes to the Hub:
-it commits the collected captions at most every PUBLISH_S seconds, COMMIT_FILES files per commit, far within
-the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR.
+It runs in an Abaca CPU job (scripts/g5k/dispatch.sh), never on a frontend. What it does each cycle is in
+`pampa_common.dispatch` (`feed` for the plan). This module gives it the work (the shards without a caption),
+the workers' command and pools, and the place of the results: the launcher is the only process that writes to
+the Hub. It commits the collected captions at most every PUBLISH_S seconds, COMMIT_FILES files per commit, far
+within the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR. A trial runs a few
+named shards, published or not, and keeps their captions in a folder: it writes nothing to the Hub.
 
-A cluster whose workers end MAX_FAILURES times in a row without a finished shard is left alone for BLOCK; a
-site whose preparation fails is not prepared again for PREPARE_BLOCK.
-
-Exit status: 0 when every caption is on the Hub, 3 when the time budget is spent (the next dispatcher job
-takes over), 4 when an older dispatcher is running (this one steps aside).
-
-  python -m pampa_photos dispatch --site nancy --job-id $OAR_JOB_ID --budget-minutes 700
+  python -m pampa_photos dispatch --site nancy --budget-minutes 700 --stage /tmp/stage --code-commit abc
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
-import shlex
-import subprocess
-import time
+import math
+import shutil
 from collections import Counter
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, Protocol
+from datetime import timedelta
+from typing import TYPE_CHECKING
 
+from pampa_common.dispatch.feed import Feeder, Project
+from pampa_common.dispatch.grid import Grid, GridError
+from pampa_common.dispatch.launcher import Launcher
+from pampa_common.dispatch.relay import STATE_DIR
+from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
-from pampa_photos.g5k import models, oar, status
-from pampa_photos.g5k.plan import Plan, SiteView, plan
-from pampa_photos.g5k.policy import ABACA_LIMITS, ABACA_POOLS, PARIS, POOLS, Limits, Pool
+from pampa_photos.g5k import models
+from pampa_photos.g5k.pools import LIMITS, POOLS
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from pampa_photos.g5k.models import Profile
-    from pampa_photos.g5k.oar import Job
     from pampa_photos.hub import HubApi
 
-POLL_S = 60
+NAME = "pampa-photos"
 PUBLISH_S = 600
 COMMIT_FILES = 1000
-MAX_FAILURES = 2
-BLOCK = timedelta(hours=2)
-PREPARE_BLOCK = timedelta(minutes=30)
-REFUSED_BLOCK = timedelta(hours=1)
+WALLTIME = timedelta(hours=4)
 WORKER_MARGIN_MIN = 20  # a worker starts no shard in the last minutes of its walltime
+ITEM_GB = 0.003  # a shard's result: at most 1.2 MB in the published captions and embeddings
+CODE = "pampa"  # the checkout of this package in each home
 ROOT = "pampa-work"
-WORKSITE = "pampa/src/pampa_photos/g5k/worksite.py"
+LOGS = "pampa-logs/PAMPA-Photos"  # every PAMPA package logs under ~/pampa-logs/<name>
 WORKER_SCRIPT = "pampa/scripts/g5k/caption_worker.sh"
-SEPARATOR = "@@"
-LIMITS = Limits()
-SSH = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
 
 
-class GridError(Exception):
-    """A site did not answer, or a command failed there."""
+def to_hub(api: HubApi, folder: str, stage: Path) -> Callable[[list[str]], None]:
+    """What commits collected captions to `folder` of the dataset."""
+
+    def send(items: list[str]) -> None:
+        adds = [(stage / item, f"{folder}/{item}") for item in items]
+        hub.commit(api, adds, [], f"Captions: {len(items)} shards")
+
+    return send
 
 
-class Grid(Protocol):  # pragma: no mutate block (signatures only)
-    """What the dispatcher needs from Grid'5000: job state, the work queue, submission and file transfer."""
+def to_folder(folder: Path, stage: Path) -> Callable[[list[str]], None]:
+    """What copies collected captions to a local folder."""
 
-    def snapshot(self, site: str) -> tuple[dict[str, Any], list[Job]]:
-        """The site's queue snapshot and its jobs."""
+    def send(items: list[str]) -> None:
+        for item in items:
+            (folder / item).parent.mkdir(parents=True, exist_ok=True)
+            with replacing(folder / item) as part:
+                shutil.copyfile(stage / item, part)
 
-    def worksite(self, site: str, command: str, payload: list[str]) -> object:
-        """Run a work-site command on the site with a JSON payload; its JSON answer, if any."""
-
-    def submit(self, site: str, argv: list[str]) -> str | None:
-        """Submit a job; its id, or None when OAR refused it."""
-
-    def cancel(self, site: str, ids: list[str]) -> None:
-        """Cancel jobs."""
-
-    def pull_outbox(self, site: str, dest: Path) -> None:
-        """Copy the site's outbox to `dest`."""
-
-    def push_code(self, site: str, source: Path) -> None:
-        """Copy the code at `source` to the site."""
+    return send
 
 
-Runner = Callable[[list[str], str], str]
-
-
-def _subprocess(argv: list[str], stdin: str) -> str:
-    return subprocess.run(argv, input=stdin, capture_output=True, text=True, check=True, timeout=300).stdout  # noqa: S603
-
-
-class SshGrid:
-    """Every operation through the frontend of the site, with ssh or rsync."""
-
-    def __init__(self, runner: Runner = _subprocess) -> None:
-        self._runner = runner
-
-    def _run(self, argv: list[str], stdin: str = "") -> str:
-        try:
-            return self._runner(argv, stdin)
-        except subprocess.SubprocessError as error:
-            raise GridError(getattr(error, "stderr", None) or str(error)) from error
-
-    def _ssh(self, site: str, argv: list[str], stdin: str = "") -> str:
-        return self._run([*SSH, f"{site}.grid5000.fr", shlex.join(argv)], stdin)
-
-    def snapshot(self, site: str) -> tuple[dict[str, Any], list[Job]]:
-        """The site's queue snapshot and its jobs."""
-        script = f"python3 {WORKSITE} {ROOT} snapshot && echo {SEPARATOR} && oarstat -u -J"
-        text = self._ssh(site, ["sh", "-c", script])
-        snapshot, _, jobs = text.partition(f"\n{SEPARATOR}\n")
-        try:
-            return json.loads(snapshot), oar.parse_jobs(jobs)
-        except ValueError as error:
-            raise GridError(f"{site}: unreadable snapshot") from error
-
-    def worksite(self, site: str, command: str, payload: list[str]) -> object:
-        """Run a work-site command on the site with a JSON payload; its JSON answer, if any."""
-        out = self._ssh(site, ["python3", WORKSITE, ROOT, command], json.dumps(payload))
-        return json.loads(out) if out.strip() else None
-
-    def submit(self, site: str, argv: list[str]) -> str | None:
-        """Submit a job; its id, or None when OAR refused it."""
-        return oar.submitted_id(self._ssh(site, argv))
-
-    def cancel(self, site: str, ids: list[str]) -> None:
-        """Cancel jobs."""
-        self._ssh(site, ["oardel", *ids])
-
-    def _rsync(self, *args: str) -> None:
-        self._run(["rsync", "-a", "-e", shlex.join(SSH), *args])
-
-    def pull_outbox(self, site: str, dest: Path) -> None:
-        """Copy the site's outbox to `dest`."""
-        self._rsync("--exclude=.*", f"{site}.grid5000.fr:{ROOT}/outbox/", f"{dest}/")
-
-    def push_code(self, site: str, source: Path) -> None:
-        """Copy the code at `source` to the site."""
-        excludes = [f"--exclude={name}" for name in (".git", ".venv", "__pycache__", "*.pyc")]
-        self._rsync("--delete", *excludes, f"{source}/", f"{site}.grid5000.fr:pampa/")
-        self._ssh(site, ["mkdir", "-p", oar.LOGS])
-
-
-@dataclass
-class Tracked:
-    """A job the dispatcher submitted: where it runs, its role, and whether it has started."""
-
-    key: str  # "site/cluster" of a worker, "site/prepare" of a preparation
-    role: str
-    started: bool = False
-
-
-class Dispatcher:
-    """Keeps workers running on Grid'5000 until every item is done."""
+class CaptionStore:
+    """The captions of a run. They wait in `stage` until `send` brings them to their final place."""
 
     def __init__(
-        self,
-        grid: Grid,
-        api: HubApi,
-        items: Sequence[str],
-        finished: set[str],
-        *,
-        stage: Path,
-        fingerprint: str,
-        code_commit: str,
-        profile: Profile,
-        limits: Limits = LIMITS,
-        pools: Sequence[Pool] = POOLS,
-        status_path: Path | None = None,
+        self, grid: Grid, send: Callable[[list[str]], None], finished: set[str], stage: Path
     ) -> None:
-        self.grid, self.api, self.items, self.finished = grid, api, list(items), finished
-        self.stage, self.fingerprint, self.code_commit = stage, fingerprint, code_commit
-        self.profile = profile
-        self.limits, self.pools = limits, pools
-        self.sites = sorted({p.site for p in pools})
-        self.tracked: dict[tuple[str, str], Tracked] = {}
-        self.failures: Counter[str] = Counter()
-        self.blocked: dict[str, datetime] = {}
-        self.staged: dict[str, set[str]] = {}
-        self._published_at: datetime | None = None
-        self.status_path = status_path
-        self._history: list[tuple[datetime, int]] = []
+        self.grid, self.send, self.finished, self.stage = grid, send, finished, stage
+        self._staged: dict[str, set[str]] = {}  # the sites whose outbox has each caption file
+        self._published = math.inf  # the first outbox starts the clock
 
-    def _try[T](self, action: Callable[[], T]) -> T | None:
-        try:
-            return action()
-        except GridError as error:
-            say(f"grid: {error}")
-            return None
+    def collect(self, site: str, outbox: list[str], now: float) -> None:
+        """Copy the new captions of a site, and publish the copies when it is time."""
+        self._clear(site, sorted(self.finished.intersection(outbox)))  # a removal that failed before
+        self._pull(site, [item for item in outbox if self._is_new(site, item)])
+        self._published = min(self._published, now)
+        if now - self._published >= PUBLISH_S:
+            self.close()
+            self._published = now
 
-    def _observe(self) -> dict[str, SiteView]:
-        views = {}
-        for site in self.sites:
-            seen = self._try(lambda site=site: self.grid.snapshot(site))
-            views[site] = SiteView([], None) if seen is None else SiteView(seen[1], seen[0])
-        return views
+    def close(self) -> None:
+        """Publish the collected captions, COMMIT_FILES at once, and clear them from their outboxes."""
+        items = sorted(self._staged)
+        for start in range(0, len(items), COMMIT_FILES):
+            self._publish(items[start : start + COMMIT_FILES])
 
-    def _prepare_ended(self, job: Tracked, snapshot: dict[str, Any], now: datetime) -> None:
-        if snapshot["ready"] != self.fingerprint:
-            self.blocked[job.key] = now + PREPARE_BLOCK
-
-    def _worker_ended(self, job: Tracked, shards: int, now: datetime) -> None:
-        """A worker with no finished shard is a failure of its cluster; MAX_FAILURES in a row block it."""
-        if shards:
-            self.failures[job.key] = 0
-            return
-        self.failures[job.key] += 1
-        if self.failures[job.key] >= MAX_FAILURES:
-            self.blocked[job.key] = now + BLOCK
-            self.failures[job.key] = 0
-
-    def _ended(self, job_id: str, job: Tracked, snapshot: dict[str, Any], now: datetime) -> None:
-        if job.role == "prepare":
-            self._prepare_ended(job, snapshot, now)
-        elif job.started:
-            self._worker_ended(job, snapshot["stats"].get(job_id, 0), now)
-
-    def _track_site(self, site: str, jobs: list[Job], snapshot: dict[str, Any], now: datetime) -> None:
-        present = {job.id: job for job in jobs}
-        for (where, job_id), job in list(self.tracked.items()):
-            if where != site:
-                continue
-            if job_id in present:
-                job.started |= not present[job_id].waiting
-            else:
-                del self.tracked[(where, job_id)]
-                self._ended(job_id, job, snapshot, now)
-
-    def _track(self, views: dict[str, SiteView], now: datetime) -> None:
-        for site, view in views.items():
-            if view.snapshot is not None:
-                self._track_site(site, view.jobs, view.snapshot, now)
-
-    def _clear_published(self, site: str, outbox: list[str]) -> None:
-        """Remove from an outbox the captions already on the Hub (a removal that failed before)."""
-        if old := [item for item in outbox if item in self.finished]:
-            self._try(lambda: self.grid.worksite(site, "remove-outbox", old))
+    def _is_new(self, site: str, item: str) -> bool:
+        return item not in self.finished and site not in self._staged.get(item, ())
 
     def _pull(self, site: str, new: list[str]) -> None:
         if not new:
             return
         try:
-            self.grid.pull_outbox(site, self.stage)
+            self.stage.mkdir(parents=True, exist_ok=True)
+            self.grid.pull(site, f"{ROOT}/outbox", self.stage)
         except GridError as error:
-            say(f"grid: {error}")
+            say(f"{site}: outbox not copied: {error}")
             return
         for item in new:
-            self.staged.setdefault(item, set()).add(site)
-
-    def _collect(self, views: dict[str, SiteView]) -> None:
-        for site, view in views.items():
-            self._clear_published(site, view.outbox())
-            self._pull(site, [item for item in view.outbox() if item not in self.finished])
-
-    def _clear_outboxes(self, chunk: list[str]) -> None:
-        by_site: dict[str, list[str]] = {}
-        for item in chunk:
-            for site in self.staged[item]:
-                by_site.setdefault(site, []).append(item)
-        for site, mine in sorted(by_site.items()):
-            self._try(lambda site=site, mine=mine: self.grid.worksite(site, "remove-outbox", mine))
+            self._staged.setdefault(item, set()).add(site)
 
     def _publish(self, chunk: list[str]) -> None:
-        adds = [(self.stage / item, f"{self.profile.folder}/{item}") for item in chunk]
-        hub.commit(self.api, adds, [], f"Captions: {len(chunk)} shards")
-        self._clear_outboxes(chunk)
-        for item in chunk:
-            (self.stage / item).unlink()
-            del self.staged[item]
+        self.send(chunk)
         self.finished |= set(chunk)
         say(f"published {len(chunk)} caption shards")
+        copied: dict[str, list[str]] = {}
+        for item in chunk:
+            (self.stage / item).unlink()
+            for site in self._staged.pop(item):
+                copied.setdefault(site, []).append(item)
+        for site, items in copied.items():
+            self._clear(site, items)
 
-    def publish(self) -> None:
-        """Commit the collected captions, COMMIT_FILES per commit, then clear them from their outboxes."""
-        items = [item for item in sorted(self.staged) if (self.stage / item).exists()]
-        for start in range(0, len(items), COMMIT_FILES):
-            self._publish(items[start : start + COMMIT_FILES])
-
-    def _submit(self, site: str, argv: list[str], key: str, role: str, now: datetime) -> None:
-        """Submit one job. A cluster or a site preparation that refuses it waits REFUSED_BLOCK."""
-        try:
-            job_id = self.grid.submit(site, argv)
-        except GridError as error:
-            say(f"{key}: refused: {str(error).strip()[-300:]}")
-            job_id = None
-        if job_id:
-            self.tracked[(site, job_id)] = Tracked(key, role)
-        else:
-            self.blocked[key] = now + REFUSED_BLOCK
-
-    def _apply_queues(self, step: Plan) -> None:
-        for site, live in step.reclaim.items():
-            self._try(lambda site=site, live=live: self.grid.worksite(site, "reclaim", sorted(live)))
-        for command, per_site in (("dequeue", step.dequeue), ("enqueue", step.enqueue)):
-            for site, items in per_site.items():
-                self._try(lambda c=command, s=site, i=items: self.grid.worksite(s, c, i))
-        for site, ids in step.cancel.items():
-            self._try(lambda site=site, ids=ids: self.grid.cancel(site, ids))
-
-    def _apply_jobs(self, step: Plan, now: datetime) -> None:
-        for target, kind, walltime in step.submit:
-            budget = int(walltime.total_seconds() // 60) - WORKER_MARGIN_MIN
-            command = f"bash {WORKER_SCRIPT} {budget} {self.code_commit} {self.profile.name}"
-            argv = oar.worker_command(target, kind, walltime, command)
-            self._submit(target.site, argv, f"{target.site}/{target.cluster}", "worker", now)
-        for site, kind in step.prepare:
-            command = f"bash {self.profile.prepare} {self.fingerprint} {self.profile.name}"
-            self._submit(
-                site,
-                oar.prepare_command(kind, oar.PREPARE_WALLTIME, command),
-                f"{site}/prepare",
-                "prepare",
-                now,
-            )
-
-    def _publish_if_due(self, now: datetime) -> None:
-        """Publish at most every PUBLISH_S seconds; the first cycle starts the clock."""
-        if self._published_at is None:
-            self._published_at = now
-        if (now - self._published_at).total_seconds() >= PUBLISH_S:
-            self.publish()
-            self._published_at = now
-
-    def cycle(self, now: datetime) -> bool:
-        """One step; True once every caption is on the Hub."""
-        views = self._observe()
-        self._track(views, now)
-        self._collect(views)
-        self._publish_if_due(now)
-        step = plan(
-            self.items,
-            self.finished,
-            views,
-            now=now,
-            fingerprint=self.fingerprint,
-            blocked={key for key, until in self.blocked.items() if until > now},
-            limits=self.limits,
-            pools=self.pools,
-        )
-        self._apply_queues(step)
-        self._apply_jobs(step, now)
-        self._write_status(views, now)
-        return step.done
-
-    def _write_status(self, views: dict[str, SiteView], now: datetime) -> None:
-        """The progress report of this cycle, for `python3 status.py` (written whole, then renamed)."""
-        if self.status_path is None:
+    def _clear(self, site: str, items: list[str]) -> None:
+        if not items:
             return
-        every = sorted(set(self.items) | self.finished)
-        report = status.summary(every, self.finished, views, now, history=self._history)
-        self._history = status.record(self._history, now, report["done"])
-        part = self.status_path.with_suffix(".part")
-        part.write_text(json.dumps(report, indent=1))
-        part.replace(self.status_path)
-
-    def duplicate(self, site: str, own: str) -> bool:
-        """Whether an older dispatcher runs on `site`."""
-        _, jobs = self.grid.snapshot(site)
-        return any(j.role == "dispatcher" and not j.waiting and int(j.id) < int(own) for j in jobs)
-
-    def push_code(self, source: Path, own: str) -> None:
-        """Copy the code at `source` to every site but `own`."""
-        for site in self.sites:
-            if site != own:
-                self._try(lambda site=site: self.grid.push_code(site, source))
-
-
-def run(
-    dispatcher: Dispatcher,
-    clock: Callable[[], datetime],
-    sleep: Callable[[float], None],
-    *,
-    budget_s: float,
-    poll_s: float = POLL_S,
-) -> int:
-    """Cycle until done (0) or until `budget_s` seconds have passed (3). Publishes before returning."""
-    start = clock()
-    while True:
-        now = clock()
-        done = dispatcher.cycle(now)
-        if done or (now - start).total_seconds() >= budget_s:
-            dispatcher.publish()
-            return 0 if done else 3
-        sleep(poll_s)
+        try:
+            self.grid.folder(site, ROOT, "remove-outbox", items)
+        except GridError as error:
+            say(f"{site}: outbox not cleared: {error}")
 
 
 def work_items(api: HubApi, profile: Profile) -> list[str]:
@@ -404,50 +149,75 @@ def order(paths: Sequence[str], finished: set[str], prefix: str = "data/") -> li
     return sorted(left, key=lambda item: (count[item.split("/")[0]], item.split("/")[0]))
 
 
-def fingerprint(code_dir: Path, profile: Profile) -> str:
-    """The version of the caption environment: a hash of the files it is built from."""
-    digest = hashlib.sha256()
-    for name in profile.env_files:
-        digest.update((code_dir / name).read_bytes())
-    return digest.hexdigest()[:16]
+def project(profile: Profile, code_commit: str) -> Project:
+    """The workers of a profile. They run from the image that CI built for `code_commit`."""
+
+    def worker(minutes: int) -> str:
+        return f"bash {WORKER_SCRIPT} {minutes - WORKER_MARGIN_MIN} {code_commit} {profile.name}"
+
+    return Project(
+        name=NAME,
+        root=ROOT,
+        logs=LOGS,
+        pools=POOLS,
+        limits=LIMITS,
+        walltime=WALLTIME,
+        worker=worker,
+        item_gb=ITEM_GB,
+    )
+
+
+def push_code(grid: Grid, code_dir: Path, own: str) -> None:
+    """Copy the code to every site but `own`. A silent site gets it from the next launcher job."""
+    for site in sorted({pool.site for pool in POOLS} - {own}):
+        try:
+            grid.push_code(site, code_dir, CODE)
+        except GridError as error:
+            say(f"{site}: code not copied: {error}")
+
+
+def whole_run(grid: Grid, profile: Profile, stage: Path) -> tuple[list[str], CaptionStore]:
+    """Every shard with no caption on the Hub, and the store that publishes theirs."""
+    api, _ = hub.connect()
+    published = packs.expand(hub.list_files(api, f"{profile.folder}/"))
+    finished = {path.removeprefix(f"{profile.folder}/") for path in published}
+    items = order(work_items(api, profile), finished, prefix=f"{profile.items}/")
+    return items, CaptionStore(grid, to_hub(api, profile.folder, stage), finished, stage)
+
+
+def trial_run(grid: Grid, names: Sequence[str], folder: Path, stage: Path) -> tuple[list[str], CaptionStore]:
+    """The shards `names` with no caption in `folder`, and the store that keeps theirs there."""
+    finished = {name for name in names if (folder / name).exists()}
+    items = [name for name in names if name not in finished]
+    return items, CaptionStore(grid, to_folder(folder, stage), finished, stage)
 
 
 def main(
     *,
     site: str,
-    job_id: str,
     budget_minutes: float,
     stage: Path,
-    model: str = "lfm",
-    poll_seconds: float = POLL_S,
+    model: str,
+    poll_seconds: float,
     code_dir: Path,
-    status: Path,
-    code_commit: str = "unknown",
-    abaca_only: bool = False,
-) -> None:
-    """Dispatch the caption or embedding workers until done; exits 0, 3 or 4 (see the module docstring)."""
-    pools, limits = (ABACA_POOLS, ABACA_LIMITS) if abaca_only else (POOLS, LIMITS)
-    api, _ = hub.connect()
+    home: Path,
+    code_commit: str,
+    trial: str = "",
+) -> int:
+    """Run the workers of a captioner or of its embeddings. The exit status is the one `relay` reads."""
+    grid = Grid()
     profile = models.PROFILES[model]
-    finished = {
-        path.removeprefix(f"{profile.folder}/")
-        for path in packs.expand(hub.list_files(api, f"{profile.folder}/"))
-    }
-    dispatcher = Dispatcher(
-        SshGrid(),
-        api,
-        order(work_items(api, profile), finished, prefix=f"{profile.items}/"),
-        finished,
-        stage=stage,
-        fingerprint=fingerprint(code_dir, profile),
-        code_commit=code_commit,
-        profile=profile,
-        limits=limits,
-        pools=pools,
-        status_path=status,
+    if trial:
+        items, store = trial_run(grid, trial.split(), home / ROOT / "trial" / model, stage)
+    else:
+        items, store = whole_run(grid, profile, stage)
+    push_code(grid, code_dir, own=site)
+    launcher = Launcher(
+        NAME,
+        [pool.site for pool in POOLS],
+        Feeder(project(profile, code_commit), items, store),
+        grid,
+        state_file=home / STATE_DIR / f"{NAME}.json",
+        status_file=home / STATE_DIR / f"{NAME}.status.json",
     )
-    if dispatcher.duplicate(site, job_id):
-        raise SystemExit(4)
-    dispatcher.push_code(code_dir, own=site)
-    clock = lambda: datetime.now(PARIS)  # noqa: E731
-    raise SystemExit(run(dispatcher, clock, time.sleep, budget_s=budget_minutes * 60, poll_s=poll_seconds))
+    return launcher.run(budget_s=budget_minutes * 60, poll_s=poll_seconds)

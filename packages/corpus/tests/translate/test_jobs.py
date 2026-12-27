@@ -40,7 +40,15 @@ def test_plan_unit_uploads_the_summary_last_and_cleans_up(bucket, tmp_path, monk
 def test_pending_counts_the_work_shards(bucket):
     bucket.data.update({"work/a/0.parquet": b"", "work/a/1.parquet": b"", "results/a/2.parquet": b""})
     assert json.loads(jobs.pending(bucket)) == [
-        {"key": "nllb", "memory_gb": jobs.MEMORY_GB, "remaining": 2, "fp16_ok": True, "done": 1}
+        {
+            "key": "nllb",
+            "memory_gb": jobs.MEMORY_GB,
+            "remaining": 2,
+            "claimed": 0,
+            "given_up": [],
+            "fp16_ok": True,
+            "done": 1,
+        }
     ]
 
 
@@ -115,8 +123,8 @@ class _Pool:
 
     made: ClassVar[list[Any]] = []
 
-    def __init__(self, workers, initializer):
-        _Pool.made.append((workers, initializer))
+    def __init__(self, workers, mp_context, initializer):
+        _Pool.made.append((workers, mp_context.get_start_method(), initializer))
 
     def __enter__(self):
         return self
@@ -142,7 +150,7 @@ def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch)
     )
     jobs.plan_all(tmp_path, 3, None, Revision("sha"))
     assert bucket.calls == [("create",)]
-    assert _Pool.made == [(3, jobs._init_identify)]
+    assert _Pool.made == [(3, "spawn", jobs._init_identify)]
     assert listed == [(jobs.REPO, "sha")]
     assert done == [("fra_Latn", "sha", tmp_path), ("unlabelled", "sha", tmp_path)]
     done.clear()

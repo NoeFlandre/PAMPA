@@ -1,0 +1,14 @@
+id: middle-of-two-longitudes
+valid:
+  - |
+    (south + north) / 2
+  - |
+    pl.col("lat").mean()
+invalid:
+  - |
+    # 38357857: polygons cut at the 180th meridian landed in Africa
+    lon0 = (west + east) / 2
+  - |
+    pl.col("lon").mean()
+  - |
+    np.mean(lons)

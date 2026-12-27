@@ -134,8 +134,10 @@ PR=<n> bash scripts/g5k/card_render_job.sh        # CPU job, last: the card, its
 vectors can be planned, embedded and committed while the translation runs; the last `embed_plan_job.sh` and
 `embed_fill_job.sh` then do only `embeddings_en`, since a folder already planned is not planned again.
 
-The GPU dispatcher (`configs/embed.toml`) asks `embed-pending` which work shards are still in the bucket, and
-starts one `embed-work` job per free GPU until none is left.
+The launcher (`configs/embed.toml`) asks `embed-pending` which work shards are still in the bucket, and
+starts one `embed-work` job per free GPU until none is left. A shard that crashes three jobs is
+[given up](https://noeflandre.github.io/PAMPA/common/dispatch/#work-that-is-given-up) and listed in the launcher's log.
+The fill then refuses to run until the launcher, started again, has done it. The translation works the same way.
 
 `translate-fill` (`pampa_corpus.translate.fill`) gives the four columns to the rows with none and leaves every other
 row and file as it was. `embed-plan` and `embed-fill` (`pampa_corpus.embedding`) keep one vector per distinct text of
@@ -239,7 +241,7 @@ on disk and reads them in pieces.
 | The whole rebuild after the extracts, on a slice | `rebuild` | 6.6 GB | 16.5 GB | 1.3 million rows, 1.2 million polygons |
 | Card numbers | `card-render`, `pca-propose` | 2.6 GB | not measured | 99 million rows |
 | PCA maps | `pca-compute` | 5.8 GB | not measured | 20 million texts and 15 million translations |
-| Explorer data | `explorer-build` | 12.9 GB | not measured | 20 million texts, 392,000 places, a sample of 1.5 million sentences |
+| Explorer data | `explorer-build` | 11.0 GB | not measured | 20 million texts, 362,000 places, a sample of 1.5 million sentences |
 
 "Before" is the code this version replaced, on the same input, except for the map, where the input was a quarter
 of it. Memory is what the process and its children hold, without the files the system keeps in its cache. The
@@ -248,7 +250,11 @@ the PCA maps and the explorer were measured near the size of a release, with mad
 extracts have 846 million distinct polygons. A full rebuild on the real files has not been run on such a computer
 yet.
 
-The explorer is the tightest step: close other programs before running it.
+The explorer is the tightest step: close other programs before running it. It takes about 14 minutes on 4 cores,
+without the download.
+
+Every week, `make limits` runs the rebuild after the extracts, the map, the PCA maps and the explorer on smaller
+made-up data, and fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
 
 The disk has to be larger than the memory. `rebuild` needs about 150 GB free. `card-render` and `pca-propose` download
 about 20 GB, because they count the vectors without fetching them. `pca-compute` and `explorer-build` download the
@@ -288,7 +294,7 @@ Everything runs on Grid'5000; working files live in a private Hub bucket.
 pull request ──translate-plan──▶ bucket work/<unit>/<n>.parquet   distinct (language, text) to translate
    (CPU job)                     bucket routes/<unit>.parquet       website rows GlotLID reassigns
                                  bucket plan/<unit>.json            counts
-             ──translate-work──▶ bucket results/<unit>/<n>.parquet  one GPU job per free GPU (dispatcher),
+             ──translate-work──▶ bucket results/<unit>/<n>.parquet  one GPU job per free GPU (launcher),
    (GPU jobs)                                                       work shards deleted once translated
              ──translate-fill──▶ the data files with those rows, in one commit to the pull request
    (CPU job)
@@ -308,15 +314,14 @@ mkdir -p ~/pampa-logs/PAMPA-Corpus && cd ~
 oarsub -q abaca -n pampa-convert -p "gpu_count=0 AND memnode>=98304" -l nodes=1,walltime=1:30 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err \
   "bash <repo>/scripts/g5k/convert_model.sh"
 oarsub -q abaca -n pampa-plan -p "gpu_count=0" -l nodes=1,walltime=6:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/plan_job.sh"
-# GPU jobs on every site until no work shard is left (the GPU dispatcher of packages/common)
-oarsub -q abaca -n dispatch -p "gpu_count=0" -l nodes=1,walltime=1:00 \
-  "bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh <repo>/configs/translate.toml"
+# GPU jobs on every site until no work shard is left (the launcher of packages/common)
+bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start <repo>/configs/translate.toml
 # then
 oarsub -q abaca -n pampa-fill -p "gpu_count=0" -l nodes=1,walltime=4:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/translate_fill_job.sh"
 ```
 
 `<repo>` is the path of this package on the Grid'5000 site (`~/pampa-src`, a link into the clone
-`~/pampa-repo` that `scripts/g5k/site_setup.sh` makes). The dispatcher and its settings
+`~/pampa-repo` that `scripts/g5k/site_setup.sh` makes). The launcher and its settings
 (`configs/translate.toml`, `configs/embed.toml`) are described in
 [pampa-common's docs](https://noeflandre.github.io/PAMPA/common/dispatch/).
 

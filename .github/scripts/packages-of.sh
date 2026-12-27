@@ -10,7 +10,7 @@ packages_of() {
     # The other packages install common, inherit its files and link to them (shared/, docs/abaca.md), but none
     # reads these.
     packages/common/docs/abaca.md) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
-    packages/common/scripts/*) PACKAGES_OF=(common corpus) ;;  # corpus rehearses its jobs with the dispatcher
+    packages/common/scripts/*) PACKAGES_OF=(common corpus) ;;  # corpus rehearses its jobs with the launcher
     packages/common/tools/visitors/*) PACKAGES_OF=(common corpus photos) ;;  # the explorers' tests send its crowd
     packages/common/docs/* | packages/common/tests/* | packages/common/tools/* | packages/common/uv.lock)
       PACKAGES_OF=(common) ;;
@@ -18,11 +18,13 @@ packages_of() {
     packages/*/*) PACKAGES_OF=("${1#packages/}"); PACKAGES_OF=("${PACKAGES_OF[0]%%/*}") ;;
     # No package reads these: the `repository` job of ci.yml checks them on every change,
     # and its `engines` jobs run engines/.
-    docs/* | figures/* | engines/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
+    docs/* | figures/* | .github/rules/* | .github/scripts/rules.sh | sgconfig.yml | engines/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
       .github/workflows/audit.yml | .github/workflows/card.yml | .github/workflows/docs.yml | \
-      .github/workflows/inputs.yml | .github/workflows/mutation.yml | .github/workflows/readers.yml | \
-      .github/workflows/rebuild.yml | .github/workflows/release.yml | inputs.csv | Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | \
-      CONTRIBUTING.md | PROVENANCE.md | README.md | SECURITY.md) PACKAGES_OF=() ;;
+      .github/workflows/inputs.yml | .github/workflows/limits.yml | .github/workflows/live.yml | \
+      .github/workflows/mutation.yml | .github/workflows/readers.yml | .github/workflows/rebuild.yml | \
+      .github/workflows/release.yml | inputs.csv | biome.json | package.json | package-lock.json | \
+      tsconfig.json | Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | CONTRIBUTING.md | \
+      PROVENANCE.md | README.md | SECURITY.md) PACKAGES_OF=() ;;
     .github/workflows/image.yml) PACKAGES_OF=(corpus) ;;  # tests/test_image.py reads it
     *) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
   esac

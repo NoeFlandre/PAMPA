@@ -72,7 +72,12 @@ jobs:
           path: ${{ env.RESULTS }}
           key: ${{ steps.results.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: ${{ steps.results.outputs.key }}-
-      - run: make mutate
+      # A mutant can take all the memory in seconds, and the machine with it: the Corpus lost two that way on
+      # 2026-12-27 (a count of rows below zero). No process gets more than 8 GB, so the mutant fails instead.
+      - name: make mutate
+        run: |
+          ulimit -v 8000000
+          make mutate
       - name: Keep the results for the next run
         if: success() || failure()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

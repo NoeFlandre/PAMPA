@@ -1,0 +1,8 @@
+id: named-encoding
+valid:
+  - path.read_text(encoding="utf-8")
+invalid:
+  - |
+    # c63b2578: the report failed on a machine without a locale
+    template.read_text()
+  - path.write_text(text)

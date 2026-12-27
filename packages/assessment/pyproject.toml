@@ -81,6 +81,7 @@ dev = [
     "pylint>=4.1.4",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8",
     "ruff>=0.17.6",
     "ty>=1.3.0",
     "vulture>=2.16",
@@ -115,8 +116,6 @@ extend-exclude = [
 # Optional extras (`labelling`, the GPU libraries) and heavy plotting are imported where they are used, so the base
 # install runs.
 "src/pampa_assessment/{embedding,engine,eunis,labelling,search,worldcover,worldmap}.py" = ["PLC0415"]
-# Frontend scripts on the system Python (no Typer): their stdout is the result, and scripts/g5k/sites.sh parses siteops'.
-"src/pampa_assessment/{siteops,status}.py" = ["T201"]
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 # Typer reads the options, and their types, from the signature at run time; each command imports its step when it
 # runs.
@@ -153,11 +152,19 @@ ignore_names = [
     # the autouse fixture that keeps the maps' land small
     "_little_land",
     # scoring.Summary: fields of the published summary.json
-    "gold_per_sentence", "predicted_per_sentence", "baseline_share",
+    "gold_per_sentence", "predicted_per_sentence", "baseline_class", "baseline_share",
     # tables.DATASET, which pampa_common.card_check and the Tables page read by its name
     "DATASET",
     # an HTTP error's attribute, which pampa_common.retry reads by its name
     "response",
+    # launch.FolderStore: called by the launcher of pampa_common
+    "close",
+    # the tests' stand-in for the sites: called by the launcher of pampa_common
+    "room_gb",
+    # keys of the TypedDict classes: vulture does not see `row["gap"]`, the type check does
+    "micro_f1_low", "micro_f1_high", "macro_f1_low", "macro_f1_high", "baseline_micro_f1", "baseline_micro_f1_low",
+    "baseline_micro_f1_high", "baseline_macro_f1", "baseline_macro_f1_low", "baseline_macro_f1_high",
+    "sentences_weighted", "canary_min_cosine", "canary_mean_cosine", "embedded", "gap_low", "gap_high",
 ]
 
 # --- Duplicate code (DRY) ---------------------------------------------------
@@ -191,8 +198,10 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
-also_copy = ["scripts/", "Dockerfile"]  # read by the job-script and image tests
+# The rehearsed jobs run in processes mutmut does not see. The published pools take 17 s to make before their
+# first test: mutmut does not count that time, so mutants would run out of it and look caught.
+pytest_add_cli_args = ["--ignore=tests/rehearsal", "--ignore=tests/commands/test_published_commands_run.py"]
+also_copy = ["scripts/", "docs/", "Dockerfile"]  # read by the job-script, tables and image tests
 # polars' thread pool does not survive fork(): fork workers from a clean server instead.
 process_isolation = "forkserver"
 forkserver_warmup = "none"
@@ -239,11 +248,8 @@ source_modules = [
     "pampa_assessment.geometry", "pampa_assessment.worldmap",
     "pampa_assessment.held_out", "pampa_assessment.folder_readme",
 ]
-forbidden_modules = [
-    "pampa_common.hub", "pampa_assessment.controller",
-    "pampa_assessment.g5k", "pampa_assessment.workqueue",
-]
-allow_indirect_imports = true  # publish names its files as the work queue does
+forbidden_modules = ["pampa_common.hub", "pampa_assessment.launch"]
+allow_indirect_imports = true  # publish names the operations of a commit
 
 [[tool.importlinter.contracts]]
 name = "GPU libraries are imported only by the GPU workers"
@@ -258,14 +264,20 @@ ignore_imports = [
     "pampa_assessment.search -> torch",
 ]
 
-[[tool.importlinter.contracts]]
-name = "Frontend tools use the standard library only: they run on the system Python (docs/adr/0004)"
-type = "forbidden"
-source_modules = [
-    "pampa_assessment.siteops", "pampa_assessment.status",
-    "pampa_assessment.workqueue",
-]
-forbidden_modules = [
-    "affine", "h3", "huggingface_hub", "matplotlib", "numpy", "polars", "rasterio",
-    "shapely", "torch", "vllm",
-]
+# --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
+
+[tool.columns]
+datasets = ["pampa_assessment.tables", "pampa_corpus.tables", "pampa_photos.tables"]
+
+# The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
+[tool.columns.others]
+"summary.json" = ["landuse", "summary"]
+"the scores of a pool" = ["bucket"]
+"the regions of the test" = ["parent", "test"]
+"the neighbours of a text" = ["neighbours", "similarities"]
+"the texts to answer" = ["source_text"]
+"the kinds of sentences" = ["no", "original", "yes"]
+"the EUNIS legend" = ["Code", "Label"]
+"the parts of a published path" = ["file"]
+"a tokenised text" = ["input_ids"]
+"the sides of a chart" = ["left", "right", "top"]

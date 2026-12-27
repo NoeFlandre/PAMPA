@@ -73,6 +73,7 @@ def repository(root: Path) -> Source:
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     )
     files = [file for file in listed.stdout.split("\0") if file]
     pages = [

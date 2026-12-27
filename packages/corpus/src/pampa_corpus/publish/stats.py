@@ -161,16 +161,6 @@ def smallest_ids(rows: pl.LazyFrame, key: str) -> pl.DataFrame:
     return first.sort("id")
 
 
-def group_sums(groups: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The distinct ``groups`` (negative ones dropped), each one's sum of ``values`` rows, and its size."""
-    keep = groups >= 0
-    present, slots, sizes = np.unique(groups[keep], return_inverse=True, return_counts=True)
-    sums = np.zeros((len(present), values.shape[1]))
-    for slot, row in zip(slots.tolist(), values[keep], strict=True):  # several times faster than reduceat
-        sums[slot] += row
-    return present, sums, sizes
-
-
 @dataclass(frozen=True)
 class Pca:
     """A fitted principal component analysis."""

@@ -77,14 +77,14 @@ Flat vector diagrams in the pampas green palette with thin strokes, set in the
 
 *Table: one row per folder and what it shows.*
 
-Each folder holds `design.js`, whose `FIGURES` maps each file name to the function that draws it, and the
+Each folder holds `design.js`, a module whose `FIGURES` maps each file name to the function that draws it, and the
 rendered PDF and SVG. `lib.js` holds the shared palette, shapes, text and icon helpers. `read_data.py` writes the
 numbers the diagrams show: `numbers.json` (counts of the releases, and settings read from the packages' code) and
 `teaser/data.json`. The small examples drawn (the five neighbours, the class mixes, the cells) are made up.
 
 ## Rebuild
 
-Needs Node 18+ and Google Chrome (`CHROME=/path/to/chrome` if it is not at `/usr/bin/google-chrome`).
+Needs Node 18+ and Google Chrome 140+ (`CHROME=/path/to/chrome` if it is not at `/usr/bin/google-chrome`).
 
 ```bash
 cd figures

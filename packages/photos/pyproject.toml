@@ -47,25 +47,49 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[tool.uv]
+# Each vLLM pins its own CUDA torch and transformers, and the CPU images use the CPU torch.
+conflicts = [[{ group = "embed" }, { group = "gemma" }, { group = "lfm" }]]
+
 [tool.uv.audit]
 # No fixed release of these exists yet. `make audit` reports them again once one does.
 ignore-until-fixed = [
+    "PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406",  # orjson
     "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
 ]
 ignore = [
     "GHSA-p9cj-vqc4-6qf6",  # transformers: only `transformers serve`, which we never run
+    # setuptools: vLLM needs a version below 81. These flaws concern building packages on macOS and installing old
+    # wheels on Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
+    "GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w",
 ]
 
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
 pampa-common = { path = "../common", editable = true }
-torch = { index = "pytorch-cpu" }
+torch = { index = "pytorch-cpu", group = "embed" }
 
 [dependency-groups]
 embed = [
     "pillow>=11.0.0",
     "torch>=2.5.0",
     "transformers>=4.49.0",
+]
+# Grid'5000 GPU jobs only: the two captioners, and the caption embeddings (lfm). Each pin is the version that wrote
+# the published captions, so that new captions match them: do not update these alone.
+gemma = [
+    "numpy==2.4.6",
+    "pillow==13.0.0",
+    "tokenizers==0.23.3",
+    "transformers==5.20.2",
+    "vllm==0.33.0",
+]
+lfm = [
+    "numpy==2.4.6",
+    "pillow==13.0.0",
+    "tokenizers==0.23.3",
+    "transformers==5.22.2",
+    "vllm==0.34.0",
 ]
 maps = [
     "h3>=4.1.0",
@@ -100,6 +124,7 @@ dev = [
     "pystac-core>=1.16.1",  # validates the STAC Collection in the tests
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8",
     "ruff>=0.17.6",
     "ty>=1.3.0",
     "vulture>=2.16",
@@ -117,8 +142,7 @@ extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, w
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["D", "ANN", "S101", "S108", "S311", "PLR2004", "INP001", "SLF001", "ARG"]
-# Run by the Grid'5000 frontends' own python3, without the package: standard library only, so no say().
-"src/pampa_photos/g5k/{worksite,status,oar,models}.py" = ["T201"]
+"src/pampa_photos/g5k/models.py" = ["T201"]  # prints its answer to the job scripts
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 "tests/test_g5k_envs.py" = ["S603"]  # runs this Python on a fixed script
 # The GPU steps import torch, transformers and vllm where they load a model, and the location step imports shapely
@@ -136,8 +160,8 @@ extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, w
 extra-paths = ["space", "tests/rehearsal"]
 
 [tool.ty.analysis]
-# Imported only inside the GPU steps: the `embed` group (torch, transformers) and the Grid'5000 caption
-# environment (vllm). ty passes with or without them installed.
+# Imported only inside the GPU steps: the `embed` group (torch, transformers) and the `gemma` and `lfm`
+# groups (vllm). ty passes with or without them installed.
 allowed-unresolved-imports = ["torch", "transformers", "vllm"]
 
 [tool.ty.rules]
@@ -160,6 +184,9 @@ ignore_names = [
     "_no_pacing", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
     # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)
     "repo_id", "repo_type", "path_in_repo", "recursive", "commit_message", "use_tqdm", "mode",
+    # keys of the TypedDict classes: vulture does not see `row["lat"]`, the type check does
+    "fetch_url", "license", "country", "continent", "p05", "random_mean", "random_pair_mean",
+    "Image_URL", "Latitude", "Longitude", "Captured_At",
     # job caps per OAR queue, read by the queue's name (policy.Limits)
     "abaca", "besteffort", "default",
     # the GPU model of each pool (policy.POOLS): a column of the table, read by people, not by code
@@ -177,7 +204,8 @@ layers = [
     "pampa_photos.__main__",
     "pampa_photos.cli",
     "pampa_photos.hub",
-    "pampa_photos.download | pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
+    "pampa_photos.download",
+    "pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
     "pampa_photos.config | pampa_photos.layout",
 ]
 
@@ -205,30 +233,18 @@ forbidden_modules = ["torch", "transformers", "vllm"]
 allow_indirect_imports = true  # card and maps read embed's constants, beside its model code
 
 [[tool.importlinter.contracts]]
-name = "The frontend helpers run on the system python3: stdlib and the package only"
+name = "The captioner settings are read by the system Python: standard library only (docs/adr/0004)"
 type = "forbidden"
-source_modules = [
-    "pampa_photos.g5k.oar", "pampa_photos.g5k.models",
-    "pampa_photos.g5k.worksite", "pampa_photos.g5k.status",
-]
-forbidden_modules = ["pampa_common", "polars", "numpy", "huggingface_hub"]
-
-[[tool.importlinter.contracts]]
-name = "Frontend tools use the standard library only: they run on the system Python (docs/adr/0004)"
-type = "forbidden"
-source_modules = [
-    "pampa_photos.g5k.oar", "pampa_photos.g5k.models", "pampa_photos.g5k.status",
-    "pampa_photos.g5k.worksite",
-]
+source_modules = ["pampa_photos.g5k.models"]
 forbidden_modules = [
-    "h3", "huggingface_hub", "matplotlib", "numpy", "PIL", "polars", "pyarrow", "torch", "transformers", "vllm",
+    "pampa_common", "h3", "huggingface_hub", "matplotlib", "numpy", "PIL", "polars", "pyarrow", "torch", "transformers",
+    "vllm",
 ]
 
 [tool.deptry.per_rule_ignores]
-# The step groups (embed, maps, card, explorer, location) are runtime dependencies of their steps: the Grid'5000 image
-# installs them (Dockerfile). The caption environment (scripts/g5k/caption-env) brings vllm.
-DEP004 = ["numpy", "PIL", "h3", "matplotlib", "shapely", "torch", "transformers"]
-DEP001 = ["vllm"]
+# The step groups (embed, gemma, lfm, maps, card, explorer, location) are runtime dependencies of their steps: the image
+# of each job installs them (Dockerfile).
+DEP004 = ["numpy", "PIL", "h3", "matplotlib", "shapely", "torch", "transformers", "vllm"]
 
 [tool.deptry.package_module_name_map]
 pillow = "PIL"
@@ -266,3 +282,22 @@ source = ["pampa_photos"]
 [tool.coverage.report]
 fail_under = 100
 exclude_also = ["if __name__ == .__main__.:"]
+
+# --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
+
+[tool.columns]
+datasets = ["pampa_photos.tables"]
+
+# The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
+[tool.columns.others]
+"the photo table before v2.0" = ["Photo_ID"]
+"the iNaturalist landscape subset" = ["cell_rank", "latitude", "longitude", "observed_on", "url_medium"]
+"the sample photos of the cluster viewer" = ["id", "samples"]
+"the answer of the Mapillary API" = ["thumb_1024_url"]
+"the photos of a map cell" = ["cell", "h3_cell", "resolution"]
+"the parts of a Creative Commons licence" = ["parts", "port", "version"]
+"the STAC collection" = ["extent"]
+"the Natural Earth maps, in GeoJSON" = ["features", "geometry"]
+"a file on the Hub" = ["size"]
+"a photo ready for the model" = ["pixel_values"]
+"the sides of a chart" = ["bottom", "left", "right", "top"]

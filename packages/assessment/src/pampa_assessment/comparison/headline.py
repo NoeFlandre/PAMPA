@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import polars as pl
+from pampa_common.rows import rows
 
 from pampa_assessment import settings
 from pampa_assessment.card import (
@@ -15,12 +14,13 @@ from pampa_assessment.comparison.pools import (
     by_landuse,
     compared_row,
     corpus_members,
-    level_one,
+    level_one_row,
     originals,
     paired_row,
     rows_at_k,
 )
-from pampa_assessment.knn import CARD_K
+from pampa_assessment.knn import CARD_K, KnnRow
+from pampa_assessment.location import GapRow
 
 
 def best_pools(pools: list[Variant]) -> list[tuple[str, Variant]]:
@@ -33,25 +33,25 @@ def best_pools(pools: list[Variant]) -> list[tuple[str, Variant]]:
     for task, unit, heading in EVALS:
         members = corpus_members(pools, task, unit)
         if members:
-            top = max(members, key=lambda pool: level_one(pool, "micro_f1"))
+            top = max(members, key=lambda pool: level_one_row(pool)["micro_f1"])
             best.append((heading, top))
     return best
 
 
-def knn_level_one(pool: Variant) -> dict[str, Any] | None:
+def knn_level_one(pool: Variant) -> KnnRow | None:
     """Return the neighbours' level-1 row at ``CARD_K``, or None without them."""
     if pool.knn is None:
         return None
     at_k = rows_at_k(pool.knn.metrics, CARD_K)
-    return at_k.filter(pl.col("level") == 1).to_dicts()[0]
+    return rows(at_k.filter(pl.col("level") == 1), KnnRow)[0]
 
 
-def location_row(pool: Variant, metric: str) -> dict[str, Any] | None:
+def location_row(pool: Variant, metric: str) -> GapRow | None:
     """Return the pool's level-1 text-against-location row for ``metric``, or None without it."""
     if pool.location is None:
         return None
-    rows = pool.location.filter((pl.col("level") == 1) & (pl.col("metric") == metric)).to_dicts()
-    return rows[0] if rows else None
+    gaps = pool.location.filter((pl.col("level") == 1) & (pl.col("metric") == metric))
+    return next(iter(rows(gaps, GapRow)), None)
 
 
 def text_takeaways(pools: list[Variant]) -> str:

@@ -50,7 +50,7 @@ def test_verdict_says_how_many_breaks_were_caught_only_by_a_hang() -> None:
 
 
 def test_verdict_fails_when_some_mutants_never_ran() -> None:
-    ok, line = verdict(stats(killed=9, survived=1, skipped=2, total=15), floor=0.0)
+    ok, line = verdict(stats(killed=8, timeout=1, survived=1, skipped=2, total=15), floor=0.0)
 
     assert not ok
     assert line == "3 mutants without a result: the score is not a result"

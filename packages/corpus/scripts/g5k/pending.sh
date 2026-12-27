@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The GPU dispatcher's `pending` command (configs/*.toml): prints the work items.
+# The launcher's `pending` command (configs/*.toml): prints the work items.
+#   pending.sh COMMAND [--try-again]
 set -euo pipefail
 source "$(dirname "$0")/env.sh" > /dev/null
-pampa-corpus "${1:-translate-pending}"
+pampa-corpus "$@"

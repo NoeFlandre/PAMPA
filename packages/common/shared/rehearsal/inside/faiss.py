@@ -22,6 +22,10 @@ class Index:
         self.vectors, self.ids = np.vstack([self.vectors, vectors]), np.concatenate([self.ids, ids])
 
 
+class IndexPreTransform(Index):
+    """An index that rotates its vectors first. This stand-in never builds one."""
+
+
 def index_factory(size: int, _factory: str, _metric: int) -> Index:
     return Index(size)
 

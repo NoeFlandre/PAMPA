@@ -2,7 +2,7 @@
 
 How the PAMPA jobs run on Grid'5000's abaca GPU queue: the container images they run from, and the queue,
 site and quota facts behind the job scripts. Each package's docs link to this one page. GPU jobs are placed
-by the [dispatcher](https://noeflandre.github.io/PAMPA/common/dispatch/) (`pampa_common.dispatch`).
+by the [launcher](https://noeflandre.github.io/PAMPA/common/dispatch/) (`pampa_common.dispatch`).
 
 ## Container images
 
@@ -29,11 +29,14 @@ rest in the job:
 | --- | --- | --- |
 | PAMPA-Corpus | [`cr.hf.co/noeflandre/pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, split, tokenize, explorer), `label-<sha>` (SGLang on the CUDA toolkit), `vllm-<sha>` (vLLM on the same toolkit, for the translation benchmark) |
 | PAMPA-Assessment | [`cr.hf.co/noeflandre/pampa-assessment`](https://huggingface.co/containers/NoeFlandre/pampa-assessment) | `<sha>` (vLLM, labelling) |
-| PAMPA-Photos | [`cr.hf.co/noeflandre/pampa-photos`](https://huggingface.co/containers/NoeFlandre/pampa-photos) | `<sha>` (SigLIP2 on CPU torch, maps, card, explorer) |
+| PAMPA-Photos | [`cr.hf.co/noeflandre/pampa-photos`](https://huggingface.co/containers/NoeFlandre/pampa-photos) | `<sha>` (SigLIP2 on CPU torch, maps, card, explorer), `gemma-<sha>` and `lfm-<sha>` (vLLM, the caption workers) |
 
 Each image is tagged `<sha>`, the last commit that touched its package or `packages/common`. A release
 (Release workflow) also tags the images of its commit with its own tag, such as `corpus-v3.1.0`,
 `label-corpus-v3.1.0` and `vllm-corpus-v3.1.0`, so a release names the exact images that ran it. Anyone can pull them without a token.
+
+Main does not publish the images with `only_by_hand` in `.github/images.json` (`gemma` and `lfm`, until they are tested
+on a real GPU). To have those of a commit, use "Run workflow" on the Image workflow.
 
 The images hold no model weights: those stay on the Hub at pinned revisions. The jobs pull with the Hub token, so
 they count against the account's rate limits rather than the site's address.

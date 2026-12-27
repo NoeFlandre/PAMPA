@@ -44,7 +44,7 @@ private               the images whose license does not allow sharing them, to t
 Every step is a command of one command line: `pampa-photos <command>` (or `python -m pampa_photos <command>`).
 The [Commands](commands.md) page lists them with their options. `pampa-photos --help` lists them too, and `pampa-photos <command> --help` shows the options of one. The exit status
 is 0 when the step finished, 1 when it failed (or `verify` or `crosscheck` found a problem), 2 on a usage error (an unknown command
-or option, a bad value), and for `dispatch` 3 when its time budget is spent and 4 when an older dispatcher runs.
+or option, a bad value), and for `dispatch` 3 when its time budget is spent.
 Inputs and work files come from the environment:
 `PHOTOS_PR` (see below), `PHOTOS_INPUTS` (folder with `raw/`, `ananthu/`, `data/photos/`), `PHOTOS_WORK` (work folder), `HF_TOKEN` (write
 token, never committed).
@@ -61,7 +61,7 @@ merge first. `private` writes to two datasets: merge its pull request on the pri
 Parquet files on the Hub are kept under 50 MB so the Hub can preview them, and no folder holds more than 10,000 files.
 Five files are larger, and `verify` accepts them by name, with the reasons in its code (`LARGE_FILES`): the copied
 iNaturalist source table, the Mapillary scores and three files the explorer Space reads. The Hub allows 128 commits
-per hour, so writes are batched: `CommitBuffer` sends about 1 GB per commit, and the caption dispatcher is the only
+per hour, so writes are batched: `CommitBuffer` sends about 1 GB per commit, and the caption launcher is the only
 writer of the captions, at most one commit of up to 1,000 files every 10 minutes. A rate-limited commit (429) waits
 and tries again.
 
@@ -93,6 +93,9 @@ all 8.9 million photos:
 | `maps` | 2.8 GB |
 | `explorer captions` | 2.6 GB |
 | `verify` | 2.1 GB |
+
+Every week, `make limits` runs `index`, `landscape-embeddings` and three steps of the explorer on made-up data, and
+fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
 
 The steps of the explorer hold a part of their result at a time. `explorer means` reads the caption embeddings
 (35 GB) four times, once for each 300,000 sums, so keep them on a local disk. `explorer all` makes the thumbnails and

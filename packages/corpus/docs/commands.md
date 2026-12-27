@@ -16,11 +16,11 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `translate-plan`: Route the untranslated rows of a pull...
 * `translate-fill`: Fill the translations of the pull...
 * `translate-recheck`: Check every NLLB translation&#x27;s language...
-* `translate-pending`: Work items for the GPU dispatcher...
+* `translate-pending`: Work items for the launcher...
 * `translate-work`: Translate work shards on this node&#x27;s GPU...
 * `translate-upload-model`: Upload NLLB converted for CTranslate2 to...
 * `embed-plan`: Queue the relevant texts with no vector...
-* `embed-pending`: Work items for the GPU dispatcher...
+* `embed-pending`: Work items for the launcher...
 * `embed-work`: Embed work shards on this node&#x27;s GPU until...
 * `embed-fill`: Commit each vector folder of the pull...
 * `pca-compute`: PCA of the pull request&#x27;s relevant...
@@ -111,7 +111,7 @@ $ pampa-corpus translate-recheck [OPTIONS]
 
 ## `pampa-corpus translate-pending`
 
-Work items for the GPU dispatcher (pampa_common.dispatch): the work shards left in the bucket.
+Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket.
 
 **Usage**:
 
@@ -121,6 +121,7 @@ $ pampa-corpus translate-pending [OPTIONS]
 
 **Options**:
 
+* `--try-again`: First forget the shards given up.
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus translate-work`
@@ -177,7 +178,7 @@ $ pampa-corpus embed-plan [OPTIONS]
 
 ## `pampa-corpus embed-pending`
 
-Work items for the GPU dispatcher (pampa_common.dispatch): the work shards left in the bucket.
+Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket.
 
 **Usage**:
 
@@ -187,6 +188,7 @@ $ pampa-corpus embed-pending [OPTIONS]
 
 **Options**:
 
+* `--try-again`: First forget the shards given up.
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus embed-work`

@@ -8,16 +8,16 @@ It needs Chromium: ``uv run playwright install chromium``, or ``CHROMIUM=/path/t
 """
 
 import functools
-import os
 import re
 import urllib.request
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 from typing import Any
 
+import live
 import pytest
-from playwright.sync_api import Browser, Locator, Page, Request, Route, expect, sync_playwright
+from playwright.sync_api import Browser, Route, expect, sync_playwright
 from serving import served
+from visitor import KEEP_THE_MAP, Visitor, chromium
 
 PARIS = (48.85, 2.35)
 BASEMAP = {"version": 8, "sources": {}, "layers": [{"id": "sea", "type": "background"}]}
@@ -25,18 +25,6 @@ SCREENS: dict[str, dict[str, Any]] = {
     "computer": {"viewport": {"width": 1280, "height": 900}},
     "phone": {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True},
 }
-# Keeps the page's map in reach of the test, as ``window.theMap``.
-KEEP_THE_MAP = """
-let library;
-Object.defineProperty(window, "maplibregl", {
-  get: () => library,
-  set: (value) => {
-    library = Object.create(value, { Map: { value: class extends value.Map {
-      constructor(options) { super(options); window.theMap = this; }
-    } } });
-  },
-});
-"""
 # The buttons of the map that something else covers, or that stick out of the screen.
 OUT_OF_REACH = """() => [...document.querySelectorAll("#gx-world button")].filter((button) => {
   if (!button.checkVisibility()) return false;
@@ -64,83 +52,10 @@ def outside(route: Route) -> None:
         route.fulfill(body="")  # fonts
 
 
-@dataclass
-class Visitor:
-    """A visitor on the page, and what went wrong in their browser."""
-
-    page: Page
-    errors: list[str] = field(default_factory=list)
-    maps: list[Request] = field(default_factory=list)  # the downloads of the map's cells
-
-    def __post_init__(self) -> None:
-        self.page.on("pageerror", lambda error: self.errors.append(str(error)))
-        self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
-        self.page.on("request", lambda r: self.maps.append(r) if "/cells?" in r.url else None)
-
-    @property
-    def panel(self) -> Locator:
-        return self.page.locator("#gx-panel")
-
-    @property
-    def legend(self) -> Locator:
-        return self.page.locator(".gx-legend")
-
-    @property
-    def alike(self) -> Locator:
-        return self.page.get_by_role("button", name="Places like this")
-
-    def press(self, locator: Locator) -> None:
-        """A click, or a tap on a phone."""
-        if self.page.evaluate("navigator.maxTouchPoints > 0"):
-            locator.tap()
-        else:
-            locator.click()
-
-    def press_on(self, place: tuple[float, float], seconds: float = 0) -> None:
-        """Click the map at ``place``, once it has stopped moving. ``seconds`` holds the button down."""
-        self.still()
-        world = self.page.locator(".gx-map")
-        world.scroll_into_view_if_needed()
-        box = world.bounding_box()
-        assert box
-        at = self.page.evaluate("([lat, lon]) => theMap.project([lon, lat])", list(place))
-        x, y = box["x"] + at["x"], box["y"] + at["y"]
-        if self.page.evaluate("navigator.maxTouchPoints > 0") and not seconds:
-            self.page.touchscreen.tap(x, y)
-        else:
-            self.page.mouse.click(x, y, delay=1_000 * seconds)
-
-    def still(self) -> None:
-        """Wait for the end of the map's flight."""
-        self.page.wait_for_function("!theMap.isMoving() && theMap.loaded()")
-
-    def look_at(self, place: tuple[float, float], zoom: float) -> None:
-        """Move the map to ``place``."""
-        self.page.evaluate(
-            "([lat, lon, zoom]) => theMap.jumpTo({ center: [lon, lat], zoom })", [*place, zoom]
-        )
-
-    def search(self, words: str, box: int = 0) -> None:
-        """Type ``words`` in the search box, or in the comparison box (1), and press Enter."""
-        text = self.page.locator("#gx-search").locator("textarea, input").nth(box)
-        text.fill(words)
-        text.press("Enter")
-
-    def choose_detail(self, option: int) -> None:
-        """Pick an option of the Detail menu."""
-        self.press(self.page.get_by_label("Detail").first)
-        self.press(self.page.get_by_role("option").nth(option))
-
-
 @pytest.fixture(scope="module")
 def browser() -> Iterator[Browser]:
-    with sync_playwright() as playwright:
-        chromium = playwright.chromium.launch(
-            executable_path=os.environ.get("CHROMIUM"),
-            args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],  # WebGL with no graphics card
-        )
-        yield chromium
-        chromium.close()
+    with sync_playwright() as playwright, chromium(playwright) as chrome:
+        yield chrome
 
 
 @pytest.fixture(params=SCREENS)
@@ -262,3 +177,19 @@ def test_the_cells_are_downloaded_once_for_each_size(visitor):
     visitor.look_at((28, 10), 1.4)
     visitor.page.wait_for_timeout(1000)
     assert len(visitor.maps) == 2
+
+
+def test_the_daily_visit_works_on_the_explorer(visitor):
+    page = live.Live("Explorer", visitor.page.url, live.explorer)
+    assert live.failure(visitor.page, page) is None
+
+
+def test_the_daily_visit_names_the_step_that_fails(visitor, monkeypatch):
+    monkeypatch.setattr(live, "PATIENCE", 3)
+    page = live.Live("Explorer", visitor.page.url, live.explorer)
+    visitor.page.route("**/queue/join*", lambda route: route.abort())
+    found = live.failure(visitor.page, page)
+    assert found
+    assert found.startswith("Click the map")
+    assert "in this cell" in found
+    visitor.errors.clear()  # those of the answer that never comes

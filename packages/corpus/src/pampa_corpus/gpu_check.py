@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
+from pampa_common.files import save
 from pampa_common.marks import Mark, share, vector_marks
 from pampa_common.text_keys import text_key
 
@@ -75,11 +76,11 @@ def queue(bucket: Bucket, work: pl.DataFrame, answers: list[str], scratch: Path)
     """Put ``work`` in the bucket in up to ``SHARDS`` shards, without its ``answers``, which go beside it."""
     scratch.mkdir(parents=True, exist_ok=True)
     known = scratch / "known.parquet"
-    work.select("key", *answers).write_parquet(known)
+    save(known, work.select("key", *answers).write_parquet)
     files: list[tuple[Path | bytes, str]] = [(known, f"{CHECK}/known.parquet")]
     for number in range(min(SHARDS, work.height)):
         shard = scratch / f"{number:05d}.parquet"
-        work.drop(answers).gather_every(SHARDS, number).write_parquet(shard)
+        save(shard, work.drop(answers).gather_every(SHARDS, number).write_parquet)
         files.append((shard, f"work/{CHECK}/{shard.name}"))
     bucket.put(files)
 
@@ -90,7 +91,7 @@ BROKEN = f"work/{CHECK}/broken.parquet"
 def add_broken(bucket: Bucket, scratch: Path) -> None:
     """Add a shard that no job can do, to see the launcher give it up."""
     broken = scratch / "broken.parquet"
-    pl.DataFrame({"nothing": [0]}).write_parquet(broken)
+    save(broken, pl.DataFrame({"nothing": [0]}).write_parquet)
     bucket.put([(broken, BROKEN)])
 
 

@@ -102,7 +102,7 @@ def column_tables(card: str) -> list[str]:
 def redescribed(card: str, dataset: Dataset) -> list[str]:
     """The lines that the column tables of ``card`` add (``+``) or lack (``-``) beside the description's."""
     shown, described = "\n".join(column_tables(card)), "\n".join(dataset.card_tables)
-    diff = list(difflib.unified_diff(described.splitlines(), shown.splitlines(), lineterm="", n=0))[2:]
+    diff = list(difflib.unified_diff(described.splitlines(), shown.splitlines()))[2:]
     return [f"the card's column tables differ from tables.py: {line}" for line in diff if line[:1] in "+-"]
 
 

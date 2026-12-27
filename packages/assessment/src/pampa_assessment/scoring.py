@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import polars as pl
 
@@ -18,7 +18,6 @@ from pampa_assessment.metrics import score_levels
 
 if TYPE_CHECKING:
     from pampa_assessment.legend import Legend
-    from pampa_assessment.metrics import Interval
 
 PREFIXES = (1_000, 10_000, 100_000)
 # Translated runs are also scored per source language, for the most common ones.
@@ -35,6 +34,39 @@ class Summary:
     predicted_per_sentence: float
     baseline_class: str
     baseline_share: float
+
+
+class ScoreRow(TypedDict):
+    """One row of a table of scores: the answers and the one-class baseline, each F1 with its interval."""
+
+    sentences: int
+    level: int
+    micro_f1: float
+    micro_f1_low: float
+    micro_f1_high: float
+    macro_f1: float
+    macro_f1_low: float
+    macro_f1_high: float
+    baseline_micro_f1: float
+    baseline_micro_f1_low: float
+    baseline_micro_f1_high: float
+    baseline_macro_f1: float
+    baseline_macro_f1_low: float
+    baseline_macro_f1_high: float
+    baseline: str
+
+
+class LevelRow(ScoreRow):
+    """The scores of a set of texts at one level, and how many classes they cover."""
+
+    labels: int
+
+
+class PrefixRow(LevelRow):
+    """The scores of the first ``prefix`` texts of a run at one level: a row of ``llm/metrics.parquet``."""
+
+    prefix: int
+    truncated: int
 
 
 def label_sets(column: pl.Series) -> list[frozenset[str]]:
@@ -71,14 +103,12 @@ def score_prefixes(
     return pl.DataFrame(rows)
 
 
-def _score_subset(
-    subset: pl.DataFrame, legend: Legend, prefix: int, baseline: str
-) -> list[dict[str, object]]:
+def _score_subset(subset: pl.DataFrame, legend: Legend, prefix: int, baseline: str) -> list[PrefixRow]:
     truncated = int((subset["parse_error"] == "truncated").sum())
     return [{"prefix": prefix, **row, "truncated": truncated} for row in score_rows(subset, legend, baseline)]
 
 
-def score_rows(rows: pl.DataFrame, legend: Legend, baseline: str) -> list[dict[str, object]]:
+def score_rows(rows: pl.DataFrame, legend: Legend, baseline: str) -> list[LevelRow]:
     """Score ``predicted`` and the one-class baseline against the gold, per level.
 
     Every F1 comes with its 95% bootstrap interval (see ``metrics.weighted_intervals``).
@@ -91,23 +121,23 @@ def score_rows(rows: pl.DataFrame, legend: Legend, baseline: str) -> list[dict[s
         {
             "sentences": rows.height,
             "level": level,
-            **_with_interval("micro_f1", found.scores.micro_f1, found.micro),
-            **_with_interval("macro_f1", found.scores.macro_f1, found.macro),
-            **_with_interval("baseline_micro_f1", guess[level].scores.micro_f1, guess[level].micro),
-            **_with_interval("baseline_macro_f1", guess[level].scores.macro_f1, guess[level].macro),
+            "micro_f1": found.scores.micro_f1,
+            "micro_f1_low": found.micro.low,
+            "micro_f1_high": found.micro.high,
+            "macro_f1": found.scores.macro_f1,
+            "macro_f1_low": found.macro.low,
+            "macro_f1_high": found.macro.high,
+            "baseline_micro_f1": guess[level].scores.micro_f1,
+            "baseline_micro_f1_low": guess[level].micro.low,
+            "baseline_micro_f1_high": guess[level].micro.high,
+            "baseline_macro_f1": guess[level].scores.macro_f1,
+            "baseline_macro_f1_low": guess[level].macro.low,
+            "baseline_macro_f1_high": guess[level].macro.high,
             "baseline": baseline,
             "labels": found.scores.labels,
         }
         for level, found in model.items()
     ]
-
-
-def _with_interval(column: str, value: float, interval: Interval) -> dict[str, float]:
-    return {
-        column: value,
-        f"{column}_low": interval.low,
-        f"{column}_high": interval.high,
-    }
 
 
 def summarize(results: pl.DataFrame) -> Summary:

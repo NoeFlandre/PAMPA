@@ -1,0 +1,4 @@
+# The project's own lint rules, run by `make rules` (.github/rules/README.md).
+ruleDirs: [.github/rules/python, .github/rules/shell]
+testConfigs:
+  - testDir: .github/rules/tests

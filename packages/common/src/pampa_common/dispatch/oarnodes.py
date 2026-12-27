@@ -1,17 +1,11 @@
-"""Count free GPU resources per cluster and GPU model from ``oarnodes`` output on stdin.
+"""Count the free GPUs per cluster and GPU model in ``oarnodes`` output.
 
-A GPU resource is free when it is Alive, has no running job, and is not drained or in maintenance.
-Runs locally; the frontend only executes the read-only ``oarnodes`` command.
-
-Usage:
-    ssh -o BatchMode=yes nancy oarnodes | python -m pampa_common.dispatch free-gpus --site nancy
+A GPU is free when it is Alive, has no running job, and is neither drained nor in maintenance.
 """
 
 from __future__ import annotations
 
-import json
 import re
-import sys
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
@@ -71,9 +65,3 @@ def count_free(text: str) -> Counter[str]:
         if is_free_gpu(record):
             counts[f"{record['cluster']}|{record['gpu_model']}"] += 1
     return counts
-
-
-def run(site: str) -> str:
-    """The free GPUs of ``oarnodes`` output on standard input, as JSON."""
-    counts = count_free(sys.stdin.read())
-    return json.dumps({"site": site, "free": dict(sorted(counts.items()))}, indent=2)

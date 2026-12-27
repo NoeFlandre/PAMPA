@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 
+import pytest
 from fake_hub import serve
 
 from pampa_common import pages
@@ -47,6 +48,11 @@ def test_the_repository_gives_the_pages_readers_open_and_not_the_templates(tmp_p
     )
 
 
+def test_a_folder_that_git_does_not_know_is_an_error_and_not_an_empty_repository(tmp_path: Path) -> None:
+    with pytest.raises(subprocess.CalledProcessError):
+        repository(tmp_path)
+
+
 def test_a_hub_repository_gives_its_card_and_the_readme_of_its_folders(monkeypatch) -> None:
     with serve(monkeypatch) as fake:
         fake.publish(
@@ -54,12 +60,21 @@ def test_a_hub_repository_gives_its_card_and_the_readme_of_its_folders(monkeypat
             {file: f"é {file}".encode() for file in ["README.md", "data/a.parquet", "texts/README.md"]},
         )
         source = hub("me/data", "dataset")
+        commit = fake.repos["datasets/me/data"].refs["main"]
+    assert all(f"/{commit}" in path for route, path in fake.requests if route != "info")  # one commit
     assert source.url == CARD
     assert source.files == {"README.md", "data/a.parquet", "texts/README.md"}
     assert source.pages == (
         Page(f"{CARD}/blob/main/README.md", "é README.md"),
         Page(f"{CARD}/blob/main/texts/README.md", "é texts/README.md"),
     )
+
+
+def test_a_space_is_read_as_a_space(monkeypatch) -> None:
+    with serve(monkeypatch) as fake:
+        fake.publish("me/space", {"README.md": b"# Space"}, "spaces")
+        source = hub("me/space", "space")
+    assert source.pages == (Page("https://huggingface.co/spaces/me/space/blob/main/README.md", "# Space"),)
 
 
 def test_a_source_knows_which_files_and_folders_of_main_exist() -> None:

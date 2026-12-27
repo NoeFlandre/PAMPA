@@ -119,15 +119,53 @@ The captioned photos of each continent:
 
 ## Quick start
 
+Look at the photos of one platform with `datasets`, without downloading the rest:
+
 ```python
 from datasets import load_dataset
 
 photos = load_dataset("NoeFlandre/PAMPA-Photos", "mapillary", split="train", streaming=True)
-captions = load_dataset("NoeFlandre/PAMPA-Photos", "captions_gemma4", split="train")
-flags = load_dataset("NoeFlandre/PAMPA-Photos", "flags", split="train")
-
-flat = flags.filter(lambda row: not row["is_360"])  # then join on platform and photo_id
+first = next(iter(photos))
 ```
+
+To choose photos, start from a small table and not from the photos. [Polars](https://pola.rs) downloads only the columns
+you name. `index` says where each photo is and which file holds it:
+
+```python
+import polars as pl
+
+base = "hf://datasets/NoeFlandre/PAMPA-Photos"
+photo = ["platform", "photo_id"]  # joins every config
+
+# The photos of one country
+found = (
+    pl.scan_parquet(f"{base}/index/*.parquet")
+    .filter(pl.col("country") == "Portugal", pl.col("status") == "ok")
+    .select(*photo, "shard")
+    .collect()
+)
+
+# Their images, from the five files that hold the most of them
+files = found["shard"].value_counts(sort=True).head(5)["shard"]
+images = (
+    pl.scan_parquet([f"{base}/data/{file}" for file in files])
+    .join(found.lazy(), on=photo, how="semi")
+    .collect()
+)
+
+# Their captions, for one platform
+captions = (
+    pl.scan_parquet(f"{base}/captions/gemma4/wikimedia/*.parquet")
+    .select(*photo, "caption")
+    .join(found.lazy(), on=photo, how="semi")
+    .collect()
+)
+
+# Every photo that is not a 360° panorama
+flat = pl.scan_parquet(f"{base}/flags/*/*.parquet").filter(~pl.col("is_360")).select(photo).collect()
+```
+
+The photos of a country are spread over most of the files of `data/`. All its images can take hundreds of GB to read.
 
 ## What is inside
 

@@ -22,5 +22,22 @@
     "build-args": "FLAVOUR=vllm\nEXTRAS=--extra vllm"
   },
   { "package": "assessment", "flavour": "jobs", "prefix": "", "image": "pampa-assessment", "build-args": "" },
-  { "package": "photos", "flavour": "jobs", "prefix": "", "image": "pampa-photos", "build-args": "" }
+  { "package": "photos", "flavour": "jobs", "prefix": "", "image": "pampa-photos", "build-args": "" },
+  {
+    "package": "photos",
+    "flavour": "gemma",
+    "only_by_hand": true,
+    "prefix": "gemma-",
+    "image": "pampa-photos",
+    "build-args": "FLAVOUR=gemma\nGROUPS=--group gemma"
+  },
+  {
+    "package": "photos",
+    "flavour": "lfm",
+    "only_by_hand": true,
+    "same_system_as": "gemma",
+    "prefix": "lfm-",
+    "image": "pampa-photos",
+    "build-args": "FLAVOUR=lfm\nGROUPS=--group lfm"
+  }
 ]

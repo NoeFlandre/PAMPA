@@ -13,7 +13,7 @@ type:
 	uv run ty check corpus_explorer explorer_base app.py
 
 test:
-	uv run pytest -q --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json --cov-fail-under=100
+	uv run pytest -q -n 4 --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json --cov-fail-under=100
 
 crap: test
 	uv run --project .. python -m pampa_common.crap coverage.json 6  # the parent's environment: pampa-common needs 3.13

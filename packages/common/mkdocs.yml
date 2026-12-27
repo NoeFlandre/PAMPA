@@ -7,7 +7,7 @@ nav:
   - Overview: index.md
   - Development: development.md
   - Grid'5000 jobs: abaca.md
-  - GPU dispatcher: dispatch.md
+  - Grid'5000 launcher: dispatch.md
   - Check the real models: real-check.md
   - Column vocabulary: vocabulary.md
   - Reference: reference.md

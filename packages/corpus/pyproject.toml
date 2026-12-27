@@ -115,6 +115,7 @@ dev = [
     "pystac-core>=1.16.1",  # validates the STAC Collection in the tests
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8",
     "ruff>=0.17.6",
     "ty>=1.3.0",
     "vulture>=2.16",
@@ -199,12 +200,18 @@ ignore_names = [
     "generated_tokens", "accepted_drafts", "proposed_drafts", "finish_reason", "verify_steps", "latency_s",
     # settings of library objects (sentence-transformers, the NLLB tokenizer) and enum values parsed from text
     "max_seq_length", "src_lang", "YES", "NO",
+    # settings of FAISS's rotation, which it reads itself
+    "max_points_per_centroid", "train_type", "is_orthonormal", "is_trained",
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
     # tests/conftest.py: the autouse fixture that keeps the maps' land small
     "_little_land",
     # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
     "_offline_borders",
+    # keys of the TypedDict classes: vulture does not see `row["comet22"]`, the type check does
+    "max_tokens", "matches", "completion_tokens", "e2e_latency", "spec_verify_ct", "spec_num_correct_drafts",
+    "spec_num_proposed_drafts", "meta_info", "config_name", "default", "chrf_pp", "comet22", "metricx24",
+    "best_languages", "failures", "id",
 ]
 
 [tool.pylint.similarities]
@@ -224,7 +231,7 @@ norecursedirs = [".*", "data", "__pycache__"]
 source_paths = ["src/pampa_corpus/"]
 pytest_add_cli_args_test_selection = ["tests/"]
 pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
-also_copy = ["scripts/", "space/", "Dockerfile"]  # read by the job-script, Space-contract and image tests
+also_copy = ["scripts/", "space/", "docs/", "Dockerfile"]  # read by the job-script, Space, tables and image tests
 # Matplotlib styling only; checked visually (see the module docstring).
 do_not_mutate = ["src/pampa_corpus/publish/figures.py"]
 # Mutate only the lines the tests run: what coverage excludes (`pragma: no cover`, omitted files)
@@ -305,3 +312,50 @@ DEP002 = [
     "language-data", "torch", "sentencepiece", "nvidia-cublas-cu12", "nvidia-cudnn-cu12", "cuda-tile",
     "flash-attn-4", "jinja2",
 ]
+
+# --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
+
+[tool.columns]
+datasets = ["pampa_corpus.tables"]
+
+# The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
+[tool.columns.others]
+"the counts of the release, per source, theme and cell" = [
+    "cell", "embeddings", "english_pool", "gemma", "hexagon", "languages", "lfm", "lfm_failed",
+    "lower_m2", "n", "p25", "p50", "p75", "regions", "thresholds", "upper_m2", "words",
+]
+"the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
+"the texts of a rebuild" = [
+    "carried", "doc_key", "document_id", "documents", "position", "problems", "project", "revision_id",
+    "wikipedia", "wikivoyage",
+]
+"the texts of the Hub's texts/ folder" = ["fetch_status", "text_status"]
+"a staged extract" = ["file", "stem", "tags", "wkb"]
+"the parts of a split polygon id" = ["field_0", "field_1"]
+"the keys of an OpenStreetMap object" = [
+    "aeroway", "amenity", "barrier", "boundary", "building", "craft", "emergency", "healthcare", "highway",
+    "historic", "leisure", "man_made", "military", "natural", "office", "place", "power", "public_transport",
+    "railway", "shop", "sport", "tourism", "water", "waterway",
+]
+"the header that osmium prints" = [
+    "boxes", "header", "option", "osmosis_replication_base_url", "osmosis_replication_sequence_number",
+    "osmosis_replication_timestamp",
+]
+"the manifest of an extract" = ["counts", "emitted_features"]
+"the STAC collection" = ["bbox", "extent", "spatial"]
+"the rows without a label, up to v3.1" = ["failure_reason", "status"]
+"the rounds of the repair" = ["gemma4-reread", "truncated"]
+"the checks of a translation" = [
+    "empty", "length_ratio_outlier", "repetition_loop", "untranslated_copy", "wrong_language",
+]
+"the relevance benchmark" = [
+    "balanced_accuracy", "generative", "item_id", "language_count", "model_id", "predicted", "roc_auc_macro", "run",
+    "sentence", "unparsed_rate_macro",
+]
+"the translation benchmark" = [
+    "backend", "benchmark", "chosen", "corpus_lang", "hypothesis", "neural", "prompt_code", "prompt_template",
+    "reference", "segment_id",
+]
+"the FLORES+ test set" = ["sourceLang", "sourceString", "targetString"]
+"a tokenised text" = ["input_ids"]
+"the sides of a chart" = ["bottom", "left", "right", "top"]

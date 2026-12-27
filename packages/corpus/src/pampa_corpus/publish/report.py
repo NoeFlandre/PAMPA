@@ -3,13 +3,16 @@
 import json
 import shutil
 from dataclasses import replace
+from functools import partial
 from importlib.resources import files
 from pathlib import Path
+from typing import TypedDict, cast
 
 import numpy as np
 import polars as pl
 from pampa_common import worldmap
 from pampa_common.card import code_reference
+from pampa_common.files import save, save_text
 
 from pampa_corpus.build.pipeline import Layout
 from pampa_corpus.build.release import CODE_URL
@@ -56,7 +59,7 @@ def vector_counts(work: Path) -> dict[str, int]:
     counts = work / VECTOR_COUNTS
     if not counts.is_file():
         return {}
-    return {folder: int(rows) for folder, rows in json.loads(counts.read_text()).items()}
+    return {folder: int(rows) for folder, rows in json.loads(counts.read_text(encoding="utf-8")).items()}
 
 
 def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
@@ -74,13 +77,22 @@ def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
 TRANSLATION_COLUMNS = ["source", "language", "translation", "translation_language", "translation_flags"]
 
 
+class TranslationSummary(TypedDict):
+    """``work/translation.json``: how many texts were translated, by which model, from which score on."""
+
+    distinct: int
+    model: str
+    revision: str
+    threshold: float
+
+
 def translation_context(out: Path, work: Path) -> card.Translation | None:
     """Stats of the English translations (``work/translation.json`` and the shards), if they were added."""
     summary = work / "translation.json"
     if not summary.is_file():
         return None
     rows = pl.scan_parquet(out / "data" / "*" / "*" / "*.parquet").select(TRANSLATION_COLUMNS)
-    meta = json.loads(summary.read_text())
+    meta = cast("TranslationSummary", json.loads(summary.read_text(encoding="utf-8")))
     languages, sentences = stats.redetected_languages(rows)
     return card.Translation(
         kinds=stats.translation_kinds(rows),
@@ -129,7 +141,7 @@ def labels_context(out: Path) -> agreement.Agreement | None:
     if not all((out / name / "decisions.parquet").is_file() for name in rounds):
         return None
     labels = agreement.read(out, *rounds)
-    (out / agreement.PATH).write_text(labels.json())
+    save_text(out / agreement.PATH, labels.json())
     return labels
 
 
@@ -162,9 +174,9 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         english=english_context(layout.work),
         worldcover=worldcover_context(layout.out),
     )
-    shutil.copyfile(str(HERO), layout.out / "assets" / "pipeline.svg")
+    save(layout.out / "assets" / "pipeline.svg", partial(shutil.copyfile, str(HERO)))
     stac.write(data.select("lat", "lon"), layout.out, repo_id)
     citation.write(context, layout.out)
     readme = layout.out / "README.md"
-    readme.write_text(card.render(context))
+    save_text(readme, card.render(context))
     return readme

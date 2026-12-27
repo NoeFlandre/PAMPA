@@ -1,8 +1,10 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import datasets
 import duckdb
 import huggingface_hub
+import polars as pl
 import pytest
 
 from pampa_common import examples as module
@@ -58,6 +60,17 @@ def test_light_refuses_a_snapshot_of_no_file(monkeypatch) -> None:
     monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_, **__: [])
     with light(), pytest.raises(ValueError, match=r"^snapshot_download finds no file$"):
         huggingface_hub.snapshot_download("me/data", allow_patterns=["gone-*"])
+
+
+def test_light_reads_only_the_first_rows_of_a_polars_scan(tmp_path) -> None:
+    file = tmp_path / "rows.parquet"
+    pl.DataFrame({"id": range(module.SCANNED + 1)}).write_parquet(file)
+    kept = pl.scan_parquet
+    with light():
+        names: dict[str, pl.DataFrame] = {}
+        run("python", f"import polars as pl\nrows = pl.scan_parquet({str(file)!r}).collect()", names)
+        assert names["rows"].height == module.SCANNED
+    assert pl.scan_parquet is kept
 
 
 def test_run_reads_the_first_row_of_each_dataset_an_example_makes() -> None:
@@ -135,7 +148,7 @@ def test_an_error_of_several_lines_is_reported_on_one() -> None:
 
 def test_main_reports_every_page_and_fails_on_a_failed_example(monkeypatch, capsys) -> None:
     source = SimpleNamespace(pages=["good", "bad"])
-    monkeypatch.setattr(module.pages, "sources", lambda _root: [source, source])
+    monkeypatch.setattr(module.pages, "sources", lambda root: [source] * (2 if root == Path("here") else 0))
     monkeypatch.setattr(module, "failures", lambda page: (["- bad"] if page == "bad" else [], 2))
     assert main(["here"]) == 1
     assert capsys.readouterr().out == "## Examples: 2 failed of 8\n\n- bad\n- bad\n"

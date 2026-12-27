@@ -14,10 +14,19 @@ import * as corpus from "./scenes/corpus.mjs";
 import * as inat from "./scenes/inat.mjs";
 import * as photos from "./scenes/photos.mjs";
 
-/** The scene module of each dataset. */
+/** @import { Item, Size } from "./engine.mjs" */
+/** @import { Counts } from "./scenes/corpus.mjs" */
+
+/**
+ * The scene module of each dataset.
+ * @type {Record<string, { SIZE: Size, scene(counts?: Counts): Item[] }>}
+ */
 export const SCENES = { assessment, corpus, inat, photos };
 
-/** The items and canvas size of ``name``'s drawing; ``counts`` fills the corpus captions. */
+/**
+ * The items and canvas size of ``name``'s drawing; ``counts`` fills the corpus captions.
+ * @type {(name: string, counts?: Counts) => { items: Item[], size: Size }}
+ */
 export function drawing(name, counts) {
   const scene = SCENES[name];
   if (!scene) {
@@ -26,16 +35,23 @@ export function drawing(name, counts) {
   return { items: scene.scene(counts), size: scene.SIZE };
 }
 
-/** ``name``'s drawing as an SVG document. */
+/**
+ * ``name``'s drawing as an SVG document.
+ * @type {(name: string, counts?: Counts) => string}
+ */
 export function svg(name, counts) {
   const { items, size } = drawing(name, counts);
   return heroSvg(items, size);
 }
 
-/** Every label of ``name``'s drawing, in drawing order. */
+/**
+ * Every label of ``name``'s drawing, in drawing order.
+ * @type {(name: string, counts?: Counts) => string[]}
+ */
 export const labels = (name, counts) => labelsOf(drawing(name, counts).items);
 
-async function counts(name) {
+/** @type {(name: string) => Promise<Counts | undefined>} */
+async function publishedCounts(name) {
   if (name !== "corpus") return undefined;
   const card = await fetch(corpus.CARD_URL);
   if (!card.ok) throw new Error(`${corpus.CARD_URL}: HTTP ${card.status}`);
@@ -45,5 +61,5 @@ async function counts(name) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [name, output] = process.argv.slice(2);
   if (!name || !output) throw new Error("usage: node hero.mjs <corpus|photos|assessment|inat> <output.svg>");
-  writeFileSync(output, svg(name, await counts(name)));
+  writeFileSync(output, svg(name, await publishedCounts(name)));
 }

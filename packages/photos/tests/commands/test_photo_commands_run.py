@@ -14,6 +14,7 @@ import polars as pl
 import pytest
 from fakes import TESTLAND
 from pampa_common import countries, hub, worldmap
+from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.hub import CommitOperationAdd
 from pampa_common.retry import Pacer
 from rehearsal.cluster import TOKEN
@@ -28,7 +29,6 @@ from pampa_photos import (
     mapillary_fetch,
 )
 from pampa_photos.cli import app
-from pampa_photos.g5k.worksite import WorkSite
 from pampa_photos.hub import PRIVATE_REPO, REPO
 from pampa_photos.schema import EXTRA_SOURCES, LANDSCAPE
 
@@ -122,7 +122,7 @@ def under(fake, folder: str) -> list[str]:
 
 
 def work_queue(folder: Path, fake, items: list[str], out: str, *command: object) -> None:
-    """Run a GPU worker on a site's queue, then publish what it left, as the dispatcher does."""
+    """Run a GPU worker on a site's queue, then publish what it left, as the launcher does."""
     site = work(folder, items, *command)
     adds = [CommitOperationAdd(f"{out}/{item}", str(site.outbox_file(item))) for item in items]
     fake.commit(REPO, "dataset", PULL, adds, "Captions")
@@ -207,7 +207,7 @@ def test_the_card_is_made_from_the_flags_and_the_figures(dataset, monkeypatch):
     for command in ("shape", "location", "caption-similarity", "caption-agreement", "caption-counts"):
         run(command)
     assert Path("dataset", layout.CAPTION_COUNTS).stat().st_size
-    assert json.loads(Path("dataset", layout.CAPTION_AGREEMENT).read_text())["photos"] == 100
+    assert json.loads(Path("dataset", layout.CAPTION_AGREEMENT).read_text(encoding="utf-8"))["photos"] == 100
     run("card")
     assert {"README.md", "CITATION.cff", layout.CAPTION_AGREEMENT_MAP} <= added(dataset)
 
@@ -225,7 +225,7 @@ def test_every_subset_has_its_maps_and_mosaics(dataset, monkeypatch):
 
 
 def test_the_photos_above_the_cap_leave_every_table(dataset, monkeypatch):
-    monkeypatch.setitem(cap.dropped_photos.__kwdefaults__, "cap", 5)
+    monkeypatch.setattr(cap, "dropped_photos", partial(cap.dropped_photos, cap=5))
     move_the_closed_images(dataset)
     run("cap", "--out", "cap")
     dropped = pl.read_parquet("cap/dropped.parquet")

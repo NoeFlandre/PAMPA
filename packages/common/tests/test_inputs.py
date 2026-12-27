@@ -43,6 +43,9 @@ def test_a_list_that_matches_the_code_passes(repository, capsys):
         pytest.param("src/other.py", f'REVISION = "{OTHER}"\n', OTHER, id="a commit"),
         pytest.param("src/models.csv", f"org/new,{OTHER}\n", OTHER, id="a commit in a table"),
         pytest.param("src/other.py", f'URL = "{MAP}"\n', MAP, id="a file"),
+        pytest.param("src/run.sh", f"curl {MAP}\n", MAP, id="a file in a job script"),
+        pytest.param("web/map.js", f'fetch("{MAP}")\n', MAP, id="a file in a web page"),
+        pytest.param("src/libraries.txt", f"x @ {MAP}\n", MAP, id="a file in a list of libraries"),
         pytest.param(
             "src/other.py", f'REVISION = "{COMMIT}"\n', COMMIT, id="a commit listed for another file"
         ),
@@ -52,6 +55,18 @@ def test_an_input_the_list_does_not_have_is_named(repository, capsys, path, text
     root = repository({"inputs.csv": HEADER + MODEL_ROW, "src/run.py": LOAD, path: text})
     assert inputs.main([str(root)]) == 1
     assert capsys.readouterr().out == f"{path}: {name} is not in inputs.csv for this file\n"
+
+
+def test_each_disagreement_has_its_line(repository, capsys):
+    root = repository({"inputs.csv": HEADER, "src/a.py": f'A = "{COMMIT}"\n', "src/b.py": f'B = "{OTHER}"\n'})
+    assert inputs.main([str(root)]) == 1
+    assert [line.split(":")[0] for line in capsys.readouterr().out.splitlines()] == ["src/a.py", "src/b.py"]
+
+
+def test_a_folder_that_git_does_not_know_is_an_error_and_not_an_empty_repository(tmp_path):
+    (tmp_path / "inputs.csv").write_text(HEADER)
+    with pytest.raises(subprocess.CalledProcessError):
+        inputs.disagreements(tmp_path)
 
 
 @pytest.mark.parametrize("path", ["src/tests/test_run.py", "engines/tiny_models.py"])
@@ -180,6 +195,18 @@ def test_a_host_that_fails_for_a_moment_is_asked_again(monkeypatch):
     assert waits == [20, 40]
 
 
+def test_a_host_that_stays_down_is_asked_four_times(monkeypatch):
+    waits = []
+
+    def read(_url):
+        raise TimeoutError("slow")
+
+    monkeypatch.setattr(pinned, "read", read)
+    monkeypatch.setattr("time.sleep", waits.append)
+    assert len(inputs.changes([_row("service", "https://example.org/style")])) == 1
+    assert waits == [20, 40, 80]
+
+
 def test_the_report_counts_the_inputs_and_names_those_gone(repository, monkeypatch, capsys):
     root = repository({"inputs.csv": HEADER + "service,https://example.org/style,,,,terms,,src/map.js\n"})
     monkeypatch.setattr(pinned, "read", lambda _url: "")
@@ -202,9 +229,9 @@ def test_the_size_of_a_file_is_asked_without_downloading_it(monkeypatch):
     asked = []
 
     def urlopen(request, timeout):
-        asked.append((request.full_url, request.get_method()))
+        asked.append((request.full_url, request.get_method(), timeout))
         return nullcontext(SimpleNamespace(headers={"Content-Length": "12"}))
 
     monkeypatch.setattr(inputs, "urlopen", urlopen)
     assert inputs._size(MAP) == 12
-    assert asked == [(MAP, "HEAD")]
+    assert asked == [(MAP, "HEAD", pinned.TIMEOUT_S)]

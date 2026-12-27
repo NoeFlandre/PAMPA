@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import h3
 import polars as pl
+from pampa_common.cells import with_cells
 
 GOLD_MIN_SHARE = 0.1
 H3_RESOLUTION = 5
@@ -71,16 +71,9 @@ def attach_gold(pool: pl.DataFrame, labels: pl.DataFrame) -> pl.DataFrame:
         on="polygon_id",
         how="inner",
     )
-    gold = [
-        [code for code, share in zip(codes, shares, strict=True) if share >= GOLD_MIN_SHARE]
-        for codes, shares in zip(
-            joined["eunis_code"].to_list(),
-            joined["eunis_shares"].to_list(),
-            strict=True,
-        )
-    ]
+    large = pl.col("eunis_shares").list.eval((pl.element() >= GOLD_MIN_SHARE).arg_true())
     return (
-        joined.with_columns(pl.Series("gold_codes", gold, dtype=pl.List(pl.Int64)))
+        joined.with_columns(gold_codes=pl.col("eunis_code").list.gather(large).cast(pl.List(pl.Int64)))
         .filter(pl.col("gold_codes").list.len() > 0)
         .drop("eunis_code", "eunis_shares")
     )
@@ -88,11 +81,4 @@ def attach_gold(pool: pl.DataFrame, labels: pl.DataFrame) -> pl.DataFrame:
 
 def add_cells(pool: pl.DataFrame) -> pl.DataFrame:
     """Add the H3 cell of each sentence from its coordinates."""
-    return pool.with_columns(
-        pl.struct("lat", "lon")
-        .map_elements(
-            lambda point: h3.latlng_to_cell(point["lat"], point["lon"], H3_RESOLUTION),
-            return_dtype=pl.String,
-        )
-        .alias("cell"),
-    )
+    return with_cells(pool, H3_RESOLUTION)

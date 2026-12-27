@@ -12,8 +12,8 @@ Each photo shard data/<source>/shard-NNNNN.parquet gets a caption shard captions
 with one row per photo that has an image.
 
 This module is the GPU worker of Grid'5000 (scripts/g5k/caption_worker.sh). It takes shards from the work
-queue of its site (pampa_photos.g5k.worksite), reads them from the Hub, and writes their captions to the
-site's outbox; the dispatcher (pampa_photos.g5k.dispatch) commits them. The next batch is claimed and
+queue of its site (pampa_common.dispatch.worksite), reads them from the Hub, and writes their captions to the
+site's outbox; the launcher (pampa_photos.g5k.dispatch) commits them. The next batch is claimed and
 decoded while the GPU works on the current one. vLLM is sized to the GPU's memory (`tuning`): bigger GPUs run
 more sequences at once, and each call gets whole shards up to a number of photos that keeps every sequence
 slot busy.
@@ -37,19 +37,19 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import retry
 from pampa_common.digest import sha256_text
+from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 from PIL import Image
 
 from pampa_photos import embed, hub, shards
 from pampa_photos.g5k.models import MAX_NEW_TOKENS, PROMPT_VERSION
-from pampa_photos.g5k.worksite import WorkSite
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from pampa_photos.hub import HubFs
 
-MODEL, MODEL_REVISION = (Path(__file__).parent / "model.txt").read_text().strip().split("@")
+MODEL, MODEL_REVISION = (Path(__file__).parent / "model.txt").read_text(encoding="utf-8").strip().split("@")
 PROMPT_DIR = Path(__file__).parent / "prompts"
 TEMPERATURE = 1.0
 TOP_P = 0.95
@@ -92,7 +92,7 @@ SCHEMA = pa.schema(
 )
 
 
-LFM_MODEL, LFM_REVISION = (Path(__file__).parent / "lfm.txt").read_text().strip().split("@")
+LFM_MODEL, LFM_REVISION = (Path(__file__).parent / "lfm.txt").read_text(encoding="utf-8").strip().split("@")
 MODEL_SOURCES = {"gemma": (MODEL, MODEL_REVISION), "lfm": (LFM_MODEL, LFM_REVISION)}
 PIXELS_PER_VISUAL_TOKEN = 32  # LFM3-VL: 16-pixel patches, a 2 x 2 block of them per visual token
 LFM_SAMPLING = {"temperature": 0.1, "top_k": 50, "top_p": 1.0, "repetition_penalty": 1.1}  # its model card
@@ -276,20 +276,17 @@ def _wants_more(batch: Batch, photos: int) -> bool:
     return len(batch) < MAX_SHARDS_PER_BATCH and _photos(batch) < photos
 
 
-def _claim_one(site: WorkSite, job: str, fs: HubFs, batch: Batch) -> bool:
-    """Claim one shard and add its decoded photos to `batch`; False when the queue is empty.
+def _read(site: WorkSite, job: str, fs: HubFs, item: str, batch: Batch) -> None:
+    """Add the decoded photos of a claimed shard to `batch`.
 
-    A shard that cannot be read goes back to the queue with the others of the batch, and the error is raised.
+    When it cannot be read, the others go back to the queue and the error is raised: it alone is blamed
+    (`pampa_common.dispatch.guard`).
     """
-    item = site.claim(job)
-    if item is None:
-        return False
     try:
         batch.append((item, prepare(read_shard(fs, item))))
     except Exception:
-        _release(site, job, [*batch, (item, [])])
+        _release(site, job, batch)
         raise
-    return True
 
 
 def _fetch(site: WorkSite, job: str, fs: HubFs, photos: int) -> Batch:
@@ -298,8 +295,10 @@ def _fetch(site: WorkSite, job: str, fs: HubFs, photos: int) -> Batch:
     At most MAX_SHARDS_PER_BATCH shards; an empty batch when the queue is empty.
     """
     batch: Batch = []
-    while _wants_more(batch, photos) and _claim_one(site, job, fs, batch):
-        pass
+    for item in site.claims(job):
+        _read(site, job, fs, item, batch)
+        if not _wants_more(batch, photos):
+            break
     return batch
 
 
@@ -359,13 +358,16 @@ class _Feed:
         self.pending = self._claim() if shards.budget_left(self.deadline) else None
 
     def next(self) -> Batch:
+        if self.pending is not None and not shards.budget_left(self.deadline):
+            self.drop()
         pending, self.pending = self.pending, None
-        if pending is None:
-            return []
-        if not shards.budget_left(self.deadline):
-            _release(self.site, self.job, pending.result())
-            return []
-        return self._wait(pending)
+        return [] if pending is None else self._wait(pending)
+
+    def drop(self) -> None:
+        """Give back the batch claimed ahead, if any."""
+        if self.pending is not None:
+            _release(self.site, self.job, self.pending.result())
+            self.pending = None
 
 
 def work(
@@ -391,7 +393,11 @@ def work(
         batch = feed.first()
         while batch:
             feed.ahead()
-            done += _finish(site, job, captioner, batch, settings)
+            try:
+                done += _finish(site, job, captioner, batch, settings)
+            except Exception:
+                feed.drop()  # the shards claimed ahead have nothing to do with it
+                raise
             batch = feed.next()
     return done
 
@@ -443,8 +449,8 @@ def load_engine(model_dir: Path, sizes: Tuning) -> Engine:
 class VllmCaptioner:
     """Gemma 4 E4B served by vLLM on the GPU of the job: bfloat16, thinking off, the prompt after the photo.
 
-    Needs the caption environment (scripts/g5k/caption-env: vllm, transformers) and the model files in
-    `model_dir`; loading never reaches the network.
+    Needs the `gemma` image (vllm, transformers) and the model files in `model_dir`. Loading never reaches the
+    network.
     """
 
     def __init__(self, prompt: str, model_dir: Path, sizes: Tuning) -> None:

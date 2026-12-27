@@ -11,6 +11,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
+from pampa_common.files import replacing
 from pampa_common.layout import shard_file
 
 ROW_GROUP_SIZE = 100_000
@@ -94,6 +95,8 @@ class _Shards:
         self.rows = 0
 
     def _open(self, table: pa.Table) -> pq.ParquetWriter:
+        # `write_stream` renames the whole folder once every shard is written.
+        # ast-grep-ignore: whole-files
         return pq.ParquetWriter(
             self.folder / shard_file(self.index, self.count),
             table.schema,
@@ -125,7 +128,10 @@ def write_table(table: pa.Table, path: Path, *, row_group_size: int = ROW_GROUP_
     The page index lets the Hub viewer read one page of a group instead of the whole group.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    pq.write_table(table, path, row_group_size=row_group_size, compression=COMPRESSION, write_page_index=True)
+    with replacing(path) as part:
+        pq.write_table(
+            table, part, row_group_size=row_group_size, compression=COMPRESSION, write_page_index=True
+        )
     return path
 
 
@@ -148,17 +154,15 @@ def write_stream(
     if total == 0:
         shutil.rmtree(out, ignore_errors=True)
         return []
-    tmp = out.with_name(out.name + ".tmp")  # pragma: no mutate (private scratch name)
-    shutil.rmtree(tmp, ignore_errors=True)
-    tmp.mkdir(parents=True)
     frames, geo = _described(frames, geometry)
     footer = {**geo, **(metadata or {})}
-    shards = _Shards(tmp, math.ceil(total / rows_per_shard), rows_per_shard, row_group_size, footer)
-    for frame in _full_groups(frames, row_group_size):
-        shards.write(frame)
-    shards.close()
-    if shards.rows != total:
-        raise ValueError(f"{out}: expected {total} rows, got {shards.rows}")
-    shutil.rmtree(out, ignore_errors=True)
-    tmp.rename(out)
+    count = math.ceil(total / rows_per_shard)
+    with replacing(out) as folder:
+        folder.mkdir(parents=True)
+        shards = _Shards(folder, count, rows_per_shard, row_group_size, footer)
+        for frame in _full_groups(frames, row_group_size):
+            shards.write(frame)
+        shards.close()
+        if shards.rows != total:
+            raise ValueError(f"{out}: expected {total} rows, got {shards.rows}")
     return sorted(out.iterdir())

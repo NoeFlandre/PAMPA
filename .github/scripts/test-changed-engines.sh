@@ -15,13 +15,13 @@ expect ""
 expect "" README.md packages/corpus/src/pampa_corpus/cli.py packages/common/uv.lock engines/README.md
 # the locked libraries
 expect "corpus-jobs corpus-vllm corpus-label" packages/corpus/uv.lock
-expect "photos-lfm" packages/photos/scripts/g5k/lfm-env/uv.lock
-expect "photos-embed" packages/photos/pyproject.toml
+expect "photos-embed photos-gemma photos-lfm" packages/photos/uv.lock
+expect "photos-embed photos-gemma photos-lfm" packages/photos/pyproject.toml
 # the code that uses them
 expect "photos-gemma photos-lfm" packages/photos/src/pampa_photos/caption.py
 expect "assessment corpus-jobs" packages/corpus/src/pampa_corpus/embedding.py packages/assessment/src/pampa_assessment/search.py
 # the checks themselves
-expect "photos-embed photos-gemma" engines/test_photos_embeddings.py
+expect "photos-embed photos-lfm" engines/test_photos_embeddings.py
 expect "$all" engines/tiny_models.py
 expect "$all" .github/scripts/changed-engines.sh
 expect "$all" .github/workflows/ci.yml

@@ -31,21 +31,24 @@ hundred bytes each, so the same build scales from the sample to the whole corpus
 
 import json
 import tempfile
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
-import h3
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
+from pampa_common.files import replacing, save, save_text
+from pampa_common.vectors import unit_rows
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
 if TYPE_CHECKING:
     import faiss
 
+from pampa_common.cells import with_cells
 from pampa_common.text_keys import text_key
+from pampa_common.vectors import Sums, prefetched
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import EXPLORER_SPACE, REPO
@@ -70,8 +73,6 @@ TEXT, ENGLISH = 0, 1  # the kinds of vector of a sentence
 PLACE_MIN = 5  # texts with a vector a cell needs for a mean vector
 PLACE_DIMS = 128  # principal components kept to compare places
 REDUCED_DIMS = 64  # principal axes kept per place, source and language, for the PCA of any filter's places
-SEP = "|"  # between a group's cell, source and language
-GROUP_SCHEMA = {"key": pl.String, "embedded": pl.Int64}
 
 
 def vector_id[T: (int, pl.Expr)](row: T, kind: int) -> T:
@@ -90,17 +91,6 @@ def relevant(release: Path, scratch: Path) -> pl.LazyFrame:
     return rows.filter(pl.col("text_sha256").is_not_null())
 
 
-def _with_cells(rows: pl.DataFrame, resolution: int = RESOLUTION, column: str = "cell") -> pl.DataFrame:
-    """``rows``, in order, with the H3 cell of their location at ``resolution`` in ``column``.
-
-    The cell is a hex string; each distinct place is looked up once.
-    """
-    places = rows.select("lat", "lon").unique()
-    cells = [h3.latlng_to_cell(lat, lon, resolution) for lat, lon in places.iter_rows()]
-    lookup = places.with_columns(pl.Series(column, cells, dtype=pl.String))
-    return rows.join(lookup, on=["lat", "lon"], how="left", maintain_order="left")
-
-
 def cell_column(resolution: int) -> str:
     """The column of the sample's cells at ``resolution``: ``cell`` for the map's own."""
     return "cell" if resolution == RESOLUTION else f"cell_r{resolution}"
@@ -114,7 +104,7 @@ def with_resolutions(sentences: pl.DataFrame) -> pl.DataFrame:
     """
     for resolution in RESOLUTIONS:
         if resolution != RESOLUTION:
-            sentences = _with_cells(sentences, resolution, cell_column(resolution))
+            sentences = with_cells(sentences, resolution, cell_column(resolution))
     return sentences
 
 
@@ -122,7 +112,7 @@ def cell_counts(rows: pl.LazyFrame) -> pl.DataFrame:
     """Per cell: the relevant sentences, in total (``relevant``) and per source; its top ``language``."""
     per_source = [(pl.col("source") == s).sum().cast(pl.Int64).alias(s) for s in SOURCES]
     spots = rows.group_by("lat", "lon", "language").agg(pl.len().alias("relevant"), *per_source)
-    placed = _with_cells(spots.collect(engine="streaming")).drop("lat", "lon")
+    placed = with_cells(spots.collect(engine="streaming"), RESOLUTION).drop("lat", "lon")
     languages = placed.group_by(hexagon="cell", language="language").agg(n=pl.col("relevant").sum())
     top = stats.dominant_language(languages).rename({"hexagon": "cell"})
     counts = placed.drop("language").group_by("cell").agg(pl.all().sum())
@@ -156,11 +146,11 @@ def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SA
     texts = stats.smallest_ids(long.select("id", "text_sha256", "source", "lat", "lon"), "text_sha256")
     pool = texts.lazy().join(embedded, on="text_sha256", how="semi").select("id", "source", "lat", "lon")
     del texts
-    pool = _with_cells(pool.collect(engine="streaming"))
+    pool = with_cells(pool.collect(engine="streaming"), RESOLUTION)
     keep = cap(pool.group_by("cell", "source").len()["len"].to_numpy(), target)
     chosen = pool.filter(pl.col("id").rank("ordinal").over("cell", "source") <= keep).select("id", "cell")
     path = scratch / "sample.parquet"
-    rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet(path)
+    save(path, rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet)
     return pl.read_parquet(path).sort("id")
 
 
@@ -214,12 +204,44 @@ def vectors(sentences: pl.DataFrame, release: Path, path: Path) -> tuple[np.ndar
 ADDED = 1 << 16  # vectors added to the index at a time: FAISS copies them to rotate them
 
 
+ROTATION_VECTORS = 1 << 16  # vectors the rotation is trained on: what FAISS takes
+
+
+def _train_rotation(opq: "faiss.OPQMatrix", vectors: np.ndarray) -> None:
+    """Train the rotation that comes before the compression of the vectors, as ``opq.train`` does.
+
+    Each round compresses the rotated vectors, then finds the rotation that brings them closest to what the
+    compression kept. FAISS finds it with an old LAPACK routine, 16 times slower than NumPy's on 1024
+    dimensions, and that was most of the time of the whole index.
+    """
+    import faiss
+
+    centred, dims = vectors - vectors.mean(axis=0), vectors.shape[1]
+    start = np.random.default_rng(0).normal(size=(dims, dims)).astype(np.float32)
+    rotation = np.linalg.qr(start)[0]
+    codec: Any = faiss.ProductQuantizer(dims, opq.M, 8)
+    codec.cp.max_points_per_centroid = 1000
+    codec.cp.niter = opq.niter_pq_0
+    for _ in range(opq.niter):
+        rotated = centred @ rotation.T
+        codec.train(rotated)
+        codec.train_type, codec.cp.niter = faiss.ProductQuantizer.Train_hot_start, opq.niter_pq
+        left, _, right = np.linalg.svd(codec.decode(codec.compute_codes(rotated)).T @ centred)
+        rotation = left @ right
+    faiss.copy_array_to_vector(rotation.ravel(), opq.A)
+    opq.is_trained = opq.is_orthonormal = True
+
+
 def index(vectors: np.ndarray, ids: np.ndarray, factory: str = FACTORY) -> "faiss.Index":
     """A FAISS inner-product index of ``vectors`` under ``ids``, trained on up to ``TRAIN`` of them."""
     import faiss
 
     built = faiss.index_factory(vectors.shape[1], factory, faiss.METRIC_INNER_PRODUCT)
     picks = np.random.default_rng(0).permutation(len(vectors))[:TRAIN]
+    if isinstance(built, faiss.IndexPreTransform) and isinstance(
+        first := faiss.downcast_VectorTransform(built.chain.at(0)), faiss.OPQMatrix
+    ):
+        _train_rotation(first, vectors[np.sort(picks[:ROTATION_VECTORS])])
     built.train(vectors[np.sort(picks)])
     for start in range(0, len(vectors), ADDED):
         part = slice(start, start + ADDED)
@@ -266,7 +288,7 @@ def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.n
     if len(cells) < MIN_PLACES:
         empty = pl.DataFrame(schema={"cell": pl.String, **dict.fromkeys("rgb", pl.UInt8)})
         return empty, np.zeros((0, PLACE_DIMS), np.float16)
-    centred = means / np.linalg.norm(means, axis=1, keepdims=True)
+    centred = unit_rows(means)
     centred -= centred.mean(axis=0)
     _, spread, axes = np.linalg.svd(_square(centred), full_matrices=False)
     axes = axes.astype(centred.dtype)
@@ -275,7 +297,7 @@ def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.n
     first = np.pad(scores[:, :3], ((0, 0), (0, max(0, 3 - scores.shape[1]))))
     rgb = np.round(stats.unit_scale(first) * 255).astype(np.uint8)
     colours = pl.DataFrame({"cell": cells, "r": rgb[:, 0], "g": rgb[:, 1], "b": rgb[:, 2]})
-    unit = scores / np.maximum(np.linalg.norm(scores, axis=1, keepdims=True), 1e-12)
+    unit = unit_rows(scores)
     return colours, unit.astype(np.float16)
 
 
@@ -310,155 +332,101 @@ class PlaceMeans:
     """The mean text vector of each place, unfiltered and per source and language."""
 
     places: dict[int, tuple[list[str], np.ndarray]]  # {resolution: (cells, means)}, with PLACE_MIN texts
-    groups: pl.DataFrame  # resolution, cell, source, language and its texts with a vector (``embedded``)
+    groups: pl.DataFrame  # ``breakdown``'s rows with how many of their texts have a vector (``embedded``)
     reduced: np.ndarray  # each group's mean vector on the main axes (float16, row for row with ``groups``)
 
 
-TEXTS_AT_A_TIME = 50_000  # vectors in memory as float32 at a time
-SUMS_AT_A_TIME = 4096  # keys whose sums are allocated together
+TEXTS_AT_A_TIME = 10_000  # vectors in memory as float32 at a time
 
 
-class _Sums:
-    """The sum and the count of the vectors of each key, in the order the keys come.
+@dataclass(frozen=True)
+class _Level:
+    """The sums of one resolution, and the row of each ``spot`` in them."""
 
-    The sums are rows of a few large blocks, changed in place: one array per key, made again at each addition,
-    leaves holes in memory that add up to several times the sums.
+    cells: pl.Series  # the cells of ``places``
+    places: Sums
+    place_of: np.ndarray  # negative in a cell with fewer than PLACE_MIN texts
+    group_of: np.ndarray
+
+
+def _level(spots: pl.DataFrame, groups: pl.DataFrame, resolution: int, dims: int) -> _Level:
+    """The sums to fill at ``resolution``, for the ``spots`` (``_spots``) and the numbered ``groups``."""
+    cells = with_cells(spots, resolution)
+    totals = cells.group_by("cell").agg(pl.col("texts").sum()).filter(pl.col("texts") >= PLACE_MIN)
+    kept = totals.select("cell").sort("cell").with_row_index("place")
+    rows = cells.join(kept, on="cell", how="left", maintain_order="left").join(
+        groups.filter(pl.col("resolution") == resolution),
+        on=["cell", "source", "language"],
+        how="left",
+        maintain_order="left",
+    )
+    place, group = (rows[name].cast(pl.Int64).fill_null(-1).to_numpy() for name in ("place", "group"))
+    return _Level(kept["cell"], Sums(kept.height, dims, np.float32), place, group)
+
+
+def _spots(texts: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """(each distinct place, source and language, with the ``texts`` that count there; each text's ``spot``).
+
+    A text then takes 21 bytes, and its cells are looked up once for all the texts of its spot.
     """
-
-    def __init__(self, dims: int) -> None:
-        self.dims = dims
-        self.rows: dict[str, int] = {}
-        self.counts: list[int] = []
-        self.blocks: list[np.ndarray] = []
-
-    def add(self, names: list[str], totals: np.ndarray, sizes: list[int]) -> None:
-        """Add to each of ``names`` its total of some vectors, and how many they are."""
-        for name, total, size in zip(names, totals, sizes, strict=True):
-            row = self._row(name)
-            self.blocks[row // SUMS_AT_A_TIME][row % SUMS_AT_A_TIME] += total
-            self.counts[row] += size
-
-    def _row(self, name: str) -> int:
-        """The row of ``name`` in the sums, a new one if it is new."""
-        row = self.rows.setdefault(name, len(self.rows))
-        if row == len(self.counts):
-            self.counts.append(0)
-            if row % SUMS_AT_A_TIME == 0:
-                self.blocks.append(np.zeros((SUMS_AT_A_TIME, self.dims), np.float32))
-        return row
-
-    def means(self, least: int, dtype: type[np.floating]) -> tuple[list[str], np.ndarray]:
-        """The keys with at least ``least`` vectors, and their means."""
-        kept = [name for name, n in zip(self.rows, self.counts, strict=True) if n >= least]
-        parts = [np.zeros((0, self.dims), dtype)]
-        for start, block in enumerate(self.blocks):
-            sizes = np.array(self.counts[start * SUMS_AT_A_TIME :][:SUMS_AT_A_TIME], np.float32)
-            enough = sizes >= least
-            parts.append((block[: len(sizes)][enough] / sizes[enough, None]).astype(dtype))
-        return kept, np.concatenate(parts)
+    keys = ["lat", "lon", "source", "language"]
+    spots = texts.group_by(keys).agg(texts=pl.col("first").sum()).with_row_index("spot")
+    placed = texts.join(spots, on=keys).select("key", "first", "spot")
+    return spots.with_columns(pl.col("source", "language").cast(pl.String)), placed
 
 
 def place_means(
-    texts: pl.DataFrame,
-    embeddings: Path,
-    projection: tuple[np.ndarray, np.ndarray],
-    resolutions: Sequence[int] = RESOLUTIONS,
+    texts: pl.DataFrame, embeddings: Path, projection: tuple[np.ndarray, np.ndarray], groups: pl.DataFrame
 ) -> PlaceMeans:
     """The mean embedding of the relevant texts in each cell, at each resolution, from every embedded text.
 
-    ``texts`` is ``texts_of`` the relevant rows. ``embeddings`` holds the vectors, keyed by ``text_sha256``.
-    The places' means are full vectors, each text counted once. The groups' (cell, source, language) means
-    are on the main axes, ``(v - centre) @ axes`` for ``projection = (centre, axes)``: a filter's places pool
-    them, weighted by ``embedded``.
+    ``texts`` is ``texts_of`` the relevant rows, and ``groups`` their ``breakdown``. ``embeddings`` holds the
+    vectors, keyed by ``text_sha256``. The places' means are full vectors, each text counted once. The groups'
+    (cell, source, language) means are on the main axes, ``(v - centre) @ axes`` for
+    ``projection = (centre, axes)``: a filter's places pool them, weighted by ``embedded``.
     """
     shards = sorted(embeddings.glob("*.parquet"))
     dims = pq.read_schema(shards[0]).field("vector").type.list_size
-    places = {r: _Sums(dims) for r in resolutions}
-    groups = {r: _Sums(REDUCED_DIMS) for r in resolutions}
-    for shard in shards:
-        keys, held = themes.read_vectors(shard)
+    spots, placed = _spots(texts)
+    numbered = groups.select("resolution", "cell", "source", "language").with_row_index("group")
+    resolutions = groups["resolution"].unique(maintain_order=True)
+    levels = {r: _level(spots, numbered, r, dims) for r in resolutions}
+    reduced = Sums(groups.height, REDUCED_DIMS, np.float32)
+    for keys, held in prefetched(themes.read_vectors, shards):
         rows = keys.to_frame().select(short_key(keys.name).alias("key")).with_row_index("at")
-        found = rows.join(texts, on="key")
-        _add_shard(found, held, projection, places, groups)
-    means = {r: places.pop(r).means(PLACE_MIN, np.float32) for r in resolutions}
-    return PlaceMeans(means, *_named(groups))
-
-
-def _named(groups: dict[int, _Sums]) -> tuple[pl.DataFrame, np.ndarray]:
-    """Every group at every resolution, split into cell, source and language, with its count and mean."""
-    split = pl.col("key").str.split_exact(SEP, 2).struct.rename_fields(["cell", "source", "language"])
-    names, means = [], []
-    for resolution, sums in groups.items():
-        keys, block = sums.means(1, np.float16)
-        rows = pl.DataFrame({"key": keys, "embedded": sums.counts}, GROUP_SCHEMA)
-        at = pl.lit(resolution, pl.Int64).alias("resolution")
-        names.append(rows.select(at, split, "embedded").unnest("key"))
-        means.append(block)
-    return pl.concat(names), np.concatenate(means)
-
-
-class _Addition:
-    """Vectors on their way to ``sums``, summed first by their ``keys``, one key for each vector."""
-
-    def __init__(self, sums: _Sums, keys: np.ndarray) -> None:
-        names, slots, sizes = np.unique(keys, return_inverse=True, return_counts=True)
-        self.sums, self.names, self.sizes = sums, names.tolist(), sizes.tolist()
-        self.slots = iter(slots.tolist())
-        self.totals = np.zeros((len(names), sums.dims), np.float32)
-
-    def take(self, vectors: np.ndarray) -> None:
-        """Sum the next vectors."""
-        for vector, slot in zip(vectors, self.slots, strict=False):  # several times faster than reduceat
-            self.totals[slot] += vector
-
-    def finish(self) -> None:
-        """Add what was taken to ``sums``."""
-        self.sums.add(self.names, self.totals, self.sizes)
-
-
-def _add(additions: Sequence[_Addition], pieces: Iterable[np.ndarray]) -> None:
-    """Take vectors that come in ``pieces``, each piece read once for all the ``additions``."""
-    for vectors in pieces:
-        for addition in additions:
-            addition.take(vectors)
-    for addition in additions:
-        addition.finish()
-
-
-def _pieces(held: np.ndarray, at: np.ndarray) -> Iterator[np.ndarray]:
-    """The rows ``at`` of the vectors ``held``, as float32, ``TEXTS_AT_A_TIME`` at a time."""
-    for start in range(0, len(at), TEXTS_AT_A_TIME):
-        yield held[at[start : start + TEXTS_AT_A_TIME]].astype(np.float32)
-
-
-def _cells(spots: np.ndarray, resolutions: Iterable[int]) -> dict[int, np.ndarray]:
-    """The H3 cell of each latitude and longitude, at each resolution."""
-    unique, where = np.unique(spots, axis=0, return_inverse=True)
-    return {r: np.array([h3.latlng_to_cell(*spot, r) for spot in unique])[where.ravel()] for r in resolutions}
+        _add_shard(rows.join(placed, on="key"), held, projection, levels.values(), reduced)
+    means = {}
+    for resolution in resolutions:
+        level = levels.pop(resolution)
+        enough = level.places.counts >= PLACE_MIN
+        means[resolution] = (level.cells.filter(enough).to_list(), level.places.means()[enough])
+    embedded = groups.with_columns(embedded=pl.Series(reduced.counts))
+    return PlaceMeans(means, embedded, reduced.means().astype(np.float16))
 
 
 def _add_shard(
     found: pl.DataFrame,
     held: np.ndarray,
     projection: tuple[np.ndarray, np.ndarray],
-    places: dict[int, _Sums],
-    groups: dict[int, _Sums],
+    levels: Collection[_Level],
+    reduced: Sums,
 ) -> None:
-    """Add one embedding shard's texts, located by ``texts_of``, to every resolution's places and groups.
+    """Add one embedding shard's texts to every resolution's places, and to the groups (``reduced``).
 
-    ``held`` is the shard's vectors, and ``at`` in ``found`` is the row of each text's.
+    ``held`` is the shard's vectors. In ``found``, ``at`` is the row of each text's, ``spot`` where it is
+    written, and ``first`` whether it counts in the places.
     """
-    if found.is_empty():
-        return
     centre, axes = projection
-    at, first = found["at"].to_numpy(), found["first"].to_numpy()
-    source, language = pl.col("source").cast(pl.String), pl.col("language").cast(pl.String)
-    group = found.select(pl.concat_str(pl.lit(""), source, language, separator=SEP)).to_series()
-    group = group.to_numpy().astype(str)
-    cells = _cells(found.select("lat", "lon").to_numpy(), places)
-    _add([_Addition(places[r], names[first]) for r, names in cells.items()], _pieces(held, at[first]))
-    reduced = ((vectors - centre) @ axes for vectors in _pieces(held, at))
-    _add([_Addition(groups[r], np.char.add(names, group)) for r, names in cells.items()], reduced)
+
+    def read(part: pl.DataFrame) -> tuple[pl.DataFrame, np.ndarray, np.ndarray]:
+        vectors = held[part["at"].to_numpy()].astype(np.float32)
+        return part, vectors, (vectors - centre) @ axes
+
+    for part, vectors, projected in prefetched(read, found.iter_slices(TEXTS_AT_A_TIME)):
+        spot, first = part["spot"].to_numpy(), part["first"].to_numpy()
+        for level in levels:
+            level.places.add(np.where(first, level.place_of[spot], -1), vectors)
+            reduced.add(level.group_of[spot], projected)
 
 
 def full_places(
@@ -480,7 +448,7 @@ def breakdown(rows: pl.LazyFrame) -> pl.DataFrame:
         rows.group_by("lat", "lon", "source", "language").agg(relevant=pl.len()).collect(engine="streaming")
     )
     return pl.concat(
-        _with_cells(spots, resolution)
+        with_cells(spots, resolution)
         .group_by("cell", "source", "language")
         .agg(pl.col("relevant").sum())
         .with_columns(resolution=pl.lit(resolution, pl.Int64))
@@ -488,24 +456,30 @@ def breakdown(rows: pl.LazyFrame) -> pl.DataFrame:
     )
 
 
-def with_means(counts: pl.DataFrame, means: PlaceMeans) -> tuple[pl.DataFrame, np.ndarray]:
-    """``breakdown``'s rows with the means of their texts.
+def _save_array(path: Path, array: np.ndarray) -> None:
+    with replacing(path) as part, part.open("wb") as file:
+        np.save(file, array)
 
-    Adds how many of their texts have a vector (``embedded``); the means are on the main axes, row for row
-    (zero where none has a vector).
-    """
-    keys = ["resolution", "cell", "source", "language"]
-    groups = means.groups.with_row_index("at")
-    joined = counts.join(groups, on=keys, how="left", maintain_order="left")
-    at = joined["at"]
-    reduced = np.zeros((counts.height, REDUCED_DIMS), np.float16)
-    reduced[at.is_not_null().to_numpy()] = means.reduced[at.drop_nulls().to_numpy()]
-    return joined.drop("at").with_columns(pl.col("embedded").fill_null(0)), reduced
+
+class Manifest(TypedDict):
+    """``manifest.json``: what the explorer's data was built from, and the model its queries need."""
+
+    revision: str
+    resolution: int
+    sentences: int
+    vectors: int
+    places: int
+    resolutions: list[int]
+    areas: dict[str, str]
+    factory: str
+    model: str
+    prompt: str
+    max_tokens: int
 
 
 def build(
     release: Path, out: Path, revision: Revision, target: int = SAMPLE, factory: str = FACTORY
-) -> dict[str, Any]:
+) -> Manifest:
     """Every file of the explorer's data into ``out``, from the release downloaded in ``release``.
 
     What does not fit in memory is in a folder of ``release``, deleted at the end.
@@ -516,7 +490,7 @@ def build(
 
 def _build(
     release: Path, scratch: Path, out: Path, revision: Revision, *, target: int, factory: str
-) -> dict[str, Any]:
+) -> Manifest:
     """``build``, with its folder of temporary files."""
     import faiss
 
@@ -524,15 +498,15 @@ def _build(
     rows = relevant(release, scratch)
     sentences = sample(rows, release / "embeddings", scratch, target)
     sentences = with_resolutions(sentences)
-    sentences.write_parquet(out / "sentences.parquet")
+    save(out / "sentences.parquet", sentences.write_parquet)
     sampled = sentences.group_by("cell").agg(sampled=pl.len().cast(pl.Int64))
     cells = cell_counts(rows).join(sampled, on="cell", how="left").fill_null(0)
-    cells.write_parquet(out / "cells.parquet")
+    save(out / "cells.parquet", cells.write_parquet)
     ids, matrix = vectors(sentences, release, scratch / "vectors.npy")
     faiss.write_index(index(matrix, ids, factory), str(out / "index.faiss"))
     texts = matrix[: np.count_nonzero(ids % 2 == TEXT)]  # they come first
     projection = principal_axes(texts, scratch / "centred.npy")
-    means = place_means(texts_of(rows), release / "embeddings", projection)
+    means = place_means(texts_of(rows), release / "embeddings", projection, breakdown(rows))
     full = full_places(means.places)
     parts, alikes = [], []
     for resolution in RESOLUTIONS:
@@ -546,12 +520,11 @@ def _build(
         )
         alikes.append(alike)
     colours = pl.concat(parts)
-    counts, reduced = with_means(breakdown(rows), means)
-    counts.write_parquet(out / "breakdown.parquet")
-    np.save(out / "breakdown.npy", reduced)
-    colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet(out / "places.parquet")
-    np.save(out / "places.npy", np.concatenate(alikes))
-    manifest = {
+    save(out / "breakdown.parquet", means.groups.write_parquet)
+    _save_array(out / "breakdown.npy", means.reduced)
+    save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet)
+    _save_array(out / "places.npy", np.concatenate(alikes))
+    manifest: Manifest = {
         "revision": revision,
         "resolution": RESOLUTION,
         "sentences": sentences.height,
@@ -564,7 +537,7 @@ def _build(
         "prompt": themes.PROMPT,
         "max_tokens": themes.MAX_TOKENS,
     }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    save_text(out / "manifest.json", json.dumps(manifest, indent=1))
     return manifest
 
 
@@ -602,13 +575,13 @@ def publish_data(data: Path) -> str:
     Data that breaks its contracts (``contracts.enforce``) raises before anything is sent. It goes as a
     pull request for the dataset's owner to merge, whose URL is returned.
     """
-    manifest = json.loads((data / "manifest.json").read_text())
+    manifest = cast("Manifest", json.loads((data / "manifest.json").read_text(encoding="utf-8")))
     card = DATA_CARD.format(
         revision=manifest["revision"][:7],
         resolution=manifest["resolution"],
         sentences=manifest["sentences"],
     )
-    (data / "README.md").write_text(card)
+    save_text(data / "README.md", card)
     message = f"{DATA_FOLDER}/: Space data from the corpus at {manifest['revision'][:7]}"
     # An older build's files that this one does not have go.
     return hub.publish_snapshot(

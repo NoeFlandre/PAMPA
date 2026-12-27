@@ -23,7 +23,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 import hub
 from cluster import Cluster
 
-_real_time, _real_monotonic = time.time, time.monotonic
+_real_time, _real_monotonic, _real_sleep = time.time, time.monotonic, time.sleep
 
 
 class _Patched(importlib.abc.Loader):
@@ -82,9 +82,17 @@ def _stay_offline(event: str, args: tuple[Any, ...]) -> None:
         raise ConnectionError(f"a rehearsed job tried to reach {args[0]}")
 
 
+def _sleep(seconds: float) -> None:
+    """A short sleep is real: `subprocess` naps for up to 50 ms while it waits, and no job may run then."""
+    if seconds < 1:
+        _real_sleep(seconds)
+    else:
+        Cluster.current().sleep(seconds)
+
+
 if "REHEARSAL_ROOT" in os.environ:
     sys.addaudithook(_stay_offline)
     sys.meta_path.insert(0, _Finder())
     time.time = lambda: _real_time() + _ahead()
     time.monotonic = lambda: _real_monotonic() + _ahead()
-    time.sleep = lambda seconds: Cluster.current().sleep(seconds)
+    time.sleep = _sleep

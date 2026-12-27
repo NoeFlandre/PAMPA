@@ -35,7 +35,7 @@ from typing import Any
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common.files import replacing
+from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
 
 from pampa_corpus import extract, geofabrik, hub
@@ -113,6 +113,8 @@ def place(geometry: shapely.Geometry) -> tuple[float, float, float]:
     if extract.across_antimeridian(whole):  # its corners alone are too far apart to draw it on the plane
         whole = shapely.segmentize(whole, 1.0)
     west, south, east, north = shapely.bounds(whole)
+    # The polygon is whole here (_unwrapped), so west is west of east.
+    # ast-grep-ignore: middle-of-two-longitudes
     lon0, lat0 = (west + east) / 2, (south + north) / 2
     plane = shapely.transform(whole, lambda xy: np.column_stack(_laea(xy[:, 0], xy[:, 1], lon0, lat0)))
     area = float(shapely.area(plane))
@@ -584,7 +586,7 @@ def rewrite(folder: Path, work: Path, keys: Keys, docs: pl.DataFrame, known: pl.
         moves.append(row_moves(rows, placed))
         carried.append(kept.select("source", "url", "region", "polygon_ids"))
         ordered = placed.with_row_index("_row", offset=start).with_columns(_shared=shared)
-        ordered.sort("region").write_parquet(spilled / file.name, row_group_size=ROW_GROUP_SIZE)
+        save(spilled / file.name, ordered.sort("region").write_parquet, row_group_size=ROW_GROUP_SIZE)
         start += rows.height
         total += placed.height
     after = []
@@ -643,7 +645,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
     old = published.select("polygon_id").collect().to_series()
     report = rebuild_report(pr, [(part.problems, part.changes) for part in done], old, ids, carried)
     (out / "provenance" / "v5").mkdir(parents=True, exist_ok=True)
-    (out / "provenance" / "v5" / "rebuild.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    save_text(out / "provenance" / "v5" / "rebuild.json", json.dumps(report, indent=2, default=str) + "\n")
     return report
 
 

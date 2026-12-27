@@ -4,8 +4,8 @@ A failure is transient when no answer came back (an ``OSError`` such as a reset 
 an unknown host, as ``requests`` and ``urllib`` raise, an answer cut short, or the ``TransportError`` of
 ``httpx``), when the server asks to slow down (429 Too Many Requests) or when it failed (5xx). Any other
 answer is final and raised at once: a missing file stays missing, a refused token stays refused. The server's
-``Retry-After`` (seconds or a date) or ``RateLimit`` header sets the wait. Without one that can be read, the
-wait doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a job's log
+``Retry-After`` (seconds or a date) or ``RateLimit`` header sets the wait. Without one that asks for a wait,
+it doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a job's log
 shows it. ``Pacer`` keeps a process under a request rate, so that it rarely needs a retry at all.
 """
 
@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 import time
+from datetime import UTC
 from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from http.client import IncompleteRead
@@ -28,6 +29,8 @@ MAX_WAIT_S = 300.0
 # Errors of huggingface_hub that are an OSError although trying again changes nothing: matched by name, so
 # that the library is not a dependency.
 _FINAL = {"OfflineModeIsEnabled", "LocalTokenNotFoundError"}
+# Its errors that only report another failure, which they name as their cause.
+_REPORTS = {"RevisionResolutionError"}
 # In `RateLimit: "resolvers";r=0;t=55`, no request is left (r) and the limit resets in 55 seconds (t).
 _RESET = re.compile(r";\s*r=0;\s*t=(\d+)")
 
@@ -48,9 +51,12 @@ def _failure(error: BaseException) -> BaseException:
     """The failure itself, when ``error`` only reports it.
 
     ``huggingface_hub`` reports a download that the Hub did not answer as a file missing from its cache, and
-    an upload that failed as a ``RuntimeError``. Both name the failure as their cause.
+    an upload that failed as a ``RuntimeError``. Both name the failure as their cause, and so do the errors of
+    ``_REPORTS``.
     """
-    while isinstance(error, (FileNotFoundError, RuntimeError)) and error.__cause__ is not None:
+    while error.__cause__ is not None and (
+        isinstance(error, FileNotFoundError | RuntimeError) or _named(error, _REPORTS)
+    ):
         error = error.__cause__
     return error
 
@@ -84,7 +90,8 @@ def _seconds(retry_after: str) -> float | None:
     except ValueError:
         pass
     try:
-        return parsedate_to_datetime(retry_after).timestamp() - time.time()
+        date = parsedate_to_datetime(retry_after)
+        return (date if date.tzinfo else date.replace(tzinfo=UTC)).timestamp() - time.time()
     except (ValueError, OverflowError):
         return None
 
@@ -100,7 +107,7 @@ def _asked_s(error: BaseException) -> float | None:
     """The wait the server asks for: its ``Retry-After``, else the reset of its ``RateLimit``."""
     headers = _headers(error)
     after = _seconds(str(headers.get("Retry-After", "")))
-    if after is not None:
+    if after is not None and after > 0:  # a busy server may send 0, and is still busy at once
         return after
     reset = _RESET.search(headers.get("RateLimit", ""))
     is_limit = status(error) == HTTPStatus.TOO_MANY_REQUESTS
@@ -110,7 +117,7 @@ def _asked_s(error: BaseException) -> float | None:
 def _wait_s(error: BaseException, first_s: float, attempt: int) -> float:
     """What the server asks for, else ``first_s`` doubled ``attempt`` times; never above the cap."""
     asked = _asked_s(_failure(error))
-    return min(MAX_WAIT_S, max(0.0, first_s * 2**attempt if asked is None else asked))
+    return min(MAX_WAIT_S, first_s * 2**attempt if asked is None else asked)
 
 
 T = TypeVar("T")  # what the retried call returns

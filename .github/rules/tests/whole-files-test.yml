@@ -1,0 +1,40 @@
+id: whole-files
+valid:
+  - |
+    save(path, frame.write_parquet, compression='zstd')
+  - |
+    save_text(path, text)
+  - |
+    with replacing(path) as part:
+        pq.write_table(table, part)
+  - |
+    with replacing(path) as part, part.open("wb") as file:
+        np.save(file, array)
+  - |
+    with path.open("rb") as file:
+        read(file)
+  - |
+    hub.write_parquet(table, path)
+  - |
+    frame.write_parquet(buffer)
+invalid:
+  - |
+    # a6074f79: a killed run left half a manifest
+    path.write_text(json.dumps(manifest))
+  - |
+    # 51531fd0: a card cut in two was published
+    card_path.write_bytes(content)
+  - |
+    frame.lazy().sink_parquet(path)
+  - |
+    pq.write_table(table, path)
+  - |
+    with path.open("w") as file:
+        json.dump(rows, file)
+  - |
+    with open(path, "ab") as file:
+        file.write(line)
+  - |
+    np.save(path, array)
+  - |
+    shutil.copyfile(source, path)

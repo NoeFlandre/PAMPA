@@ -66,7 +66,7 @@ def _key(key: list[str]) -> dict[str, pl.Expr]:
 def closed_images(table: pa.Table) -> pl.Series:
     """For each row of a table with `license` and `image`: whether it holds an image it may not share."""
     frame = pl.DataFrame(table.select(["license", "image"]))
-    closed = [raw for raw in frame["license"].unique().to_list() if not attribution.is_open(raw)]
+    closed = [raw for raw in frame["license"].unique().sort().to_list() if not attribution.is_open(raw)]
     has_image = pl.col("image").struct.field("bytes").is_not_null()
     return frame.select((has_image & pl.col("license").is_in(closed)).fill_null(value=True).alias("closed"))[
         "closed"

@@ -1,0 +1,10 @@
+id: one-temporary-name
+language: python
+severity: error
+message: A temporary file named by hand.
+note: |
+  Two jobs that pick the same temporary name write in each other's file.
+  pampa_common.files.replacing picks a new name each time and deletes the file on an error.
+files: ["packages/*/src/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/src/pampa_common/files.py", "packages/photos/src/pampa_photos/g5k/worksite.py"]
+rule: {kind: string, regex: '\.(tmp|part|partial|staging)["'']$'}

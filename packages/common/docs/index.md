@@ -9,15 +9,17 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
   ([decision](adr/0001-one-door-to-the-hub.md)).
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy), `files` (write a
   file whole or not at all), `log` (the jobs' progress lines and log folder), `pinned` (files from outside the Hub,
-  checked by SHA-256), `dispatch` (the [GPU dispatcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `marks`
+  checked by SHA-256), `dispatch` (the [Grid'5000 launcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `marks`
   (the pass marks of the [checks of the real models](real-check.md)), `stac` and
   `citation` (each dataset's STAC Collection and `CITATION.cff`), `front_matter` (each card's YAML header), `tables` (the
-  one description of each dataset's tables), `card` (the tables of the three dataset cards, the version they describe and the image the job ran from), `skeleton` (a card's frozen structure), `layout` (the shard
+  one description of each dataset's tables), `card` (the tables of the three dataset cards, the version they describe and the image the job ran from), `rows` (table rows as typed dictionaries), `skeleton` (a card's frozen structure), `layout` (the shard
   file names and footer metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys
   texts, prompts and vectors) and `cli` (the option parsers the command lines share).
 - **Places and maps**, with the `[places]` and `[maps]` extras: `countries` (the country and continent of a point),
-  `world` (land, projection, H3 cells) and `worldmap` (the look of every static map).
-- **Development checks**: `doc_names` (the docs name only what exists), with the `[tools]` extra `crap`, `mutation`,
-  `card_check`, `inputs`, `links` and the `pages` it reads, and with `[examples]` `examples`.
+  `world` (land, projection, H3 cells), `cells` (the H3 cell of each row of a table), `vectors` (averages by group of
+  more vectors than the memory holds) and `worldmap` (the look of every static map).
+- **Development checks**: `columns` (the code reads only columns that exist), `doc_names` (the docs name only what
+  exists), with the `[tools]` extra `crap`, `mutation`, `card_check`, `inputs`, `page_flaws`, `links` and the `pages`
+  it reads, and with `[examples]` `examples`.
 
 The [reference](reference.md) documents every function from its docstring.

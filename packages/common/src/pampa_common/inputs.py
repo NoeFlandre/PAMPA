@@ -74,7 +74,7 @@ def _code(root: Path) -> dict[str, str]:
     """The text of each file of code that git tracks, by its path, without tests and links."""
     kinds = ["*.py", "*.sh", "*.js", "*.csv", "*.txt"]
     listed = subprocess.run(
-        ["git", "ls-files", *kinds], cwd=root, check=True, capture_output=True, text=True
+        ["git", "ls-files", *kinds], cwd=root, check=True, capture_output=True, text=True, timeout=60
     ).stdout.splitlines()
     return {path: (root / path).read_text(encoding="utf-8") for path in listed if _is_ours(root, path)}
 
@@ -86,18 +86,20 @@ def _unlisted(path: str, text: str, inputs: list[Input]) -> list[str]:
     return [f"{path}: {name} is not in {LIST} for this file" for name in sorted(named - known)]
 
 
-def _loads_any_version(node: ast.AST) -> bool:
-    """Whether ``node`` is a call that loads a model at whichever version is online."""
-    if not isinstance(node, ast.Call):
-        return False
-    name = getattr(node.func, "attr", getattr(node.func, "id", ""))
-    return name in _LOADERS and _LOCKED.isdisjoint(keyword.arg for keyword in node.keywords)
+def _loads_any_version(call: ast.Call) -> bool:
+    """Whether ``call`` loads a model at whichever version is online."""
+    name = getattr(call.func, "attr", getattr(call.func, "id", ""))
+    return name in _LOADERS and _LOCKED.isdisjoint(keyword.arg for keyword in call.keywords)
 
 
 def _unlocked(path: str, text: str) -> list[str]:
     """The calls of ``path`` that load a model at whichever version is online."""
-    calls = filter(_loads_any_version, ast.walk(ast.parse(text)))
-    return [f"{path}:{getattr(call, 'lineno', 0)}: a model is loaded without a revision" for call in calls]
+    calls = [node for node in ast.walk(ast.parse(text)) if isinstance(node, ast.Call)]
+    return [
+        f"{path}:{call.lineno}: a model is loaded without a revision"
+        for call in calls
+        if _loads_any_version(call)
+    ]
 
 
 def _unused(row: Input, code: dict[str, str]) -> list[str]:

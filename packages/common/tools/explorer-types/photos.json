@@ -1,0 +1,8 @@
+{
+  "extends": "./corpus.json",
+  "files": [
+    "page.d.ts",
+    "../../shared/explorer_base/assets/base.js",
+    "../../../photos/space/photos_explorer/assets/map.js"
+  ]
+}

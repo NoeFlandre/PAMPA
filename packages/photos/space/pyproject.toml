@@ -27,6 +27,7 @@ dev = [
     "pylint>=4.0.0",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.8",
     "radon>=6.0.1",
     "ruff>=0.17.2",
     "ty>=0.0.91",
@@ -43,6 +44,9 @@ ignore-until-fixed = [
     "PYSEC-2026-4403", "PYSEC-2026-4404", "PYSEC-2026-4405", "PYSEC-2026-4406",  # orjson
     "GHSA-rr9w-vmjp-9cg9",  # Pillow: ImageMath, which we do not use
 ]
+
+[tool.ty.environment]
+extra-paths = ["../../common/tools/visitors"]  # the visitors that the tests send
 
 [tool.ty.analysis]
 # The query encoder's imports, from the `gpu` group: ty passes with or without it installed.
@@ -66,7 +70,7 @@ ignore-imports = true
 ignore-signatures = true
 
 [tool.pytest.ini_options]
-pythonpath = [".", "tests"]
+pythonpath = [".", "tests", "../../common/tools/visitors"]
 testpaths = ["tests"]
 
 [tool.coverage.run]

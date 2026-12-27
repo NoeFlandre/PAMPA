@@ -1,0 +1,16 @@
+id: clean-workers
+language: python
+severity: error
+message: These processes are copies of this one (fork).
+note: |
+  A fork of a process that used Polars or PyTorch can wait forever on a lock its parent held.
+  Pass mp_context=multiprocessing.get_context("spawn") (or "forkserver").
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  kind: call
+  any:
+    - {has: {field: function, regex: '(^|\.)ProcessPoolExecutor$'}, not: {has: {field: arguments, has: {kind: keyword_argument, regex: '^mp_context='}}}}
+    - has: {field: function, regex: '^(mp|multiprocessing)\.(Pool|Process)$'}
+    - has: {field: function, regex: '^os\.fork$'}
+    - {all: [{has: {field: function, regex: 'get_context$'}}, {has: {field: arguments, regex: '^\((["'']fork["''])?\)$'}}]}

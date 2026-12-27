@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 import pyarrow as pa
 from pampa_common.layout import code_commit, provenance
@@ -57,6 +57,37 @@ COLUMNS: dict[str, tuple[pa.DataType, str | None]] = {
     "country": (pa.string(), "string"),
     "continent": (pa.string(), "string"),
 }
+
+
+class ImageFile(TypedDict):
+    """The `image` of a row: the bytes of the photo, and the name of its file."""
+
+    bytes: bytes | None
+    path: str | None
+
+
+class Link(TypedDict):
+    """One photo to download: a row of the manifest."""
+
+    platform: str
+    photo_id: str
+    url: str
+    lat: float | None
+    lon: float | None
+    captured_at: str | None
+    license: str | None
+    country: str | None
+    continent: str | None
+
+
+class PhotoRow(Link):
+    """One row of a shard, with the columns of `COLUMNS`: a link, and what its download gave."""
+
+    image: ImageFile | None
+    status: str
+    fetch_url: str | None
+    bytes: int | None
+
 
 FEATURES: dict[str, dict[str, str]] = {
     name: {"_type": "Image"} if dtype is None else {"dtype": dtype, "_type": "Value"}

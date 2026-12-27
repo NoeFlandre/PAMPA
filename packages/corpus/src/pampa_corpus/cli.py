@@ -2,12 +2,14 @@
 
 import enum
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from pampa_common import crosscheck as common_crosscheck
 from pampa_common import marks
+from pampa_common.files import save
 
 from pampa_corpus import (
     crosscheck,
@@ -22,6 +24,7 @@ from pampa_corpus import (
     pca,
     rebuild,
     rebuild_check,
+    workqueue,
 )
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
@@ -47,6 +50,15 @@ Scratch = Annotated[Path, typer.Option(help="Node-local scratch directory.")]
 Release = Annotated[
     int, typer.Option(help="The dataset pull request of the next release (its rows to fill).")
 ]
+
+
+TryAgain = Annotated[bool, typer.Option("--try-again", help="First forget the shards given up.")]
+
+
+def _pending(bucket: Bucket, items: Callable[[Bucket], str], *, try_again: bool) -> None:
+    if try_again:
+        workqueue.try_again(bucket)
+    typer.echo(items(bucket))
 
 
 @app.command("translate-plan")
@@ -78,9 +90,9 @@ def translate_recheck(scratch: Scratch = Path("/tmp/pampa-recheck"), workers: Wo
 
 
 @app.command("translate-pending")
-def translate_pending() -> None:
-    """Work items for the GPU dispatcher (pampa_common.dispatch): the work shards left in the bucket."""
-    typer.echo(translation.pending(Bucket()))
+def translate_pending(*, try_again: TryAgain = False) -> None:
+    """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
+    _pending(Bucket(), translation.pending, try_again=try_again)
 
 
 @app.command("translate-work")
@@ -121,9 +133,9 @@ def embed_plan(
 
 
 @app.command("embed-pending")
-def embed_pending() -> None:
-    """Work items for the GPU dispatcher (pampa_common.dispatch): the work shards left in the bucket."""
-    typer.echo(embedding.pending(Bucket(embedding.BUCKET)))
+def embed_pending(*, try_again: TryAgain = False) -> None:
+    """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
+    _pending(Bucket(embedding.BUCKET), embedding.pending, try_again=try_again)
 
 
 @app.command("embed-work")
@@ -443,7 +455,7 @@ def geofabrik_index(
 ) -> None:
     """Write the extracts dataset's index: each extract's header, size, SHA-256, polygons (needs osmium)."""
     index = geofabrik.index(pbf.glob("*.osm.pbf"), manifests)
-    index.write_csv(out)
+    save(out, index.write_csv)
     typer.echo(f"{index.height} extracts")
 
 

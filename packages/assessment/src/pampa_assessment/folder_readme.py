@@ -67,13 +67,13 @@ def folder_readme(pool: Variant, files: Iterable[str]) -> str:
 def _results(pool: Variant, texts: str, micro: list[Point | None], macro: list[Point | None]) -> str:
     """Return the level-1 scores of the four readings on the held-out texts, with their intro."""
     held_out = compared_row(pool)
-    baseline = held_out.get("baseline", pool.summary.baseline_class)
+    baseline = held_out["baseline"]
     rows = [
         [method.format(baseline=baseline), _cell(row_micro), _cell(row_macro)]
         for method, row_micro, row_macro in zip(METHODS, micro, macro, strict=True)
         if row_micro is not None and row_macro is not None
     ]
-    tested = int(held_out.get("sentences", pool.summary.sentences))
+    tested = held_out["sentences"]
     intro = f"Level-1 F1 on the {tested:,} {texts} of the held-out regions, {_SCALE}"
     return f"{intro}\n\n{table(['Method', 'Micro F1', 'Macro F1'], rows, left=3)}"
 
@@ -153,7 +153,7 @@ def _pair(pool: Variant) -> str:
     partner = PARTNERS.get(pool.sentences, PARTNERS.get(pool.landuse, ""))
     return (
         f"Against {partner}, on the H3 cells both groups share and at one class mix, the language model "
-        f"scores {row['micro_f1']:.3f} micro F1 on {int(row['sentences']):,} sentences. "
+        f"scores {row['micro_f1']:.3f} micro F1 on {row['sentences']:,} sentences. "
         f"The majority class scores {row['baseline_micro_f1']:.3f}."
     )
 

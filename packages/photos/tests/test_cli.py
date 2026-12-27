@@ -251,19 +251,25 @@ def test_open_pr_prints_only_the_name_of_the_pull_request(monkeypatch):
     assert invoke("open-pr", "Captions").output == "refs/pr/8\n"  # dispatch.sh keeps it in a file
 
 
-def test_dispatch_passes_its_options(monkeypatch):
-    calls = spy(monkeypatch, "g5k.dispatch")
-    argv = ["dispatch", "--site", "nancy", "--job-id", "9", "--budget-minutes", "700", "--stage", "s"]
-    result = invoke(*argv, "--abaca-only")
-    assert result.exit_code == 0, result.output
-    [call] = calls
-    assert (call["site"], call["job_id"], call["budget_minutes"], call["stage"]) == (
-        "nancy",
-        "9",
-        700.0,
-        Path("s"),
-    )
-    assert (call["model"], call["abaca_only"], call["poll_seconds"]) == ("lfm", True, 60.0)
+def test_dispatch_passes_its_options_and_exits_with_the_launchers_status(monkeypatch):
+    calls = []
+    monkeypatch.setattr("pampa_photos.g5k.dispatch.main", lambda **options: calls.append(options) or 3)
+    monkeypatch.setenv("CODE_COMMIT", "abc")
+    result = invoke("dispatch", "--site", "nancy", "--budget-minutes", "700", "--stage", "s")
+    assert result.exit_code == 3, result.output
+    assert calls == [
+        {
+            "site": "nancy",
+            "budget_minutes": 700.0,
+            "stage": Path("s"),
+            "model": "lfm",
+            "poll_seconds": 60.0,
+            "code_dir": Path.home() / "pampa",
+            "home": Path.home(),
+            "code_commit": "abc",
+            "trial": "",
+        }
+    ]
 
 
 # --- Usage errors exit 2 ------------------------------------------------------------------------------

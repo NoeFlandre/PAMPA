@@ -45,6 +45,7 @@ import os
 import shutil
 from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -54,9 +55,10 @@ import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
 from pampa_common import pinned
-from pampa_common.files import replacing
+from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
 from pampa_common.retry import Pacer
+from pampa_common.vectors import Sums, prefetched
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
 from pampa_photos import attribution, contracts, hub, layout, shards
@@ -65,7 +67,7 @@ from pampa_photos.embed import readable
 from pampa_photos.schema import VECTOR
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from pampa_common.hub import Hub
 
@@ -81,6 +83,7 @@ INDEX_COLUMNS = ["platform", "photo_id", "lat", "lon", "license", "status", "sha
 MODELS = layout.CAPTION_MODELS  # each model's files and columns are named by its alias
 KEYS = ["platform", "photo_id"]
 MEANS_GROUPS = 300_000  # sums of caption vectors in memory at once: 2.5 GB
+KEY_FILES = 100  # files of caption vectors whose photos are looked up together
 THUMB_SHARDS = 64  # image shards whose thumbnails are written together
 THUMB_ROWS = 100_000  # thumbnails put in the order of the sample at once: about 1.5 GB
 ROW_GROUP = 80_000  # rows of a row group of a table written in pieces
@@ -120,7 +123,7 @@ def _open(index: pl.DataFrame) -> pl.DataFrame:
 def _licensed(rows: pl.DataFrame) -> pl.DataFrame:
     """The rows with an open license, with its name and link (the others are dropped)."""
     licenses = {
-        raw: lic for raw in rows["license"].unique().to_list() if (lic := attribution.license_of(raw))
+        raw: lic for raw in rows["license"].unique().sort().to_list() if (lic := attribution.license_of(raw))
     }
     return rows.filter(pl.col("license").is_in(list(licenses))).with_columns(
         license_name=pl.col("license").replace_strict({raw: lic.name for raw, lic in licenses.items()}),
@@ -413,15 +416,16 @@ def assemble(work: Path, revision: hub.Revision) -> dict[str, int]:
     _write(counts, out / "counts.parquet")
     for model in MODELS:
         embeddings = _values(keys, work / "caption_embeddings" / model, VECTOR)
-        np.save(out / f"vectors-{model}.npy", vectors(keys, embeddings))
+        with replacing(out / f"vectors-{model}.npy") as part, part.open("wb") as file:
+            np.save(file, vectors(keys, embeddings))
         captions = _values(keys, work / "captions" / model, "caption")["caption"]
         photos = photos.with_columns(captions.alias(f"caption_{model}"))
     _write(photos.drop("shard"), out / "photos.parquet")
     totals = {"planned": plan_frame.height, "photos": photos.height, "uncovered": uncovered(photos, counts)}
     platforms = dict(photos.group_by("platform").len().sort("platform").iter_rows())
     meta = {"dataset": hub.REPO, "revision": revision, **totals, "platforms": platforms}
-    (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    shutil.copyfile(work / "means.parquet", out / "means.parquet")
+    save_text(out / "meta.json", json.dumps(meta, indent=2) + "\n")
+    save(out / "means.parquet", partial(shutil.copyfile, work / "means.parquet"))
     return totals
 
 
@@ -493,11 +497,12 @@ def publish(
 
 def _send_sample(api: Hub, sample: Path, space: str, revision: hub.Revision, sample_repo: str) -> str:
     contracts.enforce(sample.rglob("*.parquet"))
-    meta = json.loads((sample / "meta.json").read_text())
-    (sample / "README.md").write_text(
+    meta = json.loads((sample / "meta.json").read_text(encoding="utf-8"))
+    save_text(
+        (sample / "README.md"),
         SAMPLE_CARD.format(
             space=space, dataset=hub.REPO, revision=meta["revision"][:7], photos=meta["photos"]
-        )
+        ),
     )
     info = api.upload_folder(
         sample,
@@ -537,51 +542,52 @@ def cell_groups(
     return pl.concat(groups), photos
 
 
-class CellMeans:
-    """The sums of the unit caption vectors of some groups of ``cell_groups``, added file by file.
+def group_rows(paths: Sequence[Path], photos: pl.DataFrame) -> dict[Path, np.ndarray]:
+    """The groups of the photo of each row of the files ``paths``, one column per resolution (-1: none).
 
-    ``groups`` are the consecutive groups summed, the first being row ``first`` of all of them.
+    ``photos`` is that of ``cell_groups``. The photos are looked up here once for all, KEY_FILES files at a
+    time: among nine million, a lookup takes as long for one file as for many.
     """
+    found = {}
+    for some in batched(paths, KEY_FILES, strict=False):
+        keys = [pl.read_parquet(path, columns=KEYS) for path in some]
+        joined = pl.concat(keys).join(photos, on=KEYS, how="left", maintain_order="left").drop(KEYS)
+        rows = joined.cast(pl.Int32).fill_null(-1).to_numpy()
+        ends = np.cumsum([file.height for file in keys])
+        found |= zip(some, np.split(rows, ends[:-1]), strict=True)
+    return found
 
-    def __init__(self, groups: pl.DataFrame, photos: pl.DataFrame, dims: int, first: int = 0) -> None:
-        self.groups = groups
-        self.resolutions = [str(r) for r in groups["resolution"].unique(maintain_order=True)]
-        self.dims = dims
-        self.first = first
-        self.photos = photos.select(*KEYS, *self.resolutions).filter(
-            pl.any_horizontal(pl.lit(value=False), *map(self._mine, self.resolutions))
-        )
-        self.sums = np.zeros((groups.height, dims))
-        self.counts = np.zeros(groups.height, dtype=np.int64)
 
-    def _mine(self, resolution: str) -> pl.Expr:
-        return pl.col(resolution).is_between(self.first, self.first + self.groups.height, closed="left")
+def cell_means(
+    groups: pl.DataFrame, rows: Mapping[Path, np.ndarray], dims: int = CAPTION_DIMS, first: int = 0
+) -> pl.DataFrame:
+    """The mean of the unit caption vectors of each of ``groups``, from the files of ``rows``.
 
-    def add(self, embeddings: pl.DataFrame) -> None:
-        """Add a batch of caption vectors (KEYS and ``vector``), skipping photos of no group summed here."""
-        joined = embeddings.join(self.photos, on=KEYS, how="inner", maintain_order="left")
-        vectors = joined[VECTOR].to_numpy().astype(np.float64)
+    ``groups`` are consecutive groups of ``cell_groups``, the first being row ``first`` of all of them, and
+    ``rows`` is ``group_rows``. The result has a row per resolution, cell and platform with photos.
+
+    Columns: ``resolution``, ``cell``, ``platform``, ``photos`` and ``vector``. The mean is not brought back
+    to unit length, so the rows of a cell's platforms pool, weighted by ``photos``, into the mean of any set
+    of its platforms.
+    """
+    sums = Sums(groups.height, dims)
+
+    def read(path: Path) -> tuple[np.ndarray, np.ndarray]:
+        """The unit vectors of the file that count here, and the rows of their sums at each resolution."""
+        mine = rows[path] - first
+        mine[mine >= groups.height] = -1
+        used = np.flatnonzero((mine >= 0).any(axis=1))
+        vectors = pl.read_parquet(path, columns=[VECTOR])[VECTOR].to_numpy()[used].astype(np.float64)
         vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
-        for resolution in self.resolutions:
-            mine = np.flatnonzero(joined.select(self._mine(resolution)).to_series().to_numpy())
-            rows = joined[resolution].to_numpy()[mine].astype(np.int64) - self.first
-            for row, photo in zip(rows.tolist(), mine.tolist(), strict=True):  # 5 times faster than np.add.at
-                self.sums[row] += vectors[photo]
-            self.counts += np.bincount(rows, minlength=self.groups.height)
+        return mine[used], vectors
 
-    def frame(self) -> pl.DataFrame:
-        """One row per resolution, cell and platform with photos.
-
-        Columns: ``resolution``, ``cell``, ``platform``, ``photos`` and ``vector``, the mean of their unit
-        caption vectors. The mean is not brought back to unit length, so the rows of a cell's platforms pool,
-        weighted by ``photos``, into the mean of any set of its platforms.
-        """
-        means = np.empty(self.sums.shape, dtype=np.float32)
-        np.divide(self.sums, np.maximum(self.counts, 1)[:, None], out=means, casting="same_kind")
-        return self.groups.with_columns(
-            photos=pl.Series(self.counts, dtype=pl.Int64),
-            vector=pl.Series(means, dtype=pl.Array(pl.Float32, self.dims)).arr.to_list(),
-        ).filter(pl.col("photos") > 0)
+    for mine, vectors in prefetched(read, rows, ahead=2):
+        for column in mine.T:
+            sums.add(column, vectors)
+    means = pl.Series(sums.means().astype(np.float32), dtype=pl.Array(pl.Float32, dims))
+    return groups.with_columns(photos=pl.Series(sums.counts), vector=means.arr.to_list()).filter(
+        pl.col("photos") > 0
+    )
 
 
 def cell_column(resolution: int) -> str:
@@ -596,16 +602,10 @@ def photo_cells(index: pl.DataFrame, resolutions: Sequence[int] = CELL_RESOLUTIO
     return rows.select(KEYS).with_columns(**cells)
 
 
-def _means_of(paths: list[Path], means: CellMeans) -> pl.DataFrame:
-    for path in paths:
-        means.add(pl.read_parquet(path, columns=[*KEYS, VECTOR]))
-    return means.frame()
-
-
 def local_means(
     folder: Path, dims: int = CAPTION_DIMS, resolutions: Sequence[int] = CELL_RESOLUTIONS
 ) -> Iterator[pl.DataFrame]:
-    """The ``CellMeans`` frames of a local copy of the dataset's ``index/`` and ``caption_embeddings/``.
+    """The ``cell_means`` of a local copy of the dataset's ``index/`` and ``caption_embeddings/``.
 
     The sums of every group do not fit in memory, so each frame covers MEANS_GROUPS of them, in order, and
     reads the caption vectors again, a file at a time. The means are the same as in one go.
@@ -616,9 +616,10 @@ def local_means(
     )
     groups, photos = cell_groups(photo_cells(index, resolutions), resolutions)
     del index
-    paths = sorted((folder / "caption_embeddings").rglob("*.parquet"))
+    rows = group_rows(sorted((folder / "caption_embeddings").rglob("*.parquet")), photos)
+    del photos
     for first in range(0, groups.height, MEANS_GROUPS):
-        yield _means_of(paths, CellMeans(groups[first : first + MEANS_GROUPS], photos, dims, first))
+        yield cell_means(groups[first : first + MEANS_GROUPS], rows, dims, first)
 
 
 def _means(_api: Hub, _fs: HubFs, options: Options, _part: tuple[int, int]) -> None:

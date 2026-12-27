@@ -13,6 +13,7 @@ import json
 
 import polars as pl
 from pampa_common import countries
+from pampa_common.files import save
 from pampa_common.log import say
 
 from pampa_photos.config import inputs_root, work_root
@@ -80,6 +81,6 @@ def main() -> None:
     manifest = countries.place(build_manifest(raw, parse_cluster_samples(text)))
     work = work_root()
     work.mkdir(parents=True, exist_ok=True)
-    manifest.write_parquet(work / "manifest.parquet", compression="zstd")
-    say(manifest.group_by("platform").len().sort("len", descending=True))
+    save(work / "manifest.parquet", manifest.write_parquet, compression="zstd")
+    say(manifest.group_by("platform").len().sort("len", "platform", descending=True))
     say("total candidates:", manifest.height)

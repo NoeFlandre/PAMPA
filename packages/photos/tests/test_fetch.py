@@ -1,4 +1,4 @@
-from typing import Any, override
+from typing import override
 
 import pyarrow.parquet as pq
 from fakes import FakeHub
@@ -7,11 +7,13 @@ from hypothesis import strategies as st
 from tables import manifest
 
 from pampa_photos import fetch, schema
+from pampa_photos.download import Fetched
 from pampa_photos.hub import CommitBuffer
+from pampa_photos.schema import Link
 
 
-def _result(status="ok", content=b"IMG", ext="jpg", **extra) -> dict[str, Any]:
-    base = {
+def _result(status="ok", content: bytes | None = b"IMG", ext: str | None = "jpg") -> Fetched:
+    return {
         "platform": "flickr",
         "photo_id": "1",
         "status": status,
@@ -26,10 +28,9 @@ def _result(status="ok", content=b"IMG", ext="jpg", **extra) -> dict[str, Any]:
         "content": content,
         "ext": ext,
     }
-    return {**base, **extra}
 
 
-def _row(platform: str, photo_id: str) -> dict[str, Any]:
+def _row(platform: str, photo_id: str) -> Link:
     return {
         "platform": platform,
         "photo_id": photo_id,
@@ -50,8 +51,8 @@ def _fake_download(item, tmp_dir):
 
 
 def test_pending_skips_stored_photos():
-    rows = [{"platform": "flickr", "photo_id": "1"}, {"platform": "flickr", "photo_id": "2"}]
-    assert fetch.pending(rows, {("flickr", "1")}) == [{"platform": "flickr", "photo_id": "2"}]
+    rows = [_row("flickr", "1"), _row("flickr", "2")]
+    assert fetch.pending(rows, {("flickr", "1")}) == rows[1:]
 
 
 def test_to_row_stores_bytes_and_path_when_ok():
@@ -69,13 +70,17 @@ def test_to_row_for_a_failure_has_no_image_and_zero_bytes():
     assert row["status"] == "http_404"
 
 
-def test_to_row_fills_missing_attributes_with_none():
-    row = fetch.to_row(
-        {"platform": "kartaview", "photo_id": "9", "content": None, "ext": None, "status": "x"}
-    )
-    assert row["lat"] is None
-    assert row["country"] is None
-    assert set(row) == set(schema.COLUMNS)
+def test_to_row_keeps_every_other_attribute():
+    result = _result()
+    row = fetch.to_row(result)
+    others = set(row) - {"image", "bytes"}
+    assert {name: value for name, value in row.items() if name in others} == {
+        name: value for name, value in result.items() if name in others
+    }
+
+
+def test_the_type_of_a_row_has_the_columns_of_the_shards():
+    assert set(schema.PhotoRow.__annotations__) == set(schema.COLUMNS)
 
 
 def test_write_shard_round_trips_with_the_image_feature(tmp_path):
@@ -243,8 +248,8 @@ def test_run_source_stages_each_shard_as_soon_as_it_is_full(tmp_path, monkeypatc
 def test_cut_shards_keeps_each_shard_within_the_budget_unless_one_result_is_bigger():
     results = [_result(content=b"x" * n) for n in (50, 30, 30, 20)]
     shards, rest = fetch.cut_shards(results, budget=60)
-    assert [[len(r["content"]) for r in shard] for shard in shards] == [[50], [30, 30]]
-    assert [len(r["content"]) for r in rest] == [20]
+    assert [[len(r["content"] or b"") for r in shard] for shard in shards] == [[50], [30, 30]]
+    assert [len(r["content"] or b"") for r in rest] == [20]
 
 
 @given(
@@ -257,6 +262,5 @@ def test_cut_shards_keeps_every_result_in_order(sizes, budget):
 
 
 def test_fetch_rows_download_the_source_link_as_it_is(tmp_path):
-    chunk = [{"photo_id": "1", "url": "https://x.org/photos/1/original.jpg"}]
-    items = fetch._fetch_chunk(chunk, tmp_path, 1, lambda item, _: item)
-    assert items[0]["fetch_url"] == "https://x.org/photos/1/original.jpg"
+    items = fetch._fetch_chunk([_row("flickr", "1")], tmp_path, 1, _fake_download)
+    assert items[0]["fetch_url"] == "https://i/1.jpg"

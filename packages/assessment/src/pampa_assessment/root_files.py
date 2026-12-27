@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common import citation, stac
+from pampa_common.files import save_text
 
 from pampa_assessment import settings
 
@@ -60,5 +61,5 @@ def collection(points: pl.LazyFrame) -> dict[str, object]:
 def write(folder: Path, points: pl.LazyFrame, version: str) -> list[Path]:
     """Write both files into ``folder``, the dataset's root."""
     cff = folder / "CITATION.cff"
-    cff.write_text(citation_text(version), encoding="utf-8")
+    save_text(cff, citation_text(version))
     return [cff, stac.write(folder, collection(points))]

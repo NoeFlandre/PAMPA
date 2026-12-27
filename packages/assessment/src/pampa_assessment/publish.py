@@ -13,6 +13,7 @@ from importlib.resources import files
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
+from pampa_common.files import save, save_text
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import contracts, settings
@@ -35,7 +36,6 @@ from pampa_assessment.scoring import (
     summarize,
     top_languages,
 )
-from pampa_assessment.workqueue import item_index
 from pampa_assessment.worldmap import draw, draw_polygons, draw_split
 
 if TYPE_CHECKING:
@@ -70,8 +70,7 @@ TOP_FOLDERS = (
 
 def result_files(results: Path) -> list[Path]:
     """Return the item result files, in item order."""
-    files = [path for path in results.iterdir() if item_index(path.name) is not None]
-    return sorted(files, key=lambda path: path.name)
+    return sorted(results.glob("item-*.parquet"))
 
 
 @dataclass(frozen=True)
@@ -124,10 +123,10 @@ def finalize(
     languages = by_language(rows, inputs.legend)
     summary = summarize(rows)
     (out / LLM_DIR).mkdir(parents=True, exist_ok=True)
-    rows.write_parquet(out / LLM_PREDICTIONS)
-    metrics.write_parquet(out / LLM_METRICS)
+    save(out / LLM_PREDICTIONS, rows.write_parquet)
+    save(out / LLM_METRICS, metrics.write_parquet)
     if languages is not None:
-        languages.write_parquet(out / LLM_LANGUAGES)
+        save(out / LLM_LANGUAGES, languages.write_parquet)
     draw_maps(rows, out, Maps(inputs.unit, inputs.regions, inputs.shapes))
     record = {
         "landuse": inputs.landuse,
@@ -142,7 +141,7 @@ def finalize(
         "pool": inputs.pool,
         "summary": asdict(summary),
     }
-    (out / SUMMARY).write_text(json.dumps(record, indent=1), encoding="utf-8")
+    save_text(out / SUMMARY, json.dumps(record, indent=1))
     return metrics
 
 

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, cast
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import retry
+from pampa_common.files import replacing
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, EntryNotFoundError, Hub, Revision
 
 from pampa_photos import contracts
@@ -218,7 +219,8 @@ def next_shard_number(paths: list[str]) -> int:
 def write_parquet(table: pa.Table, path: Path) -> Path:
     """Write `table` as a zstd Parquet file at `path`, creating its folder first. Returns `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    pq.write_table(table, path, compression="zstd")
+    with replacing(path) as part:
+        pq.write_table(table, part, compression="zstd")
     return path
 
 

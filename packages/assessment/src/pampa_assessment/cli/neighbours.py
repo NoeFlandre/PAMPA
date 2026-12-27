@@ -9,13 +9,13 @@ from typing import Annotated, Any
 import polars as pl
 import polars.selectors as cs
 import typer
-from pampa_common.files import replacing
+from pampa_common.files import replacing, save, save_text
 from pampa_common.hub import CommitOperationAdd, Hub
 from pampa_common.log import say
 
 from pampa_assessment import settings
 from pampa_assessment.agreement import neighbour_gaps, score_gaps
-from pampa_assessment.cli.files import SHAPES_FILE, write_atomic
+from pampa_assessment.cli.files import SHAPES_FILE
 from pampa_assessment.cli.hub_io import (
     commit_to_hub,
     eunis_legend,
@@ -90,14 +90,14 @@ def _knn_vectors(
     keys = text_keys(sample)
     stored = kept_rows(names, settings.EMBEDDINGS_REVISION, key, keys["key"].unique())
     vectors = vectors_by_key(keys, stored.rename({key: "key"}))
-    fill_by_text(sample, vectors).write_parquet(root / "vectors.parquet")
+    save(root / "vectors.parquet", fill_by_text(sample, vectors).write_parquet)
 
 
 @app.command("sample-shapes", help="Keep the polygons of the sample, for its map (CPU)")
 def _sample_shapes(root: Root) -> None:
     wanted = pl.read_parquet(root / ORDER)["polygon_id"].unique()
     shapes = polygon_shapes(wanted, settings.SOURCE_DATASET_REVISION)
-    shapes.write_parquet(root / SHAPES_FILE)
+    save(root / SHAPES_FILE, shapes.write_parquet)
     say(f"shapes {shapes.height:,} of {wanted.len():,} polygons")
 
 
@@ -119,7 +119,7 @@ def _knn_embed(
     filled, record = embed_missing(sample, vectors, VllmEncoder(model_dir, max_tokens))
     with replacing(stored) as temporary:
         filled.write_parquet(temporary)
-    write_atomic(root / "embedded.json", json.dumps(record, indent=1))
+    save_text(root / "embedded.json", json.dumps(record, indent=1))
     say(record)
 
 
@@ -143,8 +143,8 @@ def neighbour_sets(root: Path, legend: Legend, *, located: bool = False) -> Sets
 def _write(folder: Path, tables: dict[str, pl.DataFrame], summary: dict[str, Any]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
-        table.write_parquet(folder / f"{name}.parquet")
-    (folder / "summary.json").write_text(json.dumps(summary, indent=1))
+        save(folder / f"{name}.parquet", table.write_parquet)
+    save_text(folder / "summary.json", json.dumps(summary, indent=1))
     typer.echo(f"{summary}\n{tables['metrics']}")
 
 
@@ -186,16 +186,21 @@ def _knn_root(
     root: Root,
     pool: Pool,
     limit: Annotated[int, typer.Option(help="Keep only the first rows of the sample")] = settings.LIMIT,
+    broken: Annotated[
+        bool, typer.Option("--broken", help="Take the true classes of the last row away: its item crashes")
+    ] = False,
 ) -> None:
     """Rebuild a pool's sample, with its true classes, from the language model's published answers."""
     names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
     answers, summary = (Hub().snapshot(settings.RESULTS_DATASET, names) / name for name in names)
     root.mkdir(parents=True, exist_ok=True)
     sample = pl.scan_parquet(answers).head(limit)  # published in the order of the sample
-    sample.select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet(root / ORDER)
+    if broken:
+        sample = sample.with_columns(pl.when(pl.int_range(pl.len()) < pl.len() - 1).then("gold_codes"))
+    save(root / ORDER, sample.select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet)
     record = json.loads(summary.read_text(encoding="utf-8"))
     legend = worldcover_legend() if record["task"] == "worldcover" else eunis_legend(root)
-    legend.write_parquet(root / "legend.parquet")
+    save(root / "legend.parquet", legend.write_parquet)
     del record["summary"]  # the language model's results
     write_record(root, {**record, "folder": pool})
 

@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import world
+from pampa_common.dispatch.worksite import WorkSite
 
 from pampa_assessment import settings
 from pampa_assessment.photos import CAPTIONERS
 from pampa_assessment.record import RunRecord
 from pampa_assessment.root_card import ROOT_POOLS
-from pampa_assessment.workqueue import OUTBOX, enqueue
+from pampa_assessment.worker import item_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -96,12 +97,12 @@ def answer(run: Run, root: Path) -> None:
     model = root.parent / "model"
     model.mkdir(exist_ok=True)
     (model / "weights").touch()
-    enqueue(root, list(range(ITEMS)))
+    WorkSite(root).enqueue(item_name(number) for number in range(ITEMS))
     run(
         "work", "--root", root, "--job", 1, "--model-dir", model, "--walltime-minutes", 60,
         "--memory-mib", 45_000, "--gpu", "L40S",
     )  # fmt: skip
-    (root / OUTBOX).rename(root / "results")
+    (root / "outbox").rename(root / "results")
     sentences = RunRecord.read(root).unit == "sentence"
     if sentences:
         run("knn-vectors", "--root", root)

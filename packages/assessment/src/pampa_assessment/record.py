@@ -10,6 +10,8 @@ import json
 from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING
 
+from pampa_common.files import save_text
+
 from pampa_assessment import settings
 from pampa_assessment.card import card_title
 from pampa_assessment.identifiers import Revision
@@ -78,4 +80,4 @@ class RunRecord:
 
 def write_record(root: Path, record: Mapping[str, str | int]) -> None:
     """Write the record of the run in ``root``, as the prepare commands give it."""
-    (root / RECORD_FILE).write_text(json.dumps(record), encoding="utf-8")
+    save_text(root / RECORD_FILE, json.dumps(record))

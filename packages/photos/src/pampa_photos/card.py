@@ -11,12 +11,14 @@ from __future__ import annotations
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, TypedDict, cast
 
 import polars as pl
 from pampa_common import countries
 from pampa_common.card import code_reference, newest_version, table
 from pampa_common.citation import dataset_cff
+from pampa_common.files import save_text
+from pampa_common.rows import rows as typed_rows
 from pampa_common.skeleton import require
 
 from pampa_photos import (
@@ -32,6 +34,9 @@ from pampa_photos.config import work_root
 from pampa_photos.landscape_score import SCORE, load_thresholds
 from pampa_photos.schema import FLAGS_DIR, LANDSCAPE
 from pampa_photos.shape import wrap_max
+
+if TYPE_CHECKING:
+    from pampa_photos.caption_agreement import DatedAgreement
 
 CARD_DIR = Path("dataset")
 CODE_URL = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
@@ -100,7 +105,17 @@ def _platform() -> pl.Expr:
     return pl.col("platform").cast(pl.String)
 
 
-def _summary_row(name: str, r: dict[str, Any]) -> list[str]:
+class Summary(TypedDict):
+    """The numbers of a platform, or of all, in the summary table."""
+
+    links: int
+    stored: int
+    flagged: int
+    gemma: object  # the median, or None without a caption
+    lfm: object
+
+
+def _summary_row(name: str, r: Summary) -> list[str]:
     """One row of the summary table."""
     share = r["stored"] / r["links"] if r["links"] else 0.0
     return [
@@ -126,14 +141,14 @@ def summary_table(
         .with_columns(pl.col("flagged").fill_null(0))
         .sort(["links", "platform"], descending=[True, False])
     )
-    total = {
+    total: Summary = {
         "links": index.height,
         "stored": int((index["status"] == "ok").sum()),
         "flagged": int(shape["is_360"].sum()),
         "gemma": lengths["words"].median(),
         "lfm": lfm_lengths["words"].median(),
     }
-    rows = [_summary_row(r["platform"], r) for r in per.iter_rows(named=True)]
+    rows = [_summary_row(*row) for row in zip(per["platform"], typed_rows(per, Summary), strict=True)]
     headers = [
         "platform",
         "links",
@@ -236,7 +251,7 @@ def _kinds(raw: str | None) -> set[str]:
 def license_kinds(index: pl.DataFrame) -> dict[str, str]:
     """Stored photos with a private image, and those under a NonCommercial or NoDerivatives license."""
     stored = index.filter(pl.col("status") == "ok")
-    kinds = {raw: _kinds(raw) for raw in stored["license"].unique().to_list()}
+    kinds = {raw: _kinds(raw) for raw in stored["license"].unique().sort().to_list()}
     names = {"private_images": "private", "nc_photos": "nc", "nd_photos": "nd"}
     return {
         name: f"{stored.filter(pl.col('license').is_in([r for r, k in kinds.items() if kind in k])).height:,}"
@@ -396,7 +411,7 @@ def caption_text_stats(lengths: pl.DataFrame) -> dict[str, str]:
     }
 
 
-def agreement_placeholders(data: dict[str, Any] | None) -> dict[str, str]:
+def agreement_placeholders(data: DatedAgreement | None) -> dict[str, str]:
     """The caption-agreement placeholders, from dataset/caption_agreement.json (see `caption_agreement`).
 
     None without that file: a template that uses none of them still renders.
@@ -414,7 +429,7 @@ def agreement_placeholders(data: dict[str, Any] | None) -> dict[str, str]:
         "agreement_photos": f"{data['photos']:,}",
         "agreement_mean": f"{data['mean']:.3f}",
         "agreement_random_mean": f"{data['random_mean']:.3f}",
-        "agreement_revision": str(data.get("revision", ""))[:7],
+        "agreement_revision": data["revision"][:7],
         "agreement_table": table(
             ["platform", "mean", "median", "5th percentile", "random pairs, mean"], platforms
         ),
@@ -432,7 +447,7 @@ def render(
     captioned: set[str] | frozenset[str] = frozenset(),
     lengths: pl.DataFrame = NO_LENGTHS,
     lfm_lengths: pl.DataFrame = NO_LENGTHS,
-    agreement: dict[str, Any] | None = None,
+    agreement: DatedAgreement | None = None,
 ) -> str:
     """The card: the template with every statistic filled in.
 
@@ -505,9 +520,9 @@ def read_lengths(paths: list[str]) -> pl.DataFrame:
     return pl.concat((caption_lengths(file).collect() for file in captions), rechunk=False)
 
 
-def _json(path: Path) -> dict[str, Any] | None:
+def _agreement(path: Path) -> DatedAgreement | None:
     """The JSON file at `path`, or None when there is none."""
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    return cast("DatedAgreement", json.loads(path.read_text(encoding="utf-8"))) if path.exists() else None
 
 
 def _write(
@@ -534,10 +549,10 @@ def _write(
         captioned=captioned,
         lengths=lengths,
         lfm_lengths=lfm_lengths,
-        agreement=_json(card_dir / layout.CAPTION_AGREEMENT),
+        agreement=_agreement(card_dir / layout.CAPTION_AGREEMENT),
     )
     target = card_dir / "README.md"
-    target.write_text(text, encoding="utf-8")
+    save_text(target, text)
     return target
 
 
@@ -581,7 +596,7 @@ def main(*, no_upload: bool = False) -> None:
     index = pl.scan_parquet(root / "index" / "*.parquet")
     collection = stac.write(index, CARD_DIR, hub.REPO, datetime.now(UTC))
     cff = CARD_DIR / CITATION
-    cff.write_text(citation(text), encoding="utf-8")
+    save_text(cff, citation(text))
     if not no_upload:
         adds = [
             (card, "README.md"),

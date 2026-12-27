@@ -245,6 +245,9 @@ on tables with the row counts of the full datasets and no download:
 
 The times leave the maps out: reading a photo's or a polygon's classes on them comes on top.
 
+Every week, `make limits` runs `prepare`, `prepare-translated`, `prepare-photos` and both searches on made-up data, and
+fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
+
 A published pool's nearest neighbours can be checked without its run root:
 
 ```bash
@@ -302,8 +305,8 @@ pampa-assessment prepare-translated --source <copy> --round <round> --task eunis
 # The EUNIS pools (several GB) are kept off the homes, for example on another
 # site's home; each root's order, legend and record go to every site, with
 # code -> ../<code>, model -> ../gr-eval/model, and a HOLD file at home so the
-# controller scores but does not publish
-GR_ROOT=<root> bash <root>/code/scripts/g5k/controller.sh
+# launcher scores but does not publish
+GR_ROOT=<root> bash <root>/code/scripts/g5k/dispatch.sh start
 GR_ROOT=<root> bash <root>/code/scripts/g5k/knn.sh
 # Once both are in: score and publish each root, then the folder cards, all in one pull request:
 # the first publish prints its URL, whose number is the N of the next commands
@@ -312,5 +315,5 @@ GR_ROOT=<root> bash <root>/code/scripts/g5k/run.sh publish [--pr refs/pr/N]
 pampa-assessment refresh-card --pr refs/pr/N
 ```
 
-Workers are named after their run (`gr-w-<cluster>.<root>`), so the controllers of
+Workers are named after their run (`pampa-assessment-<root>.<cluster>`), so the launchers of
 runs going on at the same time each see and cancel only their own.

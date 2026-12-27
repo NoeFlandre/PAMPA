@@ -1,5 +1,6 @@
 """``pampa_common.retry``: which failures are waited out, how long, and how often."""
 
+import importlib
 from email.message import Message
 from http.client import IncompleteRead
 from urllib.error import HTTPError, URLError
@@ -120,6 +121,51 @@ def test_only_a_missing_answer_a_rate_limit_or_a_server_error_is_transient(error
     assert retry.transient(error) is expected
 
 
+# The errors of the libraries under our calls that are final when they come without an HTTP status.
+FINAL = {
+    "http.client": """
+        BadStatusLine CannotSendHeader CannotSendRequest HTTPException ImproperConnectionState InvalidURL
+        LineTooLong NotConnected ResponseNotReady UnimplementedFileMode UnknownProtocol
+        UnknownTransferEncoding
+    """,
+    "httpx2": """
+        CookieConflict DecodingError HTTPError HTTPStatusError InvalidURL RequestError
+        RequestNotRead ResponseNotRead StreamClosed StreamConsumed StreamError TooManyRedirects
+    """,
+    "huggingface_hub.errors": """
+        CLIError CLIExtensionInstallError CacheNotFound CachedRepoTreeNotFoundError
+        ConfirmationError CorruptedCacheException DDUFCorruptedFileError DDUFError DDUFExportError
+        DDUFInvalidEntryNameError DeviceCodeError EntryNotFoundError FileDuplicationError
+        GenerationError HFValidationError HTTPError HfUriError IncompleteGenerationError
+        IncompleteSnapshotError InferenceEndpointError LocalEntryNotFoundError
+        LocalTokenNotFoundError NotASafetensorsRepoError OIDCError OfflineModeIsEnabled
+        OverloadedError RevisionResolutionError SafetensorsParsingError SandboxCommandError
+        SandboxError StrictDataclassClassValidationError StrictDataclassDefinitionError
+        StrictDataclassError StrictDataclassFieldValidationError TextGenerationError UnknownError
+        ValidationError XetDownloadError
+    """,
+}
+
+
+@pytest.mark.parametrize("library", FINAL)
+def test_each_error_of_the_libraries_is_waited_out_or_known_to_be_final(library):
+    """A new version can add an error: say here that it is final, or let ``retry`` wait it out."""
+    module = importlib.import_module(library)
+    kinds = [kind for kind in vars(module).values() if isinstance(kind, type) and issubclass(kind, Exception)]
+    final = {kind.__name__ for kind in kinds if not retry.transient(kind.__new__(kind))}
+    assert final == set(FINAL[library].split())
+
+
+def test_a_revision_that_could_not_be_resolved_reports_why():
+    class RevisionResolutionError(Exception):
+        pass
+
+    error = RevisionResolutionError("main")
+    assert not retry.transient(error)
+    error.__cause__ = ConnectError("connection refused")
+    assert retry.transient(error)
+
+
 def test_a_transient_failure_is_waited_out_doubling_from_the_first_wait():
     slept: list[float] = []
     call = Failing(HttpError(429), HttpError(502), ConnectionError())
@@ -160,6 +206,14 @@ def test_a_urllib_error_sets_the_wait_too():
     with asked, silent:
         assert retry.retry(Failing(asked, silent), sleep=slept.append) == "ok"
     assert slept == [17.0, 2.0]
+
+
+@pytest.mark.parametrize("asked", ["0", "Mon, 01 Jan 2024 00:00:00 GMT"])
+def test_a_busy_server_that_asks_for_no_wait_is_given_one(asked):
+    """New tries at once would all find it busy, and the call would give up in a fraction of a second."""
+    slept: list[float] = []
+    assert retry.retry(Failing(*[HttpError(503, asked)] * 3), sleep=slept.append) == "ok"
+    assert slept == [1.0, 2.0, 4.0]
 
 
 def test_the_wait_never_passes_the_cap():
@@ -226,14 +280,14 @@ def test_pacer_spaces_the_calls_of_one_process():
         ("soon", 2.0),
         ("", 2.0),
         ("nan", 2.0),
-        ("-5", 0.0),
+        ("-5", 2.0),
         ("inf", retry.MAX_WAIT_S),
-        ("Thu, 01 Jan 1970 00:01:30 GMT", 90.0),
-        ("Thu, 01 Jan 1970 00:01:30 -0000", 90.0),
+        ("Thu, 01 Jan 1970 00:01:30 GMT", 60.0),
+        ("Thu, 01 Jan 1970 00:01:30 -0000", 60.0),
     ],
 )
 def test_a_retry_after_that_is_a_date_or_unreadable_still_gives_a_wait(monkeypatch, retry_after, wait):
-    monkeypatch.setattr(retry.time, "time", lambda: 0.0)
+    monkeypatch.setattr(retry.time, "time", lambda: 30.0)
     slept: list[float] = []
     call = Failing(HttpError(429, retry_after=retry_after))
     assert retry.retry(call, sleep=slept.append, first_s=2.0) == "ok"

@@ -180,8 +180,20 @@ def caption_flags(captions: pl.LazyFrame) -> pl.LazyFrame:
     )
 
 
+def _coastline(land: MultiPolygon) -> STRtree:
+    """The segments of the edges of ``land``, each on its own in the tree.
+
+    The nearest one is found about 100 times faster than the nearest polygon, whose every edge has to be read.
+    """
+    import shapely
+
+    corners, ring = shapely.get_coordinates(shapely.get_rings(shapely.get_parts(land)), return_index=True)
+    joined = ring[:-1] == ring[1:]
+    return shapely.STRtree(shapely.linestrings(np.stack([corners[:-1], corners[1:]], axis=1)[joined]))
+
+
 def _coast_km(lat: np.ndarray, lon: np.ndarray, coasts: STRtree) -> np.ndarray:
-    """Distance in km from each point off land to the nearest of `coasts`, on a local flat plane."""
+    """Distance in km from each point off land to the nearest of `coasts` (`_coastline`), on a flat plane."""
     import shapely
 
     points = shapely.points(lon, lat)
@@ -199,13 +211,15 @@ def sea_km(lat: np.ndarray, lon: np.ndarray, land: MultiPolygon) -> np.ndarray:
     measured from the other side, a full turn away.
     """
     import shapely
+    from pampa_common.countries import holding
 
-    shapely.prepare(land)
-    known = np.isfinite(lat) & np.isfinite(lon)
-    distance = np.where(known, 0.0, np.nan)
-    off = np.flatnonzero(known & ~shapely.intersects_xy(land, lon, lat))
+    distance = np.where(np.isfinite(lat) & np.isfinite(lon), 0.0, np.nan)
+    known = np.flatnonzero(distance == 0)
+    # Each polygon on its own: two of them overlap in places, which the land as a whole counts as sea.
+    held, _ = holding(shapely.points(lon[known], lat[known]), shapely.STRtree(shapely.get_parts(land)))
+    off = np.delete(known, held)
     if off.size:
-        coasts = shapely.STRtree(shapely.get_parts(land))
+        coasts = _coastline(land)
         distance[off] = _coast_km(lat[off], lon[off], coasts)
         to_edge = (FULL_TURN / 2 - np.abs(lon[off])) * np.cos(np.radians(lat[off])) * KM_PER_DEGREE
         edge = off[to_edge < distance[off]]
@@ -222,7 +236,7 @@ def load_land(paths: list[Path]) -> MultiPolygon:
     polygons = [
         part
         for path in paths
-        for feature in json.loads(path.read_text())["features"]
+        for feature in json.loads(path.read_text(encoding="utf-8"))["features"]
         for part in shapely.get_parts(shape(feature["geometry"]))
     ]
     return shapely.MultiPolygon(polygons)

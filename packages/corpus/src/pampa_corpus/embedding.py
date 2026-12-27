@@ -23,6 +23,7 @@ import json
 import math
 import os
 import shutil
+import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
@@ -33,6 +34,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.files import save
 from pampa_common.layout import code_commit, provenance, shard_file
 from pampa_common.log import say
 from pampa_common.text_keys import text_key
@@ -58,12 +60,12 @@ Encode = Callable[[list[str]], np.ndarray]
 
 
 def pending(bucket: Bucket) -> str:
-    """The dispatcher's work item (``pampa_common.dispatch``) of the embedding job."""
-    return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB)
+    """The launcher's work item (``pampa_common.dispatch``) of the embedding job."""
+    return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB, now=time.time())
 
 
 def torch_dtype(dtype: str | None) -> str:
-    """bf16 as for ``embeddings``; float32 where the dispatcher reports no bf16 (float16 may overflow)."""
+    """bf16 as for ``embeddings``; float32 where the launcher reports no bf16 (float16 may overflow)."""
     return "float32" if dtype == "float16" else "bfloat16"
 
 
@@ -169,9 +171,8 @@ def _work_shards(todo: pl.DataFrame, folder: str, scratch: Path) -> list[tuple[P
     pairs = []
     for i, start in enumerate(range(0, todo.height, ROWS_PER_SHARD)):
         local = scratch / folder / f"{i:05d}.parquet"
-        todo.slice(start, ROWS_PER_SHARD).select(pl.lit(folder).alias("folder"), "key", "text").write_parquet(
-            local
-        )
+        shard = todo.slice(start, ROWS_PER_SHARD).select(pl.lit(folder).alias("folder"), "key", "text")
+        save(local, shard.write_parquet)
         pairs.append((local, f"work/{folder}/{i:05d}.parquet"))
     return pairs
 
@@ -187,7 +188,7 @@ def _plan_folder(
         bucket.put(_work_shards(todo, folder, scratch / "work"))
     dropped = orphans(files, key, texts.select("key"))
     local = scratch / f"{folder}.parquet"
-    dropped.select(pl.format(f"{folder}/{{}}", "file").alias("file"), "key").write_parquet(local)
+    save(local, dropped.select(pl.format(f"{folder}/{{}}", "file").alias("file"), "key").write_parquet)
     bucket.put([(local, f"orphans/{folder}.parquet")])
     summary = {
         "needed": texts.height,
@@ -205,7 +206,7 @@ def _planned(bucket: Bucket, folder: str, scratch: Path) -> dict[str, Any] | Non
     if not bucket.files(name):
         return None
     bucket.get([(name, scratch / name)])
-    return json.loads((scratch / name).read_text())
+    return json.loads((scratch / name).read_text(encoding="utf-8"))
 
 
 def plan(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDERS) -> dict[str, Any]:
@@ -315,7 +316,7 @@ def fill(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDER
         here = scratch / folder
         names = [f"plan/{folder}.json", f"orphans/{folder}.parquet", *bucket.files(f"results/{folder}/")]
         bucket.get([(name, here / name) for name in names])
-        summary = json.loads((here / "plan" / f"{folder}.json").read_text())
+        summary = json.loads((here / "plan" / f"{folder}.json").read_text(encoding="utf-8"))
         dropped = pl.read_parquet(here / "orphans" / f"{folder}.parquet")
         fill_folder(pr, folder, here, summary=summary, dropped=dropped, new=_results(here))
         say(f"{folder}: {summary['new']:,} vectors in, {summary['orphans']:,} out")

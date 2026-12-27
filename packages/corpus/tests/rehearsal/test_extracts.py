@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 
 import polars as pl
 import pytest
@@ -71,4 +72,5 @@ def test_the_whole_corpus_is_rebuilt_and_compared_with_a_version(texts):
     same = texts.cluster.run(texts.cluster.submit(cpu("CARRIED=0", "rebuild_check_job.sh main")))
     assert same.status == 0, same.output()
     assert "3 held, 0 failed, 0 skipped" in same.output()
+    assert re.search(r"used \d+\.\d GB of memory", same.output())
     assert texts.hub.pull_requests(REPO) == ["refs/pr/1"]

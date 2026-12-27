@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyarrow as pa
+from pampa_common.files import replacing
 from pampa_common.layout import shard_file
 from pampa_common.log import say
 
@@ -187,7 +188,7 @@ def load_prompts() -> Prompts:
         outputs = model.get_text_features(**inputs)
         features = outputs.pooler_output.float().cpu().numpy().astype(np.float64)
     return Prompts(
-        vectors=features / np.linalg.norm(features, axis=1, keepdims=True),
+        vectors=embed.normalise(features),
         scale=float(model.logit_scale.detach().exp()),
         bias=float(model.logit_bias.detach()),
     )
@@ -263,7 +264,8 @@ def write_calibration(path: Path, calibration: Calibration, *, shards: list[str]
         "photos": photos,
         "shards": shards,
     }
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    with replacing(path) as part:
+        part.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def load_calibration(path: Path = CALIBRATION_PATH) -> Calibration:
@@ -316,7 +318,8 @@ def write_thresholds(path: Path, scores_by_source: dict[str, np.ndarray]) -> dic
     data.pop("prompt", None)  # the single-prompt score of version 1, replaced by this version
     data.update(version=VERSION, combination=COMBINATION, prompts=list(PROMPTS))
     data["thresholds"] = {s: list(t) for s, t in written.items()}
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    with replacing(path) as part:
+        part.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return written
 
 

@@ -5,10 +5,15 @@ then deletes the work shard and its claim, which frees their storage at once. A 
 ``CLAIM_S`` belongs to a job that died, and its shard is taken again. A job that died between its upload
 and its deletions leaves both, with the result: the next job deletes them
 (``Worker.sweep``), so that no shard stays in the queue forever.
+
+A job that crashes on a shard says so (a ``crashes/`` file named with its start time) and frees it for the
+next job. A shard with ``MAX_CRASHES`` of them is given up: no job takes it again until ``try_again``. A job
+that is killed says nothing: that is not the shard's fault.
 """
 
 import json
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +21,8 @@ from pathlib import Path
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.dispatch.worksite import MAX_CRASHES
+from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_corpus.bucket import Bucket
@@ -38,8 +45,19 @@ def claims(paths: list[str], now: float) -> set[str]:
     return live
 
 
+def given_up(paths: list[str]) -> set[str]:
+    """Shards that crashed ``MAX_CRASHES`` jobs (crash files ``crashes/<shard>.<start time>``)."""
+    crashes = Counter(path.removeprefix("crashes/").rpartition(".")[0] for path in paths)
+    return {shard for shard, count in crashes.items() if count >= MAX_CRASHES}
+
+
+def try_again(bucket: Bucket) -> None:
+    """Forget the crashes, so that the shards given up are tried again."""
+    bucket.delete(bucket.files("crashes/"))
+
+
 def choose(work: list[str], taken: set[str], offset: int) -> str | None:
-    """A shard not ``taken`` (claimed or done), starting ``offset`` into the list so that jobs spread out."""
+    """A shard not ``taken``, starting ``offset`` into the list so that jobs spread out."""
     free = [shard_name(p) for p in work if shard_name(p) not in taken]
     return free[offset % len(free)] if free else None
 
@@ -66,16 +84,21 @@ def drain[T](
     return done
 
 
-def pending(bucket: Bucket, key: str, memory_gb: int, *, fp16_ok: bool = True) -> str:
-    """The GPU dispatcher's work item of a job: the work shards left and the results done.
+def pending(bucket: Bucket, key: str, memory_gb: int, now: float, *, fp16_ok: bool = True) -> str:
+    """The launcher's work item of a job: the work shards left and the results done.
 
     Results only grow, so they measure progress; planning may still add work shards. ``fp16_ok`` False keeps
     the job on GPUs with bfloat16, the dtype of the stored vectors.
     """
+    crashing = given_up(bucket.files("crashes/"))
+    work = {shard_name(path) for path in bucket.files("work/")}
+    left = work - crashing
     item = {
         "key": key,
         "memory_gb": memory_gb,
-        "remaining": len(bucket.files("work/")),
+        "remaining": len(left),
+        "claimed": len(left & claims(bucket.files("claims/"), now)),
+        "given_up": sorted(work & crashing),
         "fp16_ok": fp16_ok,  # float16 where the GPU has it, else float32 (see ``embedding.torch_dtype``)
         "done": len(bucket.files("results/")),
     }
@@ -100,9 +123,10 @@ class Worker:
         return {shard_name(path.replace("results/", "work/", 1)) for path in results}
 
     def next_shard(self) -> str | None:
-        """A shard neither claimed nor done, or None."""
+        """A shard neither claimed nor done nor given up, or None."""
         claimed = claims(self.bucket.files(f"claims/{self.folder}"), self.clock())
-        return choose(self.bucket.files(f"work/{self.folder}"), claimed | self._done(), self.offset)
+        taken = claimed | self._done() | given_up(self.bucket.files(f"crashes/{self.folder}"))
+        return choose(self.bucket.files(f"work/{self.folder}"), taken, self.offset)
 
     def sweep(self) -> None:
         """Delete what jobs that died left: their claims, and the work shards that have a result."""
@@ -125,9 +149,15 @@ class Worker:
         local = self.scratch / "work.parquet"
         self.bucket.get([(f"work/{shard}.parquet", local)])
         result = self.scratch / "result.parquet"
-        made = self.transform(pl.read_parquet(local))
+        try:
+            made = self.transform(pl.read_parquet(local))
+        except Exception:
+            self.bucket.put([(b"", f"crashes/{shard}.{started}")])
+            self.bucket.delete([claim])
+            raise
         table = made.to_arrow() if isinstance(made, pl.DataFrame) else made
-        pq.write_table(table, result, compression="zstd")  # pragma: no mutate (ZSTD is the same codec)
+        with replacing(result) as part:
+            pq.write_table(table, part, compression="zstd")  # pragma: no mutate (ZSTD is the same codec)
         self.bucket.put([(result, f"results/{shard}.parquet")])
         self.bucket.delete([f"work/{shard}.parquet", claim])
         seconds = self.clock() - started

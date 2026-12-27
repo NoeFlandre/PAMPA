@@ -4,12 +4,14 @@
 #                   frozen structure (`card`)
 #   HERO, HERO_OUT  its scene in common/tools/hero, and the SVG `hero` writes
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
-#   JOB_ENVS        folders of the job environments that have their own lock (`audit`)
+#   TEST_PROCESSES  how many processes share the tests. Unset for one: `check` runs other targets beside the tests, so
+#                   GitHub's 4 processors are already busy, and only a long suite finishes sooner
 #   CLI             the package whose command line docs/commands.md lists (`commands`)
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
-.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate docs
+.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate limits \
+  docs
 
 CHECK := lint type test crap rehearse $(if $(CLI),commands-current) $(if $(HAS_SPACE),space) docs
 LINT := spelling dead-code duplicates $(if $(LIBRARY),,imports) deps
@@ -38,11 +40,9 @@ deps:  ## Every import declared, every declared dependency used
 
 # Not part of `check`: a flaw published today must not fail a pull request that has nothing to do with it. The
 # Audit workflow runs it every night. Each accepted flaw is listed with its reason in [tool.uv.audit].
-audit:  ## Known security flaws in the locked libraries, the Space's and the job environments' included (needs the network)
+audit:  ## Known security flaws in the locked libraries, the Space's included (needs the network)
 	uv audit --locked --preview-features audit
-	set -e; for project in $(if $(HAS_SPACE),space) $(JOB_ENVS); do \
-	  (cd $$project && uv audit --locked --preview-features audit); \
-	done
+	$(if $(HAS_SPACE),cd space && uv audit --locked --preview-features audit)
 
 dead-code:  ## Unused code, then (except in a library) code only the tests use
 	uv run vulture
@@ -56,14 +56,24 @@ duplicates:
 type:
 	uv run ty check --error-on-warning src tests
 
-test:
-	uv run pytest -q --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+# Each test process keeps to one maths thread: a pool of threads per process would fight over the cores. Hypothesis
+# has its settings of GitHub (`ci`) everywhere: a slow example on a busy machine is not a failure.
+PYTEST := uv run pytest -q --hypothesis-profile=ci
+test rehearse space: export OPENBLAS_NUM_THREADS := 1
+test rehearse space: export OMP_NUM_THREADS := 1
 
-# Apart from `test`: the jobs run in processes of their own, where no coverage is measured. Four files at a time,
-# each printed once it is done.
+# On an odd machine on purpose: a narrow terminal, a clock far from UTC, a job's number and a wrong token. A test
+# that only passes on a usual machine fails here first.
+test: export COLUMNS := 40
+test: export TZ := Pacific/Kiritimati
+test: export OAR_JOB_ID := 1
+test: export HF_TOKEN := not-a-token
+test:
+	$(PYTEST) $(if $(TEST_PROCESSES),-n $(TEST_PROCESSES)) --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
+
+# Apart from `test`: the jobs run in processes of their own, where no coverage is measured.
 rehearse:  ## Every Grid'5000 job script, on a fake Grid'5000 with a fake Hub (common/shared/rehearsal)
-	printf '%s\n' tests/rehearsal/test_*.py | xargs -P 4 -I{} \
-	  sh -c 'out=$$(uv run pytest -q {} 2>&1); status=$$?; echo "{}: $$out"; exit $$status'
+	$(PYTEST) -n 4 tests/rehearsal
 
 crap: test
 	uv run python -m pampa_common.crap coverage.json 6
@@ -82,6 +92,10 @@ mutate:
 	uv run mutmut results
 	uv run mutmut export-cicd-stats
 	uv run python -m pampa_common.mutation mutants/mutmut-cicd-stats.json $(MUTATION_FLOOR)
+
+# Not part of `check`: the data are large and the steps take minutes. The Limits workflow runs it every week.
+limits:  ## The heaviest steps without a GPU stay within their memory and time, on large made-up data (tests/limits)
+	uv run python -m pampa_common.limits tests/limits/steps.py
 
 ifdef CLI
 .PHONY: commands commands-current

@@ -25,7 +25,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `prepare-photos`: Build the photo pool and order
 * `photo-root`: Set up one captioner's run
 * `work`: Answer queued items on one GPU
-* `control`: Run the controller loop
+* `dispatch`: Run the launcher of a run, then score and...
 * `answers-check`: Compare a run's answers with a pool's...
 * `knn-vectors`: Keep the sample's vectors
 * `sample-shapes`: Keep the polygons of the sample, for its...
@@ -239,20 +239,22 @@ $ pampa-assessment work [OPTIONS]
 * `--gpu <str>`: [required]
 * `--help`: Show this message and exit.
 
-## `pampa-assessment control`
+## `pampa-assessment dispatch`
 
-Run the controller loop
+Run the launcher of a run, then score and publish it
 
 **Usage**:
 
 ```console
-$ pampa-assessment control [OPTIONS]
+$ pampa-assessment dispatch [OPTIONS]
 ```
 
 **Options**:
 
 * `--root <path>`: The run root  [required]
-* `--hours <float>`: [required]
+* `--name <str>`: The launcher's name, the first part of its jobs' names  [required]
+* `--budget-minutes <float>`: Stop after this long  [required]
+* `--poll-seconds <float>`: The time between two looks at the sites  [default: 60.0]
 * `--publish / --no-publish`: Publish when every item is in, else only score (COLLECTED)  [default: publish]
 * `--help`: Show this message and exit.
 
@@ -367,6 +369,7 @@ $ pampa-assessment knn-root [OPTIONS]
 * `--root <path>`: The run root  [required]
 * `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
 * `--limit <int>`: Keep only the first rows of the sample  [default: 100000]
+* `--broken`: Take the true classes of the last row away: its item crashes
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment knn-compare`

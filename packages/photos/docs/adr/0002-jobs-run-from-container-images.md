@@ -1,6 +1,6 @@
 # 0002. Grid'5000 jobs run from container images on the Hugging Face registry
 
-Status: Accepted (2026-12-08)
+Status: Accepted (2026-12-08), extended to the caption workers (2026-12-26)
 
 ## Context
 
@@ -14,11 +14,12 @@ minutes and home quota, and a job could run older code than the one checked out.
 - `scripts/g5k/image.sh` pins the tag of the checked-out commit to its digest, pulls it once per node into
   `/tmp` and runs the command in it. It is a link to the one copy in
   `packages/common/shared/`.
-- The caption workers are the exception: vLLM and its CUDA wheels live in a packed environment per captioner
-  (`scripts/g5k/caption-env`, `lfm-env`), prepared once per site by `prepare.sh` and fingerprinted.
+- Each captioner needs its own vLLM, so the caption workers have two images of their own: `gemma-<sha>` and `lfm-<sha>`.
+  Their dependency groups in `pyproject.toml` pin the versions that wrote the published captions.
+- A worker downloads its model from the Hub to the node, at the pinned revision. Nothing is prepared on a site.
 
 ## Consequences
 
-- CPU jobs start in seconds, and their code and environment always match.
-- Two ways to get an environment exist. Moving the caption workers into an image flavour would leave one.
-  See [Tech debt](../tech-debt.md).
+- CPU jobs start in seconds, and the code and environment of every job always match.
+- The first caption worker on a node waits for its image (about 5 GB to download) and every worker for its model (up to 16 GB).
+  In exchange, the homes hold no environment and no model.

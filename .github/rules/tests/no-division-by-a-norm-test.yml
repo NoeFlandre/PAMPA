@@ -1,0 +1,12 @@
+id: no-division-by-a-norm
+valid:
+  - |
+    unit_rows(matrix)
+  - |
+    total / count
+invalid:
+  - |
+    # 715dc49f: two opposite vectors gave a mean of zero, then NaN
+    means / np.linalg.norm(means, axis=1, keepdims=True)
+  - |
+    vectors / norms

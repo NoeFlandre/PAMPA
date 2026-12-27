@@ -358,6 +358,14 @@ def test_a_card_without_configs_or_snippets_has_no_problem() -> None:
     assert module.problems("# A dataset\n", FILES, COLUMNS.__getitem__, dataset) == []
 
 
+def test_the_help_says_which_module_to_name(capsys) -> None:
+    with pytest.raises(SystemExit):
+        module.main(["--help"])
+    text = " ".join(capsys.readouterr().out.split())
+    assert text.startswith("usage: card_check ")
+    assert " the module that describes the dataset, e.g. pampa_corpus.tables " in text
+
+
 def test_main_reports_file_and_structure_problems_together(hub, capsys, tmp_path) -> None:
     hub(CARD.replace("path: data/*/*.parquet", "path: gone/*.parquet").replace("# A dataset", "# A corpus"))
     snapshot = tmp_path / "card.skeleton"

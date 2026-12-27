@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict
 
 import h3
 import numpy as np
 import polars as pl
+from pampa_common.files import save, save_text
 from scipy.spatial import KDTree
 
 from pampa_assessment.knn import CARD_K, KS, run_knn
@@ -78,7 +79,7 @@ def sphere_vectors(frame: pl.DataFrame) -> pl.DataFrame:
     similar vectors are the closest places. Every pool keeps each text's resolution-5 cell
     (about 9 km across), not always its coordinates, so the cell's centre is the text's place.
     """
-    cells = frame["cell"].unique().to_list()
+    cells = frame["cell"].unique().sort().to_list()
     lat, lon = np.radians(np.array([h3.cell_to_latlng(cell) for cell in cells]).reshape(-1, 2)).T
     points = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
     centres = pl.DataFrame(
@@ -123,6 +124,21 @@ def _answers(folder: Path) -> pl.DataFrame:
     return pl.read_parquet(folder / PREDICTIONS)
 
 
+class GapRow(TypedDict):
+    """Text against location alone on one metric and level: a row of ``GAP``."""
+
+    level: int
+    metric: str
+    text_k: int
+    location_k: int
+    texts: int
+    text: float
+    location: float
+    gap: float
+    gap_low: float
+    gap_high: float
+
+
 def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFrame:
     """Return, per level and metric, text minus location F1 with its paired bootstrap interval.
 
@@ -137,7 +153,7 @@ def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFr
     gold = label_sets(ours["gold_identifiers"])
     ours_counts = dict(label_counts_by_level(gold, label_sets(ours["predicted"]), legend))
     theirs_counts = dict(label_counts_by_level(gold, label_sets(theirs["predicted"]), legend))
-    rows = []
+    rows: list[GapRow] = []
     for level in legend.levels:
         point, low, high = paired_bootstrap(ours_counts[level], theirs_counts[level])
         for column, metric in enumerate(METRICS):
@@ -216,15 +232,15 @@ def run_located(
 
 
 def _write_gap(folder: Path, table: pl.DataFrame) -> Path:
-    table.write_parquet(folder / GAP)
+    save(folder / GAP, table.write_parquet)
     return folder / GAP
 
 
 def _write(
-    folder: Path, predictions: pl.DataFrame, metrics: pl.DataFrame, summary: dict[str, Any]
+    folder: Path, predictions: pl.DataFrame, metrics: pl.DataFrame, summary: Mapping[str, float]
 ) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
-    predictions.write_parquet(folder / PREDICTIONS)
-    metrics.write_parquet(folder / METRICS_FILE)
-    (folder / SUMMARY).write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    save(folder / PREDICTIONS, predictions.write_parquet)
+    save(folder / METRICS_FILE, metrics.write_parquet)
+    save_text(folder / SUMMARY, json.dumps(summary, indent=1))
     return [folder / PREDICTIONS, folder / METRICS_FILE, folder / SUMMARY]

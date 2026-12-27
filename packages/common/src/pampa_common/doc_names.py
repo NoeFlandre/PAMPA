@@ -203,7 +203,9 @@ def main() -> int:
     listed = list(map(Path, sys.stdin.read().splitlines()))
     known = Known.read({str(path): _text(path) for path in listed})
     pages = list(filter(_is_page, listed))
-    problems = [problem for path in pages for problem in check(str(path), path.read_text("utf-8"), known)]
+    problems = [
+        problem for path in pages for problem in check(str(path), path.read_text(encoding="utf-8"), known)
+    ]
     print("\n".join(problems) or f"{len(pages)} pages: every name in their code exists")  # noqa: T201
     return int(bool(problems))
 

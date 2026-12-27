@@ -14,7 +14,6 @@ make card      # the dataset card on the Hub against the Hub files
 | Dependencies | deptry (`make deps`) | every import declared, every declared dependency used |
 | Dead code | vulture, twice | unused code, then code that only the tests use |
 | Duplicates | pylint duplicate-code | no copied blocks of 4 lines or more |
-| Pinned common | ty (`make pinned-common`) | the caption workers still fit the commit of `packages/common` that their Grid'5000 environments pin (`scripts/g5k/caption-env`, `lfm-env`) |
 | Spelling | typos (`make spelling`) | no typo in code, docs or comments; licence and cluster names listed in `pyproject.toml` |
 | Workflows | zizmor (`make workflows` at the root) | least-privilege permissions, no persisted checkout credentials, pinned actions |
 | Shell scripts | ShellCheck (`make workflows` at the root) | every `.sh` of the repository, following the files it sources |
@@ -56,7 +55,7 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/caption_embed.py` | Harrier embeddings of the captions |
 | `src/pampa_photos/model.txt`, `lfm.txt`, `harrier.txt` | the revisions of the two captioners and of the caption embedder |
 | `src/pampa_photos/caption_similarity.py`, `caption_agreement.py`, `caption_counts.py`, `caption_pca.py` | how alike a photo's two captions are, and the card's figures of the captions |
-| `src/pampa_photos/g5k/` | Grid'5000: pools and policy, OAR, site work folders, planning, the dispatcher, progress |
+| `src/pampa_photos/g5k/` | Grid'5000: the GPU pools, the captioners, and the settings and Hub commits of the launcher (`pampa_common.dispatch`) |
 | `src/pampa_photos/maps.py`, `card.py`, `stac.py`, `verify.py` | maps, dataset card, its STAC Collection, checks on the Hub |
 | `src/pampa_photos/crosscheck.py` | the checks across the tables of a version, run before it is published |
 | `src/pampa_photos/explorer.py`, `attribution.py` | the sample of the explorer Space; licenses and credits of the photos shown |
@@ -67,7 +66,7 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/cap.py`, `rewrite.py` | density cap, and the removal of photos from every table |
 | `src/pampa_photos/private.py` | the images whose license does not allow sharing them, moved to the private repo |
 | `src/pampa_photos/layout.py`, `packs.py`, `shards.py` | where each file sits on the Hub, files that pack several shards, the shards a job works on |
-| `scripts/g5k/` | job scripts: dispatcher, worker, site preparation, CPU steps, and the captioners' environments, `caption-env/` and `lfm-env/` |
+| `scripts/g5k/` | job scripts: launcher, caption worker, CPU steps |
 | `dataset/TEMPLATE.md` | prose of the dataset card |
 | `../common/tools/hero/`, `dataset/assets/pipeline.svg` | the pipeline drawing at the top of the card (Node, SVG, `make hero`) |
 | `tests/` | tests, no network (an in-memory hub in `tests/fakes.py`) |

@@ -11,63 +11,70 @@ import shutil
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 import polars as pl
 import pyarrow as pa
-import pyarrow.parquet as pq
 from pampa_common.log import say
+from pampa_common.rows import rows as typed_rows
 
 from pampa_photos import hub
 from pampa_photos.config import work_root
 from pampa_photos.download import fetch as download_one
 from pampa_photos.hub import CommitBuffer
-from pampa_photos.schema import COLUMNS, SCHEMA, SHARD_IMAGE_BYTES, shard_name, split_offsets
+from pampa_photos.schema import SCHEMA, SHARD_IMAGE_BYTES, Link, shard_name, split_offsets
+
+if TYPE_CHECKING:
+    from pampa_photos.download import Fetched, Item
+    from pampa_photos.schema import PhotoRow
 
 CHUNK_ROWS = 2000
 MANIFEST_SLICE_ROWS = 250_000
-Downloader = Callable[[dict[str, Any], Path], dict[str, Any]]
-_ATTRIBUTES = [name for name in COLUMNS if name not in ("image", "bytes")]
+type Downloader = Callable[[Item, Path], Fetched]
 
 
-def pending(rows: list[dict[str, Any]], done: set[tuple[str, str]]) -> list[dict[str, Any]]:
+def pending(rows: list[Link], done: set[tuple[str, str]]) -> list[Link]:
     """Rows of the manifest that are not stored yet."""
     return [r for r in rows if (r["platform"], r["photo_id"]) not in done]
 
 
-def to_row(result: dict[str, Any]) -> dict[str, Any]:
+def to_row(result: Fetched) -> PhotoRow:
     """One attempt as one row of a shard: image bytes when it succeeded, metadata always."""
     content = result["content"]
-    image = (
-        None
-        if content is None
-        else {"bytes": content, "path": f"{result['platform']}__{result['photo_id']}.{result['ext']}"}
-    )
-    row: dict[str, Any] = {"image": image, "bytes": 0 if content is None else len(content)}
-    row.update({name: result.get(name) for name in _ATTRIBUTES})
-    return row
+    path = f"{result['platform']}__{result['photo_id']}.{result['ext']}"
+    return {
+        "image": None if content is None else {"bytes": content, "path": path},
+        "platform": result["platform"],
+        "photo_id": result["photo_id"],
+        "status": result["status"],
+        "url": result["url"],
+        "fetch_url": result["fetch_url"],
+        "bytes": 0 if content is None else len(content),
+        "lat": result["lat"],
+        "lon": result["lon"],
+        "captured_at": result["captured_at"],
+        "license": result["license"],
+        "country": result["country"],
+        "continent": result["continent"],
+    }
 
 
-def write_shard(rows: list[dict[str, Any]], path: Path) -> None:
+def write_shard(rows: list[PhotoRow], path: Path) -> None:
     """Write attempts as one Parquet file with the Hugging Face features in its metadata."""
-    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), path, compression="zstd")
+    hub.write_parquet(pa.Table.from_pylist(rows, schema=SCHEMA), path)
 
 
-def _fetch_chunk(
-    chunk: list[dict[str, Any]], tmp_dir: Path, workers: int, download: Downloader
-) -> list[dict[str, Any]]:
-    items = [{**row, "fetch_url": row["url"]} for row in chunk]
+def _fetch_chunk(chunk: list[Link], tmp_dir: Path, workers: int, download: Downloader) -> list[Fetched]:
+    items: list[Item] = [{**row, "fetch_url": row["url"]} for row in chunk]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(lambda item: download(item, tmp_dir), items))
 
 
-def _size(result: dict[str, Any]) -> int:
+def _size(result: Fetched) -> int:
     return len(result["content"] or b"")
 
 
-def cut_shards(
-    results: list[dict[str, Any]], budget: int
-) -> tuple[list[list[dict[str, Any]]], list[dict[str, Any]]]:
+def cut_shards(results: list[Fetched], budget: int) -> tuple[list[list[Fetched]], list[Fetched]]:
     """Split results into shards within `budget` image bytes, as split_offsets does.
 
     Returns the complete shards and the last piece, which is unfinished and waits for the next chunk.
@@ -79,9 +86,7 @@ def cut_shards(
     return [results[start : start + length] for start, length in pieces[:-1]], results[last_start:]
 
 
-def _store(
-    results: list[dict[str, Any]], source: str, number: int, shard_dir: Path, publish: CommitBuffer
-) -> None:
+def _store(results: list[Fetched], source: str, number: int, shard_dir: Path, publish: CommitBuffer) -> None:
     """Write one shard to disk and stage it for the next commit."""
     local = shard_dir / shard_name(number)
     write_shard([to_row(r) for r in results], local)
@@ -90,7 +95,7 @@ def _store(
 
 def run_source(
     source: str,
-    rows: list[dict[str, Any]],
+    rows: list[Link],
     *,
     first_shard: int,
     workers: int,
@@ -106,7 +111,7 @@ def run_source(
     shard_dir = work / "shards" / source
     tmp_dir = work / "tmp" / source
     shard_dir.mkdir(parents=True, exist_ok=True)
-    buffer: list[dict[str, Any]] = []
+    buffer: list[Fetched] = []
     written = 0
     for offset in range(0, len(rows), CHUNK_ROWS):
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -133,7 +138,8 @@ def main(*, source: str, workers: int = 8) -> None:
     publish = CommitBuffer(api, f"{source}: new shards")
     first = hub.next_shard_number(paths)
     for start in range(0, rows.height, MANIFEST_SLICE_ROWS):
-        todo = pending(rows.slice(start, MANIFEST_SLICE_ROWS).to_dicts(), done)
+        links = typed_rows(rows.slice(start, MANIFEST_SLICE_ROWS), Link)
+        todo = pending(links, done)
         first += run_source(
             source,
             todo,

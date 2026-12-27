@@ -5,20 +5,12 @@ real data, by hand.
 """
 
 import asyncio
-import importlib.util
-from pathlib import Path
 
+import crowd
 from serving import served
-
-CROWD = Path(__file__).resolve().parents[1] / "tools" / "visitors" / "crowd.py"
 
 
 def test_a_small_crowd_uses_the_whole_page_with_no_failure(everywhere, monkeypatch):
-    spec = importlib.util.spec_from_file_location("crowd", CROWD)
-    assert spec
-    assert spec.loader
-    crowd = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(crowd)
     monkeypatch.setattr(crowd, "PAUSE", (0, 0.05))
     monkeypatch.setattr(crowd, "ARRIVAL", 0.5)
     with served(everywhere, monkeypatch) as url:

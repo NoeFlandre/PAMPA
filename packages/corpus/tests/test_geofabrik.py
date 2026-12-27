@@ -40,7 +40,7 @@ def test_the_export_is_the_corpus_polygon_selection():
         "--geometry-types", "polygon", "--output", "-",
         "--index-type", "sparse_file_array,x.osm.pbf.nodes",
     ]  # fmt: skip
-    config = json.loads(Path(command[command.index("--config") + 1]).read_text())
+    config = json.loads(Path(command[command.index("--config") + 1]).read_text(encoding="utf-8"))
     assert config["area_tags"] is config["linear_tags"] is True
     assert config["attributes"] == {"type": "@type", "id": "@id"}
 

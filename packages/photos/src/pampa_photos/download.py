@@ -8,6 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from pampa_photos.schema import Link
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -19,6 +21,20 @@ FINAL_STATUSES = frozenset(f"http_{code}" for code in FINAL_CODES)
 _EXTENSIONS = {"image/png": "png", "image/webp": "webp"}
 
 Runner = Callable[..., Any]
+
+
+class Item(Link):
+    """A photo with the address its bytes are read from."""
+
+    fetch_url: str
+
+
+class Fetched(Item):
+    """A photo after its download: how it ended, and when it worked its bytes and its file extension."""
+
+    status: str
+    content: bytes | None
+    ext: str | None
 
 
 @dataclass(frozen=True)
@@ -67,14 +83,16 @@ def _attempt(url: str, out: Path, runner: Runner) -> Attempt:
 
 
 def fetch(
-    item: dict[str, Any],
+    item: Item,
     tmp_dir: Path,
     *,
     runner: Runner = subprocess.run,
     sleep: Callable[[float], None] = time.sleep,
     max_attempts: int = MAX_ATTEMPTS,
-) -> dict[str, Any]:
+) -> Fetched:
     """Download `item["fetch_url"]`. Returns the item with status, content and extension added."""
+    # Never renamed: the photo is read back into memory. One worker has this photo.
+    # ast-grep-ignore: one-temporary-name
     out = tmp_dir / f"{item['platform']}__{item['photo_id']}.part"
     outcome = Attempt("error")
     for attempt in range(1, max_attempts + 1):

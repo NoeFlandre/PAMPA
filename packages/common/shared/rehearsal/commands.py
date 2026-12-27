@@ -117,6 +117,17 @@ def oarnodes(_args: list[str]) -> None:
     print(path.read_text() if path.exists() else "")
 
 
+def quota(_args: list[str]) -> None:
+    """What a test put in the home (`Cluster.fill_home`), nothing by default. It fails over the limit."""
+    path, limit = CLUSTER.root / f"quota-{SITE}", 25_000_000
+    used = int(path.read_text()) if path.exists() else 4
+    over, grace = ("*", "6days") if used > limit else ("", "")
+    print("Disk quotas for user rehearsal (uid 1000): ")
+    print("     Filesystem  blocks   quota   limit   grace   files   quota   limit   grace")
+    print(f"nfs:/export/home/rehearsal {used}{over} {limit} 100000000 {grace}  120  0  0")
+    raise SystemExit(1 if over else 0)
+
+
 def usagepolicycheck(_args: list[str]) -> None:
     """Nothing breaks the usage policy."""
     print("OK")
@@ -293,14 +304,22 @@ def _digest(url: str) -> None:
     print(f"HTTP/2 200\r\ndocker-content-digest: sha256:{digest}\r\n\r")
 
 
+def _whoami() -> None:
+    """Whether the Hub knows the token of the curl configuration on the standard input."""
+    if f'"Authorization: Bearer {TOKEN}"' not in sys.stdin.read():
+        fail("curl: (22) The requested URL returned error: 401", 22)
+
+
 def curl(args: list[str]) -> None:
-    """The registry's token and digests, and uv's installer. Any other request fails."""
-    options, rest = split(args, "-u -H")
+    """The registry's token and digests, the Hub's `whoami`, and uv's installer. Any other request fails."""
+    options, rest = split(args, "-u -H -K")
     url = next(arg for arg in [*rest, *options] if "://" in arg)
     if "/api/registry/token" in url:
         _registry_token(options.get("-u"))
     elif "/manifests/" in url:
         _digest(url)
+    elif url.endswith("/api/whoami-v2"):
+        _whoami()
     elif url.startswith("https://astral.sh/uv/"):
         print(f'mkdir -p "$UV_INSTALL_DIR" && ln -sf "{CLUSTER.bin("uv") / "uv"}" "$UV_INSTALL_DIR/uv"')
     else:
@@ -310,7 +329,7 @@ def curl(args: list[str]) -> None:
 def _pull(sif: str, reference: str) -> None:
     if os.environ.get("APPTAINER_DOCKER_PASSWORD") != TOKEN:
         fail("FATAL: unauthorized")
-    Path(sif).write_text(reference)
+    Path(sif).write_text(reference, encoding="utf-8")
     with (CLUSTER.root / "pulled").open("a") as pulled:
         pulled.write(sif.removesuffix(".partial") + "\n")
 

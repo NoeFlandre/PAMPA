@@ -20,11 +20,22 @@ repos:
         entry: bash .github/scripts/pre-commit.sh
         language: system
         types: [text]
+      - id: javascript
+        name: Biome and TypeScript on the JavaScript
+        entry: make javascript
+        language: system
+        files: (\.(m?js|d\.ts)|^(biome|package|package-lock|tsconfig)\.json)$
+        pass_filenames: false
       - id: shellcheck
         name: ShellCheck
         entry: uv run --project packages/common shellcheck
         language: system
         types: [shell]
+      - id: rules
+        name: the project's own lint rules
+        entry: uv run --project packages/common ast-grep scan --error
+        language: system
+        types_or: [python, shell]
       - id: workflows
         name: zizmor
         entry: make workflows

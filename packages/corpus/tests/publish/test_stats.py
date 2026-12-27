@@ -155,22 +155,6 @@ def test_a_query_in_parts_sees_every_row_of_a_key_at_once():
     assert set(counts["len"]) == {4}
 
 
-def test_group_sums():
-    values = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], dtype=np.float32)
-    present, sums, sizes = stats.group_sums(np.array([3, -1, 3, 0]), values)
-    assert present.tolist() == [0, 3]
-    assert sums.tolist() == [[7.0, 8.0], [6.0, 8.0]]
-    assert sums.dtype == np.float64
-    assert sizes.tolist() == [1, 2]
-
-
-def test_group_sums_of_nothing():
-    present, sums, sizes = stats.group_sums(np.array([-1]), np.ones((1, 2)))
-    assert present.size == 0
-    assert sums.shape == (0, 2)
-    assert sizes.size == 0
-
-
 def test_pca_recovers_the_main_direction():
     rng = np.random.default_rng(0)
     t = rng.normal(size=500)

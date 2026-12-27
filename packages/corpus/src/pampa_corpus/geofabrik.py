@@ -29,7 +29,7 @@ import numpy as np
 import polars as pl
 import shapely
 from pampa_common import worldmap
-from pampa_common.files import replacing
+from pampa_common.files import replacing, save
 from pampa_common.log import say
 from pampa_common.pinned import checksum
 
@@ -80,7 +80,7 @@ def fileinfo_command(pbf: Path) -> list[str]:
 
 def header(pbf: Path) -> dict[str, str | int | float]:
     """The Geofabrik region, OSM data timestamp, replication sequence and bounding box in ``pbf``'s header."""
-    run = subprocess.run(fileinfo_command(pbf), capture_output=True, check=True)  # noqa: S603  fixed arguments
+    run = subprocess.run(fileinfo_command(pbf), capture_output=True, check=True, timeout=600)  # noqa: S603  fixed arguments
     info = json.loads(run.stdout)["header"]
     option = info["option"]
     region = option["osmosis_replication_base_url"].removeprefix(GEOFABRIK).removesuffix("-updates")
@@ -101,7 +101,9 @@ def index(pbfs: Iterable[Path], manifests: Path) -> pl.DataFrame:
     """
     rows, bad = [], []
     for pbf in sorted(pbfs):
-        manifest = json.loads((manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text())
+        manifest = json.loads(
+            (manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text(encoding="utf-8")
+        )
         digest = checksum(pbf)
         if digest != manifest["source"]["sha256"]:
             bad.append(pbf.name)
@@ -232,7 +234,7 @@ MAP_LABEL = f"Polygons per H3 cell (resolution {geo.CELL_RESOLUTION}). Light gre
 def write_counts(cells_dir: Path, path: Path) -> int:
     """Write the polygons per H3 cell counted in ``cells_dir`` to ``path``; return the number of polygons."""
     cells, values = cell_counts(sorted(cells_dir.glob("*.parquet")))
-    pl.DataFrame({"cell": cells, "polygons": values}).write_parquet(path, compression="zstd")
+    save(path, pl.DataFrame({"cell": cells, "polygons": values}).write_parquet, compression="zstd")
     return int(values.sum())
 
 

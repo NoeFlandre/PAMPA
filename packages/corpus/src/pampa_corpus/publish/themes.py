@@ -8,9 +8,7 @@ counts once, in its cell of ``geo.CELL_RESOLUTION``. ``render`` turns its output
 """
 
 import json
-from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -18,6 +16,8 @@ import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
 from pampa_common import worldmap
+from pampa_common.files import save, save_text
+from pampa_common.vectors import Sums, prefetched
 
 from pampa_corpus.publish import card, geo, stats
 
@@ -27,8 +27,6 @@ MODEL_REVISION = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"  # the revision that
 PROMPT = "Instruct: Identify the land use or land cover described\nQuery: "
 MAX_TOKENS = 512  # longest input
 PCS = [f"pc{i}" for i in range(1, COMPONENTS + 1)]
-AHEAD = 1  # shards loading in the background while one is processed
-CHUNK_ROWS = 65_536  # vectors summed at a time: bounds the memory of a shard
 LANDUSE = card.Corpus(
     name="landuse",
     source="data/*/*/*.parquet",
@@ -57,7 +55,7 @@ def read_vectors(source: object) -> tuple[pl.Series, np.ndarray]:
     """Read a vectors shard: its keys and its vectors.
 
     The key (``id``, or the SHA-256 of its text) comes back as ``id``, and the vectors as a float16 matrix
-    (summed in float64 by chunks).
+    (summed in float64).
     """
     names = pq.read_schema(source).names
     key = next(name for name in KEYS if name in names)
@@ -66,18 +64,6 @@ def read_vectors(source: object) -> tuple[pl.Series, np.ndarray]:
     vectors = column.values.to_numpy(zero_copy_only=False).reshape(len(column), -1)
     ids = pl.Series("id", table.column(key).combine_chunks())
     return ids, vectors
-
-
-def _prefetched[T, R](load: Callable[[T], R], items: Iterable[T], ahead: int = AHEAD) -> Iterator[R]:
-    """``load(item)`` for each item, in order, with up to ``ahead`` more loading in the background."""
-    with ThreadPoolExecutor(ahead) as pool:
-        pending: deque[Future[R]] = deque()
-        for item in items:
-            pending.append(pool.submit(load, item))
-            if len(pending) > ahead:
-                yield pending.popleft().result()
-        while pending:
-            yield pending.popleft().result()
 
 
 def _rows(text: Path, language: str) -> pl.DataFrame:
@@ -109,7 +95,7 @@ def _pairs(
             rows, vectors = rows.filter(keep), vectors[keep]
         return rows, vectors
 
-    yield from _prefetched(load, zip(sentences, embeddings, languages, strict=True))
+    yield from prefetched(load, zip(sentences, embeddings, languages, strict=True))
 
 
 @dataclass(frozen=True)
@@ -117,35 +103,31 @@ class _Cells:
     """The H3 cells the texts count in, at ``geo.CELL_RESOLUTION``, and the number of texts."""
 
     ids: np.ndarray  # sorted cell ids
-    placements: list[tuple[np.ndarray, np.ndarray]]  # per shard: row index, then index in ``ids``
+    placements: list[np.ndarray]  # per shard, the index in ``ids`` of each row's cell
     texts: np.ndarray  # texts per cell
     total: int  # texts, each counted once
 
 
 def _locate(sentences: list[Path], languages: list[str]) -> _Cells:
     """First pass, without vectors: each text's H3 cell."""
-    index, cells, total = [], [], 0
+    cells, total = [], 0
     for text, language in zip(sentences, languages, strict=True):
         rows = _rows(text, language)
         total += rows.height
-        index.append(np.arange(rows.height))
         cells.append(geo.h3_cells(rows["lon"].to_numpy(), rows["lat"].to_numpy(), geo.CELL_RESOLUTION))
     ids = np.unique(np.concatenate(cells))
-    positions = tuple(np.searchsorted(ids, c) for c in cells)
+    positions = [np.searchsorted(ids, c) for c in cells]
     texts = np.bincount(np.concatenate(positions), minlength=len(ids))
-    return _Cells(ids, list(zip(index, positions, strict=True)), texts, total)
+    return _Cells(ids, positions, texts, total)
 
 
 def _cell_means(pairs: Iterable[tuple[pl.DataFrame, np.ndarray]], cells: _Cells) -> np.ndarray:
-    """Second pass: each cell's mean vector, summed ``CHUNK_ROWS`` rows at a time."""
+    """Second pass: each cell's mean vector."""
     sums = None
-    for (_, vectors), (index, cell) in zip(pairs, cells.placements, strict=True):
-        sums = np.zeros((len(cells.ids), vectors.shape[1])) if sums is None else sums
-        for start in range(0, len(index), CHUNK_ROWS):
-            rows = slice(start, start + CHUNK_ROWS)
-            present, part, _ = stats.group_sums(cell[rows], vectors[index[rows]])
-            sums[present] += part
-    return np.asarray(sums) / cells.texts[:, None]
+    for (_, vectors), placed in zip(pairs, cells.placements, strict=True):
+        sums = sums or Sums(len(cells.ids), vectors.shape[1])
+        sums.add(placed, vectors)
+    return sums.means() if sums else np.zeros((0, 0))
 
 
 def _display(cells: _Cells, values: np.ndarray, minimum: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -180,15 +162,16 @@ def compute(
     fit = stats.pca(display_means, COMPONENTS)
     out = work / "themes" / corpus.name
     out.mkdir(parents=True, exist_ok=True)
-    _with_scores(pl.DataFrame({"hexagon": kept, "n": texts}), fit.scores(display_means)).write_parquet(
-        out / "hexagons.parquet"
+    save(
+        out / "hexagons.parquet",
+        _with_scores(pl.DataFrame({"hexagon": kept, "n": texts}), fit.scores(display_means)).write_parquet,
     )
     cell_scores = pl.DataFrame(
         {"cell": cells.ids, "n": cells.texts}, schema={"cell": pl.UInt64, "n": pl.Int64}
     )
-    _with_scores(cell_scores, fit.scores(means)).write_parquet(out / "cells.parquet")
+    save(out / "cells.parquet", _with_scores(cell_scores, fit.scores(means)).write_parquet)
     summary = {"sentences": cells.total, "cells": len(cells.ids), "explained": fit.explained.tolist()}
-    (out / "summary.json").write_text(json.dumps(summary))
+    save_text(out / "summary.json", json.dumps(summary))
     return out
 
 
@@ -200,7 +183,7 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
     """A corpus: maps of its cells (RGB, then one per axis) in ``assets``; its PCA's facts for the card."""
     out = work / "themes" / corpus.name
     hexagons = pl.read_parquet(out / "hexagons.parquet")
-    summary = json.loads((out / "summary.json").read_text())
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     scores = hexagons.select(PCS).to_numpy()
     index = hexagons["hexagon"].to_numpy()
     axes = card.Themes(
