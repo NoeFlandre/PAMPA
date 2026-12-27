@@ -72,6 +72,8 @@ _MEASURED = pl.Schema(list(FLAGS_SCHEMA.items())[: FLAGS_SCHEMA.names().index("i
 def dimensions(image: bytes) -> tuple[int, int] | None:
     """Width and height from the image header, or None when the bytes are not a readable image."""
     try:
+        # The header is enough, and quicker than embed.decode on millions of photos.
+        # ast-grep-ignore: one-photo-reader
         return Image.open(io.BytesIO(image)).size
     except embed.UNREADABLE:
         return None

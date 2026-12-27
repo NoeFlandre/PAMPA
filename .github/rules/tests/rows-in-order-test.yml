@@ -1,0 +1,16 @@
+id: rows-in-order
+valid:
+  - |
+    for key, part in rows.group_by("source", maintain_order=True):
+        write(key, part)
+  - |
+    rows["cell"].unique().sort().to_list()
+  - |
+    set(rows["cell"].unique().to_list())
+invalid:
+  - |
+    # e4f9eafa: the map changed at each run
+    for key, part in rows.group_by("source"):
+        write(key, part)
+  - |
+    cells = rows["cell"].unique().to_list()

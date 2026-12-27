@@ -1,0 +1,15 @@
+id: timeouts
+valid:
+  - |
+    subprocess.run(command, timeout=300)
+  - |
+    urlopen(url, timeout=30)
+invalid:
+  - |
+    # e6c8fae3: a frontend that did not answer held the controller
+    subprocess.run(["ssh", site, command], check=True)
+  - |
+    # d1034ad6: the download of a dump hung
+    requests.get(url, stream=True)
+  - |
+    urllib.request.urlopen(url)

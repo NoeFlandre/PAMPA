@@ -95,6 +95,8 @@ class _Shards:
         self.rows = 0
 
     def _open(self, table: pa.Table) -> pq.ParquetWriter:
+        # `write_stream` renames the whole folder once every shard is written.
+        # ast-grep-ignore: whole-files
         return pq.ParquetWriter(
             self.folder / shard_file(self.index, self.count),
             table.schema,
@@ -152,6 +154,8 @@ def write_stream(
     if total == 0:
         shutil.rmtree(out, ignore_errors=True)
         return []
+    # A folder, not a file: one job writes a release, and it starts by deleting what a killed one left.
+    # ast-grep-ignore: one-temporary-name
     tmp = out.with_name(out.name + ".tmp")  # pragma: no mutate (private scratch name)
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)

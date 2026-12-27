@@ -6082,6 +6082,8 @@ provides-extras = ["hub", "tools", "examples", "maps", "places"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "actionlint-py", specifier = ">=1.7.12.24" },
+    { name = "ast-grep-cli", specifier = ">=0.51.4" },
     { name = "deptry", specifier = ">=0.25.1" },
     { name = "hypothesis", specifier = ">=6.170.15" },
     { name = "mkdocs", specifier = ">=1.6,<2" },

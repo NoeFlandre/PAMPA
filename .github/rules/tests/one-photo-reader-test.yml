@@ -1,0 +1,8 @@
+id: one-photo-reader
+valid:
+  - |
+    embed.readable(image)
+invalid:
+  - |
+    # d1f783a8: a damaged photo stopped the shard
+    Image.open(io.BytesIO(image)).convert("RGB")

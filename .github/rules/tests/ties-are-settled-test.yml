@@ -1,0 +1,12 @@
+id: ties-are-settled
+valid:
+  - |
+    rows.sort("count", "name", descending=[True, False])
+  - |
+    rows.sort("name")
+invalid:
+  - |
+    # 2f09d76f: tied rows of the Photos card changed places
+    rows.sort("count", descending=True)
+  - |
+    Counter(words).most_common(10)

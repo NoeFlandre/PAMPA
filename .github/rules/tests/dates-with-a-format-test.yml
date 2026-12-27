@@ -1,0 +1,10 @@
+id: dates-with-a-format
+valid:
+  - |
+    day.str.to_date("%Y-%m-%d", strict=False)
+invalid:
+  - |
+    # 485bb0d5: dates without an hour became null
+    written.str.to_datetime(strict=False)
+  - |
+    day.str.to_date()

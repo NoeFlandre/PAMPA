@@ -69,8 +69,12 @@ def process(job: WorkerJob, items: list[int], created_at: str) -> None:
         answers = generations[offset : offset + batch.height]
         offset += batch.height
         rows = build_rows(batch, answers, job.legend, job.config, created_at)
+        # `deliver` renames it into place, or drops it when another job was first.
+        # ast-grep-ignore: one-temporary-name
         written = job.root / OUTBOX / f".item-{index:05d}.{job.job_id}.tmp"
         written.parent.mkdir(parents=True, exist_ok=True)
+        # The same file.
+        # ast-grep-ignore: whole-files
         rows.write_parquet(written)
         deliver(job.root, job.job_id, index, written)
 

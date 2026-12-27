@@ -1,0 +1,13 @@
+id: strict-shell
+valid:
+  - |
+    #!/usr/bin/env bash
+    # What it does.
+    set -euo pipefail
+    cp a b
+invalid:
+  - |
+    #!/usr/bin/env bash
+    # 08de17bc: the job went on after a failed pull
+    apptainer pull image.sif docker://image
+    run image.sif

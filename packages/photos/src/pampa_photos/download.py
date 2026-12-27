@@ -75,6 +75,8 @@ def fetch(
     max_attempts: int = MAX_ATTEMPTS,
 ) -> dict[str, Any]:
     """Download `item["fetch_url"]`. Returns the item with status, content and extension added."""
+    # Never renamed: the photo is read back into memory. One worker has this photo.
+    # ast-grep-ignore: one-temporary-name
     out = tmp_dir / f"{item['platform']}__{item['photo_id']}.part"
     outcome = Attempt("error")
     for attempt in range(1, max_attempts + 1):
