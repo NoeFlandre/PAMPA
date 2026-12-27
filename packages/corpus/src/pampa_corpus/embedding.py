@@ -33,9 +33,9 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common.digest import sha256_text
 from pampa_common.layout import code_commit, provenance, shard_file
 from pampa_common.log import say
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
@@ -100,10 +100,9 @@ def vector_column(vectors: np.ndarray) -> pa.FixedSizeListArray:
 
 
 def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:
-    """The distinct non-null ``text`` of ``texts``, each with its ``key`` (``sha256_text``)."""
+    """The distinct non-null ``text`` of ``texts``, each with its ``key`` (``text_key``)."""
     distinct = texts.drop_nulls("text").unique("text", maintain_order=True).collect(engine="streaming")
-    keys = pl.Series("key", [sha256_text(text) for text in distinct["text"]], dtype=pl.String)
-    return distinct.select(keys, "text")
+    return distinct.select(text_key().alias("key"), "text")
 
 
 def needed(data: pl.LazyFrame) -> dict[str, pl.DataFrame]:

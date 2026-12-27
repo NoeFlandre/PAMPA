@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from pampa_common.digest import sha256_text
 from pampa_common.retry import Pacer
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import REPO
@@ -167,8 +167,7 @@ def reread(raw: pl.DataFrame, markers: Markers) -> pl.DataFrame:
 def failed_texts(unlabelled: pl.LazyFrame) -> pl.LazyFrame:
     """The distinct texts LFM2.5 gave no usable answer for (``status = failed``), keyed by their hash."""
     failed = unlabelled.filter(pl.col("status") == "failed").unique("text", keep="first")
-    sha = pl.col("text").map_elements(sha256_text, return_dtype=pl.String)
-    return failed.select("text", "failure_reason", text_sha256=sha)
+    return failed.select("text", "failure_reason", text_sha256=text_key())
 
 
 def todo(texts: pl.LazyFrame) -> pl.LazyFrame:
@@ -290,9 +289,7 @@ def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path
     )
     reread_failed = staged(scratch / "staged", ("gemma4-reread",)).filter(~DECIDED).select("text_sha256")
     texts = pl.scan_parquet(scratch / "corpus" / "data" / "*" / "*" / "*.parquet").select("text").unique()
-    data_texts = texts.with_columns(
-        text_sha256=pl.col("text").map_elements(sha256_text, return_dtype=pl.String)
-    )
+    data_texts = texts.with_columns(text_sha256=text_key())
     added = pl.scan_parquet(scratch / "staged" / LEFTOVERS / "texts.parquet").select("text_sha256", "text")
     gemma_texts = pl.concat(
         [

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 import h3
 import numpy as np
 import polars as pl
-from pampa_common.digest import sha256_text
+from pampa_common.text_keys import text_key
 
 from pampa_assessment.identifiers import Cell
 from pampa_assessment.sampling import stable_key
@@ -88,10 +88,7 @@ def split(sample: pl.DataFrame, area: frozenset[Cell]) -> Split:
 
 def text_keys(texts: pl.DataFrame) -> pl.DataFrame:
     """Return ``id`` and ``key``, the SHA-256 (hex) of each sentence's ``text``."""
-    return texts.select(
-        "id",
-        pl.col("text").map_elements(sha256_text, return_dtype=pl.String).alias("key"),
-    )
+    return texts.select("id", key=text_key())
 
 
 def read_vectors(root: Path) -> pl.DataFrame:
