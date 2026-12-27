@@ -129,13 +129,14 @@ def test_fetch_photo_leaves_a_persistent_server_error_for_later(monkeypatch):
 
 
 def test_row_of_matches_the_dataset_schema():
-    source = {
+    source: fetch.Source = {
+        "photo_id": "7",
+        "Platform": "mapillary",
+        "Image_URL": "mapillary://7",
         "Latitude": 1.0,
         "Longitude": 2.0,
         "Captured_At": "2024",
         "License": "CC-BY-SA",
-        "country": "FR",
-        "continent": "EU",
     }
     row = fetch.row_of(source, "7", {"status": "ok", "data": b"jpeg", "fetch_url": "https://cdn/x.jpg"})
     table = pa.Table.from_pylist([row], schema=SCHEMA)

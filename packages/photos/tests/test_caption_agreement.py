@@ -97,7 +97,9 @@ def test_by_platform_sorts_platforms_by_their_mean_similarity():
 def test_summary_round_trips_through_json_into_the_card_placeholders(tmp_path):
     scores = _scores(["flickr", "flickr", "mapillary"], [0.8, 0.9, 0.7], [0.6, 0.7, 0.65])
     path = tmp_path / "caption_agreement.json"
-    caption_agreement.write_summary(caption_agreement.summary(scores), path)
+    caption_agreement.write_summary(
+        {"revision": "abc", "measured": "2026-12-27", **caption_agreement.summary(scores)}, path
+    )
     placeholders = card.agreement_placeholders(json.loads(path.read_text()))
     assert placeholders["agreement_photos"] == "3"
     assert placeholders["agreement_mean"] == "0.800"
@@ -257,8 +259,11 @@ def test_platforms_with_the_same_mean_go_by_name():
 
 def test_the_summary_is_readable_json_in_a_new_folder(tmp_path):
     path = tmp_path / "new" / "dataset" / "summary.json"
-    caption_agreement.write_summary({"place": "Orléans", "photos": 1}, path)
-    assert path.read_text(encoding="utf-8") == '{\n  "place": "Orléans",\n  "photos": 1\n}\n'
+    empty = caption_agreement.summary(_scores([], []))
+    caption_agreement.write_summary({"revision": "é", "measured": "2026-12-27", **empty}, path)
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith('{\n  "revision": "é",\n  "measured": "2026-12-27",\n')
+    assert text.endswith("\n}\n")
 
 
 def test_the_summary_of_no_photos_is_zero():
