@@ -8,10 +8,9 @@ from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
-import httpx2
 import polars as pl
 import pytest
-from fake_hub import CUT, serve
+from fake_hub import CUT, httpx2, serve
 from huggingface_hub.errors import LocalTokenNotFoundError, OfflineModeIsEnabled
 
 from pampa_common import failures

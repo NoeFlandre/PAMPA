@@ -8,10 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-import httpx2
 import photo_world
 import polars as pl
 import pytest
+from fake_hub import httpx2
 from fakes import TESTLAND
 from pampa_common import countries, hub, worldmap
 from pampa_common.dispatch.worksite import WorkSite

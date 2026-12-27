@@ -23,7 +23,7 @@ dependencies = [
     "h3>=4.5.0",
     "numpy>=2.3",
     "polars>=2.1.0",
-    "typer>=0.27.3",
+    "typer>=0.29.0",
 ]
 
 [project.urls]
@@ -34,7 +34,7 @@ Dataset = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
 
 [project.optional-dependencies]
 # The maps and charts of the cards.
-figures = ["pampa-common[maps]", "matplotlib>=3.10", "shapely>=2.0"]
+figures = ["pampa-common[maps]", "matplotlib>=3.10", "shapely>=2.0.6"]
 # The location prediction (location.py), and its nearest neighbours.
 location = ["scipy>=1.16"]
 # GPU workers only; installed on Grid'5000 with `uv sync --extra gpu`.
@@ -44,9 +44,9 @@ gpu = [
 ]
 # Ground truth from the EUNIS and WorldCover rasters (labelling.py); `--extra labelling`.
 labelling = [
-    "affine>=2.4",
+    "affine>=3.0",
     "rasterio>=1.4",
-    "shapely>=2.0",
+    "shapely>=2.0.6",
 ]
 
 [tool.uv.audit]
@@ -78,9 +78,9 @@ dev = [
     "pampa-common[tools]",
     "pampa-assessment[figures,location]",
     "coverage>=7.17.3",
-    "pyproj>=3.6",
+    "pyproj>=3.7",
     "rasterio>=1.4",
-    "shapely>=2.0",
+    "shapely>=2.0.6",
     "mkdocs-material>=9.8.1",
     "mkdocstrings[python]>=1.0.8",
     "mutmut>=3.10.0",

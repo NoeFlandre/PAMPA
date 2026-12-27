@@ -5,10 +5,9 @@ import io
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx2
 import polars as pl
 import pytest
-from fake_hub import CUT, LOST, serve
+from fake_hub import CUT, LOST, httpx2, serve
 from huggingface_hub import CommitOperationAdd, CommitOperationCopy, CommitOperationDelete
 from huggingface_hub.errors import EntryNotFoundError, HfHubHTTPError
 from huggingface_hub.utils import _http, get_session
