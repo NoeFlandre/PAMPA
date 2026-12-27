@@ -13,7 +13,12 @@ PLACE = Field("Where", Column("lat", "float64", required=True), Column("lon", "f
 KIND = Field("`a` or `b`", Column("kind", "list[string]", values=("a", "b", "")))
 SECRET = Field("Only for the docs", Column("run", "int32"), on_card=False)
 ROWS = Table("rows", ("data/*/*.parquet",), "One row per thing", (ID, PLACE, KIND, SECRET))
-DATASET = Dataset("me/data", (ROWS,), (tables.card_table(ROWS.fields, tables.WITH_TYPE),))
+CARD_TABLE = """| Field | Type | Description |
+|---|---|---|
+| `id` | string | The id |
+| `lat`, `lon` | float | Where |
+| `kind` | list[string] | `a` or `b` |"""
+DATASET = Dataset("me/data", (ROWS,), (CARD_TABLE,))
 
 
 def _module(monkeypatch, dataset: object = DATASET):
@@ -34,6 +39,10 @@ def test_a_card_table_with_types_leaves_the_size_of_the_numbers_out():
         "| Field | Type | Description |\n|---|---|---|\n"
         "| `lat`, `lon` | float | Where |\n| `kind` | list[string] | `a` or `b` |"
     )
+
+
+def test_a_card_table_with_types_of_a_whole_table():
+    assert tables.card_table(ROWS.fields, tables.WITH_TYPE) == CARD_TABLE
 
 
 def test_a_card_table_leaves_out_the_fields_kept_off_the_card():
