@@ -104,6 +104,13 @@ def test_a_key_of_a_typed_dictionary_exists_in_every_file():
     assert wrong("class Row(typing.TypedDict):\n    n: int\n    def f(): ...", 'row["n"]') == []
 
 
+def test_a_key_added_to_a_typed_dictionary_exists_in_every_file():
+    base, more = "class Row(TypedDict):\n    m: int", "class More(rows.Row):\n    n: int"
+    assert wrong(base, more, 'row["n"]') == []
+    assert wrong(more, 'row["n"]') == ["n"]
+    assert wrong("class More(rows.More):\n    n: int", 'row["n"]') == ["n"]
+
+
 def test_a_join_and_an_f_string_make_names_from_others():
     join = 'a.join(b, on="id", suffix="_again")\n'
     assert wrong(f'{join}pl.col("text_again")') == []
