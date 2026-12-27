@@ -124,6 +124,16 @@ def test_the_pictures_of_a_search_come_when_they_are_on_the_screen(visitor):
         assert picture.evaluate("(image) => image.naturalWidth") > 0
 
 
+def test_a_card_opens_a_report_on_hugging_face_in_a_new_tab(visitor):
+    visitor.press_on(PARIS)
+    link = visitor.panel.locator(".gx-report").first
+    with visitor.page.expect_popup() as opened:
+        visitor.press(link)
+    expect(opened.value).to_have_url(
+        re.compile(r"^https://huggingface\.co/datasets/.+/discussions/new\?title=")
+    )
+
+
 def test_a_comparison_stays_when_the_map_zooms_and_its_places_can_be_read(visitor):
     visitor.search("a park")
     expect(visitor.panel).to_contain_text("“a park”")

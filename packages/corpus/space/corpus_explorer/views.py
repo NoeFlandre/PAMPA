@@ -7,7 +7,7 @@ from html import escape
 
 import langcodes
 
-from explorer_base.headers import Words, count, link, score
+from explorer_base.headers import Words, count, link, report, score
 
 SOURCES = {
     "website": "Website",
@@ -17,6 +17,7 @@ SOURCES = {
 }
 
 WORDS = Words(
+    dataset="https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus",
     noun="sentence",
     vectors="sentences",
     open_match="read what is written there",
@@ -24,6 +25,9 @@ WORDS = Words(
     nowhere="place",
     too_few="This cell has too few sampled sentences to compare.",
 )
+# The start of a row's text in a report. Hugging Face refuses a long address, and its sign-in page encodes the
+# address again: a letter can then take 20 characters.
+EXCERPT = 120
 
 
 def language_name(code: str) -> str:
@@ -37,14 +41,18 @@ def language_tag(code: str) -> str:
     return langcodes.standardize_tag(code)
 
 
-def card(row: dict) -> str:
-    """One sentence: the original, its English translation when it was translated, and where it comes from."""
+def card(row: dict, revision: str) -> str:
+    """One sentence: the original, its English translation when it was translated, and where it comes from.
+
+    A last link reports it as wrong, at this ``revision`` of the dataset.
+    """
     return (
         f'<article class="gx-card">{score(row)}<p class="gx-text" lang="{language_tag(row["language"])}">'
         f"{escape(row['text'])}</p>"
         f"{_translation(row)}"
         f'<footer><span class="gx-badge gx-{row["source"]}">{SOURCES[row["source"]]}</span> '
-        f"{escape(language_name(row['language']))}{_place(row)}{_source(row)}"
+        f"{escape(language_name(row['language']))}{_place(row)}{_source(row)} · "
+        f"{report(row['id'], row['text'][:EXCERPT], revision, WORDS)}"
         "</footer></article>"
     )
 

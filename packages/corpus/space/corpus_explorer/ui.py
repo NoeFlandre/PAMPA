@@ -19,7 +19,7 @@ from explorer_base.headers import listed
 from explorer_base.page import citation
 from explorer_base.sample import Cell, Filter
 
-DATASET = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus"
+DATASET = views.WORDS.dataset
 ASSESSMENT = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
 CODE = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus"
 EXAMPLES = (
@@ -67,7 +67,7 @@ class Explorer(base.Explorer):
 
     def card(self, row: dict) -> str:
         """One sentence as HTML."""
-        return views.card(row)
+        return views.card(row, self.corpus.manifest["revision"])
 
     def cell_header(self, info: dict, shown: int) -> str:
         """Above a cell's sentences."""
@@ -130,6 +130,8 @@ tied to the OpenStreetMap place it talks about.
   compared with each sentence and its English translation. Each sentence counts once, with its better match.
 * **Data:** [PAMPA Corpus]({DATASET}), at revision `{m["revision"][:7]}`. See also the [code]({CODE}).
 * **How good are the labels?** See the [PAMPA Assessment]({ASSESSMENT}).
+* **A mistake?** Press *This is wrong* on its card. A report opens on Hugging Face, already filled in. Say
+  what is wrong and send it. You need a free account there.
 * **Licences:** OpenStreetMap text is under ODbL. Wikipedia and Wikivoyage text is under CC BY-SA 4.0. Each
   card links its source. Website text belongs to its owners and is shown for research.
 
