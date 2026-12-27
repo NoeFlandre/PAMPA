@@ -8,12 +8,20 @@ from html import escape
 import langcodes
 
 from explorer_base.headers import Words, count, link, report, score
+from explorer_base.tools import quoted
 
 SOURCES = {
     "website": "Website",
     "osm_description": "OSM description",
     "wikipedia": "Wikipedia",
     "wikivoyage": "Wikivoyage",
+}
+
+LICENCES = {
+    "website": "Rights of the website's owner, quoted for research",
+    "osm_description": "ODbL 1.0, © OpenStreetMap contributors",
+    "wikipedia": "CC BY-SA 4.0",
+    "wikivoyage": "CC BY-SA 4.0",
 }
 
 WORDS = Words(
@@ -64,15 +72,42 @@ def _source(row: dict) -> str:
 
 
 def _translation(row: dict) -> str:
+    """The English translation under the original, or nothing."""
+    text = english(row)
+    return f'<p class="gx-en">{escape(text)}</p>' if text else ""
+
+
+def english(row: dict) -> str | None:
     """The English translation of a translated sentence, or nothing."""
-    english = row["text_en"] if row["translation"] == "nllb" and row["text_en"] else None
-    return f'<p class="gx-en">{escape(english)}</p>' if english else ""
+    return row["text_en"] if row["translation"] == "nllb" and row["text_en"] else None
 
 
 def _place(row: dict) -> str:
     """`` · name · tag`` of the sentence's place, or nothing."""
     place = " · ".join(escape(p) for p in (row["name"], row["osm_tag"]) if p)
     return " · " + place if place else ""
+
+
+def entry(row: dict) -> dict:
+    """One sentence as an AI assistant reads it."""
+    text = english(row)
+    return {
+        "quote": quoted(row["text"]),
+        **({"machine_translation": quoted(text)} if text else {}),
+        "language": language_name(row["language"]),
+        "source": SOURCES[row["source"]],
+        "place": row["name"],
+        "osm_tag": row["osm_tag"],
+        "lat": round(row["lat"], 5),
+        "lon": round(row["lon"], 5),
+        "licence": LICENCES[row["source"]],
+        "link": web_address(row["url"]),
+    }
+
+
+def web_address(url: str) -> str:
+    """``url`` as a link. Some OpenStreetMap places give their website with no ``http``, as people type it."""
+    return url if url.lower().startswith(("https://", "http://")) else f"http://{url}"
 
 
 def cell_header(info: dict, shown: int) -> str:

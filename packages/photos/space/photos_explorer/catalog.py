@@ -33,8 +33,6 @@ class Catalog:
         sizes = {len(self.thumbs), *(len(v) for v in self.vectors.values())}
         if sizes != {self.photos.height}:
             raise ValueError(f"{folder}: {self.photos.height} photos, but thumbnails and vectors of {sizes}")
-        self._lat = np.radians(self.photos["lat"].to_numpy())
-        self._lon = np.radians(self.photos["lon"].to_numpy())
         # How much the two captions of a photo say the same thing: the cosine of their embeddings.
         self.agreement = np.einsum("ij,ij->i", *(self.vectors[m] for m in MODELS))
 
@@ -50,14 +48,6 @@ class Catalog:
         with Image.open(io.BytesIO(self.thumb(index))) as image:
             image.load()
             return image
-
-    def near(self, lat: float, lon: float, k: int) -> list[int]:
-        """The `k` photos closest to a point, nearest first (great-circle distance)."""
-        lat_r, lon_r = np.radians(lat), np.radians(lon)
-        a = np.sin((self._lat - lat_r) / 2) ** 2
-        a += np.cos(lat_r) * np.cos(self._lat) * np.sin((self._lon - lon_r) / 2) ** 2
-        order = np.argsort(a, kind="stable")[:k]
-        return order.tolist()
 
     def density(self) -> list[tuple[str, int]]:
         """How many photos each H3 cell holds, for the map."""

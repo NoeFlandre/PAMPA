@@ -35,6 +35,30 @@ paragraph. Search these descriptions in plain words, and see where the matching 
 - **Colour by similarity.** The *PCA* layer gives similar colours to places with similar photos.
 - **Filter.** Keep only some sources (Flickr, Mapillary, iNaturalist, Wikimedia Commons, camera traps).
 
+## Ask from an AI assistant
+
+Claude, and any other assistant that accepts MCP servers, can search this explorer and answer with real photos and
+their links. The address to give it is:
+
+```text
+https://noeflandre-pampa-photos-explorer.hf.space/gradio_api/mcp/
+```
+
+- **Claude:** open *Customize > Connectors*, press *Add custom connector* and paste the address. It needs no sign-in. The
+  free plan accepts one custom connector.
+- **Claude Code:** `claude mcp add --transport http pampa-photos-explorer https://noeflandre-pampa-photos-explorer.hf.space/gradio_api/mcp/`
+
+Then ask, for example, "What does the land look like around Montpellier?" The assistant has two tools:
+
+| Tool | What it does |
+|---|---|
+| `search_photos` | finds the photos closest in meaning to a description |
+| `photos_around` | gives the photos closest to a latitude and longitude, up to 500 km away |
+
+Each result comes with its captions, licence, credit and the link of its page. The tools only read, give at most 20 results, and cover
+the sample of this explorer, not the whole dataset. A search uses a free GPU. When there is none,
+it runs on the CPU, a few seconds slower.
+
 ## About the data
 
 - The photos come from the [PAMPA Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos)

@@ -32,6 +32,20 @@ def test_each_photo_knows_its_coarse_cell(corpus):
     assert all(len(c) == 15 for c in coarse)
 
 
+def test_near_gives_the_photos_within_the_radius_closest_first(corpus):
+    assert corpus.near(48.861, 2.361, 5)["row"].to_list() == [1, 0]
+    assert corpus.near(48.861, 2.361, 1)["row"].to_list() == [1]
+    assert corpus.near(-33.86, 151.2, 1).rows() == [(2, 0.0)]
+    assert corpus.near(48.86, 151.2, 5).height == 0
+
+
+def test_near_measures_a_great_circle_across_the_date_line_and_the_pole(corpus):
+    [(row, km)] = corpus.near(0.0, -179.9, 50).rows()
+    assert (row, km) == (3, pytest.approx(22.24, abs=0.01))  # 0.2 degrees of the equator
+    km = corpus.near(90, 0, 20_000).filter(pl.col("row") == 3)["km"]
+    assert km.item() == pytest.approx(10_007.6, abs=0.1)  # a quarter of the globe
+
+
 def test_layers_count_the_photos_of_each_cell(corpus):
     rows = {r[0]: r for r in corpus.layers()}
     assert rows[CELL_A][1] == 20

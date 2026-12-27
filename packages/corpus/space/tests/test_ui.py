@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 
 import gradio as gr
 import numpy as np
@@ -294,12 +295,46 @@ def test_the_detail_choice_pins_a_size_and_redraws_at_once_or_leaves_it_to_the_z
     assert all(isinstance(out, type(gr.skip())) for out in (resolution, *redraw))
 
 
-def test_the_page_offers_only_the_search_as_an_api(explorer):
+def test_only_the_tools_for_assistants_are_a_public_api(explorer):
     api = ui.blocks(explorer).get_api_info()
-    assert list(api["named_endpoints"]) == ["/search"]
+    assert list(api["named_endpoints"]) == ["/search_sentences", "/sentences_around"]
+    assert api["unnamed_endpoints"] == {}
+
+
+def test_the_search_of_the_page_still_answers_programs(explorer):
+    api = ui.blocks(explorer).get_api_info(all_endpoints=True)
     inputs = [p["parameter_name"] for p in api["named_endpoints"]["/search"]["parameters"]]
     assert inputs == ["query", "other", "sources", "languages", "k"]
-    assert api["unnamed_endpoints"] == {}
+
+
+def test_an_assistant_gets_a_sentence_with_its_place_source_licence_and_link(explorer):
+    [found] = json.loads(explorer.search_sentences("lyon", 1))["results"]
+    assert found == {
+        "quote": "Le Rhône et ses berges.",
+        "machine_translation": "The Rhone and its banks.",
+        "language": "French",
+        "source": "Website",
+        "place": "Place b1",
+        "osm_tag": "landuse=farmland",
+        "lat": LYON[0],
+        "lon": LYON[1],
+        "licence": "Rights of the website's owner, quoted for research",
+        "link": "https://x/b1",
+        "similarity": 1.0,
+    }
+
+
+def test_an_assistant_gets_the_sentences_around_a_point_with_their_distance(explorer):
+    answer = json.loads(explorer.sentences_around(*PARIS, radius_km=450))
+    assert answer["found"] == 4
+    assert [result["source"] for result in answer["results"]] == [
+        "Website",
+        "Wikipedia",
+        "OSM description",
+        "Website",
+    ]
+    assert [result["km"] for result in answer["results"]] == [0, 0, 0, pytest.approx(392, abs=2)]
+    assert "machine_translation" not in answer["results"][1]  # it is in English already
 
 
 def test_the_method_names_the_judge_of_relevance(explorer):
@@ -352,3 +387,9 @@ def test_several_visitors_are_served_at_the_same_time(explorer, monkeypatch):
     monkeypatch.setattr(demo, "launch", lambda **options: None)
     ui.launch(demo, explorer)
     assert demo._queue.default_concurrency_limit == page.TOGETHER > 1
+
+
+def test_the_page_and_the_readme_give_the_address_for_assistants(explorer):
+    readme = Path(__file__).absolute().parents[1] / "README.md"
+    assert ui.ASSISTANTS in ui._about(explorer.corpus)
+    assert ui.ASSISTANTS in readme.read_text()
