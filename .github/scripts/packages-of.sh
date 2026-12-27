@@ -20,10 +20,11 @@ packages_of() {
     # and its `engines` jobs run engines/.
     docs/* | figures/* | .github/rules/* | .github/scripts/rules.sh | sgconfig.yml | engines/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
       .github/workflows/audit.yml | .github/workflows/card.yml | .github/workflows/docs.yml | \
-      .github/workflows/inputs.yml | .github/workflows/live.yml | .github/workflows/mutation.yml | .github/workflows/readers.yml | \
-      .github/workflows/rebuild.yml | .github/workflows/release.yml | inputs.csv | biome.json | package.json | \
-      package-lock.json | tsconfig.json | Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | \
-      CONTRIBUTING.md | PROVENANCE.md | README.md | SECURITY.md) PACKAGES_OF=() ;;
+      .github/workflows/inputs.yml | .github/workflows/limits.yml | .github/workflows/live.yml | \
+      .github/workflows/mutation.yml | .github/workflows/readers.yml | .github/workflows/rebuild.yml | \
+      .github/workflows/release.yml | inputs.csv | biome.json | package.json | package-lock.json | \
+      tsconfig.json | Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | CONTRIBUTING.md | \
+      PROVENANCE.md | README.md | SECURITY.md) PACKAGES_OF=() ;;
     .github/workflows/image.yml) PACKAGES_OF=(corpus) ;;  # tests/test_image.py reads it
     *) PACKAGES_OF=("${ALL_PACKAGES[@]}") ;;
   esac
