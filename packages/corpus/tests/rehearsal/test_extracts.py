@@ -63,3 +63,12 @@ def test_a_rebuild_can_die_at_any_write(texts):
     assert report["carried"]["rows"] == 0
     shapes = pl.read_parquet(io.BytesIO(texts.hub.read(REPO, shard("polygons/shapes"), "refs/pr/1")))
     assert shapes["polygon_id"].to_list() == [f"way/{i + 1}" for i in range(len(PLACES))]
+
+
+def test_the_whole_corpus_is_rebuilt_and_compared_with_a_version(texts):
+    texts.cluster.run(texts.cluster.submit(cpu("PR=1 WORKERS=2", "rebuild_job.sh")))
+    texts.hub.merge(REPO, 1)
+    same = texts.cluster.run(texts.cluster.submit(cpu("CARRIED=0", "rebuild_check_job.sh main")))
+    assert same.status == 0, same.output()
+    assert "3 held, 0 failed, 0 skipped" in same.output()
+    assert texts.hub.pull_requests(REPO) == ["refs/pr/1"]

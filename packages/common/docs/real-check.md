@@ -22,9 +22,10 @@ Each step only starts when the ones above it passed, except that the checks of o
 | 5 | [Assessment: a short run](#5-assessment-a-short-run) | all four sites | 18 GB in each home, deleted after | 2 hours |
 | 6 | [Map of the raw extracts](#6-map-of-the-raw-extracts) | Nancy, CPU | 1.1 GB in the home | 4 hours |
 | 7 | [Published vectors, Photos Explorer](#7-published-vectors-and-the-photos-explorer) | Grenoble, CPU | up to 110 GB in `/tmp` | 3 hours |
+| 8 | [The whole Corpus rebuilt](#8-the-whole-corpus-rebuilt) | Nancy or Rennes, CPU | 150 GB in `/tmp` | 12 hours |
 
 The times are walltimes to ask for, not measures. Delete the environments of step 4 before step 5 fills the
-same homes. Steps 6 and 7 use no GPU and can start at the same time as step 2.
+same homes. Steps 6 to 8 use no GPU and can start at the same time as step 2.
 
 ## 1. Before anything
 
@@ -149,6 +150,19 @@ cpu 4:00 "bash pampa/scripts/g5k/cpu_job.sh explorer all --revision v4.1.3 --wor
 
 **Pass:** both cross-checks find no problem with the vectors, and the Explorer build ends with status 0. A cross-check
 also tells the problems of the other tables: compare them with the ones already known for that version.
+
+## 8. The whole Corpus rebuilt
+
+The polygons and the places of every sentence are made again from the 386 raw extracts, and compared with the
+published ones. It is the only run on every extract, Italy included, the largest:
+
+```bash
+cpu 12:00 "bash ~/pampa-src/scripts/g5k/rebuild_check_job.sh v5.3"
+```
+
+**Pass:** `3 held, 0 failed`. Two numbers are not confirmed on v5.3. Up to 80 texts may keep their published polygons, a count
+that comes from v5.0. And 60 polygons are published with a wrong centre or area: until that is corrected, they may be the
+only ones listed as different. Any other line is a failure. Note the memory of the job too: the aim is a computer with 16 GB.
 
 ## After
 
