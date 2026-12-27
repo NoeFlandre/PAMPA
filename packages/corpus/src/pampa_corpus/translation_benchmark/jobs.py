@@ -22,7 +22,7 @@ from pathlib import Path
 import polars as pl
 from pampa_common import parquet
 from pampa_common.failures import CannotRunError
-from pampa_common.log import say
+from pampa_common.log import counted, say, stage
 
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
@@ -67,6 +67,7 @@ def todo(segments: pl.DataFrame, kept_keys: pl.DataFrame, model: str) -> pl.Data
     return segments.join(done, on=list(results.KEY), how="anti")
 
 
+@stage("published segments compared with the test sets")
 def mismatches(segments: pl.DataFrame, published: pl.LazyFrame) -> pl.DataFrame:
     """Published segments the test sets do not hold, or hold with another source or reference."""
     columns = [*results.KEY, "source", "reference"]
@@ -200,7 +201,7 @@ def new_rows(paths: Sequence[Path]) -> pl.DataFrame:
     lid = corpus_models.GlotLid()
     parts = [
         score.check(pl.read_parquet(path), lid.labels).with_columns(model=pl.lit(path.parent.name))
-        for path in paths
+        for path in counted(paths, "scored files checked")
     ]
     return pl.concat(parts, how="diagonal_relaxed")
 

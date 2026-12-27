@@ -15,7 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import parquet
 from pampa_common.failures import CannotRunError
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_corpus import hub
 from pampa_corpus.bucket import Bucket
@@ -81,7 +81,7 @@ def fill_all(pr: int, bucket: Bucket, out: Path, scratch: Path) -> int:
         )
     rev = hub.pull_request_revision(REPO, pr)
     changed: list[Path] = []
-    for unit in plan.units(hub.list_files(REPO, rev)):
+    for unit in counted(plan.units(hub.list_files(REPO, rev)), "units filled"):
         hub.snapshot(REPO, rev, out, [plan.pattern(unit)])
         filled_files = fill_unit(unit, out, bucket, scratch)
         say(f"{unit}: {len(filled_files)} files filled")

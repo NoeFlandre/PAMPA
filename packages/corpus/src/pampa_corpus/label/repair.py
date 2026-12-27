@@ -27,6 +27,7 @@ from typing import Any
 
 import polars as pl
 from pampa_common import parquet
+from pampa_common.log import counted, say, stage
 from pampa_common.retry import Pacer
 from pampa_common.text_keys import text_key
 
@@ -263,12 +264,14 @@ def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
     """One GPU job: label a shard of LFM2.5's failed texts in round ``key``, staged in the pull request."""
     names = {kind: staged_name(kind, index, count) for kind in SHARD_KINDS[key]}
     if set(names.values()) <= hub.list_files(REPO, hub.Revision(f"refs/pr/{pr}")):
+        say(f"{key} shard {index}: done already")
         return
     corpus = hub.revision_of(REPO, RELEASE)
     hub.snapshot(REPO, corpus, scratch / "corpus", ["unlabelled/*"])
     failed = failed_texts(pl.scan_parquet(scratch / "corpus" / "unlabelled" / "*.parquet"))
     out = scratch / "out"
-    parquet.save(scratch / "todo.parquet", todo(share(failed, index, count)).collect())
+    with stage("texts to label again"):
+        parquet.save(scratch / "todo.parquet", todo(share(failed, index, count)).collect())
     work_on_gpu(ROUNDS[key], scratch / "todo.parquet", out / f"{key}.parquet")
     files = {names[key]: out / f"{key}.parquet"}
     if "gemma4-reread" in names:
@@ -281,6 +284,7 @@ def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path
     revision = hub.Revision(f"refs/pr/{pr}")
     names = {key: staged_name(f"{key}-residual", index, count) for key in keys}
     if set(names.values()) <= hub.list_files(REPO, revision):
+        say(f"residual shard {index}: done already")
         return
     hub.snapshot(REPO, revision, scratch / "staged", [f"{STAGING}/*"])
     corpus = hub.revision_of(REPO, RELEASE)
@@ -306,7 +310,8 @@ def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path
         texts_of = targets[key]
         verdicts = staged(scratch / "staged", KINDS[key])
         part = share(undecided(texts_of, verdicts), index, count)
-        parquet.save(scratch / f"{key}.parquet", todo(part).collect())
+        with stage(f"texts to label again with {key}"):
+            parquet.save(scratch / f"{key}.parquet", todo(part).collect())
         work_on_gpu(ROUNDS[key], scratch / f"{key}.parquet", out / f"{key}.parquet")
         files[names[key]] = out / f"{key}.parquet"
     hub.add_to_pr(REPO, pr, files, f"Repair residual {index}")
@@ -332,7 +337,7 @@ def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path)
     """Gemma's outputs in this shard's raw files, read again: those not answered after thinking."""
     files = parquet_files(REPO, corpus, f"{attach.folder(ROUNDS['gemma4'].name)}/raw/")
     parts = [pl.DataFrame(schema=REREAD)]
-    for name in mine(files, index, count):
+    for name in counted(mine(files, index, count), "files of raw answers read again"):
         PACER.wait()
         path = hub.download(REPO, name, corpus, scratch / "raw")
         raw = pl.read_parquet(path, columns=["text_sha256", "raw_output", "truncated"])

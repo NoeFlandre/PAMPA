@@ -250,7 +250,7 @@ def test_the_extract_command(tmp_path, monkeypatch):
     out = tmp_path / "wiki.parquet"
     result = CliRunner().invoke(cli.app, ["extract", "--source", "wiki", "x.osm.pbf", str(out)])
     assert result.exit_code == 0, result.output
-    assert result.output == "1 wiki polygons\n"
+    assert result.output.splitlines()[-1] == "1 wiki polygons"
     assert pl.read_parquet(out)["osm_id"].to_list() == [1]
 
 

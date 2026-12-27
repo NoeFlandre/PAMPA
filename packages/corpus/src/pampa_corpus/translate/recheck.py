@@ -17,7 +17,7 @@ from pathlib import Path
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import REPO
@@ -88,7 +88,7 @@ def recheck_all(scratch: Path, workers: int) -> str:
     hub.snapshot(REPO, rev, scratch, ["data/*"])
     paths = sorted(scratch.glob("data/*/*/*.parquet"))
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_load) as pool:
-        counts = list(pool.map(_recheck_in_process, paths))
+        counts = list(counted(pool.map(_recheck_in_process, paths), "files checked", total=len(paths)))
     total = totals(counts)
     say(json.dumps(total))
     changed = {

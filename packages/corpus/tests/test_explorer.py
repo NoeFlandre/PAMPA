@@ -217,7 +217,8 @@ def test_the_command_builds_from_the_tagged_release(release, tmp_path, monkeypat
     result = CliRunner().invoke(cli.app, args)
     assert result.exit_code == 0, result.output
     assert fetched == [("NoeFlandre/PAMPA-Corpus@v2.3", release)]
-    assert json.loads(result.output)["revision"] == "NoeFlandre/PAMPA-Corpus@v2.3"
+    manifest = result.output[result.output.index("{") :]
+    assert json.loads(manifest)["revision"] == "NoeFlandre/PAMPA-Corpus@v2.3"
 
 
 def test_the_command_asks_for_the_release(monkeypatch):

@@ -17,6 +17,7 @@ import polars as pl
 import pyarrow.parquet as pq
 from pampa_common import parquet, worldmap
 from pampa_common.files import save_text
+from pampa_common.log import counted
 from pampa_common.vectors import Sums, prefetched
 
 from pampa_corpus.publish import card, geo, stats
@@ -110,7 +111,8 @@ class _Cells:
 def _locate(sentences: list[Path], languages: list[str]) -> _Cells:
     """First pass, without vectors: each text's H3 cell."""
     cells, total = [], 0
-    for text, language in zip(sentences, languages, strict=True):
+    shards = zip(sentences, languages, strict=True)
+    for text, language in counted(shards, "files of sentences placed on the map", total=len(sentences)):
         rows = _rows(text, language)
         total += rows.height
         cells.append(geo.h3_cells(rows["lon"].to_numpy(), rows["lat"].to_numpy(), geo.CELL_RESOLUTION))
@@ -123,7 +125,10 @@ def _locate(sentences: list[Path], languages: list[str]) -> _Cells:
 def _cell_means(pairs: Iterable[tuple[pl.DataFrame, np.ndarray]], cells: _Cells) -> np.ndarray:
     """Second pass: each cell's mean vector."""
     sums = None
-    for (_, vectors), placed in zip(pairs, cells.placements, strict=True):
+    shards = zip(pairs, cells.placements, strict=True)
+    for (_, vectors), placed in counted(
+        shards, "vector files averaged per cell", total=len(cells.placements)
+    ):
         sums = sums or Sums(len(cells.ids), vectors.shape[1])
         sums.add(placed, vectors)
     return sums.means() if sums else np.zeros((0, 0))
@@ -202,7 +207,7 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
         f"{_layers(corpus)}. Red, green, blue: principal components 1, 2, 3 (2nd to 98th percentile)\n{grey}"
     )
     worldmap.rgb_map(index, rgb, assets / f"map_pca{corpus.suffix}.png", caption)
-    for i in range(COMPONENTS):
+    for i in counted(range(COMPONENTS), f"maps of {corpus.name}"):
         label = f"PC{i + 1} ({card.pct(axes.explained[i])} of variance) ({grey})"
         values = scores[:, i]
         path = assets / f"map_pc{i + 1}{corpus.suffix}.png"

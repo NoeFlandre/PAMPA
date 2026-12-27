@@ -15,6 +15,7 @@ from pathlib import Path
 import polars as pl
 import pyarrow.parquet as pq
 from pampa_common import parquet
+from pampa_common.log import counted
 
 from pampa_corpus.label import prompt
 
@@ -85,7 +86,7 @@ def beside(files: Sequence[Path], labels: list[pl.LazyFrame], out: Path) -> pl.L
     ids in each query does not fit in 16 GB.
     """
     targets = {file: out / f"{i:05d}.parquet" for i, file in enumerate(files)}
-    for group in _groups(files):
+    for group in counted(_groups(files), "groups of files matched with their labels"):
         _write_labels(group, labels, [targets[file] for file in group])
     rows = [pl.scan_parquet(list(files)), pl.scan_parquet(list(targets.values()))]
     return pl.concat(rows, how="horizontal")

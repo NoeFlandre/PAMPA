@@ -30,6 +30,7 @@ import polars.selectors as cs
 import pyarrow.dataset as ds
 from pampa_common import parquet
 from pampa_common.crosscheck import Check, differences, run
+from pampa_common.log import counted
 
 from pampa_corpus import hub, rebuild
 from pampa_corpus.build.release import REPO
@@ -67,9 +68,12 @@ def fetch(rev: hub.Revision, dest: Path, regions: Sequence[str]) -> None:
     files = sorted(hub.list_files(REPO, rev))
     here = ds.field("region").isin(regions)
     with ThreadPoolExecutor(READERS) as pool:
-        list(pool.map(partial(_save, rev, dest, None, here), _tables(files, "data/", "polygons/shapes/")))
+        tables = _tables(files, "data/", "polygons/shapes/")
+        rows = pool.map(partial(_save, rev, dest, None, here), tables)
+        list(counted(rows, "tables read", total=len(tables)))
         articles = _tables(files, *(f"texts/{name}/documents/" for name in rebuild.ARTICLES))
-        list(pool.map(partial(_save, rev, dest, DOCUMENTS, None), articles))
+        texts = pool.map(partial(_save, rev, dest, DOCUMENTS, None), articles)
+        list(counted(texts, "tables of articles read", total=len(articles)))
 
 
 # --- the comparison -----------------------------------------------------------------------------------------

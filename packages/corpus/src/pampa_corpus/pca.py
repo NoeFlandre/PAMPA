@@ -15,6 +15,7 @@ from pathlib import Path
 import polars as pl
 from pampa_common import parquet
 from pampa_common.files import save_text
+from pampa_common.log import counted, stage
 from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub, next_release
@@ -57,11 +58,13 @@ def _placed_once(rows: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     return first.select(pl.col("key").alias("id"), *PLACE)
 
 
+@stage("places of the relevant sentences")
 def originals(data: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     """The relevant sentences, one row per distinct text: the SHA-256 of its text as ``id``, and its place."""
     return _placed_once(data.filter(pl.col("landuse")), scratch / "originals.parquet")
 
 
+@stage("places of the translations")
 def translations(data: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     """The relevant sentences' passing translations, one row per distinct ``text_en``.
 
@@ -77,7 +80,7 @@ def aligned(places: pl.DataFrame, vectors: list[Path], out: Path) -> list[Path]:
     """Per vectors file, the places of its keys, in the file's order: what ``themes`` reads row for row."""
     out.mkdir(parents=True, exist_ok=True)
     shards = []
-    for i, path in enumerate(vectors):
+    for i, path in enumerate(counted(vectors, "vector files matched with their places")):
         keys = pl.read_parquet(path, columns=[KEY_COLUMN[path.parent.name]]).to_series().rename("id")
         shard = keys.to_frame().join(places, on="id", how="inner", maintain_order="left")
         shards.append(out / f"{i:05d}.parquet")

@@ -215,10 +215,10 @@ def test_draw_and_the_commands(tmp_path, monkeypatch):
     drawing = ["geofabrik-map", "--cells", str(cells), "--out", str(png)]
     result = runner.invoke(cli.app, drawing)
     assert result.exit_code == 0, result.output
-    assert result.output == "2 polygons\n"
+    assert result.output.splitlines()[-1] == "2 polygons"
     assert sent == []
     result = runner.invoke(cli.app, [*drawing, "--publish"])
-    assert result.output == "2 polygons\nurl\n"
+    assert result.output.endswith("\n2 polygons\nurl\n")
     message = "Map of the polygons per H3 cell"
     assert sent == [(geofabrik.EXTRACTS, "assets/polygons_map.png", png, message)]
     assert png.read_bytes()[:4] == b"\x89PNG"
@@ -367,7 +367,7 @@ def test_the_index_command_writes_the_csv(tmp_path, monkeypatch):
     ]
     result = CliRunner().invoke(cli.app, args)
     assert result.exit_code == 0, result.output
-    assert result.output == "1 extracts\n"
+    assert result.output.splitlines()[-1] == "1 extracts"
     lines = out.read_text().splitlines()
     assert lines[0] == ",".join(geofabrik.INDEX_SCHEMA)
     assert lines[1].endswith(",2026-06-25T20:21:15Z,4827,1.412368,42.4276,1.787481,42.65717,15043")

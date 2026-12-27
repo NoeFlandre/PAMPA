@@ -58,6 +58,6 @@ def test_the_texts_of_each_source_are_measured(published, run, tmp_path):
     printed = run(
         "text-lengths", "--revision", published.sha(REPO), "--out", out, "--work", tmp_path / "work"
     )
-    assert printed == f"wrote {out}\n"
+    assert printed.splitlines()[-1] == f"wrote {out}"
     [unit] = json.loads(out.read_text())["units"]
     assert (unit["source"], unit["n"], unit["words_median"]) == ("Websites", 1, 2.0)

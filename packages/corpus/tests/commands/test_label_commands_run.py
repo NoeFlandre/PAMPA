@@ -67,9 +67,14 @@ def test_the_leftovers_can_be_split_without_a_gpu(staging, run, tmp_path, monkey
     assert {"Une page.", "Elle parle du lieu.", "petite forest"} == set(sentences["text"])
 
 
+def _report(printed):
+    """The JSON report that follows the lines of the log."""
+    return json.loads(printed[printed.index("{") :])
+
+
 def test_the_modes_are_scored_on_the_benchmark(staging, run, tmp_path):
     modes = ("--mode", "gemma4", "--mode", "lfm25")
-    report = json.loads(run("repair-benchmark", *modes, "--limit", 2, "--scratch", tmp_path / "first"))
+    report = _report(run("repair-benchmark", *modes, "--limit", 2, "--scratch", tmp_path / "first"))
     assert {name: found["all"]["items"] for name, found in report.items()} == {"gemma4": 2, "lfm25": 2}
-    cut = json.loads(run("repair-benchmark", "--mode", "gemma4", "--cut-only", "--scratch", tmp_path / "cut"))
+    cut = _report(run("repair-benchmark", "--mode", "gemma4", "--cut-only", "--scratch", tmp_path / "cut"))
     assert cut["gemma4"]["all"]["items"] == 1

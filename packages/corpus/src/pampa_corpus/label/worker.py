@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from pampa_common.log import Count
+
 from pampa_corpus.label.config import MAX_RUNNING_REQUESTS
 from pampa_corpus.label.engine import ContextLengthExceededError
 from pampa_corpus.label.records import (
@@ -42,9 +44,14 @@ async def label(
 
     async def one(item: Item) -> Generation:
         async with gate:
-            return await _one(engine, item)
+            made = await _one(engine, item)
+        count.add()
+        return made
 
-    return list(await asyncio.gather(*(one(item) for item in items)))
+    count = Count("texts labelled", len(items))
+    generations = list(await asyncio.gather(*(one(item) for item in items)))
+    count.finish()
+    return generations
 
 
 async def _one(engine: AsyncEngine, item: Item) -> Generation:
