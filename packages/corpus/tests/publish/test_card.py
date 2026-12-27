@@ -399,6 +399,7 @@ def test_card_with_english_vectors_lists_and_describes_them():
     assert [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]][-1] == "embeddings_en"
     assert "7. **Embeddings of the English translations.** The same model embeds the 4 distinct" in text
     assert "\nembeddings_en/train-*.parquet " in text
+    assert "\n| Vectors of the English translations | `embeddings_en/*` | 35 GB |\n" in text
     assert "keyed by `text_en_sha256`, the SHA-256 of `text_en`" in text
 
 
