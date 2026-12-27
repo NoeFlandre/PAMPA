@@ -3,16 +3,7 @@
 // Photo links from eight platforms become stored photos (deduplicated, capped per H3
 // cell); SigLIP2 embeds and scores each photo, Gemma and LFM3-VL caption it, Harrier
 // embeds the captions, and every table lands on the Hub, joined on the photo.
-import {
-  arrow,
-  box,
-  caption,
-  dot,
-  ellipse,
-  line,
-  polygon,
-  title,
-} from "../engine.mjs";
+import { arrow, box, caption, dot, ellipse, line, polygon, title } from "../engine.mjs";
 
 export const SIZE = { width: 1460, height: 420 };
 
@@ -85,9 +76,7 @@ const bubbleIcon = (x, y) => [
 
 const vectorIcon = (x, y) => [
   box(x + 20, y, 110, 100, "paper"),
-  ...[30, 75, 50, 90, 20, 60].map((w, k) =>
-    box(x + 30, y + 10 + k * 14, w, 10, "predict", { solid: true }),
-  ),
+  ...[30, 75, 50, 90, 20, 60].map((w, k) => box(x + 30, y + 10 + k * 14, w, 10, "predict", { solid: true })),
 ];
 
 const hubIcon = (x, y) => [

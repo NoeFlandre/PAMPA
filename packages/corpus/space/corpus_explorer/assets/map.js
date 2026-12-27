@@ -2,8 +2,16 @@
 // `props.names` gives the languages with a colour of their own. A cell is [cell, sentences, PCA colour or null,
 // most frequent language, main source].
 const PALETTE = [
-  [255, 107, 107], [255, 217, 61], [107, 203, 119], [77, 150, 255], [199, 125, 255],
-  [255, 159, 28], [46, 196, 182], [241, 91, 181], [160, 196, 255], [230, 230, 230],
+  [255, 107, 107],
+  [255, 217, 61],
+  [107, 203, 119],
+  [77, 150, 255],
+  [199, 125, 255],
+  [255, 159, 28],
+  [46, 196, 182],
+  [241, 91, 181],
+  [160, 196, 255],
+  [230, 230, 230],
 ];
 const OTHER = [90, 98, 114];
 const names = props.names || {};
@@ -24,8 +32,8 @@ start({
     language: {
       colour: (d, alpha) => [...(PALETTE[languages.indexOf(d[3])] || OTHER), alpha],
       note: (d) => names[d[3]] || d[3],
-      legend: () => languages.map((code, i) => swatch(PALETTE[i], names[code] || code)).join("") +
-        swatch(OTHER, "other"),
+      legend: () =>
+        languages.map((code, i) => swatch(PALETTE[i], names[code] || code)).join("") + swatch(OTHER, "other"),
     },
   },
 });

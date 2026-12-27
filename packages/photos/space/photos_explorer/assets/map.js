@@ -18,4 +18,6 @@ start({
 });
 
 // The server picks the Detail size of a zoom. A comparison has one size of its own, so it stays as it is.
-map.on("zoomend", () => { if (!shown.compare?.length) trigger("zoom", { zoom: map.getZoom() }); });
+map.on("zoomend", () => {
+  if (!shown.compare?.length) trigger("zoom", { zoom: map.getZoom() });
+});

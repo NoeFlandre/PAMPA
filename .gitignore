@@ -1,3 +1,5 @@
 site/
 __pycache__/
 live-reports/
+# The JavaScript checks (package.json)
+node_modules/

@@ -6,20 +6,10 @@
 // Harrier embeds the relevant ones, and the corpus lands on the Hub, each sentence tied to its polygon.
 // The language and region counts are the published card's, read from its headline and from
 // the number of Geofabrik extracts its method names, so the drawing and the card never disagree.
-import {
-  arrow,
-  box,
-  caption,
-  dot,
-  ellipse,
-  line,
-  polygon,
-  title,
-} from "../engine.mjs";
+import { arrow, box, caption, dot, ellipse, line, polygon, title } from "../engine.mjs";
 
 /** The published card, which gives the counts the drawing shows. */
-export const CARD_URL =
-  "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/raw/main/README.md";
+export const CARD_URL = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/raw/main/README.md";
 export const SIZE = { width: 1460, height: 420 };
 
 // --- Icons: (x, y) is the top-left corner of each ----------------------------
@@ -44,9 +34,7 @@ const polygonIcon = (x, y) => [
 const websiteIcon = (x, y) => [
   box(x, y, 100, 76, "text"),
   box(x + 10, y + 22, 80, 44, "paper"),
-  ...[14, 28, 42].map((dx) =>
-    ellipse(x + dx, y + 11, 8, 8, "paper", { solid: true }),
-  ),
+  ...[14, 28, 42].map((dx) => ellipse(x + dx, y + 11, 8, 8, "paper", { solid: true })),
 ];
 
 const tagIcon = (x, y) => [
@@ -122,9 +110,7 @@ const bubbleIcon = (x, y) => [
 
 const vectorIcon = (x, y) => [
   box(x + 20, y, 110, 100, "paper"),
-  ...[30, 75, 50, 90, 20, 60].map((w, k) =>
-    box(x + 30, y + 10 + k * 14, w, 10, "predict", { solid: true }),
-  ),
+  ...[30, 75, 50, 90, 20, 60].map((w, k) => box(x + 30, y + 10 + k * 14, w, 10, "predict", { solid: true })),
 ];
 
 const hubIcon = (x, y) => [

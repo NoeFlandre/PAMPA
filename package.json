@@ -1,0 +1,13 @@
+{
+  "name": "pampa-javascript",
+  "private": true,
+  "description": "The checks of all the JavaScript of the repository, with one configuration",
+  "type": "module",
+  "scripts": {
+    "check": "biome ci --error-on-warnings",
+    "fix": "biome check --write"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11"
+  }
+}

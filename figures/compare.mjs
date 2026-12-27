@@ -9,7 +9,7 @@ function split(svg) {
   const places = [];
   const rest = svg.replace(PLACES, (attribute, value) => {
     places.push(...(value.match(NUMBER) ?? []).map(Number));
-    return attribute.replace(NUMBER, '#');
+    return attribute.replace(NUMBER, "#");
   });
   return { places, rest };
 }

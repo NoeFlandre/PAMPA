@@ -3,12 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { STYLE, tint } from "./engine.mjs";
-import { SCENES, drawing, labels, svg } from "./hero.mjs";
+import { drawing, labels, SCENES, svg } from "./hero.mjs";
 import { cardCounts } from "./scenes/corpus.mjs";
 
 const COUNTS = { languages: "88", regions: "386" };
-const HEADLINE =
-  "**99,887,086 sentences in 88 languages about 2,603,270 places of OpenStreetMap.** Each sentence ...";
+const HEADLINE = "**99,887,086 sentences in 88 languages about 2,603,270 places of OpenStreetMap.** Each sentence ...";
 const METHOD =
   "1. **Places.** [osmium](https://osmcode.org/libosmium/) takes the polygons from the 386 " +
   "[Geofabrik](https://download.geofabrik.de) extracts of OpenStreetMap.";
@@ -63,10 +62,7 @@ test("corpus: the pipeline names its places, sources, steps, models and output",
 
 test("corpus: the counts are read from the card's headline", () => {
   const alt = "![… split into sentences in 85 languages; …](assets/pipeline.svg)";
-  assert.deepEqual(
-    cardCounts(`# PAMPA-Corpus\n\n${alt}\n\n${HEADLINE}\n\n## How it is made\n\n${METHOD}\n`),
-    COUNTS,
-  );
+  assert.deepEqual(cardCounts(`# PAMPA-Corpus\n\n${alt}\n\n${HEADLINE}\n\n## How it is made\n\n${METHOD}\n`), COUNTS);
 });
 
 test("corpus: a card without the counts is an error, not a silent drawing", () => {
