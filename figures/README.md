@@ -110,7 +110,7 @@ cells are pixels at 200 dpi, about 370 dpi at the width of a printed page.
 | `corpus.py` | `corpus` | PAMPA-Corpus: `data/`, `labels/lfm25/decisions.parquet`, `polygons/shapes/`, `benchmarks/` | maps of all and of land-use sentences, languages, areas, both Pareto charts |
 | `photos.py` | `photos` | PAMPA-Photos: `captions/`, `index/`, `caption_embeddings/`, the Wikimedia mosaic | captioned photos map, caption agreement histogram, mosaic |
 | `assessment.py` | `assessment` | PAMPA-Assessment: the score and split files | land-use and translation chart, held-out regions, k chart |
-| `extracts.py` | `corpus` | per-cell counts of the Geofabrik extracts, from `pampa-corpus geofabrik-count` | extracts map |
+| `extracts.py` | `corpus` | per-cell counts of the Geofabrik extracts, from `pampa-corpus geofabrik-map` | extracts map |
 
 *Table: the scripts of `preprint/`, the package environment each runs in, the dataset it reads, and what it draws.*
 
@@ -131,10 +131,10 @@ The rebuilt PDFs draw the same pixels as the report's copies at 100 dpi, except 
 are now drawn in a fixed order (by H3 cell) and so differ from the report's copies only along some cell edges.
 
 The extracts map counts every polygon of the 386 PBF extracts (83 GB), so the counts are made on Grid'5000 first,
-one job per batch of extracts (`pampa_corpus.geofabrik`). Those counts were not kept after the report's map was
+one job per batch of extracts, then gathered in one small file (`pampa_corpus.geofabrik`). Those counts were not kept after the report's map was
 drawn, so the committed `pbf_extracts_polygons_map.pdf` is the report's copy: its layer of cells is the image of
 the extracts card (`assets/polygons_map.png`, v1.4), in the frame of the same map with its colour scale drawn
-again as vectors. `extracts.py` draws it in full from a new count.
+again as vectors. `extracts.py` draws it in full from that file, once a new count has made it.
 
 `mosaic_wikimedia.jpg` is not committed: it is a grid of Wikimedia Commons photos, each under its own licence,
 which the PAMPA-Photos dataset stores with the photo (`license`). It is published on the PAMPA-Photos card

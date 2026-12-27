@@ -31,9 +31,12 @@ def test_the_polygons_are_counted_then_drawn(extracts):
     assert sorted(path.stem for path in cells.iterdir()) == list(STEMS)
     for number in range(386 - len(STEMS)):  # the map wants the cells of all the extracts
         (cells / f"empty-{number}.parquet").write_bytes(parquet(pl.DataFrame(schema=geofabrik.SCHEMA)))
-    job = extracts.job(cpu("geofabrik_map_job.sh"))
+    other = extracts.cluster.run(extracts.cluster.submit(cpu("geofabrik_map_job.sh")))
+    assert other.status == 1
+    assert "FAIL: 846,079,346 polygons expected" in other.output()
+    job = extracts.job(cpu("POLYGONS=4", "geofabrik_map_job.sh"))
     assert "4 polygons" in job.output()
-    assert "assets/polygons_map.png" in extracts.hub.files(geofabrik.EXTRACTS, "refs/pr/1")
+    assert {geofabrik.MAP, geofabrik.COUNTS} <= set(extracts.hub.files(geofabrik.EXTRACTS, "refs/pr/1"))
 
 
 def test_a_count_submitted_again_only_counts_what_is_missing(extracts):
