@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING, Any, TypedDict, cast
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common import parquet
+from pampa_common import harrier, parquet
 from pampa_common.files import replacing, save_text
 from pampa_common.log import counted, stage
 from pampa_common.vectors import unit_rows
@@ -545,9 +545,9 @@ def _build(
         "resolutions": list(RESOLUTIONS),
         "areas": {str(r): geo.cell_area_km2(r) for r in RESOLUTIONS},
         "factory": factory,
-        "model": themes.MODEL,
-        "prompt": themes.PROMPT,
-        "max_tokens": themes.MAX_TOKENS,
+        "model": harrier.MODEL,
+        "prompt": harrier.PROMPT,
+        "max_tokens": harrier.MAX_TOKENS,
     }
     save_text(out / "manifest.json", json.dumps(manifest, indent=1))
     return manifest

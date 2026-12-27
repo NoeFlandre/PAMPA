@@ -6,6 +6,7 @@ from collections.abc import Sequence
 import numpy as np
 import polars as pl
 import pytest
+from pampa_common import harrier
 
 from pampa_assessment import embedding, settings
 from pampa_assessment.embedding import (
@@ -82,7 +83,7 @@ def test_as_rows_follow_the_stored_schema() -> None:
 
 
 def test_the_embedding_model_and_the_stored_vectors_are_pinned_to_commits():
-    assert re.fullmatch(r"[0-9a-f]{40}", embedding.MODEL_REVISION)
+    assert re.fullmatch(r"[0-9a-f]{40}", harrier.REVISION)
     assert re.fullmatch(r"[0-9a-f]{40}", settings.EMBEDDINGS_REVISION)
 
 
@@ -108,7 +109,7 @@ def test_canary_needs_both_a_high_minimum_and_a_high_mean() -> None:
 def test_the_record_names_the_model_and_the_spread_of_the_canary() -> None:
     _, record = embed_missing(pool(), stored(), encode)
     assert record == {
-        "model": embedding.MODEL_ID,
+        "model": harrier.MODEL,
         "canary_rows": 1,
         "canary_min_cosine": pytest.approx(1.0),
         "canary_mean_cosine": pytest.approx(1.0),

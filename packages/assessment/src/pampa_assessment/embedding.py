@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 import polars as pl
+from pampa_common import harrier
 from pampa_common.log import counted, stage
 from pampa_common.vectors import unit_rows
 
@@ -21,10 +22,6 @@ if TYPE_CHECKING:
 
     Encode = Callable[[Sequence[str]], np.ndarray]
 
-MODEL_ID = "microsoft/harrier-oss-v1-0.6b"
-MODEL_REVISION = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"  # the revision that embedded the corpus
-PROMPT = "Instruct: Identify the land use or land cover described\nQuery: "
-MAX_TOKENS = 512
 CANARY_SIZE = 1_000
 # The corpus's own re-embedding check: every stored vector found again.
 CANARY_MIN_COSINE = 0.99
@@ -115,7 +112,7 @@ def run_canary(sample: pl.DataFrame, vectors: pl.DataFrame, encode: Encode) -> C
         stored = np.asarray(canary["vector"].to_list(), dtype=np.float32)
         found = cosines(stored, encode(canary["text"].to_list()))
     record: Canary = {
-        "model": MODEL_ID,
+        "model": harrier.MODEL,
         "canary_rows": canary.height,
         "canary_min_cosine": float(found.min()) if found.size else None,
         "canary_mean_cosine": float(found.mean()) if found.size else None,
@@ -129,7 +126,7 @@ def run_canary(sample: pl.DataFrame, vectors: pl.DataFrame, encode: Encode) -> C
 class VllmEncoder:  # pragma: no cover
     """The corpus's embedding model through vLLM, from a local copy."""
 
-    def __init__(self, model_dir: Path, max_tokens: int = MAX_TOKENS) -> None:
+    def __init__(self, model_dir: Path, max_tokens: int = harrier.MAX_TOKENS) -> None:
         """Load the model once; texts are cut at ``max_tokens``.
 
         GPUs without bfloat16 (before Ampere) run it in float32, as the corpus did.
@@ -155,7 +152,7 @@ class VllmEncoder:  # pragma: no cover
         """
         tokenizer = self._llm.get_tokenizer()
         ids = tokenizer(
-            [PROMPT + text for text in texts],
+            [harrier.PROMPT + text for text in texts],
             truncation=True,
             max_length=self._max_tokens,
         )["input_ids"]

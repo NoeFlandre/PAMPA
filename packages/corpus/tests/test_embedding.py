@@ -14,6 +14,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from pampa_common import harrier
 from pampa_common.digest import sha256_text
 from pampa_common.failures import CannotRunError
 from pampa_common.layout import read_provenance
@@ -67,9 +68,7 @@ def test_encoder_loads_the_model_on_the_gpu_with_the_settings_of_embeddings(monk
     FakeModel.made = []
     monkeypatch.setitem(sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=FakeModel))
     encode = embedding.encoder("bfloat16")
-    assert FakeModel.made == [
-        (embedding.themes.MODEL, embedding.themes.MODEL_REVISION, "cuda", {"dtype": "bfloat16"})
-    ]
+    assert FakeModel.made == [(harrier.MODEL, harrier.REVISION, "cuda", {"dtype": "bfloat16"})]
     model = inspect.getclosurevars(encode).nonlocals["model"]
     assert model.max_seq_length == 512
     assert encode(["a", "b"]).shape == (2, 2)
@@ -77,7 +76,7 @@ def test_encoder_loads_the_model_on_the_gpu_with_the_settings_of_embeddings(monk
         (
             ["a", "b"],
             {
-                "prompt": embedding.themes.PROMPT,
+                "prompt": harrier.PROMPT,
                 "batch_size": 256,
                 "normalize_embeddings": True,
                 "convert_to_numpy": True,
@@ -350,8 +349,8 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
     assert written == [here / "out" / "embeddings"] * 2  # every file built in scratch, then cleaned up
     for table in added.values():
         assert {
-            "model": embedding.themes.MODEL,
-            "model_revision": embedding.themes.MODEL_REVISION,
+            "model": harrier.MODEL,
+            "model_revision": harrier.REVISION,
             "code_commit": os.environ["CODE_COMMIT"],
         }.items() <= read_provenance(table.schema.metadata).items()
 

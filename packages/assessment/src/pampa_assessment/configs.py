@@ -14,12 +14,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import polars as pl
-from pampa_common import made_by, parquet
+from pampa_common import harrier, made_by, parquet
 from pampa_common.hub import CommitOperationAdd
 
 from pampa_assessment import settings
-from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
-from pampa_assessment.embedding import MODEL_REVISION as EMBEDDING_REVISION
 from pampa_assessment.layout import (
     KNN_DIR,
     LANGUAGES,
@@ -125,7 +123,7 @@ def _answering(file: str, summary: Mapping[str, str]) -> dict[str, str | None]:
     """
     if file.split("/", 1)[0] == LLM_DIR:
         return {"model": summary["model"], "model_revision": summary["model_revision"]}
-    return {"model": EMBEDDING_MODEL, "model_revision": EMBEDDING_REVISION}
+    return {"model": harrier.MODEL, "model_revision": harrier.REVISION}
 
 
 def method_tables(paths: Collection[str]) -> list[str]:

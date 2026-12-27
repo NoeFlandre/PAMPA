@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import time
 from functools import partial
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 import pyarrow as pa
-from pampa_common import parquet
+from pampa_common import harrier, parquet
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 from pampa_common.vectors import unit_rows, vector_column
@@ -30,11 +29,10 @@ from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
     from pampa_photos.hub import HubApi, HubFs
 
-MODEL, REVISION = (Path(__file__).parent / "harrier.txt").read_text(encoding="utf-8").strip().split("@")
-INSTRUCTION = "Instruct: Identify the land use or land cover described\nQuery: "
 DIM = 1024
 BATCH = 32
 MAX_TOKENS = 4096  # a caption is at most 4,096 tokens, the caption budget
@@ -45,7 +43,11 @@ SCHEMA = pa.schema(
         pa.field("photo_id", pa.string()),
         pa.field(VECTOR, pa.list_(pa.float16(), DIM)),
     ],
-    metadata={b"model": MODEL.encode(), b"normalised": b"true", b"instruction": INSTRUCTION.encode()},
+    metadata={
+        b"model": harrier.MODEL.encode(),
+        b"normalised": b"true",
+        b"instruction": harrier.PROMPT.encode(),
+    },
 )
 
 
@@ -59,7 +61,7 @@ class Encoder(Protocol):  # pragma: no mutate block (signatures only)
 class HarrierEncoder:
     """Harrier with transformers: left-padded batches, last-token pooling, bfloat16 on a GPU when possible."""
 
-    def __init__(self, name: str = MODEL, revision: str = REVISION) -> None:
+    def __init__(self, name: str = harrier.MODEL, revision: str = harrier.REVISION) -> None:
         import torch
         from transformers import AutoModel, AutoTokenizer
 
@@ -92,7 +94,7 @@ class HarrierEncoder:
 
 def instructed(captions: Sequence[str]) -> list[str]:
     """Each caption with the corpus instruction in front of it."""
-    return [INSTRUCTION + caption for caption in captions]
+    return [harrier.PROMPT + caption for caption in captions]
 
 
 def embedding_table(platforms: list[str], photo_ids: list[str], vectors: np.ndarray) -> pa.Table:
@@ -105,7 +107,7 @@ def embedding_table(platforms: list[str], photo_ids: list[str], vectors: np.ndar
         ],
         schema=SCHEMA,
     )
-    return stamped(table, model=MODEL, model_revision=REVISION)
+    return stamped(table, model=harrier.MODEL, model_revision=harrier.REVISION)
 
 
 def embed_table(captions: pa.Table, encoder: Encoder) -> pa.Table:

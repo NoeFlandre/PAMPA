@@ -5,9 +5,9 @@ import numpy as np
 import polars as pl
 import pytest
 import transformers
+from pampa_common import harrier
 from pampa_corpus import embedding, hub, leftovers
 from pampa_corpus.label import tokenizer
-from pampa_corpus.publish import themes
 from pampa_corpus.translate import models as translation
 from pampa_corpus.translate import worker
 
@@ -39,8 +39,8 @@ def test_sentences_get_the_vectors_of_harrier(models, dtype):
     SentenceTransformer(modules=[modules.Transformer(str(plain)), pooling, modules.Normalize()]).save(folder)
     texts = ["forest", "a lake by the road", "a text over the token limit " * 40]
     vectors = embedding.encoder(dtype, folder, None, device="cpu")(texts)
-    prompted = [themes.PROMPT + text for text in texts]
-    expected = tiny_models.harrier_vectors(plain, prompted, themes.MAX_TOKENS).numpy()
+    prompted = [harrier.PROMPT + text for text in texts]
+    expected = tiny_models.harrier_vectors(plain, prompted, harrier.MAX_TOKENS).numpy()
     assert (np.sum(vectors * expected, axis=1) > 0.99).all()
 
 
