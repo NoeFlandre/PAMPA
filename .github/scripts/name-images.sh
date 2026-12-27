@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # name-images.sh TAG: give the container images of the checked-out commit the name of a release. `corpus-v5.3`
 # names the images of the Corpus, `v3.1.0` (the whole repository) those of every package, each with its own
-# prefix: `v3.1.0`, `label-v3.1.0`, `vllm-v3.1.0`. The images are those of .github/images.json, beside this script.
+# prefix: `v3.1.0`, `label-v3.1.0`, `vllm-v3.1.0`. The images are those of .github/images.json, beside this script,
+# without those published only by hand.
 #
 # The Image workflow tags each image with the last commit that touched its package or common (before the
 # monorepo, with the commit it built, when its files changed), so this takes the newest such commit with an image.
@@ -39,4 +40,4 @@ while IFS=$'\t' read -r of flavour name prefix; do
   docker buildx imagetools create --tag "$image:$prefix$tag" "$image:$prefix$built"
   echo "Tagged \`$image:$prefix$built\` as \`$prefix$tag\`" >> "$summary"
 done < <(jq -r --arg package "$package" \
-  '.[] | select($package == "" or .package == $package) | [.package, .flavour, .image, .prefix] | @tsv' "$images")
+  '.[] | select(.only_by_hand | not) | select($package == "" or .package == $package) | [.package, .flavour, .image, .prefix] | @tsv' "$images")

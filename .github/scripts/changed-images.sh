@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # changed-images.sh USE FILE...: print, as a JSON list, the images of .github/images.json that a change to FILE...
 # makes us build again. USE says what for:
-#   publish  on main: any file of the package or of common, as the image is tagged with their last commit
+#   publish  on main: any file of the package or of common, as the image is tagged with their last commit. An
+#            image with `only_by_hand` is left out: only "Run workflow" publishes it
 #   build    on a pull request: only the files that the image installs from
 #   scan     for flaws in the system packages: only the Dockerfile. A flavour whose `same_system_as` names another
 #            one has the same system packages, so it is not scanned
@@ -25,5 +26,6 @@ for file in "$@"; do
 done
 jq -c --arg use "$use" '$ARGS.positional as $packages
   | map(select(.package as $p | $packages | any(. == "all" or . == $p)))
-  | if $use == "scan" then map(select(.same_system_as == null)) else . end' \
+  | if $use == "scan" then map(select(.same_system_as == null))
+    elif $use == "publish" then map(select(.only_by_hand | not)) else . end' \
   "$(dirname "$0")/../images.json" --args "${packages[@]}"
