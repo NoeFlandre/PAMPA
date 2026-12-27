@@ -7,6 +7,7 @@ load a part of ``photos``.
 
 from __future__ import annotations
 
+from pampa_common.countries import CONTINENTS
 from pampa_common.tables import Column, Dataset, Field, Table, card_table
 
 PLATFORMS = (
@@ -18,16 +19,6 @@ PLATFORMS = (
     "wikimedia",
     "wildlife_insights",
     "wildobs",
-)
-CONTINENTS = (
-    "Africa",
-    "Antarctica",
-    "Asia",
-    "Europe",
-    "North America",
-    "Oceania",
-    "Seven seas (open ocean)",
-    "South America",
 )
 _SIDES = "`embeddings`: 768 numbers; caption embeddings: 1,024 numbers"
 

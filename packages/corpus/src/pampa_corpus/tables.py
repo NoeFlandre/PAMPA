@@ -4,6 +4,7 @@ The nightly card check, the data contracts, the card's column tables and ``docs/
 ``DATASET`` (see ``pampa_common.tables``). A new column is described here first.
 """
 
+from pampa_common.countries import CONTINENTS
 from pampa_common.tables import WITH_TYPE, Column, Dataset, Field, Table, card_table
 
 # The licence of the sentences of each source.
@@ -13,16 +14,6 @@ LICENSES = {
     "wikipedia": "CC-BY-SA-4.0",
     "wikivoyage": "CC-BY-SA-4.0",
 }
-CONTINENTS = (
-    "Africa",
-    "Antarctica",
-    "Asia",
-    "Europe",
-    "North America",
-    "Oceania",
-    "Seven seas (open ocean)",
-    "South America",
-)
 _BORDERS = (
     "The country and continent of `lat` and `lon`, from the "
     "[Natural Earth](https://www.naturalearthdata.com) v5.1.2 borders. A place outside every border takes "
