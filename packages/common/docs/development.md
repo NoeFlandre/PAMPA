@@ -72,6 +72,26 @@ uv run python -m pampa_common.limits tests/limits/steps.py --size 3000000 --step
 To add a step, write in `steps.py` a function that makes its data in a folder and one that runs it there and returns
 how many rows it gave. The package's `tests/test_limits.py` then runs it on tiny data too.
 
+## Saying where a long step is
+
+A step that can take more than a minute says where it is, so that nobody takes a slow step for a stuck one. In
+`pampa_common.log`:
+
+- `stage("search index")`, around a block or above a function, says when the work starts and how long it took.
+- `counted(files, "files read")`, around what a loop goes through, says how many items there are, then once a minute
+  how many are done and for how long. Give it `total=` for a stream such as `pool.map(...)`.
+- `Count` does the same for items that finish in a callback or in several threads.
+
+```text
+2026-12-27T10:02:11Z vector files averaged per place: started, 131 to do
+2026-12-27T10:03:12Z vector files averaged per place: 24 of 131 in 1 min
+2026-12-27T10:07:40Z vector files averaged per place: 131 done in 5 min
+```
+
+Downloads of many files and commits to the Hub do it by themselves. The tests of the commands (`tests/commands/`) fail
+when a command says nothing of the kind, unless `QUICK` names it there. The lines go to standard output: a command
+whose output a script reads must stay in `QUICK`.
+
 ## Releasing
 
 As for every package: [Releases](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) in

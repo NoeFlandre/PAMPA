@@ -36,7 +36,20 @@ def published(hugging_face, monkeypatch):
         yield hugging_face
 
 
+# The commands that need not say where they are (`runner`).
+QUICK = {
+    "benchmark-fetch",
+    "benchmark-put",
+    "embed-pending",
+    "explorer-publish",
+    "label-remove",
+    "label-report",
+    "repair-open",
+    "translate-pending",
+}
+
+
 @pytest.fixture
 def run():
     """Run one command of `pampa-corpus` in this process, and return what it printed."""
-    return runner(app)
+    return runner(app, QUICK)

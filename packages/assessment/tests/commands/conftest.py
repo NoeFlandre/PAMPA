@@ -25,7 +25,17 @@ CARD = "# PAMPA Assessment\n\n" + "\n".join(
 )
 
 
-run_command = runner(app)
+# The commands that need not say where they are (`runner`).
+QUICK = {
+    "fetch",
+    "folder-cards",
+    "photo-root",
+    "publish-comparison",
+    "publish-corpus-labels",
+    "retag",
+    "root-files",
+}
+run_command = runner(app, QUICK)
 
 
 @pytest.fixture

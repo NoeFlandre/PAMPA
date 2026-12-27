@@ -52,6 +52,8 @@ each other and with the root card: answers, true classes, test regions, scores a
 - **Commands** (`tests/commands/`): every command runs from start to finish on a tiny
   Corpus, with a fake Hugging Face on disk (`common/shared/rehearsal/in_process.py`) and stand-ins for the model
   libraries. The commands themselves make the 20 pools of the root card, publish them and rework them.
+  A command that can be long must
+  [say where it is](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#saying-where-a-long-step-is).
 - **Identifiers** have types of their own (`identifiers.Revision`, `identifiers.Cell`), so ty catches a
   branch name passed for a pinned commit, or a place passed for an H3 cell.
 
