@@ -21,6 +21,7 @@ from pampa_assessment.root_card import ROOT_POOLS
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
 
+pytestmark = pytest.mark.xdist_group("every_pool")  # one process for all of them: it makes `every_pool` once
 RESULTS = settings.RESULTS_DATASET
 SENTENCES = [pool for pool in ROOT_POOLS if "/sentences/" in pool]
 FEW = ("eunis/sentences/yes/lfm25", "worldcover/photos/gemma4")
