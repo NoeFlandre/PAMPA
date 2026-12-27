@@ -2,7 +2,7 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples workflows figures docs $(PACKAGES)
+.PHONY: check audit links examples workflows figures engines docs $(PACKAGES)
 
 check: workflows figures $(PACKAGES)  ## Everything CI runs, for every package
 
@@ -23,12 +23,20 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-not-yet-passed.sh
 	bash .github/scripts/test-changed-images.sh
+	bash .github/scripts/test-changed-engines.sh
 	bash .github/scripts/test-package-files.sh
 	bash .github/scripts/test-name-images.sh
 	bash .github/scripts/test-one-door.sh
 	bash .github/scripts/one-door.sh
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
 	git ls-files -z '*.sh' | xargs -0 uv run --project packages/common shellcheck
+
+# Not part of `check`: it downloads several gigabytes. CI runs the environments a
+# change touches (.github/scripts/changed-engines.sh).
+ENGINES ?= $(shell jq -r '.[].name' engines/environments.json)
+engines:  ## The captioning, embedding and labelling code on tiny models, without a GPU (ENGINES="corpus-jobs" for one)
+	cd packages/common && uv run ruff check ../../engines && uv run ruff format --check ../../engines
+	failed=0; for engine in $(ENGINES); do bash engines/check.sh $$engine || failed=1; done; exit $$failed
 
 figures:  ## The report's figure scripts: lint, format and their tests, in the Corpus environment they run in
 	cd packages/common && uv run ruff check ../../figures && uv run ruff format --check ../../figures
