@@ -169,6 +169,8 @@ ignore_decorators = ["@app.command", "@app.callback", "@mosaic.command"]  # the 
 ignore_names = [
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
+    # pytest reads it
+    "pytestmark",
     # autouse fixtures that every test uses
     "_no_pacing", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
     # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)

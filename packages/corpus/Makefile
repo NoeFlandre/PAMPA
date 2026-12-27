@@ -6,6 +6,7 @@ HAS_SPACE := 1
 TEST_PROCESSES := 4
 HERO := corpus
 HERO_OUT := src/pampa_corpus/publish/assets/hero.svg
+EXTRAS := explorer
 include ../package.mk
 
 # The translation scoring has its own locked libraries. COMET 2.2.7 keeps some of them below the fixed versions, and

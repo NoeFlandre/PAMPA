@@ -23,6 +23,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Columns | `make columns` at the root | each column or key that the code reads is described in a `tables.py`, made in the same file, or listed under `[tool.columns.others]` in the package's `pyproject.toml` |
 | Libraries loaded by link | `make audit` at the root, nightly (`.github/workflows/audit.yml`) | no known security flaw in the versions that the explorers' page names |
 | Library versions | `make workflows` at the root | the eight `uv.lock` files give each library in one version, except those of `.github/scripts/library-versions.txt` |
+| Other setups | `make oldest`, `make newest` and `make other-times`, weekly (`.github/workflows/setups.yml`) | the tests pass with both ends of the accepted libraries, at difficult moments in other time zones and languages, and on a Mac |
 | Docs | `make docs` | `mkdocs build --strict` |
 
 ## Rehearsing the Grid'5000 jobs

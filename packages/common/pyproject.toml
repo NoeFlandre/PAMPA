@@ -127,6 +127,7 @@ min_confidence = 60
 ignore_names = [
     # keys of the TypedDict classes: vulture does not see `row["config_name"]`, the type check does
     "config_name", "updated", "rate_per_hour", "people",
+    "pytestmark",  # pytest reads it
 ]
 ignore_decorators = ["@pytest.fixture"]  # pytest runs those with autouse, no test names them
 
