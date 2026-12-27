@@ -31,7 +31,7 @@ website:  ## Everyone can use the website: keyboard, screen readers and contrast
 	cd packages/corpus/space && uv run --locked --isolated --only-group dev \
 	  pytest -q -p no:cacheprovider ../../common/tools/visitors/test_website.py
 
-workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the lock files give each library in one version; no committed file is one that git ignores; the workflows: valid (actionlint), least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
+workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the steps of the datasets are in order, the lock files give each library in one version; no committed file is one that git ignores; the workflows: valid (actionlint), least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-not-yet-passed.sh
 	bash .github/scripts/test-changed-images.sh
@@ -43,6 +43,7 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/one-door.sh
 	! git ls-files --cached --ignored --exclude-standard | grep .
 	cd packages/common && uv run python -m pampa_common.inputs ../..
+	git ls-files | uv run --project packages/common python -m pampa_common.steps
 	git ls-files '*uv.lock' | uv run --project packages/common python -m pampa_common.versions .github/scripts/library-versions.txt
 	git ls-files -z '.github/workflows/*.yml' | xargs -0 uv run --project packages/common actionlint
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
