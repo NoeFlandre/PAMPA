@@ -9,13 +9,12 @@ traces back to its inputs. The tables' own columns and values are kept as they a
 
 from __future__ import annotations
 
-import io
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import polars as pl
-from pampa_common import layout
+from pampa_common import made_by, parquet
 from pampa_common.hub import CommitOperationAdd
 
 from pampa_assessment import settings
@@ -145,7 +144,7 @@ def tagged_operations(
 ) -> list[CommitOperation]:
     """Return a commit's operations with each listed table's upload ``tagged``.
 
-    Every table upload also names, in its Parquet footer, the code commit that wrote it (``code_commit``).
+    Every table upload also says, in its Parquet footer, what made it (``pampa_common.made_by``).
     ``summary_of`` gives the ``summary.json`` of a pool folder.
     """
     return [_tagged_upload(operation, summary_of) for operation in operations]
@@ -154,20 +153,38 @@ def tagged_operations(
 def _tagged_upload(
     operation: CommitOperation, summary_of: Callable[[str], Mapping[str, str]]
 ) -> CommitOperation:
-    """Return the upload of a table from a local file with ``code_commit`` in its footer, tagged when listed.
+    """Return the upload of a table from a local file with what made it in its footer, tagged when listed.
 
-    Any other operation is returned as it is.
+    Any other operation is returned as it is, and so is a table that says all of it already.
     """
-    local = operation.path_or_fileobj if isinstance(operation, CommitOperationAdd) else None
-    if not operation.path_in_repo.endswith(".parquet") or not isinstance(local, (str, Path)):
+    path, local = operation.path_in_repo, _local_table(operation)
+    if local is None:
         return operation
-    table = pl.read_parquet(local)
-    where = folder(operation.path_in_repo)
-    if where is not None:
-        table = tagged(table, operation.path_in_repo, summary_of(where))
-    buffer = io.BytesIO()
-    table.write_parquet(buffer, metadata={"code_commit": layout.code_commit()})
-    return CommitOperationAdd(operation.path_in_repo, buffer.getvalue())
+    facts, table = parquet.footer(local), pl.read_parquet(local)
+    made = _tagged_when_listed(table, path, summary_of)
+    if _same(made, table) and not made_by.problems({path: facts}):
+        return operation
+    return CommitOperationAdd(path, parquet.to_bytes(made, facts=facts))
+
+
+def _local_table(operation: CommitOperation) -> Path | None:
+    """Return the local file of the table that ``operation`` uploads, None for any other operation."""
+    local = operation.path_or_fileobj if isinstance(operation, CommitOperationAdd) else None
+    is_table = operation.path_in_repo.endswith(".parquet") and isinstance(local, (str, Path))
+    return Path(str(local)) if is_table else None
+
+
+def _tagged_when_listed(
+    table: pl.DataFrame, path: str, summary_of: Callable[[str], Mapping[str, str]]
+) -> pl.DataFrame:
+    """Return ``table``, ``tagged`` if ``path`` is in a pool folder."""
+    where = folder(path)
+    return table if where is None else tagged(table, path, summary_of(where))
+
+
+def _same(one: pl.DataFrame, other: pl.DataFrame) -> bool:
+    """Whether two tables have the same rows, columns and types."""
+    return one.schema == other.schema and one.equals(other)
 
 
 def _loadable(revision: str) -> str:

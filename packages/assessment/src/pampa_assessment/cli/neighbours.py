@@ -9,7 +9,8 @@ from typing import Annotated, Any
 import polars as pl
 import polars.selectors as cs
 import typer
-from pampa_common.files import replacing, save, save_text
+from pampa_common import parquet
+from pampa_common.files import save_text
 from pampa_common.hub import CommitOperationAdd, Hub
 from pampa_common.log import say
 
@@ -83,6 +84,7 @@ def _knn_vectors(
     ] = None,
 ) -> None:
     """Keep the corpus vectors of the sample's texts, from one pass over their folder."""
+    parquet.reads(root.glob("*.parquet"))
     sample = pl.read_parquet(root / ORDER, columns=["id", "text"])
     sentences = RunRecord.read(root).sentences
     folder, key = VECTOR_FOLDERS.get(sentences, VECTOR_FOLDERS["original"])
@@ -90,14 +92,15 @@ def _knn_vectors(
     keys = text_keys(sample)
     stored = kept_rows(names, settings.EMBEDDINGS_REVISION, key, keys["key"].unique())
     vectors = vectors_by_key(keys, stored.rename({key: "key"}))
-    save(root / "vectors.parquet", fill_by_text(sample, vectors).write_parquet)
+    parquet.save(root / "vectors.parquet", fill_by_text(sample, vectors))
 
 
 @app.command("sample-shapes", help="Keep the polygons of the sample, for its map (CPU)")
 def _sample_shapes(root: Root) -> None:
+    parquet.reads(root.glob("*.parquet"))
     wanted = pl.read_parquet(root / ORDER)["polygon_id"].unique()
     shapes = polygon_shapes(wanted, settings.SOURCE_DATASET_REVISION)
-    save(root / SHAPES_FILE, shapes.write_parquet)
+    parquet.save(root / SHAPES_FILE, shapes)
     say(f"shapes {shapes.height:,} of {wanted.len():,} polygons")
 
 
@@ -113,12 +116,12 @@ def _knn_embed(
         embed_missing,
     )
 
+    parquet.reads(root.glob("*.parquet"))
     sample = pl.read_parquet(root / ORDER, columns=["id", "text"])
     stored = root / "vectors.parquet"
     vectors = pl.read_parquet(stored) if stored.exists() else pl.DataFrame(schema={"id": pl.String})
     filled, record = embed_missing(sample, vectors, VllmEncoder(model_dir, max_tokens))
-    with replacing(stored) as temporary:
-        filled.write_parquet(temporary)
+    parquet.save(stored, filled)
     save_text(root / "embedded.json", json.dumps(record, indent=1))
     say(record)
 
@@ -130,6 +133,7 @@ def sample_area(sample: pl.DataFrame) -> frozenset[Cell]:
 
 def neighbour_sets(root: Path, legend: Legend, *, located: bool = False) -> Sets:
     """Return the split of the root's sample; ``located``: each text's vector is its place, not its words."""
+    parquet.reads(root.glob("*.parquet"))
     sample = pl.read_parquet(root / ORDER)
     return build_sets(
         sample,
@@ -143,7 +147,7 @@ def neighbour_sets(root: Path, legend: Legend, *, located: bool = False) -> Sets
 def _write(folder: Path, tables: dict[str, pl.DataFrame], summary: dict[str, Any]) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
-        save(folder / f"{name}.parquet", table.write_parquet)
+        parquet.save(folder / f"{name}.parquet", table)
     save_text(folder / "summary.json", json.dumps(summary, indent=1))
     typer.echo(f"{summary}\n{tables['metrics']}")
 
@@ -190,13 +194,13 @@ def _knn_root(root: Root, pool: Pool) -> None:
     names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
     answers, summary = (Hub().snapshot(settings.RESULTS_DATASET, names) / name for name in names)
     root.mkdir(parents=True, exist_ok=True)
-    save(
+    parquet.save(
         root / ORDER,
-        pl.scan_parquet(answers).select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet,
+        pl.scan_parquet(answers).select(cs.by_name(SAMPLE_COLUMNS, require_all=False)),
     )
     record = json.loads(summary.read_text(encoding="utf-8"))
     legend = worldcover_legend() if record["task"] == "worldcover" else eunis_legend(root)
-    save(root / "legend.parquet", legend.write_parquet)
+    parquet.save(root / "legend.parquet", legend)
     del record["summary"]  # the language model's results
     write_record(root, {**record, "folder": pool})
 

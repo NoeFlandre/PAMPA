@@ -11,12 +11,11 @@ folder, as files.
 
 from __future__ import annotations
 
-import io
 import json
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
-from pampa_common import layout
+from pampa_common import parquet
 from pampa_common.hub import CommitOperationAdd
 
 from pampa_assessment.configs import TAGS, tagged
@@ -76,7 +75,5 @@ def _rows(method: str, table: pl.DataFrame) -> pl.DataFrame:
 
 
 def results_operation(root: Path, pools: Iterable[str]) -> CommitOperationAdd:
-    """Return the upload of ``RESULTS`` from the pools under ``root``, ``code_commit`` in its footer."""
-    buffer = io.BytesIO()
-    results(root, pools).write_parquet(buffer, metadata={"code_commit": layout.code_commit()})
-    return CommitOperationAdd(RESULTS, buffer.getvalue())
+    """Return the upload of ``RESULTS`` from the pools under ``root``, with what made it in its footer."""
+    return CommitOperationAdd(RESULTS, parquet.to_bytes(results(root, pools)))

@@ -8,6 +8,7 @@ import re
 import polars as pl
 import pytest
 import world
+from pampa_common import parquet
 
 from pampa_assessment import eunis, settings
 from pampa_assessment.record import RunRecord
@@ -127,7 +128,7 @@ def test_labels_of_other_polygons_are_refused(published, run, tmp_path):
 def test_the_labels_of_both_maps_can_share_a_pull_request(published, run, tmp_path):
     head = published.sha(CORPUS)
     for path in world.SHAPES:
-        (tmp_path / path.rpartition("/")[2]).write_bytes(published.read(CORPUS, path))
+        parquet.save(tmp_path / path.rpartition("/")[2], pl.read_parquet(published.read(CORPUS, path)))
     options = ("publish-corpus-labels", "--out", tmp_path, "--revision", head, "--labels")
     assert run(*options, "eunis").splitlines()[-1].endswith("/discussions/1")
     run(*options, "worldcover", "--pr", 1)

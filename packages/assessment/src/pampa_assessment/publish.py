@@ -13,7 +13,8 @@ from importlib.resources import files
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
-from pampa_common.files import save, save_text
+from pampa_common import parquet
+from pampa_common.files import save_text
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import contracts, settings
@@ -115,7 +116,9 @@ def finalize(
     prefixes: tuple[int, ...] = PREFIXES,
 ) -> pl.DataFrame:
     """Write the answers, metrics, maps and summary to ``out``; return the metrics."""
-    rows = pl.read_parquet(result_files(results)).sort("position")
+    answers = result_files(results)
+    parquet.reads(answers)
+    rows = pl.read_parquet(answers).sort("position")
     inputs = replace(inputs, source_revision=inputs.source_revision or answers_revision(rows))
     if inputs.sources is not None:
         rows = rows.join(inputs.sources, on="id", how="left", maintain_order="left")
@@ -123,10 +126,10 @@ def finalize(
     languages = by_language(rows, inputs.legend)
     summary = summarize(rows)
     (out / LLM_DIR).mkdir(parents=True, exist_ok=True)
-    save(out / LLM_PREDICTIONS, rows.write_parquet)
-    save(out / LLM_METRICS, metrics.write_parquet)
+    parquet.save(out / LLM_PREDICTIONS, rows)
+    parquet.save(out / LLM_METRICS, metrics)
     if languages is not None:
-        save(out / LLM_LANGUAGES, languages.write_parquet)
+        parquet.save(out / LLM_LANGUAGES, languages)
     draw_maps(rows, out, Maps(inputs.unit, inputs.regions, inputs.shapes))
     record = {
         "landuse": inputs.landuse,

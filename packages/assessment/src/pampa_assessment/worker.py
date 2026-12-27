@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import partial
 from itertools import islice
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common import parquet
 
 from pampa_assessment.pipeline import build_prompts, build_rows
 
@@ -77,7 +79,7 @@ def process(job: WorkerJob, items: list[str], created_at: str) -> None:
         answers = generations[offset : offset + batch.height]
         offset += batch.height
         rows = build_rows(batch, answers, job.legend, job.config, created_at)
-        job.site.complete(job.job_id, item, rows.write_parquet)
+        job.site.complete(job.job_id, item, partial(parquet.save, table=rows))
 
 
 def work(

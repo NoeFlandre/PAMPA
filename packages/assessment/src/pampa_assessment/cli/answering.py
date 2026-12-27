@@ -9,6 +9,7 @@ from typing import Annotated
 
 import polars as pl
 import typer
+from pampa_common import parquet
 from pampa_common.dispatch.grid import Grid
 from pampa_common.dispatch.guard import ends_at_once
 from pampa_common.dispatch.launcher import DONE
@@ -46,6 +47,7 @@ def _work(
 
     started = time.monotonic()
     record = RunRecord.read(root)
+    parquet.reads(root.glob("*.parquet"))
     engine = VllmEngine(model_dir, memory_mib)
     worker = WorkerJob(
         order=pl.read_parquet(root / "order.parquet"),
