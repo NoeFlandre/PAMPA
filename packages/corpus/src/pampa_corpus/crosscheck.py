@@ -315,7 +315,7 @@ def benchmark_broken(root: Path) -> pl.DataFrame:
 def summaries_broken(root: Path) -> pl.DataFrame:
     """What ``labels/agreement.json`` and the STAC Collection say that the data does not."""
     given = agreement.read(root, *(attach.folder(name) for name in (attach.CURRENT, attach.GEMMA))).json()
-    wrong = unsaid((root / "labels/agreement.json").read_text(encoding="utf-8"), given)
+    wrong = unsaid((root / agreement.PATH).read_text(encoding="utf-8"), given)
     box = stac.bbox(_scan(root, DATA).select("lat", "lon"))
     said = json.loads((root / stac.PATH).read_text(encoding="utf-8"))["extent"]["spatial"]["bbox"][0]
     if not np.allclose(said, box, rtol=0, atol=TOLERANCE):
@@ -414,7 +414,7 @@ CHECKS = (
     ),
     Check(
         "agreement.json and the STAC Collection say what the data gives",
-        (DATA, *DECISIONS, "labels/agreement.json", stac.PATH),
+        (DATA, *DECISIONS, agreement.PATH, stac.PATH),
         summaries_broken,
     ),
     Check(

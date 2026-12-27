@@ -27,6 +27,9 @@ def test_the_card_of_a_release_is_drawn_with_the_maps_and_proposed(mapped, run, 
     files = mapped.files(REPO, "refs/pr/2")
     assert {"README.md", "CITATION.cff", "stac/collection.json", "assets/map.png"} <= files.keys()
     assert "assets/pipeline.svg" in mapped.read(REPO, "README.md", "refs/pr/2").decode()
+    # The card gives the numbers of this file, which is written again from the labels of the pull request.
+    drawn = (tmp_path / "card" / "labels" / "agreement.json").read_bytes()
+    assert mapped.read(REPO, "labels/agreement.json", "refs/pr/2") == drawn
 
     run("pca-propose", "--release", "v5.3", "--out", tmp_path / "out", "--work", tmp_path / "out-work")
     assert mapped.pull_requests(REPO)[-1] == "refs/pr/3"

@@ -14,7 +14,8 @@ import polars as pl
 DECIDED = ("yes", "no")
 # The join runs on one part of the ids at a time: 100 million ids at once do not fit in 16 GB.
 PARTS = 16
-# The keys of ``labels/agreement.json``, in its order.
+PATH = "labels/agreement.json"
+# The keys of that file, in its order.
 JSON_KEYS = ("rows", "both_decided", "agree", "disagree", "lfm_failed", "gemma_failed")
 
 
