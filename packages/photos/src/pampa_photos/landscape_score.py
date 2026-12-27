@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyarrow as pa
+from pampa_common.failures import CannotRunError
 from pampa_common.files import replacing
 from pampa_common.layout import shard_file
 from pampa_common.log import say
@@ -272,7 +273,9 @@ def load_calibration(path: Path = CALIBRATION_PATH) -> Calibration:
     """The calibration in the file. It must have been fitted on the prompts of this module."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if data["prompts"] != list(PROMPTS):
-        raise ValueError("the calibration was fitted on other prompts; calibrate again")
+        raise CannotRunError(
+            "The calibration was fitted on other prompts.", "Run landscape-score again with --calibrate."
+        )
     return Calibration(mean=np.array(data["mean"]), std=np.array(data["std"]))
 
 

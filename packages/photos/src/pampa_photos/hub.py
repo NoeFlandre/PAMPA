@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 from pampa_common import retry
 from pampa_common.files import replacing
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, EntryNotFoundError, Hub, Revision
+from pampa_common.log import unattended
 
 from pampa_photos import contracts
 from pampa_photos.config import pull_request
@@ -31,6 +32,7 @@ MAIN = Revision("main")
 COMMIT_BYTES = 1_000_000_000
 READ_WORKERS = 8
 READ_ATTEMPTS = 12
+READ_ATTEMPTS_ATTENDED = 3  # at a terminal: a person is told after a minute and a half of waits
 READ_FIRST_WAIT_S = 30
 READ_BATCH = 8
 
@@ -262,7 +264,8 @@ def each[T](paths: list[str], one: Callable[[str], T], workers: int = READ_WORKE
     """
 
     def read(path: str) -> T:
-        return retry.retry(lambda: one(path), attempts=READ_ATTEMPTS, first_s=READ_FIRST_WAIT_S)
+        attempts = READ_ATTEMPTS if unattended() else READ_ATTEMPTS_ATTENDED
+        return retry.retry(lambda: one(path), attempts=attempts, first_s=READ_FIRST_WAIT_S)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(read, paths))
