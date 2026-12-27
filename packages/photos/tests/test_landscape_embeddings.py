@@ -98,7 +98,7 @@ def test_embedding_table_has_the_pack_schema_and_the_shard_of_each_photo():
 
 
 def test_run_replaces_every_file_of_the_folder_with_packs_of_the_stored_photos(
-    tmp_path, hub_root, monkeypatch
+    tmp_path, hub_root, monkeypatch, steps
 ):
     monkeypatch.setattr(le, "PACK_ROWS", 2)
     old = tmp_path / "old.parquet"
@@ -119,3 +119,4 @@ def test_run_replaces_every_file_of_the_folder_with_packs_of_the_stored_photos(
     first = pq.read_table(hub_root / "embeddings/inaturalist/shards-00000-00000.parquet")
     assert first.schema == le.PACK_SCHEMA
     assert first["photo_id"].to_pylist() == ["1", "2"]
+    assert "packs written: started" in steps()

@@ -227,7 +227,7 @@ def test_shard_of_maps_each_photo_to_its_shard_and_leaves_missing_ones_empty(hub
     assert located.get_column("shard").to_list() == ["flickr/shard-00007.parquet", None, None]
 
 
-def test_tiles_of_reads_the_images_of_the_photos_it_is_given(hub_root, write_table, tmp_path):
+def test_tiles_of_reads_the_images_of_the_photos_it_is_given(hub_root, write_table, tmp_path, steps):
     shard = write_table(
         tmp_path / "shard.parquet",
         data_shard([("flickr", "1", _jpeg((1, 2, 3))), ("flickr", "2", _jpeg((4, 5, 6)))]),
@@ -239,6 +239,7 @@ def test_tiles_of_reads_the_images_of_the_photos_it_is_given(hub_root, write_tab
     tiles = mosaic.tiles_of(hub, located)
     assert list(tiles) == [("flickr", "2")]
     assert tiles[("flickr", "2")].size == (mosaic.TILE, mosaic.TILE)
+    assert "batches of shards read for their images: started, 1 to do" in steps()
 
 
 def test_tiles_of_reads_every_shard_a_few_at_a_time(hub_root, write_table, monkeypatch):
@@ -287,11 +288,12 @@ def test_read_scores_concatenates_the_score_shards_of_a_source(hub_root, write_t
     assert sorted(scores.get_column("photo_id").to_list()) == ["1", "2"]
 
 
-def test_read_scores_of_a_source_without_scores_is_empty(hub_root):
+def test_read_scores_of_a_source_without_scores_is_empty(hub_root, steps):
     hub = FakeHub(hub_root)
     assert mosaic.read_scores(hub, hub, "kartaview").height == 0
     assert mosaic.read_scores(hub, hub, "kartaview").columns == ["platform", "photo_id", "score_landscape"]
     assert mosaic.shown_photos(hub, hub, "kartaview").columns == ["platform", "photo_id"]
+    assert "score files read: started, 0 to do" in steps()
 
 
 def test_sampled_rows_show_images_of_the_sampled_photos(hub_root, write_table, tmp_path, monkeypatch):
@@ -445,7 +447,7 @@ def test_preview_writes_one_file_per_source(hub_root, write_table, tmp_path, mon
     assert paths[0].is_file()
 
 
-def test_shown_photos_are_the_index_rows_of_the_source_with_an_image(hub_root, write_table, tmp_path):
+def test_shown_photos_are_the_index_rows_of_the_source_with_an_image(hub_root, write_table, tmp_path, steps):
     part = write_table(
         tmp_path / "p.parquet",
         {
@@ -458,6 +460,7 @@ def test_shown_photos_are_the_index_rows_of_the_source_with_an_image(hub_root, w
     hub = FakeHub(hub_root, {"index/part-00000.parquet": part})
     # a photo whose license does not allow sharing it is never drawn on the card
     assert mosaic.shown_photos(hub, hub, "inaturalist")["photo_id"].to_list() == ["1"]
+    assert "batches of index parts read: started, 1 to do" in steps()
 
 
 def test_with_images_keeps_only_the_scored_photos_that_can_be_shown():

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import TYPE_CHECKING, Any
 
 import polars as pl
@@ -18,6 +19,7 @@ from pampa_photos.fetch import links
 from pampa_photos.publish import explorer
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -32,6 +34,17 @@ def write_table():
         return path
 
     return _write
+
+
+@pytest.fixture
+def steps(capsys: pytest.CaptureFixture[str]) -> Callable[[], set[str]]:
+    """What the code said it starts (``pampa_common.log``), each with how many items it has to do."""
+
+    def _steps() -> set[str]:
+        said = "".join(capsys.readouterr())
+        return set(re.findall(r"^\S+Z (.+: started.*)$", said, re.MULTILINE))
+
+    return _steps
 
 
 @pytest.fixture

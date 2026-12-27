@@ -235,11 +235,12 @@ def repo(hub_root: Path, write_table, monkeypatch):
     return fake
 
 
-def test_build_plan_reads_the_index_and_the_scores_at_the_revision(repo):
+def test_build_plan_reads_the_index_and_the_scores_at_the_revision(repo, steps):
     files = repo.list_repo_files(REPO, repo_type="dataset")
     plan = explorer.build_plan(repo, files, REV)
     assert sorted(plan.select("photo_id", "score_landscape").rows()) == [("1", 0.5), ("2", 0.25)]
     assert set(repo.revisions) == {REV}
+    assert {"index parts read: started, 1 to do", "score files read: started, 1 to do"} <= steps()
 
 
 def _write_steps(work: Path, plan: pl.DataFrame) -> None:
@@ -432,13 +433,14 @@ def test_the_publish_step_for_the_code_alone_asks_for_no_new_commit(tmp_path, mo
     assert "SAMPLE_REVISION" not in capsys.readouterr().out
 
 
-def test_a_part_already_written_is_not_read_again(repo, tmp_path, monkeypatch):
+def test_a_part_already_written_is_not_read_again(repo, tmp_path, monkeypatch, steps):
     plan = explorer.build_plan(repo, repo.list_repo_files(REPO, repo_type="dataset"), REV)
     first = explorer.run_thumbs(plan, (0, 1), REV, tmp_path)
     assert first is not None
     monkeypatch.setattr(explorer.hub, "fetch_bytes", lambda *_, **__: pytest.fail("read again"))
     assert explorer.run_thumbs(plan, (0, 1), REV, tmp_path) == first
     assert pl.read_parquet(first)["photo_id"].to_list() == ["1"]
+    assert "batches of shards made thumbnails, part 0: started, 1 to do" in steps()
 
 
 def test_every_part_takes_its_share_of_the_files():
@@ -446,7 +448,7 @@ def test_every_part_takes_its_share_of_the_files():
     assert explorer._every(["a", "b"], (0, 3)) == ["a"]
 
 
-def test_the_parts_of_the_captions_hold_the_whole_between_them(repo, hub_root, tmp_path, write_table):
+def test_the_parts_of_the_captions_hold_the_whole_between_them(repo, hub_root, tmp_path, write_table, steps):
     for model in explorer.MODELS:
         write_table(
             hub_root / "captions" / model / "flickr" / "shard-00001.parquet",
@@ -461,6 +463,7 @@ def test_the_parts_of_the_captions_hold_the_whole_between_them(repo, hub_root, t
     # One file per part that has files to read: the embeddings have one, the captions two.
     assert len(list(tmp_path.rglob("captions/*/*.parquet"))) == 4
     assert len(list(tmp_path.rglob("caption_embeddings/*/*.parquet"))) == 2
+    assert "files of captions/gemma4 read: started, 1 to do" in steps()
 
 
 def test_matching_rows_let_go_of_the_texts_of_the_others():
@@ -471,7 +474,9 @@ def test_matching_rows_let_go_of_the_texts_of_the_others():
 
 
 @pytest.mark.parametrize("at_once", [1, 2, 100])
-def test_assemble_keeps_the_order_of_the_plan_whatever_it_holds_at_once(tmp_path, monkeypatch, at_once):
+def test_assemble_keeps_the_order_of_the_plan_whatever_it_holds_at_once(
+    tmp_path, monkeypatch, at_once, steps
+):
     monkeypatch.setattr(explorer, "THUMB_ROWS", at_once)
     ids = [str(i) for i in range(5)]
     plan = explorer.plan(index_rows(photo_id=ids, lat=[float(10 * i) for i in range(5)]))
@@ -494,6 +499,7 @@ def test_assemble_keeps_the_order_of_the_plan_whatever_it_holds_at_once(tmp_path
     assert photos["photo_id"].to_list() == order
     assert photos["caption_lfm3_vl"].to_list() == [f"lfm3_vl {i} {first[i]}" for i in order]
     assert np.load(space / "vectors-gemma4.npy").tolist() == [[float(i), first[i]] for i in order]
+    assert "models with their captions and vectors: started, 2 to do" in steps()
 
 
 def test_a_table_written_in_pieces_appears_only_when_it_is_whole(tmp_path):
@@ -873,12 +879,13 @@ def test_a_photo_scored_twice_stays_one_row_of_the_plan(repo, hub_root, write_ta
     assert sorted(plan["photo_id"].to_list()) == ["1", "2"]
 
 
-def test_cell_means_list_the_platforms_of_a_cell_in_order(tmp_path):
+def test_cell_means_list_the_platforms_of_a_cell_in_order(tmp_path, steps):
     platforms = ["wikimedia", "flickr", "mapillary", "inaturalist", "geograph"]
     keys = {"platform": platforms, "photo_id": ["1"] * 5}
     cells = pl.DataFrame({**keys, "cell": ["c1"] * 5})
     means = cell_means(tmp_path, cells, pl.DataFrame(keys).with_columns(vector=pl.Series([[1.0, 0.0]] * 5)))
     assert means["platform"].to_list() == sorted(platforms)
+    assert "caption vector files averaged: started, 1 to do" in steps()
 
 
 def test_a_photo_listed_twice_with_other_values_counts_once():

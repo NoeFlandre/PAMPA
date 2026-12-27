@@ -78,7 +78,7 @@ def _index(write_table, tmp_path, rows):
     return write_table(tmp_path / "part.parquet", columns)
 
 
-def test_located_rows_are_the_stored_photos_with_coordinates(write_table, tmp_path, hub_root):
+def test_located_rows_are_the_stored_photos_with_coordinates(write_table, tmp_path, hub_root, steps):
     part = _index(
         write_table,
         tmp_path,
@@ -92,6 +92,7 @@ def test_located_rows_are_the_stored_photos_with_coordinates(write_table, tmp_pa
     hub = FakeHub(hub_root, {"index/part-00000.parquet": part})
     rows = cap.located_rows(hub, hub, ["platform", "photo_id"])
     assert rows == [{"platform": "flickr", "photo_id": "1"}, {"platform": "wikimedia", "photo_id": "4"}]
+    assert "index parts read: started, 1 to do" in steps()
 
 
 def test_dropped_photos_name_the_shard_of_each_photo_above_the_cap(write_table, tmp_path, hub_root):
