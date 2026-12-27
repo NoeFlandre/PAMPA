@@ -162,6 +162,14 @@ def test_a_urllib_error_sets_the_wait_too():
     assert slept == [17.0, 2.0]
 
 
+@pytest.mark.parametrize("asked", ["0", "Mon, 01 Jan 2024 00:00:00 GMT"])
+def test_a_busy_server_that_asks_for_no_wait_is_given_one(asked):
+    """New tries at once would all find it busy, and the call would give up in a fraction of a second."""
+    slept: list[float] = []
+    assert retry.retry(Failing(*[HttpError(503, asked)] * 3), sleep=slept.append) == "ok"
+    assert slept == [1.0, 2.0, 4.0]
+
+
 def test_the_wait_never_passes_the_cap():
     slept: list[float] = []
     retry.retry(Failing(*[HttpError(503)] * 5), sleep=slept.append, first_s=100.0)
@@ -226,7 +234,7 @@ def test_pacer_spaces_the_calls_of_one_process():
         ("soon", 2.0),
         ("", 2.0),
         ("nan", 2.0),
-        ("-5", 0.0),
+        ("-5", 2.0),
         ("inf", retry.MAX_WAIT_S),
         ("Thu, 01 Jan 1970 00:01:30 GMT", 90.0),
         ("Thu, 01 Jan 1970 00:01:30 -0000", 90.0),
