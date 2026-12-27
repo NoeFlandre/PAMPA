@@ -202,12 +202,11 @@ def test_a_page_that_cannot_be_read_says_why(waits, monkeypatch, answer, why):
     assert reason({"https://a.org/": answer}) == ("fetch_error", why)
 
 
-def test_several_pages_keep_their_order(waits):
-    sites = Sites({f"https://h{i}.org/": PAGE for i in range(0, 40, 2)})
-    urls = [f"https://h{i}.org" for i in range(40)]
-    pages = Web(ask=sites, hosts=lambda _: ["93.184.216.34"]).pages(urls)
-    assert [page.url for page in pages] == urls
-    assert [page.text_status for page in pages] == ["success", "fetch_error"] * 20
+def test_all_of_wikimedia_is_asked_one_request_at_a_time(waits):
+    articles = ["https://ca.wikipedia.org/wiki/A", "https://fr.wikivoyage.org/wiki/A"]
+    pages, _ = visit(dict.fromkeys(articles, PAGE), *articles)
+    assert [page.text_status for page in pages] == ["success", "success"]
+    assert waits == [0, 1, 1, 1]
 
 
 # --- one request, to a real server on this computer

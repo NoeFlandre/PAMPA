@@ -609,7 +609,7 @@ def grow_corpus(
     ] = None,
     work: Work = Path("/tmp/pampa-grow"),
 ) -> None:
-    """Read the web pages of a region that a release does not have, and add their sentences. No upload."""
+    """Read the web pages and articles of a region that a release does not have, and add them. No upload."""
     from pampa_corpus.grow import run
 
     for path in run.grow(revision, region, pbf, work):

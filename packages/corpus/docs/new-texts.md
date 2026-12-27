@@ -1,7 +1,7 @@
 # New texts
 
-How the text of a new web page or article becomes rows of `data/`, and how that is checked. For now, one command adds the
-web pages of a region ([#712](https://github.com/NoeFlandre/PAMPA/issues/712) says what comes next).
+How the text of a new web page or article becomes rows of `data/`, and how that is checked. One command adds those of
+a region ([#712](https://github.com/NoeFlandre/PAMPA/issues/712) says what comes next).
 
 ```bash
 uv run --extra grow pampa-corpus grow --region andorra --pbf andorra-latest.osm.pbf
@@ -29,7 +29,27 @@ polygon of the release keeps its published place.
 `grow/page.py` takes the main text with Trafilatura. Of the 64 pages of Andorra that v5.4 could read, 58 could be read
 again on 27 December 2026, and 39 of them had at least 90% of the same text. Sites change, so this is not a test.
 
-The pages are kept in `pages.parquet` of the `--work` folder. A second run asks only the addresses it lacks.
+What was read is kept in the `--work` folder (`pages.parquet`, `entities.parquet`, `articles.parquet`). A second run asks
+only the addresses it lacks. Remove a file to ask its addresses again.
+
+## Finding and reading the articles
+
+`grow/wiki.py` takes the `wikidata` tag of the polygons. Each entity that no document of the release has is looked up on
+Wikidata, which links to its articles on Wikipedia and Wikivoyage, one per language. A polygon without that tag is read
+by its `wikipedia` tag. Only the 85 languages below are read.
+
+The `robots.txt` of these sites refuses their API and allows their pages, so `grow/article.py` reads the pages. All of
+Wikimedia is asked once per second, as one site. It cuts a page into the sections of `texts/wikipedia/sections`: the
+text under each heading, without tables and notes.
+
+On 27 December 2026, 24 articles of Andorra read again at their published revision gave the same headings as v5.4. The
+text of 15 of them differed by a few characters, where Wikipedia now writes its templates in another way.
+
+Not covered, for now:
+
+- **New polygons of a known text.** The rows of a published document keep their `polygon_ids`.
+- **Polygons of other regions.** A new document has only the polygons of the extract that was read.
+- **New `description` tags.** Their language came from another model.
 
 ## From a text to its sentences
 

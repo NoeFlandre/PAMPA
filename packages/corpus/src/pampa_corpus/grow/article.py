@@ -8,9 +8,10 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Iterator
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
-from lxml import html
+if TYPE_CHECKING:
+    from lxml import html
 
 _CONTENT = "//*[@id='mw-content-text']/*[contains(concat(' ', @class, ' '), ' mw-parser-output ')]"
 _HEADINGS = {f"h{level}": level for level in range(2, 7)}
@@ -43,7 +44,7 @@ def _clean(pieces: list[str]) -> str:
     return " ".join(_TEMPLATE.sub("", text).split())
 
 
-def _pieces(element: html.HtmlElement, level: int = 0) -> Iterator[tuple[int, str]]:
+def _pieces(element: "html.HtmlElement", level: int = 0) -> Iterator[tuple[int, str]]:
     """The texts inside ``element``, in order, each with the level of the heading that holds it (0: none).
 
     A heading starts with its level below zero.
@@ -63,7 +64,7 @@ def _text(text: str | None) -> str:
     return text or ""
 
 
-def _under_headings(content: html.HtmlElement) -> Iterator[tuple[int, str, str]]:
+def _under_headings(content: "html.HtmlElement") -> Iterator[tuple[int, str, str]]:
     """The level, the heading and the text of the lead and of each section."""
     level, texts = 0, defaultdict[bool, list[str]](list)
     for at, text in _pieces(content):
@@ -74,7 +75,7 @@ def _under_headings(content: html.HtmlElement) -> Iterator[tuple[int, str, str]]
     yield level, _clean(texts[True]), _clean(texts[False])
 
 
-def sections(content: html.HtmlElement) -> list[Section]:
+def sections(content: "html.HtmlElement") -> list[Section]:
     """The sections of the ``content`` of an article that have a text, but for lists of sources and links."""
     return [
         Section(index, heading, level, text)
@@ -85,6 +86,8 @@ def sections(content: html.HtmlElement) -> list[Section]:
 
 def article(content: bytes) -> Article | None:
     """The article on a page of Wikipedia or Wikivoyage, or none when the page has no article."""
+    from lxml import html  # the `grow` extra
+
     page = content.decode("utf-8", "replace")
     numbers = {name: int(value) for name, value in _NUMBERS.findall(page)}
     body = html.document_fromstring(page).xpath(_CONTENT)

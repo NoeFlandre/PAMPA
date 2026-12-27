@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from functools import partial
 
 import polars as pl
@@ -12,7 +13,7 @@ from rehearsal.in_process import gpu_libraries
 from pampa_corpus import geofabrik
 from pampa_corpus.build.assemble import hashed
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import split, web
+from pampa_corpus.grow import split, web, wiki
 from pampa_corpus.translate import models
 
 RELEASE = "v9.0"
@@ -119,9 +120,12 @@ def test_a_sentence_that_its_text_does_not_give_fails_unless_enough_do(stored, c
 
 # --- grow ---------------------------------------------------------------------------------------------------
 
-HTML = {"content-type": "text/html"}
 NEW = """<html><body><article><p>Une nouvelle forêt de grands chênes pousse ici. Elle a cent ans et beaucoup
 de champignons.</p></article></body></html>"""
+LAKE = "https://fr.wikipedia.org/wiki/Lac"
+ARTICLE = """<html><script>RLCONF={"wgArticleId":77,"wgRevisionId":1077}</script><body>
+<div id="mw-content-text"><div class="mw-parser-output"><p>Un lac profond. Il est froid.</p></div></div>
+</body></html>"""
 SHAPES, DATA = "polygons/shapes", "data/website/fra_Latn"
 
 
@@ -155,8 +159,16 @@ def growing(stored, monkeypatch):
 
     def ask(url: str) -> web.Answer:
         asked.append(url)
-        answers = {release.page(2): NEW, release.page(3): NEW.replace("Une", "Encore une")}
-        return web.Answer(200, HTML, answers[url].encode()) if url in answers else web.Answer(404, {})
+        answers = {
+            release.page(2): NEW,
+            release.page(3): NEW.replace("Une", "Encore une"),
+            f"{wiki.ENTITY}Q9.json": json.dumps(
+                {"entities": {"Q9": {"sitelinks": {"frwiki": {"url": LAKE}}}}}
+            ),
+            LAKE: ARTICLE,
+        }
+        headers = {"content-type": "application/json" if url.endswith(".json") else "text/html"}
+        return web.Answer(200, headers, answers[url].encode()) if url in answers else web.Answer(404, {})
 
     monkeypatch.setattr(web, "Web", partial(web.Web, gap_s=0, ask=ask, hosts=lambda _: ["93.184.216.34"]))
     return asked
@@ -167,7 +179,7 @@ def test_the_new_pages_of_a_region_join_the_file_of_their_region(stored, growing
     options = ("--region", "testland", "--revision", "v9.1", "--work", tmp_path)
     printed = str(run("grow", *options))
     path = release.shard(DATA, 1, 3)
-    assert "2 web pages: success" in printed
+    assert "pages: 2 success" in printed
     assert printed.splitlines()[-1] == str(tmp_path / "out" / path)
     assert [file for file in (tmp_path / "out").rglob("*") if file.is_file()] == [tmp_path / "out" / path]
 
@@ -188,7 +200,7 @@ def test_the_new_pages_of_a_region_join_the_file_of_their_region(stored, growing
     del growing[:]
     pbf = tmp_path / "newer.osm.pbf"
     pbf.write_bytes(release.extract_files({"x": [0, 2]})["x.osm.pbf"])
-    assert "1 web pages: success" in str(run("grow", *options, "--pbf", pbf))
+    assert "pages: 1 success" in str(run("grow", *options, "--pbf", pbf))
     assert growing == []
 
 
@@ -205,3 +217,18 @@ def test_a_language_without_a_file_gets_one(stored, growing, run, tmp_path):
     commit = stored.publish(REPO, {name: data for name, data in files.items() if not name.startswith(DATA)})
     printed = str(run("grow", "--region", "testland", "--revision", commit, "--work", tmp_path))
     assert printed.splitlines()[-1] == str(tmp_path / "out" / release.shard(DATA))
+
+
+def test_the_new_articles_of_a_region_join_the_file_of_their_region(stored, growing, run, tmp_path):
+    pbf = tmp_path / "newer.osm.pbf"
+    website = json.dumps(release.page(3)).encode()
+    exported = release.extract_files({"x": [3]})["x.osm.pbf"]
+    pbf.write_bytes(exported.replace(b'"website": ' + website, b'"wikidata": "Q9"'))
+    printed = str(run("grow", "--region", "testland", "--revision", "v9.1", "--work", tmp_path, "--pbf", pbf))
+    assert "articles: 1 success" in printed
+    path = tmp_path / "out" / release.shard("data/wikipedia/fra_Latn")
+    assert printed.splitlines()[-1] == str(path)
+    new = pl.read_parquet(path).filter(url=release.ARTICLE.format(1077))
+    assert [text.strip() for text in new["text"]] == ["Un lac profond.", "Il est froid."]
+    assert new["polygon_ids"].to_list() == [["way/4"], ["way/4"]]
+    assert set(new["license"]) == {"CC-BY-SA-4.0"}

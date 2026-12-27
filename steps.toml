@@ -28,7 +28,7 @@ finally = ["pampa-corpus crosscheck --folder <empty folder> --revision <revision
 [[corpus.steps]]
 name = "the fetched texts"
 makes = ["texts/**"]
-note = "pampa-corpus grow reads new web pages, on the computer only. No command fetches the published ones again."
+note = "pampa-corpus grow reads new web pages and articles, on the computer only. No command fetches the published ones again."
 
 [[corpus.steps]]
 name = "the relevance benchmark"
