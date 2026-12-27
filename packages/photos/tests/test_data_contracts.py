@@ -72,6 +72,15 @@ def test_a_table_with_few_columns_still_has_its_rules(tmp_path, columns, problem
     assert contracts.problems(_table(tmp_path / "t.parquet", columns)) == [problem]
 
 
+def test_a_photo_has_one_row_for_each_of_its_polygons(tmp_path):
+    links = {"platform": ["flickr"] * 2, "photo_id": ["1", "1"], "polygon_id": ["way/1", "way/2"]}
+    assert contracts.problems(_table(tmp_path / "links.parquet", links)) == []
+    twice = _table(tmp_path / "twice.parquet", links | {"polygon_id": ["way/1", "way/1"]})
+    assert contracts.problems(twice) == ["platform, photo_id, polygon_id: 1 repeated"]
+    unnamed = _table(tmp_path / "unnamed.parquet", links | {"polygon_id": ["way/1", None]})
+    assert contracts.problems(unnamed) == ["polygon_id: 1 null"]
+
+
 def test_columns_without_a_rule_are_free(tmp_path):
     assert contracts.problems(_table(tmp_path / "t.parquet", {"caption": [None]})) == []
 

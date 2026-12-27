@@ -26,6 +26,7 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 * `private`: Move the images whose license does not...
 * `shape`: The 360° check of the stored images:...
 * `location`: Location artifacts of the stored photos...
+* `polygons`: The Corpus polygons that each stored photo...
 * `embed`: SigLIP2 embeddings of the stored photos...
 * `landscape-embeddings`: Copy the embeddings of the landscape subset.
 * `landscape-score`: Landscape score of the embedded photos:...
@@ -208,6 +209,22 @@ Location artifacts of the stored photos (index and captions): writes them to the
 
 ```console
 $ pampa-photos location [OPTIONS]
+```
+
+**Options**:
+
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
+* `--help`: Show this message and exit.
+
+## `pampa-photos polygons`
+
+The Corpus polygons that each stored photo was taken in: writes the polygons table.
+
+**Usage**:
+
+```console
+$ pampa-photos polygons [OPTIONS]
 ```
 
 **Options**:

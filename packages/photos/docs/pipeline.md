@@ -14,6 +14,7 @@ index                 status of every photo of the source table                 
 shape                 360° check of the stored images (is_360)                    -> flags/<source>/shards-AAAAA-BBBBB.parquet
 location              location artifacts from the index and captions (bad, coarse, -> the same flags table
                       stacked, at sea, aircraft view, not a photo, bad timestamp)
+polygons              the Corpus polygons that each stored photo was taken in    -> polygons/<source>/train-00000-of-00001.parquet
 
 # Image embeddings and landscape score
 embed                 SigLIP2 embedding of each stored photo                      -> embeddings/<source>/shard-NNNNN.parquet
@@ -79,6 +80,7 @@ Every step that needs no GPU runs on a computer with 16 GB of memory. The highes
 | `explorer assemble`, `explorer plan`, `explorer thumbs` with 8 processes | 7.6 GB |
 | `cap`, `explorer means` | 6.8 GB |
 | `explorer counts`, `location` | 5.9 GB |
+| `polygons` | 5.2 GB |
 | `manifest`, `caption-similarity`, `landscape-mosaic` | 4.4 GB |
 | the others | 3.4 GB or less |
 
