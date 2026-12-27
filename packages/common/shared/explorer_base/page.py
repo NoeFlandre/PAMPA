@@ -62,6 +62,7 @@ THEME = gr.themes.Base(
     border_color_primary_dark="#232a36",
     body_text_color_dark="#e6e8ee",
     body_text_color_subdued_dark="#8b93a4",
+    input_placeholder_color_dark="#b9bfcc",
     button_primary_background_fill_dark="#9ccf6a",
     button_primary_text_color_dark="#0b0e14",
 )
