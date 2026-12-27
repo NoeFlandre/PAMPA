@@ -11,6 +11,8 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Job scripts | `make rehearse` | `dispatch_job.sh` runs on a fake Grid'5000, and a killed job loses nothing (below) |
 | Function risk | `make crap` | every function CRAP < 6 |
 | Mutation | `make mutate`, nightly | score at or above `MUTATION_FLOOR` (Makefile), which only goes up |
+| The mutation check itself | `make mutation-gate` at the root | on a tiny package, `make mutate` finds the known score |
+| Rules from past bugs | `make rules` at the root | no code that a rule of `.github/rules/` refuses, and the rules of Ruff and ty that past bugs asked for are on in every package |
 | Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
 | Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
 | Library versions | `make workflows` at the root | the eight `uv.lock` files give each library in one version, except those of `.github/scripts/library-versions.txt` |

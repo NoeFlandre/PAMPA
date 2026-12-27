@@ -2,9 +2,9 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples inputs workflows rules doc-names figures engines docs $(PACKAGES)
+.PHONY: check audit links examples inputs workflows mutation-gate rules doc-names figures engines docs $(PACKAGES)
 
-check: workflows rules doc-names figures $(PACKAGES)  ## Everything CI runs, for every package
+check: workflows mutation-gate rules doc-names figures $(PACKAGES)  ## Everything CI runs, for every package
 
 $(PACKAGES):
 	$(MAKE) -C packages/$@ check
@@ -19,7 +19,7 @@ links:  ## Open every link of the website, the READMEs and the dataset cards (ne
 examples:  ## Run the code examples of the same pages, reading only first rows (needs the network)
 	cd packages/common && uv run python -m pampa_common.examples ../..
 
-workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the lock files give each library in one version; the workflows: valid (actionlint), least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
+workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the lock files give each library in one version; no committed file is one that git ignores; the workflows: valid (actionlint), least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-not-yet-passed.sh
 	bash .github/scripts/test-changed-images.sh
@@ -28,11 +28,15 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/test-name-images.sh
 	bash .github/scripts/test-one-door.sh
 	bash .github/scripts/one-door.sh
+	! git ls-files --cached --ignored --exclude-standard | grep .
 	cd packages/common && uv run python -m pampa_common.inputs ../..
 	git ls-files '*uv.lock' | uv run --project packages/common python -m pampa_common.versions .github/scripts/library-versions.txt
 	git ls-files -z '.github/workflows/*.yml' | xargs -0 uv run --project packages/common actionlint
 	cd packages/common && uv run zizmor --offline --quiet ../../.github/workflows
 	git ls-files -z '*.sh' | xargs -0 uv run --project packages/common shellcheck
+
+mutation-gate:  ## The nightly mutation check counts what it should, on a tiny package (half a minute)
+	bash .github/scripts/test-mutation-gate.sh
 
 rules:  ## The project's own lint rules, from past bugs, and the Ruff and ty rules it counts on (.github/rules/README.md)
 	bash .github/scripts/rules.sh
