@@ -39,6 +39,7 @@ STALE_WAIT_S = 540  # a job still waiting after this was not started at once: ca
 MAX_NO_PROGRESS = 3  # jobs of an item ending without progress before the item is given up
 MAX_FAILURES_PER_CLUSTER = 2  # refused submissions before a cluster is left alone
 POLL_S = 300
+PENDING_TIMEOUT_S = 1800  # listing the work takes minutes at most
 
 
 @dataclass
@@ -74,7 +75,9 @@ class State:
 
 def pending(command: str) -> list[WorkItem]:
     """Run the project's ``pending`` command and parse its work items."""
-    out = subprocess.run(command, shell=True, capture_output=True, text=True, check=True).stdout  # noqa: S602 (the project's own command)
+    out = subprocess.run(  # noqa: S602 (the project's own command)
+        command, shell=True, capture_output=True, text=True, check=True, timeout=PENDING_TIMEOUT_S
+    ).stdout
     return work_items(out)
 
 

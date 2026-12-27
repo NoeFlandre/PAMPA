@@ -33,7 +33,7 @@ def load(target: str) -> None:
             "-o",
             "/dev/null",
         ]
-        subprocess.run(command, input=f"#include <{target}>\n", text=True, check=True)  # noqa: S603  our own target
+        subprocess.run(command, input=f"#include <{target}>\n", text=True, check=True, timeout=60)  # noqa: S603  our own target
         return
     module, _, name = target.partition(":")
     loaded = importlib.import_module(module)

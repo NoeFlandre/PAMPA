@@ -89,6 +89,7 @@ def _oarstat() -> str:
         capture_output=True,
         text=True,
         check=False,
+        timeout=300,
     )
     return result.stdout
 
