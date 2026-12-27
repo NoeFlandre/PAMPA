@@ -151,9 +151,9 @@ def test_knn_vectors_keeps_the_stored_vectors_of_the_sample(
         )
 
     monkeypatch.setattr(
-        neighbours, "source_files", lambda prefix, _revision: [n for n in stored if n.startswith(prefix)]
+        hub_io, "source_files", lambda prefix, _revision: [n for n in stored if n.startswith(prefix)]
     )
-    monkeypatch.setattr(neighbours, "kept_rows", kept)
+    monkeypatch.setattr(hub_io, "kept_rows", kept)
 
     neighbours._knn_vectors(root, files)
 
@@ -199,7 +199,7 @@ def test_knn_root_rebuilds_the_sample_of_a_published_pool(
     root: Path, legend_table: pl.DataFrame, publish: Publish, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     publish()
-    monkeypatch.setattr(neighbours, "eunis_legend", lambda _folder: legend_table)
+    monkeypatch.setattr(hub_io, "eunis_legend", lambda _folder: legend_table)
 
     neighbours._knn_root(tmp_path / "new", POOL)
 

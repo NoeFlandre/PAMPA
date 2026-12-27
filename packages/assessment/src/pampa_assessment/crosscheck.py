@@ -30,6 +30,7 @@ from pampa_assessment.layout import (
     METRICS,
     PLACES_DIR,
     PREDICTIONS,
+    ROOT_POOLS,
     SUMMARY,
 )
 from pampa_assessment.location import GAP, gap
@@ -37,7 +38,7 @@ from pampa_assessment.pipeline import Generation, interpret
 from pampa_assessment.places import score_places
 from pampa_assessment.publish import RESULTS
 from pampa_assessment.results import results
-from pampa_assessment.root_card import REGIONS, ROOT_POOLS, hub_variant
+from pampa_assessment.root_card import REGIONS, hub_variant
 from pampa_assessment.scoring import score_prefixes, summarize
 
 if TYPE_CHECKING:

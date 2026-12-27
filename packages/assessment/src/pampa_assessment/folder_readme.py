@@ -17,7 +17,7 @@ from pampa_assessment.comparison.chart_rows import Point, signal_points
 from pampa_assessment.comparison.pools import compared_row, paired_row
 from pampa_assessment.knn import CARD_K
 from pampa_assessment.layout import FOLDERS
-from pampa_assessment.photos import CAPTIONERS
+from pampa_assessment.settings import CAPTIONERS
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

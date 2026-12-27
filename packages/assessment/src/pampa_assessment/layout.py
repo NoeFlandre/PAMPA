@@ -51,3 +51,27 @@ FOLDERS = {
     f"{ANALYSES_DIR}/balanced/": "Scores against the paired group, on shared cells at one class mix.",
     "assets/": "Maps of the sample and of the test regions.",
 }
+
+# The pools of the root card, in the order it lists them.
+ROOT_POOLS = (
+    "eunis/sentences/yes/lfm25",
+    "eunis/sentences/no/lfm25",
+    "eunis/sentences/yes/gemma4",
+    "eunis/sentences/no/gemma4",
+    "eunis/photos/gemma4",
+    "eunis/photos/lfm3_vl",
+    "worldcover/sentences/yes/lfm25",
+    "worldcover/sentences/no/lfm25",
+    "worldcover/sentences/yes/gemma4",
+    "worldcover/sentences/no/gemma4",
+    "worldcover/photos/gemma4",
+    "worldcover/photos/lfm3_vl",
+    "eunis/sentences/translated/lfm25",
+    "eunis/sentences/translated/gemma4",
+    "eunis/sentences/matched/lfm25",
+    "eunis/sentences/matched/gemma4",
+    "worldcover/sentences/translated/lfm25",
+    "worldcover/sentences/translated/gemma4",
+    "worldcover/sentences/matched/lfm25",
+    "worldcover/sentences/matched/gemma4",
+)

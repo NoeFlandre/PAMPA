@@ -17,8 +17,8 @@ import typer
 from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.testing import CliRunner
 
-from pampa_assessment import cli
-from pampa_assessment.cli import answering, runs
+from pampa_assessment import cli, launch
+from pampa_assessment.cli import answering, hub_io, runs
 from pampa_assessment.cli.hub_io import uploads_of
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
@@ -89,7 +89,7 @@ def test_dispatch_finishes_the_run_once_every_answer_is_in(
         asked.append((name, root, home))
         return Launcher()
 
-    monkeypatch.setattr(answering.launch, "launcher", launcher)
+    monkeypatch.setattr(launch, "launcher", launcher)
     monkeypatch.setattr(answering, "finish", lambda _root, *, publish: ended.append(publish))
     args = ["dispatch", "--root", str(tmp_path), "--name", "run", "--budget-minutes", "2", "--no-publish"]
     assert CliRunner().invoke(cli.app, args).exit_code == status
@@ -176,7 +176,7 @@ def test_finish_scores_the_run_publishes_it_unless_held_and_marks_the_root(
         commits.append(([op.path_in_repo for op in ops], message))
         return "https://hf.co/pr/1"
 
-    monkeypatch.setattr(runs, "commit_to_hub", commit)
+    monkeypatch.setattr(hub_io, "commit_to_hub", commit)
 
     runs.finish(root, publish=publish)
 

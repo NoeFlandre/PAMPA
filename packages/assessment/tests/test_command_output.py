@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 import polars as pl
 import pytest
 
-from pampa_assessment import embedding, engine
+from pampa_assessment import embedding, engine, legend, pipeline, record, worker
 from pampa_assessment.cli import answering, neighbours
 
 TIME = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
@@ -35,21 +35,14 @@ def _stub(monkeypatch: pytest.MonkeyPatch, module: object, value: object, *names
 def test_a_worker_reports_its_finished_items_as_progress(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(answering, "pl", MagicMock())
-    monkeypatch.setattr(answering, "RunRecord", MagicMock())
+    monkeypatch.setattr(pl, "read_parquet", MagicMock())
+    monkeypatch.setattr(record, "RunRecord", MagicMock())
     monkeypatch.setattr(engine, "VllmEngine", MagicMock(), raising=False)
-    _stub(
-        monkeypatch,
-        answering,
-        None,
-        "load_legend",
-        "WorkerJob",
-        "RunConfig",
-        "Limits",
-        "claim_count",
-        "max_num_seqs",
-    )
-    _stub(monkeypatch, answering, 3, "work")
+    _stub(monkeypatch, engine, None, "max_num_seqs")
+    _stub(monkeypatch, legend, None, "load_legend")
+    _stub(monkeypatch, pipeline, None, "RunConfig")
+    _stub(monkeypatch, worker, None, "WorkerJob", "Limits", "claim_count")
+    _stub(monkeypatch, worker, 3, "work")
 
     answering._work(tmp_path, "7", tmp_path, walltime_minutes=60, memory_mib=1, gpu="a100")
 
@@ -59,14 +52,14 @@ def test_a_worker_reports_its_finished_items_as_progress(
 def test_embedding_reports_its_record_as_progress(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    record = {"embedded": 2}
+    embedded = {"embedded": 2}
     monkeypatch.setattr(embedding, "VllmEncoder", MagicMock(), raising=False)
-    _stub(monkeypatch, embedding, (pl.DataFrame({"id": ["a"]}), record), "embed_missing")
+    _stub(monkeypatch, embedding, (pl.DataFrame({"id": ["a"]}), embedded), "embed_missing")
     pl.DataFrame({"id": ["a"], "text": ["x"]}).write_parquet(tmp_path / "order.parquet")
 
     neighbours._knn_embed(tmp_path, tmp_path)
 
-    _progress(capsys.readouterr().out, str(record))
+    _progress(capsys.readouterr().out, str(embedded))
     assert (tmp_path / "vectors.parquet").is_file()
 
 

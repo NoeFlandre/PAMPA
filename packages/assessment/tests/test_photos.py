@@ -184,7 +184,8 @@ def test_labelled_head_keeps_coded_photos_and_renumbers_positions() -> None:
 
 
 def test_caption_folder_is_the_name_of_the_captioner_model() -> None:
-    from pampa_assessment.photos import CAPTIONERS, caption_folder
+    from pampa_assessment.photos import caption_folder
+    from pampa_assessment.settings import CAPTIONERS
 
     assert {key: caption_folder(key) for key in CAPTIONERS} == {
         "gemma4": "gemma-4-E4B-it",

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from pampa_assessment import settings
-from pampa_assessment.photos import CAPTIONERS
+from pampa_assessment.settings import CAPTIONERS
 
 if TYPE_CHECKING:
     import polars as pl

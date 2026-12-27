@@ -7,23 +7,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
-import polars as pl
 import typer
-from pampa_common import parquet
-from pampa_common.dispatch.grid import Grid
-from pampa_common.dispatch.guard import ends_at_once
-from pampa_common.dispatch.launcher import DONE
-from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 
-from pampa_assessment import launch, settings
+from pampa_assessment import settings
 from pampa_assessment.cli.options import Folder, Root, Workers
 from pampa_assessment.cli.runs import finish
-from pampa_assessment.engine import max_num_seqs
-from pampa_assessment.legend import load_legend
-from pampa_assessment.pipeline import RunConfig
-from pampa_assessment.record import RunRecord
-from pampa_assessment.worker import Limits, WorkerJob, claim_count, work
 
 app = typer.Typer()
 
@@ -43,7 +32,16 @@ def _work(
     memory_mib: Workers,
     gpu: Annotated[str, typer.Option()],
 ) -> None:
-    from pampa_assessment.engine import VllmEngine
+    import polars as pl
+    from pampa_common import parquet
+    from pampa_common.dispatch.guard import ends_at_once
+    from pampa_common.dispatch.worksite import WorkSite
+
+    from pampa_assessment.engine import VllmEngine, max_num_seqs
+    from pampa_assessment.legend import load_legend
+    from pampa_assessment.pipeline import RunConfig
+    from pampa_assessment.record import RunRecord
+    from pampa_assessment.worker import Limits, WorkerJob, claim_count, work
 
     started = time.monotonic()
     record = RunRecord.read(root)
@@ -90,6 +88,11 @@ def _dispatch(
         bool, typer.Option(help="Publish when every item is in, else only score (COLLECTED)")
     ] = True,
 ) -> None:
+    from pampa_common.dispatch.grid import Grid
+    from pampa_common.dispatch.launcher import DONE
+
+    from pampa_assessment import launch
+
     launcher = launch.launcher(name, root, Grid(), Path.home())
     status = launcher.run(budget_s=budget_minutes * 60, poll_s=poll_seconds)
     if status == DONE:
