@@ -1,0 +1,13 @@
+id: named-release
+language: python
+severity: error
+message: A version written as a default is stale after the next release.
+note: |
+  Published tables were built from an old release because a default still named it. Make the version an
+  argument without a default, or read it from the one constant of the package that names it.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  any: [{kind: typed_default_parameter}, {kind: default_parameter}]
+  has: {field: name, regex: '(^|_)(revision|release|version|tag|sha)$'}
+  all: [{has: {field: value, kind: string, regex: '\w', not: {regex: '^"main"$'}}}]

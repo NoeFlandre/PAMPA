@@ -1,0 +1,15 @@
+id: ties-are-settled
+language: python
+severity: error
+message: Two equal values can swap places at each run.
+note: |
+  A ranking by one number changes the published card or figure when two rows are equal. Sort by a second
+  column, such as the name, as well.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  any:
+    - pattern: $FRAME.sort("$COLUMN", descending=True)
+    - pattern: $FRAME.sort(pl.col("$COLUMN"), descending=True)
+    - pattern: $FRAME.top_k($$$ARGS)
+    - pattern: $COUNTER.most_common($$$ARGS)

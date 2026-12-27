@@ -18,7 +18,7 @@ packages_of() {
     packages/*/*) PACKAGES_OF=("${1#packages/}"); PACKAGES_OF=("${PACKAGES_OF[0]%%/*}") ;;
     # No package reads these: the `repository` job of ci.yml checks them on every change,
     # and its `engines` jobs run engines/.
-    docs/* | figures/* | engines/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
+    docs/* | figures/* | .github/rules/* | .github/scripts/rules.sh | sgconfig.yml | engines/* | .github/ISSUE_TEMPLATE/* | .github/dependabot.yml | \
       .github/workflows/audit.yml | .github/workflows/card.yml | .github/workflows/docs.yml | \
       .github/workflows/inputs.yml | .github/workflows/mutation.yml | .github/workflows/readers.yml | \
       .github/workflows/rebuild.yml | .github/workflows/release.yml | inputs.csv | Makefile | CITATION.cff | LICENSE | CODE_OF_CONDUCT.md | \

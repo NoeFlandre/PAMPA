@@ -1,0 +1,5 @@
+# The test of the kept rules follows the packages' Ruff rules.
+extend = "../../packages/ruff.toml"
+
+[lint.per-file-ignores]
+"test_*.py" = ["ANN", "D", "INP001", "S101", "S603"]

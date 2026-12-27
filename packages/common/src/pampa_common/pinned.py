@@ -24,12 +24,18 @@ if TYPE_CHECKING:
 
 TIMEOUT_S = 120
 CHUNK = 1 << 20
+# One server's own listing, in one fixed form, and the check of the checksums fails if it changes.
+# ast-grep-ignore: no-markup-by-regex
 _OBJECT = re.compile(r"<Key>([^<]+)</Key>.*?<ETag>&quot;([^&]+)&quot;</ETag>.*?<Size>(\d+)</Size>", re.DOTALL)
+# The same listing.
+# ast-grep-ignore: no-markup-by-regex
 _NEXT_PAGE = re.compile(r"<NextContinuationToken>([^<]+)<")
 
 
 def _get(url: str, path: Path) -> None:
     """Download `url` to `path`."""
+    # `fetch` gives a file of its own, and renames it once its checksum is right.
+    # ast-grep-ignore: whole-files
     with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response, path.open("wb") as out:  # noqa: S310
         shutil.copyfileobj(response, out, CHUNK)
 

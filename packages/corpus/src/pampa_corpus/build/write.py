@@ -95,6 +95,8 @@ class _Shards:
         self.rows = 0
 
     def _open(self, table: pa.Table) -> pq.ParquetWriter:
+        # `write_stream` renames the whole folder once every shard is written.
+        # ast-grep-ignore: whole-files
         return pq.ParquetWriter(
             self.folder / shard_file(self.index, self.count),
             table.schema,

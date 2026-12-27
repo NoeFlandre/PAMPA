@@ -1,0 +1,12 @@
+id: no-markup-by-regex
+valid:
+  - |
+    re.compile(r"(?P<name>[a-z]+)")
+  - |
+    re.sub(r"\s+", " ", text)
+invalid:
+  - |
+    # 1730c030, 5dd625db and 16 more: each fix met another way to write a meta tag
+    re.compile(rb"<meta[^>]+charset=([^>]+)", re.IGNORECASE)
+  - |
+    re.sub(r"</?p>", "", html)

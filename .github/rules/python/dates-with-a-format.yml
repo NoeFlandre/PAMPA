@@ -1,0 +1,12 @@
+id: dates-with-a-format
+language: python
+severity: error
+message: The format of this date is guessed.
+note: |
+  Polars guesses a format from the first rows and turns the others into errors or nulls. Give the format.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  kind: call
+  has: {field: function, regex: '\.str\.(to_date|to_datetime|to_time|strptime)$'}
+  not: {has: {field: arguments, has: {any: [{kind: string}, {kind: keyword_argument, regex: '^format='}, {kind: identifier}]}}}

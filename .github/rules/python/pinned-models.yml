@@ -1,0 +1,15 @@
+id: pinned-models
+language: python
+severity: error
+message: This download follows whatever is on the Hub today.
+note: |
+  A model or a dataset changes under a fixed name, and the results with it. Pass revision= with a commit,
+  or local_files_only=True for files that are already here.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**", "engines/tiny_models.py"]
+rule:
+  kind: call
+  any:
+    - has: {field: function, regex: '\.from_pretrained$'}
+    - has: {field: function, regex: '(^|\.)(snapshot_download|hf_hub_download|load_dataset|SentenceTransformer)$'}
+  not: {has: {field: arguments, has: {any: [{kind: keyword_argument, regex: '^(revision|local_files_only)='}, {kind: dictionary_splat}]}}}
