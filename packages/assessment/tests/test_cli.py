@@ -67,7 +67,7 @@ def test_command_line_is_unchanged() -> None:
         ["no-such-command"],
         ["fetch"],  # --root is missing
         ["prepare", "--root", "r", "--round", "r", "--landuse", "maybe"],
-        ["photo-root", "--prepared", "p", "--root", "r", "--captioner", "lfm3_vl"],  # no --legend
+        ["photo-root", "--folder", "p", "--root", "r", "--model", "lfm3_vl"],  # no --legend
     ],
 )
 def test_usage_errors_exit_2(args: list[str]) -> None:

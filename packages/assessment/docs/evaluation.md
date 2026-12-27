@@ -23,7 +23,7 @@ The corpus publishes the polygons' labels of both maps, one row per polygon, for
 each polygon projected to the map's EPSG:3035 and read whole; on 20,000 polygons of Corpus v4.0.2 it gives
 the published labels exactly). `label-corpus-worldcover` writes the WorldCover ones with the same code and VRT
 as the WorldCover pools (`worldcover.label_corpus`), in the same layout (`labelling.label_table`).
-`publish-corpus-labels --labels eunis|worldcover` sends either folder in one commit, to a new pull request of
+`publish-corpus-labels --task eunis|worldcover` sends either folder in one commit, to a new pull request of
 the corpus or to an open one (`--pr N`), once the polygons it was read from are those of the target.
 
 ## Pipeline
@@ -83,16 +83,16 @@ the corpus or to an open one (`--pr N`), once the polygons it was read from are 
    lacks, and the commit is refused if the dataset changed while it was being rebuilt.
    `pampa-assessment folder-cards` opens a pull request with only the folder cards and the
    deletion of files outside the layout.
-   `pampa-assessment held-out --snapshot <dir> [--pr refs/pr/N]` scores each pool's
+   `pampa-assessment held-out --folder <dir> [--pr refs/pr/N]` scores each pool's
    language-model answers again on its nearest neighbours' test texts alone, with their own
    majority-class baseline, into `llm/held_out.parquet`, in one commit. The root card's
    results chart reads it, so all four of its methods score the same texts.
-   `pampa-assessment balanced --snapshot <dir> [--pr refs/pr/N]` writes
+   `pampa-assessment balanced --folder <dir> [--pr refs/pr/N]` writes
    `analyses/balanced/`: each pair of sentence pools scored on the cells both hold, at one
    class mix.
-   `pampa-assessment root-files --snapshot <dir> --version <version>` writes the root
+   `pampa-assessment root-files --folder <dir> --version <version>` writes the root
    `CITATION.cff` and STAC Collection into a download of the dataset.
-6. **Maps** (`pampa-assessment redraw-maps --snapshot <dir> [--pr refs/pr/N]`):
+6. **Maps** (`pampa-assessment redraw-maps --folder <dir> [--pr refs/pr/N]`):
    every map of every folder is drawn by one function (`worldmap.plot`), in the look all
    PAMPA maps share (`pampa_common.worldmap`): white paper, light grey land, the Equal
    Earth projection, green values and a quiet key below. This command downloads the
@@ -216,7 +216,7 @@ the mean of its texts' points, normalised again.
    sentence pools, `<folder>/location_places/`): predictions, metrics and a
    summary with the median distance to the closest training text. Nothing comes
    back to the home but the logs.
-2. **Compare** (`pampa-assessment location-gap --snapshot <dir>`, any machine): reads
+2. **Compare** (`pampa-assessment location-gap --folder <dir>`, any machine): reads
    the text and location answers of every pool and writes `gap.parquet` beside each
    (per level and metric: both methods at the card's k, 25, text minus location, with a 95%
    paired bootstrap interval over the same test texts), in one commit.
@@ -253,7 +253,7 @@ A published pool's nearest neighbours can be checked without its run root:
 ```bash
 pool=worldcover/sentences/yes/lfm25
 pampa-assessment knn-root --root check --pool $pool     # the sample and its true classes, from the published answers
-pampa-assessment knn-vectors --root check --files 1     # the texts whose vector is in the corpus's first file
+pampa-assessment knn-vectors --root check --limit 1     # the texts whose vector is in the corpus's first file
 pampa-assessment knn-compare --root check --pool $pool  # the processor's neighbours beside the published ones
 ```
 
@@ -300,7 +300,7 @@ node-local storage on one GPU.
 # A CPU node with the disk for one local copy of the
 # corpus (snapshot of data/, labels/<round>/decisions.parquet and polygons/), then
 # both roots of one round and task
-pampa-assessment prepare-translated --source <copy> --round <round> --task eunis \
+pampa-assessment prepare-translated --folder <copy> --round <round> --task eunis \
   --translated <node>/tr-eu-tr-lfm --matched <node>/tr-eu-en-lfm
 # The EUNIS pools (several GB) are kept off the homes, for example on another
 # site's home; each root's order, legend and record go to every site, with

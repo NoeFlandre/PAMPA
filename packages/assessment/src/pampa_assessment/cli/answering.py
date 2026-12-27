@@ -30,7 +30,7 @@ def _work(
     job: Annotated[str, typer.Option()],
     model_dir: Folder,
     walltime_minutes: Workers,
-    memory_mib: Workers,
+    gpu_memory_mib: Workers,
     gpu: Annotated[str, typer.Option()],
 ) -> None:
     import polars as pl
@@ -47,7 +47,7 @@ def _work(
     started = time.monotonic()
     record = RunRecord.read(root)
     parquet.reads(root.glob("*.parquet"))
-    engine = VllmEngine(model_dir, memory_mib)
+    engine = VllmEngine(model_dir, gpu_memory_mib)
     worker = WorkerJob(
         order=pl.read_parquet(root / "order.parquet"),
         legend=load_legend(pl.read_parquet(root / "legend.parquet")),
@@ -68,7 +68,7 @@ def _work(
     limits = Limits(
         deadline=started + (walltime_minutes - STOP_BEFORE_END_MINUTES) * 60,
         idle_seconds=IDLE_MINUTES * 60,
-        claim_count=claim_count(max_num_seqs(memory_mib), settings.ITEM_SIZE),
+        claim_count=claim_count(max_num_seqs(gpu_memory_mib), settings.ITEM_SIZE),
     )
     with ends_at_once():
         finished = work(worker, limits, time.monotonic, time.sleep, _now)

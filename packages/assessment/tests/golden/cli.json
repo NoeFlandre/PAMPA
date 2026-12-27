@@ -34,8 +34,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -43,7 +43,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -176,8 +176,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -185,7 +185,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -202,8 +202,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -211,7 +211,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -328,8 +328,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -421,10 +421,12 @@
    }
   },
   "knn-vectors": {
-   "files": {
+   "handler": "_knn_vectors",
+   "help": "Keep the sample's vectors",
+   "limit": {
     "default": "None",
     "flags": [
-     "--files"
+     "--limit"
     ],
     "help": "Read only the first files of the folder: enough for knn-compare, not for knn",
     "metavar": null,
@@ -432,8 +434,6 @@
     "required": false,
     "type": "<int>"
    },
-   "handler": "_knn_vectors",
-   "help": "Keep the sample's vectors",
    "root": {
     "default": "None",
     "flags": [
@@ -447,6 +447,17 @@
    }
   },
   "label-corpus-eunis": {
+   "file": {
+    "default": "None",
+    "flags": [
+     "--file"
+    ],
+    "help": "A file of polygons/shapes/, as named on the Hub",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
    "handler": "_label_corpus_eunis",
    "help": "EUNIS labels of one file of the corpus' polygons",
    "out": {
@@ -459,17 +470,6 @@
     "repeated": false,
     "required": true,
     "type": "<path>"
-   },
-   "part": {
-    "default": "None",
-    "flags": [
-     "--part"
-    ],
-    "help": "A file of polygons/shapes/, as named on the Hub",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<str>"
    },
    "revision": {
     "default": "None",
@@ -495,6 +495,17 @@
    }
   },
   "label-corpus-worldcover": {
+   "file": {
+    "default": "None",
+    "flags": [
+     "--file"
+    ],
+    "help": "A file of polygons/shapes/, as named on the Hub",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
    "handler": "_label_corpus_worldcover",
    "help": "WorldCover labels of one file of the corpus' polygons",
    "out": {
@@ -507,17 +518,6 @@
     "repeated": false,
     "required": true,
     "type": "<path>"
-   },
-   "part": {
-    "default": "None",
-    "flags": [
-     "--part"
-    ],
-    "help": "A file of polygons/shapes/, as named on the Hub",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<str>"
    },
    "revision": {
     "default": "None",
@@ -550,8 +550,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -559,7 +559,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -569,16 +569,16 @@
    }
   },
   "photo-root": {
-   "captioner": {
+   "folder": {
     "default": "None",
     "flags": [
-     "--captioner"
+     "--folder"
     ],
     "help": null,
-    "metavar": "gemma4|lfm3_vl",
+    "metavar": null,
     "repeated": false,
     "required": true,
-    "type": "<str>"
+    "type": "<path>"
    },
    "handler": "_photo_root",
    "help": "Set up one captioner's run",
@@ -593,16 +593,16 @@
     "required": false,
     "type": "<path>"
    },
-   "prepared": {
+   "model": {
     "default": "None",
     "flags": [
-     "--prepared"
+     "--model"
     ],
     "help": null,
-    "metavar": null,
+    "metavar": "gemma4|lfm3_vl",
     "repeated": false,
     "required": true,
-    "type": "<path>"
+    "type": "<str>"
    },
    "revision": {
     "default": "f5e6790298c97426c132489d1e5489139421cbc9",
@@ -794,6 +794,17 @@
    }
   },
   "prepare-translated": {
+   "folder": {
+    "default": "None",
+    "flags": [
+     "--folder"
+    ],
+    "help": null,
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   },
    "handler": "_prepare_translated",
    "help": "Translated pool and its matched English pool",
    "matched": {
@@ -828,17 +839,6 @@
     "repeated": false,
     "required": true,
     "type": "<str>"
-   },
-   "source": {
-    "default": "None",
-    "flags": [
-     "--source"
-    ],
-    "help": null,
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<path>"
    },
    "task": {
     "default": "None",
@@ -952,8 +952,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -978,8 +978,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -997,23 +997,10 @@
    }
   },
   "publish-corpus-labels": {
-   "handler": "_publish_corpus_labels",
-   "help": "Push the corpus' EUNIS or WorldCover labels in one pull request",
-   "labels": {
+   "folder": {
     "default": "None",
     "flags": [
-     "--labels"
-    ],
-    "help": "eunis or worldcover",
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<str>"
-   },
-   "out": {
-    "default": "None",
-    "flags": [
-     "--out"
+     "--folder"
     ],
     "help": null,
     "metavar": null,
@@ -1021,16 +1008,18 @@
     "required": true,
     "type": "<path>"
    },
+   "handler": "_publish_corpus_labels",
+   "help": "Push the corpus' EUNIS or WorldCover labels in one pull request",
    "pr": {
     "default": "None",
     "flags": [
      "--pr"
     ],
-    "help": "Add to this corpus pull request (its number) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
-    "type": "<int>"
+    "type": "<str>"
    },
    "revision": {
     "default": "None",
@@ -1039,6 +1028,17 @@
     ],
     "help": "The corpus commit the labels were read from",
     "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
+   "task": {
+    "default": "None",
+    "flags": [
+     "--task"
+    ],
+    "help": null,
+    "metavar": "eunis|worldcover",
     "repeated": false,
     "required": true,
     "type": "<str>"
@@ -1052,8 +1052,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -1061,7 +1061,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -1078,8 +1078,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -1093,8 +1093,8 @@
     "flags": [
      "--pr"
     ],
-    "help": "Add to this open Hub pull request (refs/pr/N) instead of opening one",
-    "metavar": null,
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
     "repeated": false,
     "required": false,
     "type": "<str>"
@@ -1102,7 +1102,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -1117,7 +1117,7 @@
    "snapshot": {
     "default": "None",
     "flags": [
-     "--snapshot"
+     "--folder"
     ],
     "help": "Local copy of the published files",
     "metavar": null,
@@ -1164,6 +1164,17 @@
     "required": true,
     "type": "<str>"
    },
+   "gpu_memory_mib": {
+    "default": "None",
+    "flags": [
+     "--gpu-memory-mib"
+    ],
+    "help": null,
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<int>"
+   },
    "handler": "_work",
    "help": "Answer queued items on one GPU",
    "job": {
@@ -1176,17 +1187,6 @@
     "repeated": false,
     "required": true,
     "type": "<str>"
-   },
-   "memory_mib": {
-    "default": "None",
-    "flags": [
-     "--memory-mib"
-    ],
-    "help": null,
-    "metavar": null,
-    "repeated": false,
-    "required": true,
-    "type": "<int>"
    },
    "model_dir": {
     "default": "None",
