@@ -131,3 +131,14 @@ def test_a_shorter_sample_has_the_first_texts_of_the_published_one(results, root
     run("knn-root", "--root", tmp_path / "short", "--pool", POOL, "--limit", 5)
     whole = pl.read_parquet(root / "order.parquet")
     assert pl.read_parquet(tmp_path / "short" / "order.parquet")["id"].to_list() == whole["id"].to_list()[:5]
+
+
+def test_a_broken_sample_only_lacks_the_classes_of_its_last_text(results, tmp_path, run):
+    order = tmp_path / "short" / "order.parquet"
+    run("knn-root", "--root", order.parent, "--pool", POOL, "--limit", 5)
+    whole = pl.read_parquet(order)
+    run("knn-root", "--root", order.parent, "--pool", POOL, "--limit", 5, "--broken")
+    broken = pl.read_parquet(order)
+    assert broken["gold_codes"].is_null().to_list() == [False] * 4 + [True]
+    assert broken.head(4).equals(whole.head(4))
+    assert broken.drop("gold_codes").equals(whole.drop("gold_codes"))

@@ -26,6 +26,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `photo-root`: Set up one captioner's run
 * `work`: Answer queued items on one GPU
 * `dispatch`: Run the launcher of a run, then score and...
+* `answers-check`: Compare a run's answers with a pool's...
 * `knn-vectors`: Keep the sample's vectors
 * `sample-shapes`: Keep the polygons of the sample, for its...
 * `knn-embed`: Embed the sample sentences with no stored...
@@ -257,6 +258,22 @@ $ pampa-assessment dispatch [OPTIONS]
 * `--publish / --no-publish`: Publish when every item is in, else only score (COLLECTED)  [default: publish]
 * `--help`: Show this message and exit.
 
+## `pampa-assessment answers-check`
+
+Compare a run's answers with a pool's published ones (exit 1 on a miss)
+
+**Usage**:
+
+```console
+$ pampa-assessment answers-check [OPTIONS]
+```
+
+**Options**:
+
+* `--root <path>`: The run root  [required]
+* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
+* `--help`: Show this message and exit.
+
 ## `pampa-assessment knn-vectors`
 
 Keep the sample's vectors
@@ -351,6 +368,8 @@ $ pampa-assessment knn-root [OPTIONS]
 
 * `--root <path>`: The run root  [required]
 * `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
+* `--limit <int>`: Keep only the first rows of the sample  [default: 100000]
+* `--broken`: Take the true classes of the last row away: its item crashes
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment knn-compare`

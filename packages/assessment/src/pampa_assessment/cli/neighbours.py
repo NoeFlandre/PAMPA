@@ -186,12 +186,17 @@ def _knn_root(
     root: Root,
     pool: Pool,
     limit: Annotated[int, typer.Option(help="Keep only the first rows of the sample")] = settings.LIMIT,
+    broken: Annotated[
+        bool, typer.Option("--broken", help="Take the true classes of the last row away: its item crashes")
+    ] = False,
 ) -> None:
     """Rebuild a pool's sample, with its true classes, from the language model's published answers."""
     names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
     answers, summary = (Hub().snapshot(settings.RESULTS_DATASET, names) / name for name in names)
     root.mkdir(parents=True, exist_ok=True)
     sample = pl.scan_parquet(answers).head(limit)  # published in the order of the sample
+    if broken:
+        sample = sample.with_columns(pl.when(pl.int_range(pl.len()) < pl.len() - 1).then("gold_codes"))
     save(root / ORDER, sample.select(cs.by_name(SAMPLE_COLUMNS, require_all=False)).sink_parquet)
     record = json.loads(summary.read_text(encoding="utf-8"))
     legend = worldcover_legend() if record["task"] == "worldcover" else eunis_legend(root)
