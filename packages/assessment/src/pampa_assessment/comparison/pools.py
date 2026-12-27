@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common.rows import rows
 
 from pampa_assessment import settings
 from pampa_assessment.layout import LLM_METRICS, SUMMARY
-from pampa_assessment.scoring import Summary
+from pampa_assessment.scoring import ScoreRow, Summary
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,23 +96,23 @@ def full_run(metrics: pl.DataFrame) -> pl.DataFrame:
     return metrics.filter(pl.col("prefix") == metrics["prefix"].max())
 
 
-def level_one_row(pool: Variant) -> dict[str, Any]:
+def level_one_row(pool: Variant) -> ScoreRow:
     """Return the model's level-1 scores on the pool's whole sample."""
     full = full_run(pool.metrics)
-    return full.filter(pl.col("level") == 1).to_dicts()[0]
+    return rows(full.filter(pl.col("level") == 1), ScoreRow)[0]
 
 
-def paired_row(pool: Variant) -> dict[str, Any]:
+def paired_row(pool: Variant) -> ScoreRow:
     """Return the model's level-1 scores against its paired group, on shared cells at one class mix.
 
     Those are ``balanced`` once computed, else the scores on the whole sample.
     """
     if pool.balanced is None:
         return level_one_row(pool)
-    return pool.balanced.to_dicts()[0]
+    return rows(pool.balanced, ScoreRow)[0]
 
 
-def compared_row(pool: Variant) -> dict[str, Any]:
+def compared_row(pool: Variant) -> ScoreRow:
     """Return the model's level-1 scores on the texts the nearest neighbours score.
 
     Those are the texts of the held-out regions once ``held_out`` is computed, else the
@@ -119,12 +120,7 @@ def compared_row(pool: Variant) -> dict[str, Any]:
     """
     if pool.held_out is None:
         return level_one_row(pool)
-    return pool.held_out.filter(pl.col("level") == 1).to_dicts()[0]
-
-
-def level_one(pool: Variant, column: str) -> float:
-    """Return one of the model's level-1 scores on the pool's whole sample."""
-    return float(level_one_row(pool)[column])
+    return rows(pool.held_out.filter(pl.col("level") == 1), ScoreRow)[0]
 
 
 def rows_at_k(metrics: pl.DataFrame, k: int) -> pl.DataFrame:

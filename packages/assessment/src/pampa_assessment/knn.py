@@ -25,6 +25,7 @@ from pampa_common.text_keys import text_key
 from pampa_assessment.identifiers import Cell
 from pampa_assessment.sampling import stable_key
 from pampa_assessment.scoring import (
+    LevelRow,
     language_scores,
     most_frequent_gold,
     score_rows,
@@ -162,11 +163,17 @@ def default_baseline(predictions: pl.DataFrame) -> str:
     return baseline
 
 
+class KnnRow(LevelRow):
+    """The scores of the nearest neighbours at one k and level: a row of ``knn/metrics.parquet``."""
+
+    k: int
+
+
 def score_knn(predictions: pl.DataFrame, legend: Legend, baseline: str | None = None) -> pl.DataFrame:
     """Return one row per k and level, against the most frequent class."""
     if baseline is None:
         baseline = default_baseline(predictions)
-    rows = [
+    rows: list[KnnRow] = [
         {"k": k, **row}
         for k in sorted(predictions["k"].unique().to_list())
         for row in score_rows(predictions.filter(pl.col("k") == k), legend, baseline)

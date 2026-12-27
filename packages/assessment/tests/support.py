@@ -1,6 +1,7 @@
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import h3
 import numpy as np
@@ -87,6 +88,7 @@ def make_results(legend: Legend) -> pl.DataFrame:
 
 
 def knn_results() -> KnnResults:
+    """Neighbours at two k and three levels, each interval as narrow as its score."""
     rows = [
         {
             "k": k,
@@ -103,7 +105,8 @@ def knn_results() -> KnnResults:
         for level in (1, 2, 3)
     ]
     regions = pl.DataFrame({"parent": ["82194ffffffffff", "821e9ffffffffff"], "test": [True, False]})
-    return KnnResults(pl.DataFrame(rows), regions)
+    ends = [pl.col("^.*_f1$").name.suffix(end) for end in ("_low", "_high")]
+    return KnnResults(pl.DataFrame(rows).with_columns(ends), regions)
 
 
 PLACES = {"paris": (48.85, 2.35), "rome": (41.9, 12.5), "oslo": (59.9, 10.75)}
@@ -177,6 +180,18 @@ def make_variant(
         knn=knn_results(),
         labelling_round=labelling_round,
     )
+
+
+def score_frame(**changes: object) -> pl.DataFrame:
+    """One row of scores at level 1, as the scoring code writes it, with ``changes``.
+
+    A changed F1 gets an interval of 0.01 on each side.
+    """
+    row: dict[str, object] = {"sentences": 2, "level": 1, "baseline": "URBAN", "labels": 3}
+    for name in ("micro_f1", "macro_f1", "baseline_micro_f1", "baseline_macro_f1"):
+        value = cast("float", changes.get(name, 0.5))
+        row |= {name: value, f"{name}_low": value - 0.01, f"{name}_high": value + 0.01}
+    return pl.DataFrame([row | changes])
 
 
 def gap_table(micro: tuple[float, float], macro: tuple[float, float]) -> pl.DataFrame:
