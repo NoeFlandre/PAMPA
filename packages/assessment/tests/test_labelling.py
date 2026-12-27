@@ -63,40 +63,35 @@ def test_polygon_with_no_pixel_centre_falls_back_to_its_centroid(
     assert label.shares == (1.0,)
 
 
-def test_polygon_on_nodata_only_is_all_nodata(raster_path: Path) -> None:
+# Thinner than the window's rounding, on the raster's bottom edge.
+THIN = Polygon([(0.0, 0.0), (0.0, 2e-132), (6.0, 0.0)])
+
+
+@pytest.mark.parametrize(
+    ("polygon", "reason"),
+    [
+        (box(0.1, 9.1, 0.9, 9.9), "all_nodata"),
+        (box(20, 20, 21, 21), "bounding_box_no_overlap"),
+        (THIN, "centroid_outside_raster"),
+    ],
+)
+def test_a_polygon_without_a_label_says_why(raster_path: Path, polygon: Polygon, reason: str) -> None:
     import rasterio
 
-    nodata_pixel = box(0.1, 9.1, 0.9, 9.9)
     with rasterio.open(raster_path) as src:
-        label = label_polygon(nodata_pixel, src)
-    assert label.reason == "all_nodata"
-    assert label.method is None
+        label = label_polygon(polygon, src)
+    assert (label.reason, label.method) == (reason, None)
 
 
-def test_polygon_outside_the_raster_has_no_label(raster_path: Path) -> None:
-    import rasterio
-
-    with rasterio.open(raster_path) as src:
-        label = label_polygon(box(20, 20, 21, 21), src)
-    assert label.reason == "bounding_box_no_overlap"
-
-
-def test_centroid_outside_the_raster_is_reported(raster_path: Path) -> None:
-    import rasterio
-    from shapely.geometry import Point
-
-    with rasterio.open(raster_path) as src:
-        label = centroid_label(Point(-1, 5), src)
-    assert label.reason == "centroid_outside_raster"
-
-
-def test_centroid_on_nodata_is_reported(raster_path: Path) -> None:
+@pytest.mark.parametrize(("place", "reason"), [((-1, 5), "centroid_outside_raster"), ((0.5, 9.5), "nodata")])
+def test_a_centroid_without_a_label_says_why(
+    raster_path: Path, place: tuple[float, float], reason: str
+) -> None:
     import rasterio
     from shapely.geometry import Point
 
     with rasterio.open(raster_path) as src:
-        label = centroid_label(Point(0.5, 9.5), src)
-    assert label.reason == "nodata"
+        assert centroid_label(Point(place), src).reason == reason
 
 
 def test_point_codes_read_the_pixel_under_each_point(raster_path: Path) -> None:
@@ -148,13 +143,12 @@ def test_label_table_has_the_layout_of_the_corpus_polygon_labels() -> None:
     assert table["unlabelled_reason"].to_list() == [None, None, "all_nodata", "bounding_box_no_overlap"]
 
 
-def test_label_table_breaks_a_tie_on_the_lowest_code() -> None:
+@pytest.mark.parametrize("codes", [(20, 40), (40, 20)])
+def test_label_table_breaks_a_tie_on_the_lowest_code(codes: tuple[int, int]) -> None:
     from pampa_assessment.prepare.labelling import Label, label_table
 
-    table = label_table(
-        ["way/1"], [Label(codes=(20, 40), shares=(0.5, 0.5), method="polygon")], "x", {20: "a", 40: "b"}
-    )
-    assert table["max_x_share_code"].to_list() == [20]
+    tie = Label(codes=codes, shares=(0.5, 0.5), method="polygon")
+    assert label_table(["way/1"], [tie], "x", {20: "a", 40: "b"})["max_x_share_code"].to_list() == [20]
 
 
 def test_a_point_on_an_edge_belongs_to_the_pixel_it_opens() -> None:
@@ -204,22 +198,6 @@ def test_a_large_polygon_is_read_at_a_coarser_scale(tmp_path: Path) -> None:
         assert len(label_polygon(whole, src, max_pixels=25).codes) == 1
 
 
-def test_label_table_takes_the_lowest_code_of_a_tie_in_any_order() -> None:
-    from pampa_assessment.prepare.labelling import Label, label_table
-
-    tie = Label(codes=(40, 20), shares=(0.5, 0.5), method="polygon")
-    assert label_table(["way/1"], [tie], "x", {20: "a", 40: "b"})["max_x_share_code"].to_list() == [20]
-
-
-def test_a_polygon_that_only_touches_the_edge_of_the_raster_gets_a_reason(raster_path: Path) -> None:
-    import rasterio
-
-    # Thinner than the window's rounding, on the raster's bottom edge.
-    thin = Polygon([(0.0, 0.0), (0.0, 2e-132), (6.0, 0.0)])
-    with rasterio.open(raster_path) as src:
-        assert label_polygon(thin, src).reason == "centroid_outside_raster"
-
-
 def test_a_polygon_with_no_height_takes_the_pixel_under_its_centroid(raster_path: Path) -> None:
     import rasterio
 
@@ -247,6 +225,5 @@ def test_any_ring_gets_shares_that_sum_to_one_or_a_reason(
 def test_a_polygon_thinner_than_the_rounding_of_a_pixel_has_no_shares(raster_path: Path) -> None:
     import rasterio
 
-    thin = Polygon([(0.0, 0.0), (0.0, 2e-132), (6.0, 0.0)])
     with rasterio.open(raster_path) as src:
-        assert polygon_shares(thin, src).reason == "no_pixel_centre"
+        assert polygon_shares(THIN, src).reason == "no_pixel_centre"

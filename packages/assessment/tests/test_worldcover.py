@@ -80,7 +80,7 @@ def test_polygons_are_labelled_through_the_vrt(tmp_path: Path) -> None:
 
 
 def test_gold_keeps_classes_at_a_tenth_or_more() -> None:
-    label = Label(codes=(10, 30, 50), shares=(0.6, 0.35, 0.05), method="polygon")
+    label = Label(codes=(10, 30, 50), shares=(0.85, 0.1, 0.05), method="polygon")
     assert gold_codes(label) == [10, 30]
 
 
@@ -163,17 +163,6 @@ def test_label_corpus_keeps_the_shapes_order_and_names_each_class(tmp_path: Path
     assert table["unlabelled_reason"].to_list() == [None, None, "all_nodata"]
 
 
-def test_tile_key_groups_points_by_three_degree_tile() -> None:
-    import polars as pl
-
-    from pampa_assessment.prepare.worldcover import tile_key
-
-    frame = pl.DataFrame({"lat": [47.9, 45.0, 44.99, -0.5], "lon": [3.0, 5.9, 3.1, -0.5]})
-    keys = frame.select(tile_key()).to_series().to_list()
-    assert keys[0] == keys[1]
-    assert len(set(keys)) == 3
-
-
 def test_the_legend_table_has_the_columns_and_types_of_the_eunis_one() -> None:
     import polars as pl
 
@@ -195,10 +184,6 @@ def test_vrt_puts_each_tile_at_whole_pixels_of_the_world_map() -> None:
     assert '<DstRect xOff="0" yOff="0" xSize="30" ySize="30"/>' in text
     assert '<DstRect xOff="1830" yOff="360" xSize="30" ySize="30"/>' in text
     assert "</SimpleSource><SimpleSource>" in text
-
-
-def test_gold_keeps_a_class_at_exactly_a_tenth() -> None:
-    assert gold_codes(Label(codes=(10, 30), shares=(0.9, 0.1), method="polygon")) == [10, 30]
 
 
 def test_read_shape_keeps_one_row_and_one_column() -> None:

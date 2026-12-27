@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import polars as pl
+import pytest
 
 from pampa_assessment import settings
 from pampa_assessment.legend import Legend
@@ -26,14 +27,18 @@ F1_COLUMNS = ("micro_f1", "macro_f1", "baseline_micro_f1", "baseline_macro_f1")
 INTERVALS = tuple(f"{column}_{end}" for column in F1_COLUMNS for end in ("low", "high"))
 
 
-def test_most_frequent_gold_breaks_ties_by_name() -> None:
-    rows = pl.DataFrame({"gold_identifiers": [["B", "A"], ["A"], ["B"]]})
-    assert most_frequent_gold(rows) == ("A", 2 / 3)
-
-
-def test_most_frequent_gold_is_the_most_common_class_whatever_its_name() -> None:
-    rows = pl.DataFrame({"gold_identifiers": [["A", "C"], ["B", "C"], ["C"], ["D"]]})
-    assert most_frequent_gold(rows) == ("C", 3 / 4)
+@pytest.mark.parametrize(
+    ("gold", "expected"),
+    [
+        ([["A", "C"], ["B", "C"], ["C"], ["D"]], ("C", 3 / 4)),
+        ([["B", "A"], ["A"], ["B"]], ("A", 2 / 3)),  # a tie goes to the first name
+        ([["B"], ["A"]], ("A", 1 / 2)),  # whichever comes first
+    ],
+)
+def test_most_frequent_gold_is_the_most_common_class(
+    gold: list[list[str]], expected: tuple[str, float]
+) -> None:
+    assert most_frequent_gold(pl.DataFrame({"gold_identifiers": gold})) == expected
 
 
 def test_score_prefixes_skips_prefixes_the_run_does_not_cover(legend: Legend) -> None:
@@ -194,8 +199,3 @@ def test_answers_of_several_revisions_have_no_one_revision() -> None:
     assert answers_revision(pl.DataFrame({"source_revision": ["a", "a"]})) == "a"
     assert answers_revision(pl.DataFrame({"source_revision": ["a", "b"]})) == ""
     assert answers_revision(pl.DataFrame({"id": ["x"]})) == ""
-
-
-def test_most_frequent_gold_breaks_a_tie_by_name_whichever_comes_first() -> None:
-    rows = pl.DataFrame({"gold_identifiers": [["B"], ["A"]]})
-    assert most_frequent_gold(rows) == ("A", 1 / 2)

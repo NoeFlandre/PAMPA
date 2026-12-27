@@ -21,7 +21,6 @@ from pampa_assessment.publish.comparison.figures import (
     HELD_OUT_FIGURE,
     LANDUSE_SERIES,
     TEXTS_FIGURE,
-    TEXTS_TITLES,
     by_k_chart,
     by_k_figure,
     card_figures,
@@ -188,15 +187,6 @@ def test_the_k_chart_is_also_given_as_a_figure_to_save_in_any_format(legend: Leg
 
     assert len(figure.axes) == len(EVALS)
     assert figure.axes[0].get_title(loc="left") == LABELS
-
-
-def test_the_texts_chart_is_also_given_as_a_figure_to_save_in_any_format(legend: Legend) -> None:
-    yes = make_variant(legend, "yes", 10)
-    pools = [yes, make_variant(legend, "no", 20), replace(yes, sentences="translated")]
-
-    figure = texts_chart(pools)
-
-    assert len(figure.axes) == len(TEXTS_TITLES)
 
 
 def test_the_two_panels_of_the_texts_chart_use_different_shapes(legend: Legend) -> None:

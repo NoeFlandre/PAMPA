@@ -53,12 +53,14 @@ def test_each_group_is_scored_on_the_shared_cells_at_one_mix(legend: Legend) -> 
     assert one["baseline_micro_f1"] == pytest.approx(0.5)
 
 
-def test_the_scores_are_written_and_read_back(tmp_path: Path) -> None:
-    scores = pl.DataFrame({"level": [1], "micro_f1": [0.5]})
-
-    assert write_balanced(tmp_path, scores) == tmp_path / BALANCED
-    assert read_balanced(tmp_path) is not None
-    assert read_balanced(tmp_path / "missing") is None
+def test_the_scores_are_written_read_back_and_replaced(tmp_path: Path) -> None:
+    assert read_balanced(tmp_path) is None
+    for score in (0.5, 0.25):
+        written = pl.DataFrame({"level": [1], "micro_f1": [score]})
+        assert write_balanced(tmp_path, written) == tmp_path / BALANCED
+        scores = read_balanced(tmp_path)
+        assert scores is not None
+        assert scores.equals(written)
 
 
 def test_a_class_set_one_group_lacks_weighs_nothing_and_counts_no_text(legend: Legend) -> None:
@@ -81,16 +83,6 @@ def test_the_majority_is_the_class_with_the_most_weight_not_the_most_texts(legen
 
     # MA2 has the most texts in the first group, but URBAN holds 6 of the 10 texts in all.
     assert one["baseline"] == two["baseline"] == "URBAN"
-
-
-def test_writing_again_replaces_the_scores(tmp_path: Path) -> None:
-    write_balanced(tmp_path, pl.DataFrame({"level": [1], "micro_f1": [0.5]}))
-    write_balanced(tmp_path, pl.DataFrame({"level": [1], "micro_f1": [0.25]}))
-
-    scores = read_balanced(tmp_path)
-
-    assert scores is not None
-    assert scores["micro_f1"].to_list() == [0.25]
 
 
 def test_a_text_that_weighs_nothing_changes_neither_the_scores_nor_their_intervals(legend: Legend) -> None:

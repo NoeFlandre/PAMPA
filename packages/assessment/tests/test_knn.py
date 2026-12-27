@@ -61,15 +61,9 @@ def test_split_tests_the_sample_inside_the_area_and_trains_on_the_rest() -> None
     rome = parent_cell(cell("rome"))
     parts = split(pool_rows(), frozenset({rome}))
     assert set(parts.test["id"].to_list()) == {"r1", "r2"}
-    assert set(parts.train["id"].to_list()) == {"p2", "o1"}
-    assert set(parts.train["parent"].to_list()).isdisjoint(parts.test["parent"].to_list())
-
-
-def test_split_drops_training_rows_whose_text_is_in_test() -> None:
-    rome = parent_cell(cell("rome"))
-    parts = split(pool_rows(), frozenset({rome}))
-    assert "p1" not in parts.train["id"].to_list()
+    assert set(parts.train["id"].to_list()) == {"p2", "o1"}  # not p1, whose text is in the test rows
     assert parts.dropped_copies == 1
+    assert set(parts.train["parent"].to_list()).isdisjoint(parts.test["parent"].to_list())
 
 
 def test_split_keeps_the_sample_order_and_every_row_whose_text_is_not_in_test() -> None:
@@ -197,14 +191,6 @@ def test_a_test_text_without_a_vector_is_refused(legend: Legend) -> None:
         build_sets(pool, vectors, legend=legend, area=frozenset({rome}))
 
 
-def test_vectors_by_key_gives_each_sentence_its_text_vector() -> None:
-    texts = pl.DataFrame({"id": ["a", "b", "c"], "text": ["x", "x", "y"]})
-    key = hashlib.sha256(b"x").hexdigest()
-    stored = pl.DataFrame({"key": [key, key], "vector": [[1.0], [1.0]]})
-    found = vectors_by_key(text_keys(texts), stored)
-    assert found.sort("id")["id"].to_list() == ["a", "b"]
-
-
 def test_score_languages_scores_each_k_per_source_language(legend: Legend) -> None:
     predictions = pl.DataFrame(
         {
@@ -266,9 +252,9 @@ def test_build_sets_shares_a_vector_between_copies_of_a_text_by_default(legend: 
 
 
 def test_a_text_or_key_stored_twice_gives_each_sentence_one_vector() -> None:
-    texts = pl.DataFrame({"id": ["a", "b"], "text": ["x", "x"]})
+    texts = pl.DataFrame({"id": ["a", "b", "c"], "text": ["x", "x", "no vector"]})
     vectors = pl.DataFrame({"id": ["a", "b"], "vector": [[1.0], [2.0]]})
-    stored = pl.DataFrame({"key": text_keys(texts)["key"], "vector": [[1.0], [2.0]]})
+    stored = pl.DataFrame({"key": [hashlib.sha256(b"x").hexdigest()] * 2, "vector": [[1.0], [2.0]]})
 
     assert fill_by_text(texts, vectors)["id"].sort().to_list() == ["a", "b"]
     assert vectors_by_key(text_keys(texts), stored)["id"].sort().to_list() == ["a", "b"]

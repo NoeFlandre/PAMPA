@@ -59,17 +59,6 @@ def test_paired_photos_drop_missing_or_empty_captions() -> None:
     assert paired_photos(index_frame(), gemma, lfm)["photo_id"].to_list() == ["2"]
 
 
-def test_with_gold_keeps_classified_photos_and_their_code() -> None:
-    photos = paired_photos(
-        index_frame(),
-        captions_frame({"1": "a", "2": "b"}),
-        captions_frame({"1": "c", "2": "d"}),
-    )
-    kept = with_gold(photos, [None, 4001])
-    assert kept["photo_id"].to_list() == ["2"]
-    assert kept["code"].to_list() == [4001]
-
-
 def test_eligible_pool_has_corpus_columns_and_one_code_per_photo() -> None:
     photos = with_gold(
         paired_photos(
@@ -101,13 +90,6 @@ def test_with_captions_adds_both_captions_in_the_order_of_the_sample() -> None:
         "gemma4": ["b", "a", None],
         "lfm3_vl": ["e", "d", None],
     }
-
-
-def test_for_captioner_picks_one_text_in_the_worker_layout() -> None:
-    order = photo_order()
-    layout = for_captioner(order, "lfm3_vl")
-    assert layout.columns[:3] == ["id", "text", "region"]
-    assert layout["text"].to_list() == ["lfm words"]
 
 
 def test_compacted_files_are_read_by_model_and_prefix(tmp_path: Path) -> None:
@@ -195,7 +177,10 @@ def test_caption_folder_is_the_name_of_the_captioner_model() -> None:
 
 def test_for_captioner_keeps_every_column_the_workers_read() -> None:
     order = photo_order()
-    assert for_captioner(order, "gemma4").to_dicts() == [
+    assert for_captioner(order, "lfm3_vl")["text"].to_list() == ["lfm words"]
+    layout = for_captioner(order, "gemma4")
+    assert layout.columns[:3] == ["id", "text", "region"]
+    assert layout.to_dicts() == [
         {
             "id": "flickr/1",
             "text": "gemma words",
