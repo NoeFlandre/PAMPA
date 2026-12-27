@@ -19,7 +19,7 @@ from pampa_corpus import hub, next_release
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.pipeline import Layout
 from pampa_corpus.build.release import REPO
-from pampa_corpus.label import attach
+from pampa_corpus.label import agreement, attach
 from pampa_corpus.label.text import KEY_COLUMN
 from pampa_corpus.publish import report, stats, themes
 
@@ -169,7 +169,7 @@ def render(pr: int, out: Path, work: Path, bucket: Bucket) -> None:
     fetch_themes(work, bucket)
     report.build_card(Layout(work, out), REPO)
     written = [
-        *(out / name for name in hub.ROOT_FILES),
+        *(out / name for name in (*hub.ROOT_FILES, agreement.PATH)),
         *(out / "assets").rglob("*"),
         *(out / "stac").rglob("*"),
     ]

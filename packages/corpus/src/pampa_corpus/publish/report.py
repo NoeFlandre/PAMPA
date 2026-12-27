@@ -129,7 +129,7 @@ def labels_context(out: Path) -> agreement.Agreement | None:
     if not all((out / name / "decisions.parquet").is_file() for name in rounds):
         return None
     labels = agreement.read(out, *rounds)
-    (out / "labels" / "agreement.json").write_text(labels.json())
+    (out / agreement.PATH).write_text(labels.json())
     return labels
 
 
