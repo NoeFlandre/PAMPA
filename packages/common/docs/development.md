@@ -49,6 +49,7 @@ They need the network or a lot of time, so they do not run on every pull request
 | Week | Limits, `make limits` in a package | a heavy step over its [memory or time](#limits-on-memory-and-time) |
 | Week | Setups, `make oldest`, `make newest`, `make other-times` in a package | tests that fail with the oldest or newest accepted libraries, in other time zones and languages, or on a Mac |
 | Week | Rebuild, `make rebuild-check` in Corpus | polygons or sentences of Andorra that differ from the published ones |
+| Week | Grow, `make grow-check` in Corpus | sentences of Andorra that its stored texts do not give again |
 
 ## When one fails
 

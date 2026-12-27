@@ -1,0 +1,43 @@
+# Every week, split the stored texts of one real country of the Corpus again and compare the sentences with the published
+# ones (pampa_corpus.grow.check). The tests run the same code with a stand-in for the models. The job fails when more than
+# one sentence in a thousand differs. A pull request that changes that code, or a locked library, runs it too. It reads
+# the Hub and writes nothing to it.
+name: Grow
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"  # Mondays, 06:41 UTC
+  pull_request:
+    paths:
+      - .github/workflows/grow.yml
+      - packages/corpus/Makefile
+      - packages/corpus/uv.lock
+      - packages/corpus/src/pampa_corpus/build/assemble.py
+      - packages/corpus/src/pampa_corpus/grow/**
+      - packages/corpus/src/pampa_corpus/normalize/languages.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grow:
+    name: grow (Andorra)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/corpus
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/corpus/uv.lock
+      - run: make --silent grow-check | tee >(tail -n 20 >> "$GITHUB_STEP_SUMMARY")
+        shell: bash  # with pipefail, so that a failed check fails the step
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
