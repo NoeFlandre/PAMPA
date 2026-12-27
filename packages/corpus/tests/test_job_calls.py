@@ -4,10 +4,8 @@ The rehearsal runs the job scripts from start to finish. These tests hold each a
 a folder, a setting of a model.
 """
 
-import json
 import sys
 import types
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +19,6 @@ from pampa_corpus.label import attach, repair
 from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as label_jobs
 from pampa_corpus.publish import report, themes
-from pampa_corpus.translate import recheck
 from pampa_corpus.translation_benchmark import config, generate, jobs
 
 MAIN = "commit of main"
@@ -92,7 +89,7 @@ class Hub:
 @pytest.fixture
 def hub(monkeypatch: pytest.MonkeyPatch) -> Hub:
     fake = Hub()
-    for module in (leftovers, pca, rebuild, repair, label_jobs, recheck, jobs):
+    for module in (leftovers, pca, rebuild, repair, label_jobs, jobs):
         monkeypatch.setattr(module, "hub", fake)
     return fake
 
@@ -629,7 +626,7 @@ def test_the_card_of_a_pull_request_is_committed_to_it_with_its_figures(tmp_path
     assert hub.calls == [("add_to_pr", pca.REPO, 5, files, pca.CARD_MESSAGE)]
 
 
-# --- The rebuild and the recheck ---------------------------------------------------------------------------
+# --- The rebuild -------------------------------------------------------------------------------------------
 
 
 def test_an_extract_is_downloaded_at_its_commit_checked_then_staged(tmp_path, monkeypatch, capsys):
@@ -690,36 +687,3 @@ def test_the_rebuild_goes_to_its_pull_request_and_deletes_the_shards_it_replaces
     with pytest.raises(SystemExit, match=r"^v5\.0 rebuild: one; two$"):
         rebuild.run(5, tmp_path, 2)
     assert len(hub.named("commit_to_pr")) == 1
-
-
-def test_a_recheck_commits_the_files_that_changed_and_opens_nothing_when_none_did(
-    tmp_path, hub, monkeypatch, capsys
-):
-    given: list[Any] = []
-    names = ["data/s/l/a.parquet", "data/s/l/b.parquet"]
-    for name in names:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).touch()
-    changed = {"a.parquet": 2, "b.parquet": 0}
-
-    def pool(workers, *, mp_context, initializer):
-        given.append((workers, mp_context, initializer))
-        return nullcontext(types.SimpleNamespace(map=map))
-
-    monkeypatch.setattr(recheck, "ProcessPoolExecutor", pool)
-    monkeypatch.setattr(recheck, "get_context", lambda method: method)
-    monkeypatch.setattr(recheck, "_recheck_in_process", lambda path: {"changed": changed[path.name]})
-    monkeypatch.setattr(recheck, "totals", lambda counts: {"changed": sum(c["changed"] for c in counts)})
-    url = f"https://huggingface.co/datasets/{recheck.REPO}/discussions/9"
-    assert recheck.recheck_all(tmp_path, 3) == url
-    assert given == [(3, "spawn", recheck._load)]
-    assert json.dumps({"changed": 2}) in capsys.readouterr().out
-    assert hub.calls == [
-        ("revision", recheck.REPO),
-        ("snapshot", recheck.REPO, MAIN, tmp_path, ["data/*"]),
-        ("open_pull_request", recheck.REPO, recheck.TITLE),
-        ("add_to_pr", recheck.REPO, 9, {names[0]: tmp_path / names[0]}, recheck.TITLE),
-    ]
-    changed["a.parquet"] = 0
-    assert recheck.recheck_all(tmp_path, 3) == "no flag changed: nothing to commit"
-    assert len(hub.named("open_pull_request")) == 1

@@ -151,13 +151,9 @@ renamed on the Hub (copied, nothing uploaded), and the new vectors go in new fil
 `wrong_language` in `translation_flags` is the one check that depends on the language identifier. It is GlotLID
 v3 (`model_v3.bin` at a pinned revision), the model of the corpus's `language` labels and of the benchmark.
 Up to v4.0 the code loaded the repo's `model.bin`, which became v4 on 2026-12-10, so v4.0's new and edited rows
-were checked with v4 ([#248](https://github.com/NoeFlandre/PAMPA/issues/248)). `translate-recheck`
-(`pampa_corpus.translate.recheck`) runs v3 on every NLLB translation of `data/` on `main`, sets `wrong_language`
-again in its place, and commits the rewritten files to a new pull request; no other column changes:
-
-```bash
-bash scripts/g5k/translate_recheck_job.sh       # CPU job, 2 GB of RAM per worker; then card_render_job.sh on its PR
-```
+were checked with v4 ([#248](https://github.com/NoeFlandre/PAMPA/issues/248)). v4.0.1 checked every NLLB translation
+again with v3 and changed no other column. The code of that one-off is at
+[`bd88089`](https://github.com/NoeFlandre/PAMPA/blob/bd8808902f34cf02847ab6a97a226c7419bfe3f6/packages/corpus/src/pampa_corpus/translate/recheck.py).
 
 ## The fetched text: `texts/`
 
