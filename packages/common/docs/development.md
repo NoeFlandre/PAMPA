@@ -15,6 +15,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Rules from past bugs | `make rules` at the root | no code that a rule of `.github/rules/` refuses, and the rules of Ruff and ty that past bugs asked for are on in every package |
 | Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
 | Cost of a read | by hand, `packages/common/tools/read-cost/` | what typical questions to the datasets download, before and after a change of the card examples |
+| Live pages | `make live` at the root, daily (`.github/workflows/live.yml`) | both live explorers answer a click on the map and a search, and the website opens. A page that fails gets a GitHub issue |
 | Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
 | Columns | `make columns` at the root | each column or key that the code reads is described in a `tables.py`, made in the same file, or listed under `[tool.columns.others]` in the package's `pyproject.toml` |
 | Libraries loaded by link | `make audit` at the root, nightly (`.github/workflows/audit.yml`) | no known security flaw in the versions that the explorers' page names |
