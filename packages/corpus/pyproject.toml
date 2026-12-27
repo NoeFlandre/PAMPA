@@ -52,6 +52,8 @@ translate = [
 ]
 # Grid'5000 job environments only: the sentence embedder.
 embed = ["sentence-transformers>=5.4", "torch>=2.8"]
+# New texts: the sentence splitter (SaT) and GlotLID. They run on a processor, so PyTorch comes without CUDA.
+grow = ["wtpsplit==2.2.3", "torch>=2.8", "fasttext-turbo==0.1.1"]
 # Grid'5000 CPU jobs only: the explorer Space's search index.
 explorer = ["faiss-cpu>=1.12"]
 # Grid'5000 GPU jobs only: the benchmark's runtime, SGLang with the DSpark draft (pins as in the benchmark).
@@ -74,6 +76,10 @@ conflicts = [
     [{ extra = "vllm" }, { extra = "translate" }],
     [{ extra = "vllm" }, { extra = "embed" }],
     [{ extra = "vllm" }, { extra = "tokenize" }],
+    [{ extra = "grow" }, { extra = "label" }],
+    [{ extra = "grow" }, { extra = "vllm" }],
+    [{ extra = "grow" }, { extra = "translate" }],
+    [{ extra = "grow" }, { extra = "embed" }],
 ]
 
 [tool.uv.audit]
@@ -92,6 +98,12 @@ ignore = [
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
 pampa-common = { path = "../common", editable = true }
+torch = { index = "pytorch-cpu", extra = "grow" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [project.scripts]
 pampa-corpus = "pampa_corpus.cli:main"
@@ -163,7 +175,7 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 # Grid'5000 jobs: progress goes to the job's output.
 "src/pampa_corpus/{translate/jobs,workqueue}.py" = ["T201"]
 # Optional extras (figures, sacrebleu, GPU libraries, FAISS) are imported where they are used, so the base install runs.
-"src/pampa_corpus/{embedding,explorer,geofabrik,label/engine,label/tokenizer,publish/report,publish/themes,translate/models,translate/worker,translation_benchmark/card,translation_benchmark/generate,translation_benchmark/jobs,translation_benchmark/score}.py" = ["PLC0415"]
+"src/pampa_corpus/{embedding,explorer,geofabrik,grow/split,label/engine,label/tokenizer,publish/report,publish/themes,translate/models,translate/worker,translation_benchmark/card,translation_benchmark/generate,translation_benchmark/jobs,translation_benchmark/score}.py" = ["PLC0415"]
 # Wrappers of untyped GPU libraries (transformers, CTranslate2, fastText): their objects are Any.
 "src/pampa_corpus/label/tokenizer.py" = ["ANN401"]
 "src/pampa_corpus/translate/models.py" = ["ANN401"]
@@ -179,6 +191,7 @@ extra-paths = ["tests/rehearsal"]  # the rehearsals' data serve the command test
 # `embed`): ty passes with or without them installed.
 allowed-unresolved-imports = [
     "ctranslate2", "fasttext", "sentence_transformers", "sglang", "torch", "transformers", "vllm",
+    "wtpsplit",
 ]
 
 [tool.ty.rules]
@@ -264,6 +277,7 @@ name = "Layers: the command line on top, the Hub and the bucket at the bottom"
 type = "layers"
 layers = [
     "pampa_corpus.cli",
+    "pampa_corpus.grow",
     "pampa_corpus.crosscheck | pampa_corpus.gpu_check | pampa_corpus.rebuild_check",
     "pampa_corpus.rebuild",
     "pampa_corpus.extract",
@@ -332,7 +346,7 @@ datasets = ["pampa_corpus.tables"]
     "doc_key", "document_id", "position", "project", "revision_id",
     "wikipedia", "wikivoyage",
 ]
-"the texts of the Hub's texts/ folder" = ["fetch_status", "text_status"]
+"the texts of the Hub's texts/ folder" = ["fetch_status", "section_index", "text_status"]
 "a staged extract" = ["file", "stem", "tags", "wkb"]
 "the parts of a split polygon id" = ["field_0", "field_1"]
 "the keys of an OpenStreetMap object" = [
