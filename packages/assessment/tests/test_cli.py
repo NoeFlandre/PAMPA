@@ -17,17 +17,15 @@ import typer
 from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.testing import CliRunner
 
-from pampa_assessment import cli, settings
+from pampa_assessment import cli
 from pampa_assessment.cli import runs
 from pampa_assessment.cli.hub_io import uploads_of
-from pampa_assessment.cli.runs import variant_of
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
 from pampa_assessment.pipeline import Generation, build_rows
 from pampa_assessment.record import RunRecord
-from pampa_assessment.scoring import Summary
 from pampa_assessment.workqueue import result_name
-from support import CONFIG, knn_results, make_order, place_results
+from support import CONFIG, make_order
 from test_golden import check_golden
 
 
@@ -133,40 +131,6 @@ def test_finalize_writes_what_the_root_card_reads(
     assert result.exit_code == 0, result.output
     final = root / "final"
     check_golden(f"finalize_{name}.json", (final / "summary.json").read_text())
-    variant = variant_of(root)
-    described = {key: value for key, value in vars(variant).items() if key not in {"metrics", "summary"}}
-    check_golden(f"variant_{name}.txt", f"{described}\n{variant.prefix}\n")
-
-
-def test_a_root_with_an_older_summary_reads_back_with_its_neighbours(
-    tmp_path: Path, legend_table: pl.DataFrame
-) -> None:
-    root = _root(tmp_path, legend_table, {"landuse": "no", "round": "gemma4-e4b-p2fb4856"})
-    assert CliRunner().invoke(cli.app, ["finalize", "--root", str(root)]).exit_code == 0
-    written = root / "final" / "summary.json"
-    record = json.loads(written.read_text())
-    written.write_text(json.dumps({key: record[key] for key in ("landuse", "pool", "summary")}))
-    knn, places = knn_results(), place_results()
-    for folder, metrics in ((KNN_DIR, knn.metrics), (PLACES_DIR, places)):
-        (root / folder).mkdir()
-        metrics.write_parquet(root / folder / "metrics.parquet")
-    knn.regions.write_parquet(root / KNN_DIR / "regions.parquet")
-
-    variant = variant_of(root)
-
-    assert variant.metrics.equals(pl.read_parquet(root / "final" / LLM_METRICS))
-    assert variant.summary == Summary(**record["summary"])
-    assert variant.labelling_round == settings.DEFAULT_ROUND
-    assert (variant.task, variant.unit, variant.captioner) == ("eunis", "sentence", "")
-    assert variant.sentences == "original"
-    assert variant.knn is not None
-    assert variant.knn.metrics.equals(knn.metrics)
-    assert variant.knn.regions.equals(knn.regions)
-    assert variant.places is not None
-    assert variant.places.equals(places)
-
-    written.write_text(json.dumps({**record, "sentences": "matched"}))
-    assert variant_of(root).sentences == "matched"
 
 
 @pytest.mark.parametrize(("publish", "marker"), [(True, "PUBLISHED"), (False, "COLLECTED")])

@@ -4,11 +4,16 @@ from dataclasses import replace
 
 import polars as pl
 
-from pampa_assessment.comparison import Variant, headline
-from pampa_assessment.comparison.headline import knn_level_one, location_row, text_takeaways
+from pampa_assessment.comparison import Variant
+from pampa_assessment.comparison.headline import (
+    best_pools,
+    held_out_texts,
+    location_row,
+    sample_sizes,
+    text_takeaways,
+)
 from pampa_assessment.legend import Legend
-from test_comparison import make_variant
-from test_root_card_story import gap_table
+from support import gap_table, make_variant
 
 
 def paired(legend: Legend, micro_f1: float, **fields: str) -> Variant:
@@ -37,19 +42,6 @@ def test_without_pairs_there_are_no_text_takeaways() -> None:
     assert not text_takeaways([])
 
 
-def test_a_majority_tie_is_not_above_the_majority() -> None:
-    rows = [{"macro_f1": 0.5, "baseline_macro_f1": 0.5}, {"macro_f1": 0.6, "baseline_macro_f1": 0.5}]
-
-    assert headline._above_majority(rows) == 1
-
-
-def test_the_signal_takeaway_names_neighbours_only_when_a_pool_has_them(legend: Legend) -> None:
-    alone = replace(make_variant(legend, "yes", 10), knn=None)
-
-    assert headline._signal_takeaway([alone]).endswith("the majority class in 0 of 1 evals.")
-    assert "nearest neighbours in" in headline._signal_takeaway([make_variant(legend, "yes", 10)])
-
-
 def test_a_pool_without_the_metric_has_no_location_row(legend: Legend) -> None:
     gaps = gap_table((0.1, 0.06), (0.01, 0.02)).filter(pl.col("metric") == "micro_f1")
     pool = replace(make_variant(legend, "yes", 10), location=gaps)
@@ -57,18 +49,30 @@ def test_a_pool_without_the_metric_has_no_location_row(legend: Legend) -> None:
     assert location_row(pool, "macro_f1") is None
 
 
-def test_a_zero_location_gap_is_no_win_for_the_words(legend: Legend) -> None:
-    pool = replace(make_variant(legend, "yes", 10), location=gap_table((0.06, 0.06), (0.01, 0.02)))
+def test_the_best_pools_leave_out_the_matched_control_pools(legend: Legend) -> None:
+    yes = make_variant(legend, "yes", 10)
+    matched = replace(
+        make_variant(legend, "yes", 10, labelling_round="gemma4-e4b-p2fb4856"),
+        sentences="matched",
+        metrics=yes.metrics.with_columns(micro_f1=pl.lit(0.9)),
+    )
 
-    assert "alone on micro F1 in 0 of 1 pools" in headline._words_takeaway([pool])
-    assert not headline._words_takeaway([make_variant(legend, "yes", 10)])
+    assert best_pools([yes, matched]) == [("EUNIS habitats, corpus sentences", yes)]
 
 
-def test_neighbours_that_tie_the_model_do_not_score_above_it(legend: Legend) -> None:
-    pool = make_variant(legend, "yes", 10)
-    knn = knn_level_one(pool)
-    assert knn is not None
-    tied = replace(pool, held_out=pl.DataFrame({"level": [1], "micro_f1": [knn["micro_f1"]]}))
+def test_the_sizes_are_those_of_the_texts_scored(legend: Legend) -> None:
+    counts = [pl.DataFrame({"level": [1], "sentences": [texts]}) for texts in (1_700, 1_900)]
+    small, large = (
+        replace(make_variant(legend, "yes", 10), task=task, held_out=count, balanced=count)
+        for task, count in zip(("eunis", "worldcover"), counts, strict=True)
+    )
 
-    assert "on micro F1 in 0 of 1 evals." in headline._predictors_takeaway([tied])
-    assert not headline._predictors_takeaway([replace(pool, knn=None)])
+    assert held_out_texts([large, small]) == "1,700 to 1,900 texts per eval"
+    assert sample_sizes([large, small]) == "1,700 to 1,900 texts per group"
+    assert sample_sizes([small]) == "1,700 texts per group"
+
+
+def test_without_scores_there_are_no_sizes(legend: Legend) -> None:
+    photos = replace(make_variant(legend, "photos", 10), unit="photo", captioner="gemma4")
+
+    assert (held_out_texts([photos]), sample_sizes([photos])) == ("", "")

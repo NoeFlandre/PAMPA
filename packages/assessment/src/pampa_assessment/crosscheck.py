@@ -17,8 +17,7 @@ from pampa_common.crosscheck import Check, differences, unsaid
 
 from pampa_assessment import contracts
 from pampa_assessment.balanced import BALANCED, PAIRS, balanced_scores
-from pampa_assessment.comparison.headline import text_takeaways
-from pampa_assessment.comparison.readme import held_out_texts, sample_sizes
+from pampa_assessment.comparison.headline import held_out_texts, sample_sizes, text_takeaways
 from pampa_assessment.held_out import held_out_scores
 from pampa_assessment.knn import KS, score_knn, with_parent
 from pampa_assessment.layout import (
@@ -279,7 +278,6 @@ def results_broken(root: Path) -> pl.DataFrame:
 
 def card_broken(root: Path) -> pl.DataFrame:
     """The findings and sizes of the root card that the pools do not give."""
-    pools = [hub_variant(root / name, name) for name in ROOT_POOLS]
-    sizes = [text(pools).removeprefix("; ") for text in (held_out_texts, sample_sizes)]
+    pools = [hub_variant(root / name) for name in ROOT_POOLS]
     card = (root / "README.md").read_text(encoding="utf-8")
-    return unsaid(card, "\n".join([*sizes, *text_takeaways(pools).splitlines()]))
+    return unsaid(card, "\n".join([held_out_texts(pools), sample_sizes(pools), text_takeaways(pools)]))

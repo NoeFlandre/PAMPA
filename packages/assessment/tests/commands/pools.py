@@ -29,6 +29,11 @@ def root_of(folder: Path, pool: str) -> Path:
     return folder / pool.replace("/", "-")
 
 
+def roots(folder: Path) -> list[object]:
+    """The `--root` options that give every pool of `ROOT_POOLS` to a command."""
+    return [arg for pool in ROOT_POOLS for arg in ("--root", root_of(folder, pool))]
+
+
 def make(run: Run, hub: FakeHub, folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Make the run root of every pool of `ROOT_POOLS` in `folder`, up to `finalize`."""
     source = copy_corpus(hub, folder / "corpus")

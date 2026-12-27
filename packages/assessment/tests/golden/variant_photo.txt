@@ -1,2 +1,0 @@
-{'landuse': 'photos', 'pool': 1000, 'knn': None, 'places': None, 'labelling_round': 'lfm25-dspark-p2fb4856', 'folder': 'worldcover/photos/lfm3_vl/', 'task': 'worldcover', 'unit': 'photo', 'captioner': 'lfm3_vl', 'sentences': 'original', 'location': None, 'location_metrics': None, 'held_out': None, 'balanced': None}
-worldcover/photos/lfm3_vl/

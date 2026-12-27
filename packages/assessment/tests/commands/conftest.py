@@ -14,9 +14,15 @@ from rehearsal.in_process import gpu_libraries, hugging_face, runner, serve, sta
 
 from pampa_assessment import settings, worldcover
 from pampa_assessment.cli import answering, app, prepare, runs
-from pampa_assessment.root_card import ROOT_POOLS
+from pampa_assessment.comparison.figures import BY_K_FIGURE, HELD_OUT_FIGURE, TEXTS_FIGURE
+from pampa_assessment.publish import HERO
 
 __all__ = ["hugging_face", "web"]
+
+# The root card, written by hand on the Hub: some text, the drawing and the charts it shows.
+CARD = "# PAMPA Assessment\n\n" + "\n".join(
+    f"![Figure]({path})" for path in (HERO, BY_K_FIGURE, TEXTS_FIGURE, HELD_OUT_FIGURE)
+)
 
 
 run_command = runner(app)
@@ -73,8 +79,8 @@ def every_pool(tmp_path_factory):
         set_up(hub, serve(monkeypatch), folder / "tile.tif", monkeypatch)
         monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
         pools.make(run_command, hub, folder, monkeypatch)
-        roots = [arg for pool in ROOT_POOLS for arg in ("--root", pools.root_of(folder, pool))]
-        run_command("publish-comparison", *roots)
+        hub.publish(settings.RESULTS_DATASET, {"README.md": CARD.encode()})
+        run_command("publish-comparison", *pools.roots(folder))
         hub.merge(settings.RESULTS_DATASET, 1)
     return folder
 

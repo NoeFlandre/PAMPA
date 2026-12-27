@@ -17,7 +17,6 @@ from pampa_assessment.legend import Legend, load_legend
 from pampa_assessment.prepare import (
     legend_table_from_csv,
 )
-from pampa_assessment.publish import locked
 from pampa_assessment.worldcover import legend_table as worldcover_legend
 
 if TYPE_CHECKING:
@@ -139,7 +138,7 @@ def commit_to_hub(
     """
     info = Hub().create_commit(
         settings.RESULTS_DATASET,
-        tagged_operations(locked(commit_operations), summary_reader(commit_operations, parent)),
+        tagged_operations(commit_operations, summary_reader(commit_operations, parent)),
         commit_message=message,
         parent_commit=parent,
         revision=pr,

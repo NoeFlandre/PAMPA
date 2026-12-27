@@ -154,6 +154,8 @@ ignore_names = [
     "_little_land",
     # scoring.Summary: fields of the published summary.json
     "gold_per_sentence", "predicted_per_sentence", "baseline_share",
+    # tables.DATASET, which pampa_common.card_check and the Tables page read by its name
+    "DATASET",
     # an HTTP error's attribute, which pampa_common.retry reads by its name
     "response",
 ]

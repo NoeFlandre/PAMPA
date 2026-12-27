@@ -28,8 +28,7 @@ from pampa_assessment.comparison.figures import (
     held_out_panels,
     texts_chart,
 )
-from pampa_assessment.comparison.readme import render_comparison
-from test_comparison import make_variant
+from support import gap_table, make_variant
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -67,8 +66,8 @@ def test_the_land_use_chart_pairs_the_no_and_yes_pools_of_each_labeller(legend: 
 
 def test_the_translation_chart_pairs_each_run_with_its_english_cells(legend: Legend) -> None:
     yes = make_variant(legend, "yes", 10)
-    translated = replace(scored(yes, 0.3), sentences="translated", folder="t/")
-    matched = replace(scored(yes, 0.5), sentences="matched", folder="m/")
+    translated = replace(scored(yes, 0.3), sentences="translated")
+    matched = replace(scored(yes, 0.5), sentences="matched")
 
     rows = translated_rows([yes, translated, matched])
 
@@ -86,8 +85,8 @@ def test_both_charts_come_out_as_png_images(legend: Legend) -> None:
     pools = [
         yes,
         make_variant(legend, "no", 20),
-        replace(yes, sentences="translated", folder="t/"),
-        replace(yes, sentences="matched", folder="m/"),
+        replace(yes, sentences="translated"),
+        replace(yes, sentences="matched"),
     ]
 
     figures = card_figures(pools)
@@ -105,7 +104,6 @@ def test_the_results_chart_reads_the_model_on_the_held_out_texts_when_scored(leg
 
     assert (points[0], points[-1]) == ((0.2, 0.2, 0.2), (0.9, 0.9, 0.9))
     assert signal_points(pool, "micro_f1")[-1] != (0.9, 0.9, 0.9)
-    assert "; 7 to 7 texts per eval)" in render_comparison([replace(pool, held_out=held_out)])
 
 
 def test_the_texts_chart_reads_each_pair_on_shared_cells_at_one_mix(legend: Legend) -> None:
@@ -120,7 +118,6 @@ def test_the_texts_chart_reads_each_pair_on_shared_cells_at_one_mix(legend: Lege
     rows = landuse_rows(pools)
 
     assert rows[0][1] == [(0.3, 0.3, 0.3), (0.7, 0.7, 0.7), (0.3, 0.3, 0.3), (0.7, 0.7, 0.7)]
-    assert "; 40 to 50 texts per group.*" in render_comparison(pools)
 
 
 def test_a_pool_without_nearest_neighbours_has_no_neighbours_point(legend: Legend) -> None:
@@ -161,10 +158,6 @@ def test_the_k_chart_leaves_out_what_a_pool_has_not_computed(legend: Legend) -> 
     assert k_curves(replace(pool, knn=None), "micro_f1") == [None, None, None, None]
 
 
-def test_the_card_shows_the_k_chart(legend: Legend) -> None:
-    assert f"]({BY_K_FIGURE})" in render_comparison([make_variant(legend, "yes", 10)])
-
-
 def test_the_held_out_map_shows_the_best_sentence_pool_of_each_task_worldcover_first(legend: Legend) -> None:
     eunis = scored(make_variant(legend, "yes", 10), 0.6)
     worldcover = replace(scored(make_variant(legend, "no", 20), 0.5), task="worldcover")
@@ -179,13 +172,9 @@ def test_the_held_out_map_shows_the_best_sentence_pool_of_each_task_worldcover_f
     assert held_out_panels([replace(eunis, knn=None)]) == []
 
 
-def test_the_card_shows_the_held_out_map(legend: Legend) -> None:
-    assert f"]({HELD_OUT_FIGURE})" in render_comparison([make_variant(legend, "yes", 10)])
-
-
 def test_the_k_chart_is_one_row_of_panels_for_a_page_width_figure(legend: Legend) -> None:
     yes = make_variant(legend, "yes", 10)
-    photos = replace(yes, unit="photo", captioner="gemma4", folder="p/")
+    photos = replace(yes, unit="photo", captioner="gemma4")
 
     image = by_k_figure([yes, photos])
     width, height = int.from_bytes(image[16:20], "big"), int.from_bytes(image[20:24], "big")
@@ -204,7 +193,7 @@ def test_the_k_chart_is_also_given_as_a_figure_to_save_in_any_format(legend: Leg
 
 def test_the_texts_chart_is_also_given_as_a_figure_to_save_in_any_format(legend: Legend) -> None:
     yes = make_variant(legend, "yes", 10)
-    pools = [yes, make_variant(legend, "no", 20), replace(yes, sentences="translated", folder="t/")]
+    pools = [yes, make_variant(legend, "no", 20), replace(yes, sentences="translated")]
 
     figure = texts_chart(pools)
 
@@ -216,8 +205,8 @@ def test_the_two_panels_of_the_texts_chart_use_different_shapes(legend: Legend) 
     pools = [
         yes,
         make_variant(legend, "no", 20),
-        replace(yes, sentences="translated", folder="t/"),
-        replace(yes, sentences="matched", folder="m/"),
+        replace(yes, sentences="translated"),
+        replace(yes, sentences="matched"),
     ]
 
     landuse, translated = texts_chart(pools).axes
@@ -235,3 +224,22 @@ def _shapes(axes: Axes) -> tuple[set[object], set[object]]:
     drawn = {line.get_marker() for line in axes.lines if np.size(line.get_xdata()) == 1}
     named = {line.get_marker() for line in legend.get_lines()}
     return {*drawn} - {"|"}, {*named}
+
+
+def located(legend: Legend, micro: tuple[float, float] = (0.1, 0.06)) -> Variant:
+    return replace(make_variant(legend, "yes", 10), location=gap_table(micro, (0.01, 0.02)))
+
+
+def test_the_signal_chart_sets_the_text_against_the_majority_class_and_the_location(legend: Legend) -> None:
+    majority, location, knn, model = signal_points(located(legend), "micro_f1")
+
+    # Micro F1: location 0.060 (no interval), text kNN 0.100 at its best k.
+    assert location == (0.06, 0.06, 0.06)
+    assert knn is not None
+    assert knn[0] == 0.1
+    assert majority == (1.0, 1.0, 1.0)
+    assert model == (0.5, 0.0, 1.0)
+
+
+def test_a_pool_without_the_location_baseline_has_no_location_point(legend: Legend) -> None:
+    assert signal_points(make_variant(legend, "yes", 10), "micro_f1")[1] is None

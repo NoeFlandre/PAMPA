@@ -6,12 +6,15 @@ import h3
 import numpy as np
 import polars as pl
 
+from pampa_assessment import settings
 from pampa_assessment.card import KnnResults
+from pampa_assessment.comparison import Variant
 from pampa_assessment.identifiers import Cell, Revision
 from pampa_assessment.knn import CARD_K
 from pampa_assessment.legend import Legend
 from pampa_assessment.metrics import F1Scores
 from pampa_assessment.pipeline import Generation, RunConfig, build_rows
+from pampa_assessment.scoring import score_prefixes, summarize
 
 CONFIG = RunConfig(
     model="model",
@@ -103,27 +106,6 @@ def knn_results() -> KnnResults:
     return KnnResults(pl.DataFrame(rows), regions)
 
 
-def place_results() -> pl.DataFrame:
-    rows = [
-        {
-            "k": k,
-            "bucket": name,
-            "sentences": places,
-            "level": level,
-            "micro_f1": 0.1 * level + 0.01 * k,
-            "macro_f1": 0.01 * level,
-            "baseline_micro_f1": 0.3,
-            "baseline_macro_f1": 0.03,
-            "baseline": "URBAN",
-            "labels": 3,
-        }
-        for k in (CARD_K, 50)
-        for name, places in (("all", 30), ("1", 10), ("2-4", 20))
-        for level in (1, 2, 3)
-    ]
-    return pl.DataFrame(rows)
-
-
 PLACES = {"paris": (48.85, 2.35), "rome": (41.9, 12.5), "oslo": (59.9, 10.75)}
 
 
@@ -164,16 +146,6 @@ def write_raster(path: Path, data: np.ndarray) -> Path:
     return path
 
 
-def configs_of(card: str) -> dict[str, list[str]]:
-    """Return each dataset config of a card's front matter with its data files."""
-    front = card.split("\n---\n", 1)[0]
-    configs: dict[str, list[str]] = {}
-    for block in front.split("- config_name: ")[1:]:
-        name, *lines = block.splitlines()
-        configs[name] = [line.removeprefix("  - ") for line in lines if line.startswith("  - ")]
-    return configs
-
-
 def counted_scores(gold: Sequence[frozenset[str]], predicted: Sequence[frozenset[str]]) -> F1Scores:
     """Micro and macro F1 by their definition, one text at a time: the reference for ``metrics.score``."""
     right: Counter[str] = Counter()
@@ -188,3 +160,42 @@ def counted_scores(gold: Sequence[frozenset[str]], predicted: Sequence[frozenset
         macro_f1=sum(each) / len(each) if each else 0.0,
         labels=len(each),
     )
+
+
+def make_variant(
+    legend: Legend,
+    landuse: str,
+    pool: int,
+    labelling_round: str = settings.DEFAULT_ROUND,
+) -> Variant:
+    rows = make_results(legend)
+    return Variant(
+        landuse=landuse,
+        metrics=score_prefixes(rows, legend, prefixes=(1, 3)),
+        summary=summarize(rows),
+        pool=pool,
+        knn=knn_results(),
+        labelling_round=labelling_round,
+    )
+
+
+def gap_table(micro: tuple[float, float], macro: tuple[float, float]) -> pl.DataFrame:
+    """A per-text location gap table, as ``location/gap.parquet`` holds it, at level 1."""
+    rows = []
+    for metric, (text, location) in (("micro_f1", micro), ("macro_f1", macro)):
+        gap = text - location
+        rows.append(
+            {
+                "level": 1,
+                "metric": metric,
+                "text_k": 5,
+                "location_k": 5,
+                "texts": 2,
+                "text": text,
+                "location": location,
+                "gap": gap,
+                "gap_low": gap - 0.01,
+                "gap_high": gap + 0.01,
+            }
+        )
+    return pl.DataFrame(rows)

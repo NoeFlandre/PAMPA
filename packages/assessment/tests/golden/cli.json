@@ -902,7 +902,7 @@
   },
   "publish-comparison": {
    "handler": "_publish_comparison",
-   "help": "Upload both pools and the comparison, one pull request",
+   "help": "Upload several pools and the card's drawing, one pull request",
    "pr": {
     "default": "None",
     "flags": [
@@ -919,7 +919,7 @@
     "flags": [
      "--root"
     ],
-    "help": "A run root (repeat for each, the first one leads)",
+    "help": "A run root (repeat for each)",
     "metavar": null,
     "repeated": true,
     "required": true,

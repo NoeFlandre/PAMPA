@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, cast
 
 import polars as pl
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
-from pampa_common.skeleton import require
 
 from pampa_assessment import contracts, settings
 from pampa_assessment.layout import (
@@ -43,7 +42,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from pampa_common.hub import CommitOperation
     from shapely.geometry.base import BaseGeometry
 
     from pampa_assessment.legend import Legend
@@ -53,10 +51,6 @@ EXTRAS = (LLM_PREDICTIONS, LLM_METRICS, LLM_LANGUAGES, SUMMARY, MAP)
 # the package, and committed with the card at the same path.
 HERO = "assets/pipeline.svg"
 KEPT_AT_ROOT = ("README.md", ".gitattributes", "CITATION.cff", HERO)
-# The root card's frozen structure (headings in order, table columns), shipped in the
-# package. Only generated numbers change between releases: a change of structure
-# rewrites this file in the same pull request (`python -m pampa_common.skeleton write`).
-SKELETON = "assets/card.skeleton"
 EUNIS_FOLDER = "eunis/"
 WORLDCOVER_FOLDER = "worldcover/"
 ASSETS_FOLDER = "assets/"  # every figure of the root card, one subfolder per section
@@ -282,36 +276,9 @@ def _is_legacy(path: str) -> bool:
     return not path.startswith(TOP_FOLDERS)
 
 
-def comparison_operations(readme: str) -> list[CommitOperationAdd]:
-    """Return the root README, the comparison card, and the image at its top."""
-    return [
-        CommitOperationAdd("README.md", readme.encode("utf-8")),
-        CommitOperationAdd(HERO, files(__package__).joinpath(HERO).read_bytes()),
-    ]
-
-
-def locked(commit_operations: Sequence[CommitOperation]) -> Sequence[CommitOperation]:
-    """Return ``commit_operations``, refused if the root card they upload breaks the card's rules.
-
-    The card keeps the structure of :data:`SKELETON`, and every table and figure has an intro
-    before it and a ``*Table: …*`` or ``*Figure: …*`` caption after it.
-
-    Raises:
-        pampa_common.skeleton.CardStructureError: with the headings and table rows added (+) or
-            dropped (-), and the first line of each table or figure without a legend.
-    """
-    for card in _root_cards(commit_operations):
-        require(card, files(__package__).joinpath(SKELETON).read_text(encoding="utf-8"))
-    return commit_operations
-
-
-def _root_cards(commit_operations: Sequence[CommitOperation]) -> list[str]:
-    """Return the text of the root card each operation uploads: none, or one."""
-    return [
-        cast("bytes", operation.path_or_fileobj).decode("utf-8")
-        for operation in commit_operations
-        if isinstance(operation, CommitOperationAdd) and operation.path_in_repo == "README.md"
-    ]
+def drawing_operation() -> CommitOperationAdd:
+    """Return the upload of the drawing at the top of the root card."""
+    return CommitOperationAdd(HERO, files(__package__).joinpath(HERO).read_bytes())
 
 
 def _made(out: Path, prefix: str) -> list[CommitOperationAdd]:

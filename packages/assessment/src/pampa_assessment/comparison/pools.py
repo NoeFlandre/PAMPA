@@ -9,13 +9,7 @@ from typing import TYPE_CHECKING, Any
 import polars as pl
 
 from pampa_assessment import settings
-from pampa_assessment.card import (
-    pool_name,
-)
 from pampa_assessment.layout import LLM_METRICS, SUMMARY
-from pampa_assessment.publish import (
-    variant_prefix,
-)
 from pampa_assessment.scoring import Summary
 
 if TYPE_CHECKING:
@@ -28,9 +22,7 @@ if TYPE_CHECKING:
 class Variant:
     """One pool's run: what the root card reads from it.
 
-    ``knn`` and ``places`` are ``None`` for a run that only has the model experiment.
-    ``places`` holds the scores per place.
-    ``folder`` is the pool's folder on the Hub; empty means the land-use pool's.
+    ``knn`` is ``None`` for a run that only has the model experiment.
     ``location`` holds its nearest neighbours by text against by location alone, per
     test text (``location.gap``), once computed, and ``location_metrics`` the location-only
     scores at every k and level, with their intervals.
@@ -45,9 +37,7 @@ class Variant:
     summary: Summary
     pool: int
     knn: KnnResults | None = None
-    places: pl.DataFrame | None = None
     labelling_round: str = settings.DEFAULT_ROUND
-    folder: str = ""
     task: str = "eunis"
     unit: str = "sentence"
     captioner: str = ""
@@ -56,11 +46,6 @@ class Variant:
     location_metrics: pl.DataFrame | None = None
     held_out: pl.DataFrame | None = None
     balanced: pl.DataFrame | None = None
-
-    @property
-    def prefix(self) -> str:
-        """Return the pool's folder, ending with a slash."""
-        return self.folder or variant_prefix(self.landuse, self.labelling_round)
 
 
 def scored_run(folder: Path) -> Variant:
@@ -102,18 +87,7 @@ def by_landuse(pools: list[Variant], labelling_round: str) -> dict[str, Variant]
     return {pool.landuse: pool for pool in pools if pool.labelling_round == labelling_round}
 
 
-# --- One pool's names and scores -------------------------------------------------
-
-
-def name_of(pool: Variant) -> str:
-    """Return the pool's name for the tables and maps."""
-    return pool_name(
-        pool.unit,
-        pool.landuse,
-        labelling_round=pool.labelling_round,
-        captioner=pool.captioner,
-        sentences=pool.sentences,
-    )
+# --- One pool's scores -----------------------------------------------------------
 
 
 def full_run(metrics: pl.DataFrame) -> pl.DataFrame:

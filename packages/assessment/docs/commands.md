@@ -46,7 +46,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `retag`: Tag every table of a method other than the...
 * `held-out`: Score the language model on the nearest...
 * `balanced`: Score each pair of sentence pools on the...
-* `publish-comparison`: Upload both pools and the comparison, one...
+* `publish-comparison`: Upload several pools and the card's...
 
 ## `pampa-assessment prepare-worldcover`
 
@@ -575,7 +575,7 @@ $ pampa-assessment balanced [OPTIONS]
 
 ## `pampa-assessment publish-comparison`
 
-Upload both pools and the comparison, one pull request
+Upload several pools and the card's drawing, one pull request
 
 **Usage**:
 
@@ -585,7 +585,7 @@ $ pampa-assessment publish-comparison [OPTIONS]
 
 **Options**:
 
-* `--root <list[Path]>`: A run root (repeat for each, the first one leads)  [required]
+* `--root <list[Path]>`: A run root (repeat for each)  [required]
 * `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
