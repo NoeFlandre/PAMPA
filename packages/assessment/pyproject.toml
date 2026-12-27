@@ -191,8 +191,10 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
-also_copy = ["scripts/", "Dockerfile"]  # read by the job-script and image tests
+# The rehearsed jobs run in processes mutmut does not see. The published pools take 17 s to make before their
+# first test: mutmut does not count that time, so mutants would run out of it and look caught.
+pytest_add_cli_args = ["--ignore=tests/rehearsal", "--ignore=tests/commands/test_published_commands_run.py"]
+also_copy = ["scripts/", "docs/", "Dockerfile"]  # read by the job-script, tables and image tests
 # polars' thread pool does not survive fork(): fork workers from a clean server instead.
 process_isolation = "forkserver"
 forkserver_warmup = "none"
