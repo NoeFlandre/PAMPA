@@ -140,7 +140,7 @@ extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py
 "space/photos_explorer/search.py" = ["PLC0415"]
 # Typer reads the options from the signature; each command imports its step when it runs, so a job installs only
 # the libraries of its own steps.
-"src/pampa_photos/cli.py" = ["FBT001", "FBT002", "PLC0415", "PLR0917"]
+"src/pampa_photos/cli.py" = ["FBT001", "FBT002", "PLC0415", "PLR0913", "PLR0917"]
 # Gradio calls each event function with the event's inputs, by position.
 "space/photos_explorer/ui.py" = ["FBT001"]
 

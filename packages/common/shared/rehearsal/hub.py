@@ -389,7 +389,7 @@ class _Api:
         options.pop("commit_description", None)
         return self.create_commit(repo_id, [CommitOperationAdd(path_in_repo, path_or_fileobj)], **options)
 
-    def upload_folder(
+    def upload_folder(  # noqa: PLR0913 (the inputs of the library's own function)
         self,
         *,
         repo_id: str,

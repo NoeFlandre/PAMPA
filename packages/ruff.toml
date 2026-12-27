@@ -17,7 +17,6 @@ ignore = [
     "D105", "D107",      # dunder methods and __init__ are described by their class
     "EM101", "EM102", "TRY003",  # an exception's message is written where it is raised
     "FBT003",            # a boolean passed to a library call (polars, matplotlib) is not our signature
-    "PLR0913",           # many parameters are fine; past five they are keyword-only (PLR0917)
 ]
 
 [lint.pydocstyle]
@@ -27,6 +26,11 @@ convention = "google"
 # With 100% coverage a function's CRAP score is its complexity: 5 keeps every function under CRAP 6,
 # including the Grid'5000 and GPU code that the unit tests do not run.
 max-complexity = 5
+
+[lint.pylint]
+# Past five, parameters are keyword-only (PLR0917). A function that needs more than eight takes an object that holds
+# those that go together, such as a command's options.
+max-args = 8
 
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
