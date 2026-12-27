@@ -51,3 +51,5 @@ The rest is locked elsewhere:
 rows, on 18 and 19 December 2026. COMET-22 had last changed on 26 February 2025, MetricX-24 on 12 December 2024, mT5-XL
 on 24 January 2023 and XLM-R large on 19 February 2024. The commits that `inputs.csv` lists are therefore the ones that
 were read.
+
+<!-- allowed names: benchmark-llms-landuse-relevance, inat-landscape-filtering -->

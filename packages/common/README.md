@@ -28,6 +28,7 @@ It supports Python 3.11 and later.
 | `pampa_common.links` | Open every link of the website, the READMEs and the dataset cards, and name the broken ones (`make links` at the root) | `[tools]` extra |
 | `pampa_common.examples` | Run the Python and SQL examples of the same pages, reading only first rows, and name those that fail (`make examples` at the root) | `[examples]` extra |
 | `pampa_common.pages` | The pages that `links` and `examples` read: those of this repository and of the Hugging Face repositories | `[tools]` extra |
+| `pampa_common.doc_names` | Fail when the documentation names a command, an option, a file or a `make` target that does not exist (`make doc-names` at the root) | stdlib |
 | `pampa_common.card` | What the three dataset cards share: their tables, the version they describe, and the image the job ran from | stdlib |
 | `pampa_common.skeleton` | Lock a dataset card's structure (headings, table columns) in a snapshot, and check that every table and figure has an intro and a `*Table:*`/`*Figure:*` caption. `require` refuses a card that breaks either rule | stdlib |
 | `pampa_common.inputs` | Check that each outside input of `inputs.csv` is locked in the code (`make workflows` at the root), still online and unchanged (`make inputs`) | `[tools]` extra |

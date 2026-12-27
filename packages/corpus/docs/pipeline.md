@@ -366,3 +366,5 @@ and open a pull request. Each step has its job script, `scripts/g5k/benchmark_pl
 The `label-*` commands (`pampa_corpus.label.jobs`) label a sample of the corpus again and compare it with the published
 labels, through a private bucket. They write nothing to the dataset. Run them (`scripts/g5k/label_plan_job.sh` and the
 ones beside it) before a labelling run on a new image.
+
+<!-- allowed names: pampa-corpus run, repair-assemble, repair_release.py -->
