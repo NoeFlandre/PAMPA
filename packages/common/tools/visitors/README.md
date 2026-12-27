@@ -2,7 +2,8 @@
 
 `serve.py` serves an explorer on this machine with a stand-in for its GPU model. `crowd.py` sends it many visitors
 at once and prints how long each action takes, how much it downloads, and what fails. Only a local explorer can be
-measured: the live Spaces share Hugging Face limits with everyone.
+measured: the live Spaces share Hugging Face limits with everyone. The downloads leave out the thumbnails, which a
+browser asks for only when they come on its screen.
 
 ```bash
 cd packages/corpus/space   # or packages/photos/space

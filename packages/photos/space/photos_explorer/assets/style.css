@@ -18,6 +18,7 @@
 @media (max-width: 900px) {
   .gx-photo { flex-direction: column; }
   .gx-photo > div { width: 100%; }
-  .gx-thumb { width: 100%; height: auto; max-height: 220px; }
+  /* Until a thumbnail is there, its place is that of a 3:2 photo: the page does not jump. */
+  .gx-thumb { width: 100%; height: auto; max-height: 220px; aspect-ratio: auto 3 / 2; }
   .gx-photo .gx-score { background: rgba(11, 14, 20, 0.82); border-radius: 999px; padding: 0.1rem 0.5rem; }
 }

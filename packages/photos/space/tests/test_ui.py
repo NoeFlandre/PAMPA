@@ -32,7 +32,7 @@ def test_a_search_shows_the_matching_photos_as_cards_and_glows_their_cells(explo
     world, panel, scores = explorer.search("a", [])
     assert "gx-photo" in panel
     assert "A river. Trees." in panel
-    assert "data:image/webp;base64," in panel
+    assert 'loading="lazy" src="gradio_api/thumbs/abc/0"' in panel
     assert scores
     assert max(scores, key=scores.get) == 0
     assert '"matches"' in world
