@@ -145,6 +145,7 @@ class Worker:
         started = int(began)
         claim = f"claims/{shard}.{started}"
         self.bucket.put([(b"", claim)])
+        say(f"{shard}: started")
         local = self.scratch / "work.parquet"
         self.bucket.get([(f"work/{shard}.parquet", local)])
         result = self.scratch / "result.parquet"

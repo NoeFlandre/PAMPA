@@ -38,6 +38,7 @@ from urllib.parse import ParseResult, unquote, urlparse
 import polars as pl
 import shapely
 from pampa_common import parquet
+from pampa_common.log import counted
 
 from pampa_corpus import geofabrik
 
@@ -260,7 +261,7 @@ def select(polygons: pl.DataFrame, rule: Rule) -> pl.DataFrame:
 def extract_all(pbf: Path) -> dict[Source, pl.DataFrame]:
     """The polygons of ``pbf`` each source kept, as ``SCHEMA``, from one ``osmium export``."""
     frames: dict[Source, list[pl.DataFrame]] = {source: [pl.DataFrame(schema=SCHEMA)] for source in Source}
-    for chunk in geofabrik.export(pbf):
+    for chunk in counted(geofabrik.export(pbf), f"pieces of {pbf.name} read"):
         polygons = geofabrik.rows(chunk)
         for source, rule in RULES.items():
             frames[source].append(select(polygons, rule))

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import polars as pl
 from pampa_common import parquet
+from pampa_common.log import say, stage
 from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub
@@ -145,13 +146,15 @@ def plan(pr: int, scratch: Path) -> None:
     unlabelled = pl.read_parquet(corpus / "unlabelled" / "*.parquet")
     unsplit = unlabelled.filter(pl.col("status") == "unsplit").drop("status", "failure_reason")
     known = known_languages(hub.list_files(REPO, rev))
-    new = rows(unsplit, _sat(), models.GlotLid().predict, known)
+    with stage("sentences split and named by language"):
+        new = rows(unsplit, _sat(), models.GlotLid().predict, known)
     edits = edited(pl.scan_parquet(corpus / "data" / "*" / "*" / "*.parquet").select("id", "source", "text"))
     out = scratch / "out"
     out.mkdir(parents=True, exist_ok=True)
     parquet.save(out / "rows.parquet", new)
-    parquet.save(out / "edits.parquet", edits)
-    parquet.save(out / "texts.parquet", texts(new.lazy(), pl.scan_parquet(out / "edits.parquet")))
+    with stage("texts to label"):
+        parquet.save(out / "edits.parquet", edits)
+        parquet.save(out / "texts.parquet", texts(new.lazy(), pl.scan_parquet(out / "edits.parquet")))
     staged = {
         f"{repair.LEFTOVERS}/{name}": out / name
         for name in ("rows.parquet", "edits.parquet", "texts.parquet")
@@ -180,6 +183,7 @@ def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
     name = repair.staged_name(repair.LEFTOVER_KINDS[key], index, count)
     staging = hub.Revision(f"refs/pr/{pr}")
     if name in hub.list_files(REPO, staging):
+        say(f"{name}: done already")
         return
     hub.snapshot(REPO, staging, scratch, [f"{repair.LEFTOVERS}/texts.parquet"])
     mine = repair.share(pl.scan_parquet(scratch / repair.LEFTOVERS / "texts.parquet"), index, count)

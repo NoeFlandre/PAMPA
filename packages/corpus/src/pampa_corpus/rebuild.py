@@ -35,10 +35,10 @@ from typing import TypedDict
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common import parquet
+from pampa_common import log, parquet
 from pampa_common.failures import CannotRunError
 from pampa_common.files import save_text
-from pampa_common.log import say
+from pampa_common.log import counted, say
 from pampa_common.rows import rows as typed_rows
 
 from pampa_corpus import extract, geofabrik, hub
@@ -660,18 +660,21 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
     parquet.reads((work / "links").glob("*.parquet"))  # each names the extracts it comes from
     text_links, keys = _texts_links(texts)
     links = pl.concat([pl.scan_parquet(work / "links" / "*.parquet"), text_links])
-    kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
+    with log.stage("polygons kept and documents placed"):
+        kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
     say(f"{kept.height:,} polygons, {docs.height:,} documents placed; rewriting data/")
     files = sorted((release / "polygons" / "shapes").glob("*.parquet"))
     known = polygon_places(files, kept)
     folders = sorted((release / "data").glob("*/*"))
-    done = [rewrite(folder, work, keys, docs, known) for folder in folders]
+    done = [
+        rewrite(folder, work, keys, docs, known) for folder in counted(folders, "folders of data/ rewritten")
+    ]
     carried = pl.concat(part.carried for part in done)
     published = pl.scan_parquet(files)
     extra = carried_polygons(carried, kept, published)
     ids = pl.concat([kept["polygon_id"], extra["polygon_id"]])
     write_stream(
-        shapes(kept, extra, work / "stage"),
+        counted(shapes(kept, extra, work / "stage"), "pieces of the polygon table"),
         len(ids),
         out / "polygons" / "shapes",
         POLYGONS_PER_SHARD,

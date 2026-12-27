@@ -20,7 +20,7 @@ from pampa_common.hub import (
     Hub,
     Revision,
 )
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_corpus import contracts
 
@@ -71,8 +71,9 @@ def count_rows(repo: str, rev: Revision, folder: str) -> int:
 
     Only each file's footer is read, not its data.
     """
-    names = [name for name in sorted(list_files(repo, rev)) if name.startswith(f"{folder}/")]
-    return sum(_rows_of(f"datasets/{repo}@{rev}/{name}") for name in names if name.endswith(".parquet"))
+    files = sorted(list_files(repo, rev))
+    names = [name for name in files if name.startswith(f"{folder}/") and name.endswith(".parquet")]
+    return sum(_rows_of(f"datasets/{repo}@{rev}/{name}") for name in counted(names, f"files of {folder}"))
 
 
 def _rows_of(path: str) -> int:

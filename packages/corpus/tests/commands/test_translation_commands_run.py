@@ -41,7 +41,7 @@ def test_the_new_rows_are_translated_then_embedded(published, run, tmp_path):
 def test_a_unit_is_planned_once(published, run, tmp_path):
     options = ("translate-plan", "--pr", 1, "--workers", 1, "--unit", "wikipedia-deu_Latn", "--scratch")
     assert "planned" in run(*options, tmp_path / "first")
-    assert "planned" not in run(*options, tmp_path / "again")
+    assert "planned fra_Latn" not in run(*options, tmp_path / "again")
 
 
 @pytest.mark.parametrize("wrong", [True, False])

@@ -28,7 +28,7 @@ import numpy as np
 import polars as pl
 import shapely
 from pampa_common import parquet, worldmap
-from pampa_common.log import say
+from pampa_common.log import counted, say
 from pampa_common.pinned import checksum
 
 from pampa_corpus import hub
@@ -66,7 +66,8 @@ def fetch(dest: Path, stems: Iterable[str] = ()) -> list[Path]:
 def check(paths: Iterable[Path], index: Path) -> None:
     """Fail unless each file's SHA-256 is the one ``index`` (``extracts.csv``) gives for its name."""
     expected = dict(pl.read_csv(index).select("file", "sha256").iter_rows())
-    if bad := [path.name for path in paths if checksum(path) != expected.get(path.name)]:
+    read = counted(paths, "extracts checked")
+    if bad := [path.name for path in read if checksum(path) != expected.get(path.name)]:
         raise ValueError(f"SHA-256 differs from {INDEX}: {', '.join(bad)}")
 
 
@@ -97,7 +98,7 @@ def index(pbfs: Iterable[Path], manifests: Path) -> pl.DataFrame:
     Each file's SHA-256 must be the one its manifest recorded: the index lists only what the Corpus read.
     """
     rows, bad = [], []
-    for pbf in sorted(pbfs):
+    for pbf in counted(sorted(pbfs), "extracts indexed"):
         manifest = json.loads(
             (manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text(encoding="utf-8")
         )
@@ -218,7 +219,7 @@ def cell_counts(paths: Iterable[Path], parts: int = PARTS) -> tuple[np.ndarray, 
         .group_by("cell")
         .agg(n=pl.len())
         .collect(engine="streaming")
-        for part in range(parts)
+        for part in counted(range(parts), "parts of the polygons counted")
     )
     counts = counts.group_by("cell").agg(pl.col("n").sum()).sort("cell")
     return counts["cell"].to_numpy(), counts["n"].to_numpy()

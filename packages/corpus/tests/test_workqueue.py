@@ -140,7 +140,7 @@ def test_process_claims_with_an_empty_file_keeps_two_scratch_files_and_reports(b
     assert sorted(p.name for p in tmp_path.iterdir()) == ["result.parquet", "work.parquet"]
     meta = pq.ParquetFile(tmp_path / "result.parquet").metadata
     assert meta.row_group(0).column(0).compression == "ZSTD"
-    assert printed == [("fra/00000: 2 texts in 1 s",)]
+    assert printed == [("fra/00000: started",), ("fra/00000: 2 texts in 1 s",)]
 
 
 def test_results_paths_map_back_to_their_work_shard_only_once(bucket, tmp_path):

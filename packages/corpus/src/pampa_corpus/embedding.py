@@ -37,7 +37,7 @@ import pyarrow.parquet as pq
 from pampa_common import parquet
 from pampa_common.failures import CannotRunError
 from pampa_common.layout import code_commit, provenance, shard_file
-from pampa_common.log import say
+from pampa_common.log import counted, say, stage
 from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub, workqueue
@@ -108,6 +108,7 @@ def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:
     return distinct.select(text_key().alias("key"), "text")
 
 
+@stage("texts that need a vector")
 def needed(data: pl.LazyFrame) -> dict[str, pl.DataFrame]:
     """Per vector folder, the texts the release needs a vector of: ``key`` and ``text``.
 
@@ -241,7 +242,7 @@ def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) ->
     texts = needed(attach.corpus(release, scratch))
     return {
         f: _plan_folder(f, sorted((release / f).glob("*.parquet")), texts[f], bucket, scratch)
-        for f in folders
+        for f in counted(folders, "folders of vectors planned")
     }
 
 
@@ -262,7 +263,7 @@ def _new_files(new: pa.Table, names: list[str], schema: pa.Schema, out: Path) ->
     """The ``new`` vectors in ``schema``, cut evenly into the files ``names``."""
     size = math.ceil(new.num_rows / len(names)) if names else 0
     files = {}
-    for i, name in enumerate(names):
+    for i, name in enumerate(counted(names, "files of new vectors")):
         part = stamped(new.slice(i * size, size).cast(schema))
         files[name] = write_table(part, out / name, row_group_size=VECTOR_ROW_GROUP)
     return files
@@ -278,7 +279,7 @@ def _rewritten(
 ) -> dict[str, Path]:
     """The old files that lose vectors, without them: new name -> file."""
     adds: dict[str, Path] = {}
-    for name, was in rewrites.items():
+    for name, was in counted(rewrites.items(), "vector files that lose vectors"):
         path = hub.download(REPO, was, rev, scratch / "old")
         adds[name] = _without(path, key, dropped.filter(pl.col("file") == was)["key"], scratch / "out" / name)
     return adds
