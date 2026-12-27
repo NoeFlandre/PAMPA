@@ -15,20 +15,18 @@ Every row must be as published, but for what the models gave the documents that 
 """
 
 import shutil
-from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import polars as pl
 import pyarrow.dataset as ds
 from pampa_common import parquet
-from pampa_common.log import counted, say, stage
+from pampa_common.log import say, stage
 from pampa_common.marks import Mark, share
 
 from pampa_corpus import hub, rebuild, rebuild_check
 from pampa_corpus.build.assemble import META_COLUMNS
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import add, split
+from pampa_corpus.grow import add, split, stored
 from pampa_corpus.translate.models import GlotLid
 
 PAGE = ["url", "text", "sentences"]
@@ -36,27 +34,15 @@ SECTION = ["document_id", "project", "language", "revision_id", "section_index",
 EXAMPLES = 10
 
 
-def _read(
-    rev: hub.Revision, folders: Sequence[str], columns: list[str], where: ds.Expression
-) -> pl.DataFrame:
-    """The rows ``where`` of the tables in ``folders`` of the release."""
-    files = [path for path in sorted(hub.list_files(REPO, rev)) if path.startswith(tuple(folders))]
-    with ThreadPoolExecutor(rebuild_check.READERS) as pool:
-        tables = pool.map(lambda path: hub.read_table(REPO, rev, path, columns=columns, where=where), files)
-        return pl.concat(
-            pl.DataFrame(table) for table in counted(tables, f"tables of {folders[0]} read", total=len(files))
-        )
-
-
 def texts(
     rev: hub.Revision, rows: pl.DataFrame, documents: pl.DataFrame
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """The web pages and the sections of articles that ``rows`` come from."""
     urls = rows.filter(source="website")["url"].unique()
-    pages = _read(rev, ["texts/website/pages/"], PAGE, ds.field("url").isin(urls.to_arrow()))
+    pages = stored.read(rev, ["texts/website/pages/"], PAGE, ds.field("url").isin(urls.to_arrow()))
     ids = rebuild.permalinks(documents).join(rows, on="url", how="semi")["doc_key"].unique()
     folders = [f"texts/{project}/sections/" for project in rebuild.ARTICLES]
-    sections = _read(rev, folders, SECTION, ds.field("document_id").isin(ids.to_arrow()))
+    sections = stored.read(rev, folders, SECTION, ds.field("document_id").isin(ids.to_arrow()))
     return pages.drop_nulls("sentences").unique("url", keep="first", maintain_order=True), sections
 
 

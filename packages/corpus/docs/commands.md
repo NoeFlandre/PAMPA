@@ -53,6 +53,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
+* `grow`: Read the web pages of a region that a...
 * `grow-check`: Split the stored texts of a region again,...
 * `label-columns`: Write each model&#x27;s label beside every...
 * `crosscheck`: Check that a release&#x27;s tables agree with...
@@ -694,6 +695,24 @@ $ pampa-corpus rebuild-check [OPTIONS]
 * `--carried <int>`: Texts known to have no polygon in the extracts (80 in the whole Corpus).  [default: 0]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-rebuild-check]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 4]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus grow`
+
+Read the web pages of a region that a release does not have, and add their sentences. No upload.
+
+**Usage**:
+
+```console
+$ pampa-corpus grow [OPTIONS]
+```
+
+**Options**:
+
+* `--region <str>`: The region whose new texts are added, such as andorra.  [required]
+* `--revision <str>`: Tag, commit or refs/pr/N of the dataset to add to.  [default: main]
+* `--pbf <path>`: A newer extract of the region. Default: the one of the releases.
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus grow-check`

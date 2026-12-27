@@ -597,6 +597,25 @@ def rebuild_check_cmd(
         raise typer.Exit(1)
 
 
+@app.command("grow")
+def grow_corpus(
+    region: Annotated[str, typer.Option(help="The region whose new texts are added, such as andorra.")],
+    revision: Annotated[
+        str, typer.Option(help="Tag, commit or refs/pr/N of the dataset to add to.")
+    ] = "main",
+    pbf: Annotated[
+        Path | None,
+        typer.Option(exists=True, help="A newer extract of the region. Default: the one of the releases."),
+    ] = None,
+    work: Work = Path("/tmp/pampa-grow"),
+) -> None:
+    """Read the web pages of a region that a release does not have, and add their sentences. No upload."""
+    from pampa_corpus.grow import run
+
+    for path in run.grow(revision, region, pbf, work):
+        typer.echo(path)
+
+
 @app.command("grow-check")
 def grow_check(
     revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset to compare with.")],
