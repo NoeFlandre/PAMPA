@@ -61,14 +61,15 @@ def test_only_stored_photos_must_be_on_the_globe(tmp_path):
     assert contracts.problems(index) == []
 
 
-def test_without_a_status_every_row_must_be_on_the_globe(tmp_path):
-    table = _table(tmp_path / "t.parquet", {"lat": [91.0], "lon": [0.0]})
-    assert contracts.problems(table) == ["lat: 1 outside [-90, 90]"]
-
-
-def test_a_photo_id_alone_is_unique_in_a_table_of_one_platform(tmp_path):
-    table = _table(tmp_path / "t.parquet", {"photo_id": ["1", "1"]})
-    assert contracts.problems(table) == ["photo_id: 1 repeated"]
+@pytest.mark.parametrize(
+    ("columns", "problem"),
+    [
+        pytest.param({"lat": [91.0], "lon": [0.0]}, "lat: 1 outside [-90, 90]", id="no-status-to-excuse-it"),
+        pytest.param({"photo_id": ["1", "1"]}, "photo_id: 1 repeated", id="one-platform-without-its-name"),
+    ],
+)
+def test_a_table_with_few_columns_still_has_its_rules(tmp_path, columns, problem):
+    assert contracts.problems(_table(tmp_path / "t.parquet", columns)) == [problem]
 
 
 def test_columns_without_a_rule_are_free(tmp_path):

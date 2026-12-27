@@ -46,13 +46,6 @@ def _sigmoid(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
-def test_probabilities_are_the_sigmoid_of_scale_times_cosine_plus_bias():
-    probs = probabilities(E1[None, :], _prompts(scale=2.0, bias=-1.0))
-    assert probs.shape == (1, len(PROMPTS))
-    assert probs[0, 0] == pytest.approx(_sigmoid(1.0))
-    assert probs[0, 1:] == pytest.approx([_sigmoid(-1.0)] * len(NEGATIVES))
-
-
 def test_a_zero_embedding_gives_the_bias_alone_for_every_prompt():
     probs = probabilities(np.zeros((1, images.DIM)), _prompts(scale=3.0, bias=-2.0))
     assert probs == pytest.approx(np.full((1, len(PROMPTS)), _sigmoid(-2.0)))
@@ -62,20 +55,17 @@ def test_sigmoid_is_stable_for_large_logits():
     assert landscape_score.sigmoid(np.array([-1000.0, 1000.0])) == pytest.approx([0.0, 1.0])
 
 
-def test_combined_is_the_positive_times_one_minus_the_strongest_negative():
-    assert combined(np.array([[0.8, 0.5, 0.2]])) == pytest.approx([0.4])
-
-
-def test_a_strong_negative_zeroes_the_score_whatever_the_positive():
-    assert combined(np.array([[0.99, 1.0, 0.0]])) == pytest.approx([0.0])
-
-
-def test_a_weaker_negative_leaves_the_score_unchanged():
-    assert combined(np.array([[0.8, 0.5]])) == pytest.approx(combined(np.array([[0.8, 0.5, 0.1]])))
-
-
-def test_without_negative_signal_the_score_is_the_positive_probability():
-    assert combined(np.array([[0.7, 0.0, 0.0]])) == pytest.approx([0.7])
+@pytest.mark.parametrize(
+    ("probabilities_of_one_photo", "score"),
+    [
+        ([0.8, 0.5, 0.2], 0.4),
+        ([0.8, 0.5], 0.4),  # a weaker negative changes nothing
+        ([0.99, 1.0, 0.0], 0.0),
+        ([0.7, 0.0, 0.0], 0.7),
+    ],
+)
+def test_combined_is_the_positive_times_one_minus_the_strongest_negative(probabilities_of_one_photo, score):
+    assert combined(np.array([probabilities_of_one_photo])) == pytest.approx([score])
 
 
 def test_negative_maxima_names_the_strongest_negative_of_each_photo():

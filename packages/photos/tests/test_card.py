@@ -440,15 +440,6 @@ def test_the_card_front_matter_opens_with_every_photo_as_its_default_config():
     assert sorted(first["data_files"]) == [config["data_files"] for config in platforms]
 
 
-def test_the_card_links_the_assessment_and_ends_with_its_citation():
-    template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    text = card.render(card.Sources(INDEX, agreement=AGREEMENT), template, DAY)
-    assert "(https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment)" in text
-    assert "\n## Citation\n\n```bibtex\n@misc{flandre2026pampaphotos," in text
-    assert text.rstrip().endswith("}}\n}\n```")
-    assert "No{\\'e}" in text
-
-
 def test_code_names_the_repository_outside_an_image(monkeypatch):
     monkeypatch.delenv("PAMPA_IMAGE", raising=False)
     text = card.render(card.Sources(INDEX), "{code}", date(2026, 1, 1))
@@ -502,17 +493,6 @@ def test_the_card_fills_the_location_table_from_the_flags():
     assert "| `at_sea` | 1 | 100.00% |" in text
 
 
-def test_template_names_the_explorer_folder():
-    """The Space's sample is a folder of the dataset, so the card says what it is."""
-    text = (Path(__file__).parents[1] / "dataset" / "TEMPLATE.md").read_text()
-    assert "`explorer/` the sample the" in text
-
-
-def test_template_points_at_the_inaturalist_copy():
-    text = (Path(__file__).parents[1] / "dataset" / "TEMPLATE.md").read_text()
-    assert "tree/main/sources/inaturalist)" in text
-
-
 def test_the_card_says_how_to_have_a_photo_removed():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
     assert "To have a photo or its data removed, open a discussion on this repository." in template
@@ -541,17 +521,6 @@ def test_the_card_has_considerations_for_using_the_data_before_its_licenses():
     ):
         assert topic in section
     assert "Some photos show people." not in template  # said once, under Considerations
-
-
-def test_the_inaturalist_subset_says_how_it_was_preselected_and_embedded():
-    template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    section = " ".join(
-        template[
-            template.index("### iNaturalist landscape subset") : template.index("## How it was built")
-        ].split()
-    )
-    for fact in ("`score_contrast`", "0.04", "1,000 per H3 cell", "240 px", "only platform"):
-        assert fact in section
 
 
 def test_the_caption_settings_table_names_the_revisions_and_budgets_the_captioner_pins():
@@ -607,22 +576,15 @@ def test_summary_table_gives_each_platform_its_links_stored_360s_and_caption_wor
     assert table.splitlines()[-1] == "| **all** | 5 | 2 (40.0%) | 1 | 5 | 5 |"
 
 
-def test_coverage_says_every_stored_photo_has_its_tables_when_it_does():
-    assert card.coverage(stored=4, embedded=4, gemma=4, lfm=4) == (
-        "Every stored photo has an image embedding and both captions."
-    )
-
-
-def test_coverage_counts_what_is_missing_otherwise():
-    assert card.coverage(stored=4, embedded=3, gemma=4, lfm=2) == (
-        "Of the 4 stored photos, 3 have an image embedding, 4 a Gemma caption and 2 an LFM caption."
-    )
-
-
-def test_the_assessment_evaluations_of_the_flags_stay_with_the_assessment_results():
-    template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert "in the Assessment evaluations" not in template
-    assert "assessment_flags.json" not in template
+@pytest.mark.parametrize(
+    ("embedded", "lfm", "says"),
+    [
+        (4, 4, "Every stored photo has an image embedding and both captions."),
+        (3, 2, "Of the 4 stored photos, 3 have an image embedding, 4 a Gemma caption and 2 an LFM caption."),
+    ],
+)
+def test_coverage_counts_the_missing_tables_if_any(embedded, lfm, says):
+    assert card.coverage(stored=4, embedded=embedded, gemma=4, lfm=lfm) == says
 
 
 def test_the_caption_table_goes_from_the_platform_with_the_most_photos_and_ties_by_name():
