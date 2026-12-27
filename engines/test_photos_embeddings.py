@@ -1,8 +1,8 @@
-"""The photo and caption embedders, and the landscape prompts (`photos-embed` and `photos-gemma`)."""
+"""The photo and caption embedders (`photos-embed` and `photos-gemma`)."""
 
 import numpy as np
 import pytest
-from pampa_photos import caption_embed, embed, landscape_score
+from pampa_photos import caption_embed, embed
 from PIL import Image
 
 import tiny_models
@@ -19,15 +19,6 @@ def test_siglip_gives_one_vector_per_photo(siglip):
     assert vectors.shape == (2, embed.DIM)
     assert np.isfinite(vectors).all()
     assert not np.allclose(vectors[0], vectors[1])
-
-
-def test_landscape_prompts_become_unit_vectors(siglip, monkeypatch):
-    monkeypatch.setattr(embed, "MODEL", siglip)
-    monkeypatch.setattr(embed, "REVISION", None)
-    prompts = landscape_score.load_prompts()
-    assert prompts.vectors.shape == (len(landscape_score.PROMPTS), embed.DIM)
-    np.testing.assert_allclose(np.linalg.norm(prompts.vectors, axis=1), 1)
-    assert np.isfinite([prompts.scale, prompts.bias]).all()
 
 
 def test_harrier_reads_each_caption_at_its_last_token(models):
