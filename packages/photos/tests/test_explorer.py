@@ -795,6 +795,7 @@ def test_every_step_reads_the_revision_asked_for_with_the_workers_asked_for(
     monkeypatch.setattr(explorer.hub, "each", each_with)
     sources = pl.DataFrame(schema=explorer.SOURCES_SCHEMA)
     monkeypatch.setattr(explorer, "wikimedia_sources", lambda _csv: sources)
+    monkeypatch.setattr(explorer.pinned, "fetch", lambda *_: tmp_path / "attribution.csv")
     out = tmp_path / "new" / "work"
     options = explorer.Options(revision=REV, out=out, workers=3)
     for step in ("counts", "plan", "thumbs", "captions"):
