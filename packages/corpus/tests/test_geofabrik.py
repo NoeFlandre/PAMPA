@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import io
 import json
@@ -37,6 +38,7 @@ def test_the_export_is_the_corpus_polygon_selection():
     assert command == [
         "osmium", "export", "x.osm.pbf", "--output-format", "pg", "--config", str(geofabrik.OSMIUM_CONFIG),
         "--geometry-types", "polygon", "--output", "-",
+        "--index-type", "sparse_file_array,x.osm.pbf.nodes",
     ]  # fmt: skip
     config = json.loads(Path(command[command.index("--config") + 1]).read_text())
     assert config["area_tags"] is config["linear_tags"] is True
@@ -103,6 +105,16 @@ def test_count_fails_when_osmium_fails(tmp_path, monkeypatch):
     assert not (tmp_path / "x.parquet").exists()
 
 
+@pytest.mark.parametrize("code", [0, 3])
+def test_the_places_of_the_nodes_are_deleted_with_the_export(tmp_path, monkeypatch, code):
+    _fake_osmium(monkeypatch, b"", code)
+    pbf = tmp_path / "x.osm.pbf"
+    geofabrik.nodes_file(pbf).write_bytes(b"nodes")
+    with contextlib.suppress(subprocess.CalledProcessError):
+        list(geofabrik.export(pbf))
+    assert not list(tmp_path.iterdir())
+
+
 def test_stems_share_the_extracts_between_jobs(monkeypatch):
     names = frozenset(
         {"README.md", "extracts.csv", "b-latest.osm.pbf", "a-latest.osm.pbf", "c-latest.osm.pbf"}
@@ -160,10 +172,11 @@ def _cells_file(path: Path, *rows: tuple[str, int, tuple[float, float]]) -> Path
     return path
 
 
-def test_cell_counts_count_an_object_in_two_extracts_once(tmp_path):
+@pytest.mark.parametrize("parts", [1, 2, geofabrik.PARTS])
+def test_cell_counts_count_an_object_in_two_extracts_once(tmp_path, parts):
     a = _cells_file(tmp_path / "a.parquet", ("way", 1, PARIS), ("relation", 1, PARIS))
     b = _cells_file(tmp_path / "b.parquet", ("way", 1, PARIS), ("way", 2, CAPE_TOWN))
-    cells, counts = geofabrik.cell_counts([a, b])
+    cells, counts = geofabrik.cell_counts([a, b], parts)
     assert dict(zip(cells.tolist(), counts.tolist(), strict=True)) == {_cell(*PARIS): 2, _cell(*CAPE_TOWN): 1}
 
 

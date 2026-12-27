@@ -125,7 +125,13 @@ def export_command(pbf: Path) -> list[str]:
     return [
         "osmium", "export", str(pbf), "--output-format", "pg", "--config", str(OSMIUM_CONFIG),
         "--geometry-types", "polygon", "--output", "-",
+        "--index-type", f"sparse_file_array,{nodes_file(pbf)}",
     ]  # fmt: skip
+
+
+def nodes_file(pbf: Path) -> Path:
+    """Where ``export`` keeps the places of the nodes of ``pbf``: on disk, 16 bytes each, not in memory."""
+    return pbf.with_name(f"{pbf.name}.nodes")
 
 
 def chunks(stream: IO[bytes], size: int = CHUNK_BYTES) -> Iterator[bytes]:
@@ -143,9 +149,12 @@ def chunks(stream: IO[bytes], size: int = CHUNK_BYTES) -> Iterator[bytes]:
 
 def export(pbf: Path) -> Iterator[bytes]:
     """The output of ``export_command(pbf)`` in ``chunks``; fails once read if osmium failed."""
-    with subprocess.Popen(export_command(pbf), stdout=subprocess.PIPE) as proc:  # noqa: S603  fixed arguments
-        assert proc.stdout is not None  # noqa: S101  stdout=PIPE always sets it
-        yield from chunks(proc.stdout)
+    try:
+        with subprocess.Popen(export_command(pbf), stdout=subprocess.PIPE) as proc:  # noqa: S603  fixed arguments
+            assert proc.stdout is not None  # noqa: S101  stdout=PIPE always sets it
+            yield from chunks(proc.stdout)
+    finally:
+        nodes_file(pbf).unlink(missing_ok=True)
     if proc.returncode:
         raise subprocess.CalledProcessError(proc.returncode, export_command(pbf))
 
@@ -202,16 +211,24 @@ def count_regions(stems: Iterable[str], out: Path, work: Path) -> None:
         pbf.unlink()
 
 
-def cell_counts(paths: Iterable[Path]) -> tuple[np.ndarray, np.ndarray]:
-    """Each H3 cell holding polygons and its number of distinct OSM objects (``osm_type``, ``osm_id``)."""
-    counts = (
-        pl.scan_parquet(list(paths))
+PARTS = 32  # the objects are counted once in this many parts: 846 million at once need 40 GB of memory
+
+
+def cell_counts(paths: Iterable[Path], parts: int = PARTS) -> tuple[np.ndarray, np.ndarray]:
+    """Each H3 cell holding polygons and its number of distinct OSM objects (``osm_type``, ``osm_id``).
+
+    One of ``parts`` parts of the ids is in memory at a time: every copy of an object is in the same part.
+    """
+    polygons = pl.scan_parquet(list(paths))
+    counts = pl.concat(
+        polygons.filter(pl.col("osm_id") % parts == part)
         .unique(["osm_type", "osm_id"], keep="any")
         .group_by("cell")
         .agg(n=pl.len())
-        .sort("cell")
         .collect(engine="streaming")
+        for part in range(parts)
     )
+    counts = counts.group_by("cell").agg(pl.col("n").sum()).sort("cell")
     return counts["cell"].to_numpy(), counts["n"].to_numpy()
 
 
