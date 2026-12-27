@@ -201,7 +201,7 @@ def test_the_card_is_made_from_the_flags_and_the_figures(dataset, monkeypatch):
     for command in ("shape", "location", "caption-similarity", "caption-agreement", "caption-counts"):
         run(command)
     assert Path("dataset", layout.CAPTION_COUNTS).stat().st_size
-    assert json.loads(Path("dataset", layout.CAPTION_AGREEMENT).read_text())["photos"] == 100
+    assert json.loads(Path("dataset", layout.CAPTION_AGREEMENT).read_text(encoding="utf-8"))["photos"] == 100
     run("card")
     assert {"README.md", "CITATION.cff", layout.CAPTION_AGREEMENT_MAP} <= added(dataset)
 

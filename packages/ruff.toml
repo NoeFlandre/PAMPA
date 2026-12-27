@@ -3,7 +3,14 @@
 line-length = 110
 
 [lint]
-select = ["ALL"]
+preview = true  # only the rules named here: `explicit-preview-rules`
+explicit-preview-rules = true
+select = [
+    "ALL",
+    "B901", "B909",  # a value returned by a generator, a list changed while it is read
+    "PLE1141", "PLE4703",  # the same of a dictionary, and of a set
+    "PLW1514",  # a text file opened without its encoding: another one on another machine
+]
 ignore = [
     "COM812", "ISC001",  # conflict with the formatter
     "CPY001",            # no copyright headers
