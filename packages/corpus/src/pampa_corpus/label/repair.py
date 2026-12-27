@@ -2,7 +2,7 @@
 
 Each round runs in the mode that the label repair of v4.0 chose with these scores (ADR 0004): Gemma as its
 round ran, LFM2.5 sampled on what it failed. Gemma can also be scored greedy, without thinking.
-The repair itself is done and its code is in git history (``docs/pipeline.md``, "Repairing failed labels").
+The repair itself is done, and ADR 0004 links its code in git history.
 """
 
 import asyncio

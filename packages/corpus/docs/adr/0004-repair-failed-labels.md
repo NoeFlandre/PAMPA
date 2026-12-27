@@ -24,3 +24,5 @@ read those answers as unclosed thinking.
 - Nearly every sentence has a decision from at least one model. What still fails keeps `decision = failed` and its
   `failure`, in both rounds alike.
 - `unlabelled` holds only the texts the splitter left whole ([ADR 0005](0005-unsplit-texts.md)).
+- The repair ran once, for v4.0. Its code is in git history, at
+  [`bd88089`](https://github.com/NoeFlandre/PAMPA/tree/bd8808902f34cf02847ab6a97a226c7419bfe3f6/packages/corpus).

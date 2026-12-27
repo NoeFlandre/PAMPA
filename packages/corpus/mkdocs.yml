@@ -9,6 +9,7 @@ nav:
   - Commands: commands.md
   - Development: development.md
   - API reference: reference.md
+  - "Grid'5000": grid5000.md
   - Decisions:
       - adr/index.md
       - adr/0003-lfm-relevance-judge.md

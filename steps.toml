@@ -96,7 +96,7 @@ name = "the land-use labels"
 makes = ["labels/{model}/**"]
 uses = ["data/**"]
 needs = "new sentences, or a changed `text`"
-note = "No command labels new sentences: see Labelling rounds in packages/corpus/docs/pipeline.md."
+note = "No command labels new sentences: see Labels in packages/corpus/docs/pipeline.md."
 
 [[corpus.steps]]
 name = "the EUNIS labels of the polygons"
