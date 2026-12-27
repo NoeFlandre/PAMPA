@@ -21,8 +21,7 @@ from rehearsal.cluster import TOKEN
 from rehearsal.in_process import gpu_libraries, runner, serve, stand_in
 
 from pampa_photos import layout
-from pampa_photos.caption import caption_embed
-from pampa_photos.caption import worker as caption
+from pampa_photos.caption import worker
 from pampa_photos.cli import app
 from pampa_photos.curate import cap
 from pampa_photos.fetch import mapillary_fetch
@@ -74,8 +73,7 @@ def prepare(folder: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(explorer, "_PACER", Pacer(1e9))
     monkeypatch.setattr(hub, "get_session", lambda: _Session(fake))
     monkeypatch.setattr(mapillary_fetch, "REQUESTS_PER_SECOND", 1e9)
-    monkeypatch.setattr(caption, "IDLE_S", 0)
-    monkeypatch.setattr(caption_embed, "work_queue", partial(caption_embed.work_queue, idle_s=0))
+    monkeypatch.setattr(worker, "IDLE_S", 0)
     return fake
 
 

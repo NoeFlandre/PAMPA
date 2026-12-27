@@ -143,7 +143,7 @@ def test_landscape_stats_are_zero_without_the_subset():
 
 
 def test_render_fills_every_placeholder_from_the_index():
-    text = card.render(INDEX, TEMPLATE, date(2026, 11, 13))
+    text = card.render(card.Sources(INDEX), TEMPLATE, date(2026, 11, 13))
     assert text.startswith("2026-11-13 5 2 5 40.0% 1")
     assert "| flickr | 2 KB |" in text
     assert "\n- cc-by-2.0\n- other\n" in text
@@ -151,7 +151,7 @@ def test_render_fills_every_placeholder_from_the_index():
 
 def test_render_with_an_empty_index_has_no_share():
     empty = INDEX.head(0)
-    assert card.render(empty, TEMPLATE, date(2026, 1, 1)).startswith("2026-01-01 0 0 0 0.0%")
+    assert card.render(card.Sources(empty), TEMPLATE, date(2026, 1, 1)).startswith("2026-01-01 0 0 0 0.0%")
 
 
 def test_read_index_keeps_its_text_columns_as_categories(tmp_path):
@@ -183,7 +183,7 @@ def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, templa
     (dataset / "assets").mkdir(parents=True)
     (dataset / "TEMPLATE.md").write_text(template, encoding="utf-8")
     (dataset / card.SKELETON).write_text(
-        skeleton(card.render(INDEX, frozen, date(2026, 1, 1))), encoding="utf-8"
+        skeleton(card.render(card.Sources(INDEX), frozen, date(2026, 1, 1))), encoding="utf-8"
     )
     for asset in card.ASSETS:
         (dataset / asset).parent.mkdir(parents=True, exist_ok=True)
@@ -266,13 +266,19 @@ def test_main_refuses_to_upload_a_table_without_a_legend(tmp_path, monkeypatch, 
 
 def test_every_table_and_figure_of_the_card_has_a_legend():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert missing_legends(card.render(INDEX, template, DAY, shape=SHAPE, agreement=AGREEMENT)) == []
+    assert (
+        missing_legends(card.render(card.Sources(INDEX, shape=SHAPE, agreement=AGREEMENT), template, DAY))
+        == []
+    )
 
 
 def test_the_template_renders_the_frozen_structure_of_the_live_card():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
     snapshot = (card.CARD_DIR / card.SKELETON).read_text(encoding="utf-8")
-    assert changes(card.render(INDEX, template, DAY, shape=SHAPE, agreement=AGREEMENT), snapshot) == []
+    assert (
+        changes(card.render(card.Sources(INDEX, shape=SHAPE, agreement=AGREEMENT), template, DAY), snapshot)
+        == []
+    )
 
 
 SHAPE = pl.DataFrame(
@@ -301,7 +307,9 @@ def test_shape_table_shows_the_candidates_and_share_the_summary_lacks():
 
 
 def test_render_fills_the_shape_placeholders():
-    text = card.render(INDEX, "{shape_checked} {shape_flagged}\n{shape_table}", date(2026, 1, 1), shape=SHAPE)
+    text = card.render(
+        card.Sources(INDEX, shape=SHAPE), "{shape_checked} {shape_flagged}\n{shape_table}", date(2026, 1, 1)
+    )
     assert text.startswith("3 1\n")
 
 
@@ -329,7 +337,9 @@ def test_caption_stats_count_the_stored_photos_of_the_captioned_shards():
 
 def test_render_fills_the_caption_placeholders():
     template = "{captioned_photos} of {stored}, {captioned_shards} shards\n{caption_table}"
-    text = card.render(INDEX, template, date(2026, 11, 17), captioned={"kartaview/shard-00001.parquet"})
+    text = card.render(
+        card.Sources(INDEX, captioned={"kartaview/shard-00001.parquet"}), template, date(2026, 11, 17)
+    )
     assert text.startswith("1 of 2, 1 shards")
 
 
@@ -400,7 +410,9 @@ def test_write_card_reads_the_caption_files_beside_the_index(tmp_path):
 def test_the_card_fills_the_lfm_caption_statistics_from_its_own_captions():
     lfm = card.caption_lengths(CAPTIONS.lazy()).collect()
     index = card_index(license=["x"], lat=[0.0], lon=[0.0])
-    text = card.render(index, "{lfm_caption_words_total} LFM words", date(2026, 1, 1), lfm_lengths=lfm)
+    text = card.render(
+        card.Sources(index, lfm_lengths=lfm), "{lfm_caption_words_total} LFM words", date(2026, 1, 1)
+    )
     assert text.startswith("13 LFM words")
 
 
@@ -428,7 +440,7 @@ def test_the_card_front_matter_opens_with_every_photo_as_its_default_config():
 
 def test_the_card_links_the_assessment_and_ends_with_its_citation():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    text = card.render(INDEX, template, DAY, agreement=AGREEMENT)
+    text = card.render(card.Sources(INDEX, agreement=AGREEMENT), template, DAY)
     assert "(https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment)" in text
     assert "\n## Citation\n\n```bibtex\n@misc{flandre2026pampaphotos," in text
     assert text.rstrip().endswith("}}\n}\n```")
@@ -437,14 +449,14 @@ def test_the_card_links_the_assessment_and_ends_with_its_citation():
 
 def test_code_names_the_repository_outside_an_image(monkeypatch):
     monkeypatch.delenv("PAMPA_IMAGE", raising=False)
-    text = card.render(INDEX, "{code}", date(2026, 1, 1))
+    text = card.render(card.Sources(INDEX), "{code}", date(2026, 1, 1))
     assert text == f"[`packages/photos`]({card.CODE_URL})"
 
 
 def test_code_names_the_image_a_job_ran_from(monkeypatch):
     image = "cr.hf.co/noeflandre/pampa-photos@sha256:" + "c" * 64
     monkeypatch.setenv("PAMPA_IMAGE", image)
-    text = card.render(INDEX, "{code}", date(2026, 1, 1))
+    text = card.render(card.Sources(INDEX), "{code}", date(2026, 1, 1))
     assert text.endswith(f", run from the container image `{image}`")
 
 
@@ -484,7 +496,7 @@ def test_the_location_table_counts_each_flag_over_the_photos_it_checked():
 def test_the_card_fills_the_location_table_from_the_flags():
     flags = pl.DataFrame({"platform": ["flickr"], "edge_score": [None], "is_360": [False], "at_sea": [True]})
     flags = flags.with_columns(pl.col("edge_score").cast(pl.Float64))
-    text = card.render(INDEX, "{location_table}", date(2026, 1, 1), shape=flags)
+    text = card.render(card.Sources(INDEX, shape=flags), "{location_table}", date(2026, 1, 1))
     assert "| `at_sea` | 1 | 100.00% |" in text
 
 
@@ -556,16 +568,18 @@ def test_the_whole_card_is_unchanged():
     """The real template with every table filled. Rewrite with ``GOLDEN_UPDATE=1`` after a review."""
     lengths = card.caption_lengths(CAPTIONS.lazy()).collect()
     text = card.render(
-        INDEX,
+        card.Sources(
+            INDEX,
+            shape=SHAPE.with_columns(null_island=pl.Series([True, None, False])),
+            scores=SCORES,
+            thresholds=THRESHOLDS,
+            captioned={"flickr/shard-00000.parquet"},
+            lengths=lengths,
+            lfm_lengths=lengths.head(2),
+            agreement=AGREEMENT,
+        ),
         (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8"),
         DAY,
-        shape=SHAPE.with_columns(null_island=pl.Series([True, None, False])),
-        scores=SCORES,
-        thresholds=THRESHOLDS,
-        captioned={"flickr/shard-00000.parquet"},
-        lengths=lengths,
-        lfm_lengths=lengths.head(2),
-        agreement=AGREEMENT,
     )
     if os.environ.get("GOLDEN_UPDATE"):
         SNAPSHOT.write_text(text, encoding="utf-8")

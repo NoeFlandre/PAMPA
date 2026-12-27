@@ -40,11 +40,13 @@ def test_landscape_score_table_without_thresholds_has_no_rows():
 def test_render_fills_the_landscape_placeholders():
     index = card_index()
     text = card.render(
-        index,
+        card.Sources(
+            index,
+            scores=SCORES,
+            thresholds=THRESHOLDS,
+        ),
         "{landscape_scored} scored\n{landscape_score_table}",
         date(2026, 11, 16),
-        scores=SCORES,
-        thresholds=THRESHOLDS,
     )
     assert text.startswith("4 scored\n")
     assert "| flickr | 0.05 /" in text
