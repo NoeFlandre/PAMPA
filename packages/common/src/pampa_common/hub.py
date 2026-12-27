@@ -51,12 +51,13 @@ from huggingface_hub.utils import (
     filter_repo_objects,
     get_session,
     hf_raise_for_status,
+    tqdm,
 )
 from huggingface_hub.utils._http import default_client_factory
 
 from pampa_common import made_by, retry
 from pampa_common.failures import CannotRunError
-from pampa_common.log import say, unattended
+from pampa_common.log import Count, say, stage, unattended
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -141,6 +142,32 @@ def _read(call: Callable[[], T]) -> T:
     """The result of a call that changes nothing on the Hub, or that can be made twice."""
     attempts = READ_ATTEMPTS if unattended() else READ_ATTEMPTS_ATTENDED
     return retry.retry(call, attempts=attempts, first_s=READ_FIRST_WAIT_S)
+
+
+class _Files(tqdm):
+    """The progress bar of a snapshot as lines of the job's log: how many files are there, once a minute.
+
+    ``huggingface_hub`` draws no bar outside a terminal, so a download of hours would say nothing. It opens
+    one bar for the files, and others for the bytes, which stay silent.
+    """
+
+    of = ""  # the repository
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:  # noqa: ANN401 (what tqdm takes)
+        super().__init__(*args, **{**kwargs, "disable": True})  # never drawn
+        files = kwargs.get("unit") != "B"
+        self.count = Count(f"files of {self.of}", kwargs.get("total")) if files else None
+
+    def update(self, n: float | None = 1) -> None:
+        """Count ``n`` more files."""
+        if self.count:
+            self.count.add(int(n or 0))
+
+    def close(self) -> None:
+        """Say how many files there are."""
+        if self.count:
+            self.count.finish()
+            self.count = None
 
 
 def _raced(error: BaseException) -> bool:
@@ -317,6 +344,7 @@ class Hub:
                 local_dir=dest,
                 max_workers=workers,
                 token=token(),
+                tqdm_class=type("Files", (_Files,), {"of": repo}),
             )
         )
         self._note(repo, revision, repo_type, folder)
@@ -385,12 +413,13 @@ class Hub:
         repo = _Repo(self._api, repo_id, repo_type)
         _refuse_unnamed_code(repo, operations, pull)
         sending = _Sending(repo, list(operations), commit_message, pull, parent_commit)
-        info = retry.retry(
-            sending,
-            attempts=COMMIT_ATTEMPTS,
-            first_s=COMMIT_FIRST_WAIT_S,
-            again=lambda error: retry.transient(error) or _raced(error),
-        )
+        with stage(f"commit of {len(operations):,} changes to {repo_id}"):
+            info = retry.retry(
+                sending,
+                attempts=COMMIT_ATTEMPTS,
+                first_s=COMMIT_FIRST_WAIT_S,
+                again=lambda error: retry.transient(error) or _raced(error),
+            )
         if info.pr_revision:
             self.pull_requests.setdefault(repo_id, info.pr_revision)
             say(f"opened {info.pr_url} ({info.pr_revision})")
