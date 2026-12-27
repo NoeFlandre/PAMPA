@@ -37,6 +37,9 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `label-work`: Label the sampled texts on this node&#x27;s GPU...
 * `label-report`: Compare the sampled rows&#x27; decisions with...
 * `label-remove`: Delete the labelling check&#x27;s bucket.
+* `gpu-check-plan`: Queue published sentences to translate and...
+* `gpu-check-report`: Compare the new translations and vectors...
+* `gpu-check-clear`: Delete what the check put in the buckets...
 * `repair-open`: Open the pull request the repair shards...
 * `repair-shard`: Label one shard of LFM2.5&#x27;s failed texts...
 * `repair-benchmark`: Score each mode on the benchmark&#x27;s labels...
@@ -48,7 +51,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `geofabrik-fetch`: Download the Geofabrik extracts the Corpus...
 * `geofabrik-index`: Write the extracts dataset&#x27;s index: each...
 * `geofabrik-count`: Write the H3 cell of every polygon of a...
-* `geofabrik-map`: Draw the polygons of every Geofabrik...
+* `geofabrik-map`: Count the polygons of every Geofabrik...
 * `extract`: Write the polygons of an extract that one...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
@@ -442,6 +445,7 @@ $ pampa-corpus label-report [OPTIONS]
 
 * `--bucket <str>`: Private bucket of one labelling check.  [required]
 * `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-label]
+* `--at-least <float>`: The share of rows that must keep their label, or exit with status 1.
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus label-remove`
@@ -457,6 +461,54 @@ $ pampa-corpus label-remove [OPTIONS]
 **Options**:
 
 * `--bucket <str>`: Private bucket of one labelling check.  [required]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gpu-check-plan`
+
+Queue published sentences to translate and embed again, in the buckets of both jobs (CPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus gpu-check-plan [OPTIONS]
+```
+
+**Options**:
+
+* `--release <str>`: The published version to compare with, a tag or a commit.  [required]
+* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-gpu-check]
+* `--sentences <int>`: Sentences to translate, and texts to embed.  [default: 2000]
+* `--seed <int>`: Sampling seed.  [default: 0]
+* `--broken`: Add a shard that crashes its jobs.
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gpu-check-report`
+
+Compare the new translations and vectors with the published ones; exit 1 if they differ too much.
+
+**Usage**:
+
+```console
+$ pampa-corpus gpu-check-report [OPTIONS]
+```
+
+**Options**:
+
+* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-gpu-check]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gpu-check-clear`
+
+Delete what the check put in the buckets of both jobs, and only that.
+
+**Usage**:
+
+```console
+$ pampa-corpus gpu-check-clear [OPTIONS]
+```
+
+**Options**:
+
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus repair-open`
@@ -655,7 +707,7 @@ $ pampa-corpus geofabrik-count [OPTIONS]
 
 ## `pampa-corpus geofabrik-map`
 
-Draw the polygons of every Geofabrik extract per H3 cell, each OSM object once.
+Count the polygons of every Geofabrik extract per H3 cell, each OSM object once, and draw them.
 
 **Usage**:
 
@@ -667,7 +719,9 @@ $ pampa-corpus geofabrik-map [OPTIONS]
 
 * `--cells <path>`: The directory geofabrik-count wrote.  [required]
 * `--out <path>`: The PNG to write.  [default: polygons_map.png]
-* `--publish / --no-publish`: Open a pull request with the map on the extracts.  [default: no-publish]
+* `--counts <path>`: The Parquet file of the polygons per cell to write.  [default: polygons_per_cell.parquet]
+* `--expect <int>`: Stop unless there are this many polygons.
+* `--publish / --no-publish`: Open a pull request with both on the extracts.  [default: no-publish]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus extract`

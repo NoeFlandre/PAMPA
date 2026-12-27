@@ -87,6 +87,7 @@ def names(page):
         "a repair, a semi-open door",
         "scripts/g5k/start.sh",
         "~/pampa-repo/packages/corpus/scripts/g5k/start.sh",
+        "~/gr-eval/code/scripts/g5k/start.sh",
         "<root>/code/scripts/g5k/start.sh",
         "scripts/g5k/<job>.sh",
         "tests/*.py",
