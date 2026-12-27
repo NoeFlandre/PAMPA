@@ -32,7 +32,7 @@ uv run pampa-assessment --help
 ```
 
 Every step is one command (`pampa-assessment <command> --help` lists its options). Exit
-codes: 0 done, 1 failed (traceback in the log), 2 usage error.
+codes: 0 done, 1 failed (the reason is printed, and `--details` before the command shows all of it), 2 usage error.
 
 Only the language model and the embeddings need a GPU. Every other step runs
 [on a computer with 16 GB of memory](docs/evaluation.md#on-a-normal-computer).
