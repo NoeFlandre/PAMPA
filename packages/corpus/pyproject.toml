@@ -62,8 +62,6 @@ label = [
 ]
 # Grid'5000 GPU jobs only: the translation benchmark's LLMs, on the vLLM and transformers of its runs.
 vllm = ["vllm==0.33.0", "transformers==5.20.2"]
-# Grid'5000 job environments only: SaT, the upstream sentence splitter (with torch from embed, GlotLID from translate).
-split = ["wtpsplit>=2.2"]
 # Grid'5000 CPU jobs only: the chat template, to tokenize the prompts before the GPU job.
 tokenize = ["transformers>=5.12.1", "jinja2>=3.1"]
 
@@ -72,11 +70,9 @@ tokenize = ["transformers>=5.12.1", "jinja2>=3.1"]
 conflicts = [
     [{ extra = "label" }, { extra = "translate" }],
     [{ extra = "label" }, { extra = "embed" }],
-    [{ extra = "label" }, { extra = "split" }],
     [{ extra = "vllm" }, { extra = "label" }],
     [{ extra = "vllm" }, { extra = "translate" }],
     [{ extra = "vllm" }, { extra = "embed" }],
-    [{ extra = "vllm" }, { extra = "split" }],
     [{ extra = "vllm" }, { extra = "tokenize" }],
 ]
 
@@ -179,10 +175,10 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 extra-paths = ["tests/rehearsal"]  # the rehearsals' data serve the command tests too
 
 [tool.ty.analysis]
-# Imported only inside the GPU and CPU job steps, from their extras (`label`, `tokenize`, `translate`, `embed`,
-# `split`): ty passes with or without them installed.
+# Imported only inside the GPU and CPU job steps, from their extras (`label`, `tokenize`, `translate`,
+# `embed`): ty passes with or without them installed.
 allowed-unresolved-imports = [
-    "ctranslate2", "fasttext", "sentence_transformers", "sglang", "torch", "transformers", "vllm", "wtpsplit",
+    "ctranslate2", "fasttext", "sentence_transformers", "sglang", "torch", "transformers", "vllm",
 ]
 
 [tool.ty.rules]
