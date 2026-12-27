@@ -1,0 +1,13 @@
+id: named-encoding
+language: python
+severity: error
+message: The encoding of this text file is the one of the machine.
+note: |
+  A node or a container without a locale reads a card as ASCII and stops at the first accent.
+  Pass encoding="utf-8". Ruff's PLW1514 sees only the paths whose type it can tell.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  kind: call
+  has: {field: function, regex: '\.(read_text|write_text)$'}
+  not: {has: {field: arguments, has: {kind: keyword_argument, regex: '^encoding='}}}

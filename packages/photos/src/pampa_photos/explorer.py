@@ -494,7 +494,7 @@ def publish(
 
 def _send_sample(api: Hub, sample: Path, space: str, revision: hub.Revision, sample_repo: str) -> str:
     contracts.enforce(sample.rglob("*.parquet"))
-    meta = json.loads((sample / "meta.json").read_text())
+    meta = json.loads((sample / "meta.json").read_text(encoding="utf-8"))
     save_text(
         (sample / "README.md"),
         SAMPLE_CARD.format(

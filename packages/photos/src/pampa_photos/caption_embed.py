@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
     from pampa_photos.hub import HubApi, HubFs
 
-MODEL, REVISION = (Path(__file__).parent / "harrier.txt").read_text().strip().split("@")
+MODEL, REVISION = (Path(__file__).parent / "harrier.txt").read_text(encoding="utf-8").strip().split("@")
 INSTRUCTION = "Instruct: Identify the land use or land cover described\nQuery: "
 DIM = 1024
 BATCH = 32

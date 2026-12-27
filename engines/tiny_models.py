@@ -249,7 +249,8 @@ def glotlid(path: Path) -> Path:
     import fasttext
 
     text = path.with_suffix(".txt")
-    text.write_text("__label__eng_Latn hello the world\n__label__fra_Latn bonjour le monde\n" * 50)
+    lines = "__label__eng_Latn hello the world\n__label__fra_Latn bonjour le monde\n"
+    text.write_text(lines * 50, encoding="utf-8")
     # fasttext-turbo fills a tenth of the weights per thread and leaves the rest as it finds it: ten threads
     # and a multiple of ten fill them all.
     model = fasttext.train_supervised(str(text), dim=10, lr=0.1, epoch=20, thread=10, verbose=0)

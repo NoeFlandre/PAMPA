@@ -58,7 +58,7 @@ def vector_counts(work: Path) -> dict[str, int]:
     counts = work / VECTOR_COUNTS
     if not counts.is_file():
         return {}
-    return {folder: int(rows) for folder, rows in json.loads(counts.read_text()).items()}
+    return {folder: int(rows) for folder, rows in json.loads(counts.read_text(encoding="utf-8")).items()}
 
 
 def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
@@ -82,7 +82,7 @@ def translation_context(out: Path, work: Path) -> card.Translation | None:
     if not summary.is_file():
         return None
     rows = pl.scan_parquet(out / "data" / "*" / "*" / "*.parquet").select(TRANSLATION_COLUMNS)
-    meta = json.loads(summary.read_text())
+    meta = json.loads(summary.read_text(encoding="utf-8"))
     languages, sentences = stats.redetected_languages(rows)
     return card.Translation(
         kinds=stats.translation_kinds(rows),

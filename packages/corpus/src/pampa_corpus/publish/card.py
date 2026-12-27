@@ -318,7 +318,7 @@ def licenses(ctx: Context) -> list[str]:
 
 def version() -> str:
     """The release the card describes: its changelog's newest row, e.g. ``v4.0.2``."""
-    return card.newest_version(TEMPLATE.read_text())
+    return card.newest_version(TEMPLATE.read_text(encoding="utf-8"))
 
 
 def _front_matter(ctx: Context) -> str:
@@ -343,7 +343,10 @@ def parts(text: str) -> dict[str, str]:
 
 def _fill(template: Traversable, values: dict[str, str]) -> dict[str, str]:
     """Each named part of ``template``, its ``$name`` placeholders replaced by ``values``."""
-    return {name: Template(body).substitute(values) for name, body in parts(template.read_text()).items()}
+    return {
+        name: Template(body).substitute(values)
+        for name, body in parts(template.read_text(encoding="utf-8")).items()
+    }
 
 
 _COLOURS = ("red", "green", "blue")
@@ -559,7 +562,7 @@ def pca_parts(ctx: Context) -> dict[str, str]:
         "landuse_block": _pca_block(landuse),
         "pool_block": _pca_block(pool),
     }
-    return {"section": Template(PCA_TEMPLATE.read_text()).substitute(values)}
+    return {"section": Template(PCA_TEMPLATE.read_text(encoding="utf-8")).substitute(values)}
 
 
 _OPTIONAL = {
@@ -642,7 +645,7 @@ def _sentence_fields(ctx: Context) -> str:
 def _render(ctx: Context) -> str:
     """The dataset card, rendered from its template."""
     total = _total(ctx)
-    template = Template(TEMPLATE.read_text())
+    template = Template(TEMPLATE.read_text(encoding="utf-8"))
     languages = sorted({lang for _, lang in ctx.partitions})
     optional = _optional_parts(ctx)
     return template.substitute(

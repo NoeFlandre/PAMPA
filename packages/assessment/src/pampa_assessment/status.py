@@ -80,7 +80,7 @@ def main(argv: list[str]) -> int:
     if not path.exists():
         print(f"no status yet at {path}")
         return 0
-    print(render(json.loads(path.read_text())))
+    print(render(json.loads(path.read_text(encoding="utf-8"))))
     return 0
 
 

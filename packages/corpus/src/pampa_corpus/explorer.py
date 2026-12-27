@@ -609,7 +609,7 @@ def publish_data(data: Path) -> str:
     Data that breaks its contracts (``contracts.enforce``) raises before anything is sent. It goes as a
     pull request for the dataset's owner to merge, whose URL is returned.
     """
-    manifest = json.loads((data / "manifest.json").read_text())
+    manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
     card = DATA_CARD.format(
         revision=manifest["revision"][:7],
         resolution=manifest["resolution"],
