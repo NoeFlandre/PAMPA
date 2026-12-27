@@ -20,7 +20,7 @@ from explorer_base.sample import Cell, Filter
 from photos_explorer import thumbs, views
 from photos_explorer.corpus import Corpus, resolution_for_zoom
 
-DATASET = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos"
+DATASET = views.WORDS.dataset
 SAMPLE = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos/tree/main/explorer"
 CODE = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
 EXAMPLES = (
@@ -55,7 +55,7 @@ class Explorer(base.Explorer):
 
     def card(self, row: dict) -> str:
         """One photo as HTML, with its thumbnail."""
-        return views.card(row, thumbs.address(self.corpus, row["row"]))
+        return views.card(row, thumbs.address(self.corpus, row["row"]), self.corpus.catalog.revision)
 
     def cell_header(self, info: dict, shown: int) -> str:
         """Above a cell's photos."""
@@ -94,6 +94,8 @@ a licence, a credit and two descriptions written by AI models (Gemma 4 E4B and L
   closest descriptions win. Each photo counts once, with its better description.
 * **Data:** [PAMPA Geotagged Photos]({DATASET}). The sample is the [`explorer/`]({SAMPLE}) folder, at
   revision `{revision}`. See also the [code]({CODE}).
+* **A mistake?** Press *This is wrong* on the photo. A report opens on Hugging Face, already filled in. Say
+  what is wrong and send it. You need a free account there.
 * **Licences:** each photo shows its licence and a link to its source page, which names the author. Photos
   marked "All Rights Reserved" are not shown.
 
