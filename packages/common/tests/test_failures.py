@@ -303,3 +303,28 @@ def test_a_bug_goes_through(monkeypatch):
 def test_the_reason_survives_a_worker_process():
     copy = pickle.loads(pickle.dumps(STOPPED))  # noqa: S301 (made on the line above)
     assert (str(copy), copy.do) == ("Work is left.", "Run embed-work.")
+
+
+def test_a_library_missing_from_a_command_names_the_extra_of_its_program(capsys, monkeypatch):
+    def app(**_: str) -> None:
+        raise ModuleNotFoundError(name="shapely")
+
+    monkeypatch.setattr(sys, "argv", ["pampa-common", "--quick"])
+    with pytest.raises(SystemExit):
+        failures.run(app, "pampa-common")
+    said = capsys.readouterr().err
+    assert "  Why: The library shapely is not installed.\n" in said
+    assert "  Next: Install it with: uv sync --extra places\n" in said
+
+
+def test_a_library_is_found_however_its_name_is_written(monkeypatch):
+    wanted = ["Faiss-CPU>=1 ; extra == 'search'", "open-clip-torch ; extra == 'photos'"]
+    monkeypatch.setattr(failures.metadata, "requires", lambda _: wanted)
+    assert told(ModuleNotFoundError(name="faiss"))[1] == "Install it with: uv sync --extra search"
+    assert told(ModuleNotFoundError(name="open_clip"))[1] == "Install it with: uv sync --extra photos"
+
+
+def test_a_refusal_whose_address_is_not_known_names_none():
+    error = refused(403)
+    del error.url
+    assert told(error) == ("The server refused access to ", "Check the address.")
