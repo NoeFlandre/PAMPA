@@ -266,14 +266,25 @@ def _read_by_call(module: Module, call: ast.Call) -> Iterator[ast.expr]:
     yield from filter(None, chain.from_iterable(change.keys for change in module.changes(call)))
 
 
-def _typed_keys(module: Module) -> Iterator[str]:
+def _typed_keys(package: Iterable[Module]) -> set[str]:
     """The keys of the ``TypedDict`` classes, which other files may read: the type check says where."""
-    for node in filter(_is_typed_dict, ast.walk(module.tree)):
-        yield from (_name(field.target) for field in node.body if isinstance(field, ast.AnnAssign))
+    bodies = chain.from_iterable(node.body for node in _typed(list(_classes(package))))
+    return {_name(field.target) for field in bodies if isinstance(field, ast.AnnAssign)}
 
 
-def _is_typed_dict(node: ast.AST) -> TypeGuard[ast.ClassDef]:
-    return isinstance(node, ast.ClassDef) and "TypedDict" in map(_name, node.bases)
+def _classes(package: Iterable[Module]) -> Iterator[ast.ClassDef]:
+    for module in package:
+        yield from (node for node in ast.walk(module.tree) if isinstance(node, ast.ClassDef))
+
+
+def _typed(classes: list[ast.ClassDef]) -> list[ast.ClassDef]:
+    """Those of ``classes`` that are a ``TypedDict``, or that add keys to one."""
+    typed: list[ast.ClassDef] = []
+    size = -1
+    while size < len(typed):
+        size, known = len(typed), {"TypedDict", *(node.name for node in typed)}
+        typed = [node for node in classes if known.intersection(map(_name, node.bases))]
+    return typed
 
 
 def check(code: Mapping[str, str], described: Iterable[str], others: Iterable[str]) -> list[str]:
@@ -293,7 +304,7 @@ def check(code: Mapping[str, str], described: Iterable[str], others: Iterable[st
 
 def _unknown(package: list[Module], known: frozenset[str]) -> list[tuple[str, int, str]]:
     """The path, the line and the name of each read whose name is not ``known`` nor made, in order."""
-    everywhere = known.union(*map(_typed_keys, package))
+    everywhere = known.union(_typed_keys(package))
     found = set[tuple[str, int, str]]()
     for module in package:
         here = names(module) | everywhere
