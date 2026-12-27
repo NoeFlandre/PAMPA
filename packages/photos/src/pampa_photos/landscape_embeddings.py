@@ -19,6 +19,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
@@ -136,7 +137,7 @@ def run(
     ids, vectors = copy_files(source_paths, open_file, set(shard_of))
     adds = [
         (
-            hub.write_parquet(rows, work / OUT_PREFIX / name.removeprefix(f"{LANDSCAPE}/")),
+            parquet.save(work / OUT_PREFIX / name.removeprefix(f"{LANDSCAPE}/"), rows, compression="zstd"),
             f"embeddings/{name}",
         )
         for name, rows in packed(ids, vectors, shard_of)

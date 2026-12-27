@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 import polars as pl
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_photos import attribution, contracts, hub, shards
@@ -96,8 +97,8 @@ def _stage(table: pa.Table, path: str, work: Path, staged: list[tuple[Path, Path
     public, closed = parts
     staged.append(
         (
-            hub.write_parquet(closed, work / "private" / path),
-            hub.write_parquet(public, work / "public" / path),
+            parquet.save(work / "private" / path, closed, compression="zstd"),
+            parquet.save(work / "public" / path, public, compression="zstd"),
             path,
         )
     )

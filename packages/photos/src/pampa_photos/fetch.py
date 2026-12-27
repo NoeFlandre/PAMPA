@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 import pyarrow as pa
+from pampa_common import parquet
 from pampa_common.log import say
 from pampa_common.rows import rows as typed_rows
 
@@ -61,7 +62,7 @@ def to_row(result: Fetched) -> PhotoRow:
 
 def write_shard(rows: list[PhotoRow], path: Path) -> None:
     """Write attempts as one Parquet file with the Hugging Face features in its metadata."""
-    hub.write_parquet(pa.Table.from_pylist(rows, schema=SCHEMA), path)
+    parquet.save(path, pa.Table.from_pylist(rows, schema=SCHEMA), compression="zstd")
 
 
 def _fetch_chunk(chunk: list[Link], tmp_dir: Path, workers: int, download: Downloader) -> list[Fetched]:
@@ -133,7 +134,9 @@ def main(*, source: str, workers: int = 8) -> None:
     """Download the photos of a source that are not stored yet."""
     api, fs = hub.connect()
     done, paths = hub.stored_photos(api, fs, source)
-    rows = pl.scan_parquet(work_root() / "manifest.parquet").filter(pl.col("platform") == source).collect()
+    manifest = work_root() / "manifest.parquet"
+    parquet.reads([manifest])
+    rows = pl.scan_parquet(manifest).filter(pl.col("platform") == source).collect()
     say(f"{source}: {len(done)} stored, {len(rows) - len(done)} to fetch at most")
     publish = CommitBuffer(api, f"{source}: new shards")
     first = hub.next_shard_number(paths)

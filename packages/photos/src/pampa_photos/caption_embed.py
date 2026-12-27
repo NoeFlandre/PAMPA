@@ -13,12 +13,13 @@ Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-embed --source
 from __future__ import annotations
 
 import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 import pyarrow as pa
-import pyarrow.parquet as pq
+from pampa_common import parquet
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 
@@ -197,7 +198,7 @@ def work_queue(
         table = embed_table(
             hub.read_columns(fs, f"captions/{model}/{item}", ["platform", "photo_id", "caption"]), encoder
         )
-        site.complete(job, item, lambda path, table=table: pq.write_table(table, path, compression="zstd"))
+        site.complete(job, item, partial(parquet.save, table=table, compression="zstd"))
         done += 1
     return done
 
