@@ -42,6 +42,11 @@ The contracts read one table at a time. `pampa-corpus crosscheck` compares the t
 other and with the card: sentences, labels, polygons, places, texts, Explorer files and counts
 (`pampa_corpus.crosscheck`). Run it before each new version, as [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) says.
 
+`pampa-corpus rebuild-check` rebuilds a region from its raw inputs and compares it with a release
+(`pampa_corpus.rebuild_check`). It uploads nothing. The Rebuild workflow runs it on Andorra every week, and on pull
+requests that change the rebuild. `make rebuild-check` runs it by hand, in about four minutes. See
+[Checking a rebuild](pipeline.md#checking-a-rebuild).
+
 * **Tests** are written first and run on small synthetic tables shaped like the upstream files; no network.
 * **The two explorers share code**: `space/explorer_base/` holds links to `packages/common/shared/explorer_base/`
   (the layout, the events, the map, the style). A change there changes both Spaces, and needs one pull request

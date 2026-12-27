@@ -1,0 +1,54 @@
+# Every week, rebuild one real country of the Corpus from its raw inputs and compare it with the published rows
+# (pampa_corpus.rebuild_check). The tests run the same code on small made-up tables. The country is Andorra: it is
+# small, and it shares polygons with the extracts of Catalonia and Midi-Pyrénées, so the rule for overlapping
+# extracts is checked too. The job fails when a polygon or a sentence is not the published one, and its summary names
+# a few. A pull request that changes the code of the rebuild runs it too. It reads the Hub and writes nothing to it.
+name: Rebuild
+
+on:
+  schedule:
+    - cron: "23 6 * * 1"  # Mondays, 06:23 UTC
+  pull_request:
+    paths:
+      - .github/workflows/rebuild.yml
+      - packages/common/src/pampa_common/countries.py
+      - packages/common/src/pampa_common/crosscheck.py
+      - packages/corpus/Makefile
+      - packages/corpus/src/pampa_corpus/build/**
+      - packages/corpus/src/pampa_corpus/extract.py
+      - packages/corpus/src/pampa_corpus/geofabrik.py
+      - packages/corpus/src/pampa_corpus/hub.py
+      - packages/corpus/src/pampa_corpus/normalize/**
+      - packages/corpus/src/pampa_corpus/osmium-export.json
+      - packages/corpus/src/pampa_corpus/rebuild.py
+      - packages/corpus/src/pampa_corpus/rebuild_check.py
+      - packages/corpus/uv.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    name: rebuild (Andorra)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/corpus
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/corpus/uv.lock
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends osmium-tool
+      - run: uv sync --locked
+      # The log has a line for each language. The summary leaves them out.
+      - run: make --silent rebuild-check | tee >(grep -v "carried with their release" >> "$GITHUB_STEP_SUMMARY")
+        shell: bash  # with pipefail, so that a failed check fails the step
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
