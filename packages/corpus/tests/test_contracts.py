@@ -59,6 +59,19 @@ def test_a_polygon_may_repeat_in_a_table_that_links_polygons_to_documents(tmp_pa
     assert contracts.problems(tmp_path) == []
 
 
+def test_a_fetched_text_may_be_missing_when_its_table_says_why(tmp_path):
+    _shard(tmp_path / "pages", text=[None, "Un pré."], text_status=["fetch_error", "success"])
+    assert contracts.problems(tmp_path) == []
+
+
+def test_a_table_of_articles_may_write_the_licence_as_wikipedia_does(tmp_path):
+    written = ["CC BY-SA 4.0", "CC BY-SA 4.0"]
+    _shard(tmp_path / "documents", document_id=["a", "b"], license=written)
+    assert contracts.problems(tmp_path) == []
+    _shard(tmp_path / "sentences", license=written)
+    assert contracts.problems(tmp_path) == ["sentences: license: 2 not in CC-BY-SA-4.0, ODbL-1.0, other"]
+
+
 def test_a_value_repeated_across_the_shards_of_a_folder_is_reported(tmp_path):
     _shard(tmp_path / "unlabelled", "train-00000-of-00002.parquet")
     _shard(tmp_path / "unlabelled", "train-00001-of-00002.parquet", id=["b", "c"])
