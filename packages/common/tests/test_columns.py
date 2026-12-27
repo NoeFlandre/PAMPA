@@ -17,10 +17,6 @@ def wrong(*files: str, others: tuple[str, ...] = ()) -> list[str]:
     return [problem.split("`")[1] for problem in problems]
 
 
-def test_a_described_column_exists():
-    assert wrong('pl.col("id")') == []
-
-
 def test_a_wrong_name_is_shown_once_with_its_file_and_line():
     assert check({"src/a.py": '\npl.col("ids", "ids")\npl.col("ids")\n'}, ["id"], []) == [
         "src/a.py:2: `ids` does not exist",

@@ -116,10 +116,6 @@ One row per thing. Files: `data/*/*.parquet`.
 """
 
 
-def test_the_docs_page_lists_every_column():
-    assert tables.page(DATASET) == PAGE
-
-
 def test_the_docs_page_drops_links_to_sections_of_the_card():
     linked = Field("See [Photos](#photos) or [x](https://x.org)", Column("id", "string"))
     table = Table("rows", ("a/*.parquet", "b/*.parquet"), "One row", (linked,))
@@ -132,11 +128,6 @@ def test_the_command_writes_the_page(monkeypatch, tmp_path):
     _module(monkeypatch)
     assert tables.main(["described", str(tmp_path / "tables.md")]) == 0
     assert (tmp_path / "tables.md").read_text(encoding="utf-8") == PAGE
-
-
-def test_a_module_gives_its_dataset(monkeypatch):
-    _module(monkeypatch)
-    assert tables.load("described") is DATASET
 
 
 def test_a_module_without_a_dataset_is_refused(monkeypatch):

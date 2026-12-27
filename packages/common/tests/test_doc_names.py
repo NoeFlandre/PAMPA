@@ -159,40 +159,46 @@ def test_the_line_is_the_one_of_the_code():
     assert list(unknown(page, Known.read(FILES))) == [(2, "make a"), (3, "make b"), (6, "make c")]
 
 
-def test_the_check_names_the_page_the_line_and_the_name(repo, capsys):
-    assert repo("Text.\n`pampa-corpus run`\n") == 1
-    assert capsys.readouterr().out == "README.md:2: pampa-corpus run does not exist\n"
+EXIST = "1 pages: every name in their code exists\n"
 
 
-def test_the_check_passes_and_says_so(repo, capsys):
-    assert repo("`pampa-corpus rebuild`\n") == 0
-    assert capsys.readouterr().out == "1 pages: every name in their code exists\n"
-
-
-def test_each_problem_has_its_line(repo, capsys):
-    assert repo("`make a`\n`make b`\n") == 1
-    assert (
-        capsys.readouterr().out == "README.md:1: make a does not exist\nREADME.md:2: make b does not exist\n"
-    )
+@pytest.mark.parametrize(
+    ("page", "status", "said"),
+    [
+        ("`pampa-corpus rebuild`\n", 0, EXIST),
+        (
+            "Text.\n`make a`\n`make b`\n",
+            1,
+            "README.md:2: make a does not exist\nREADME.md:3: make b does not exist\n",
+        ),
+        (
+            "`pampa-corpus run`\n`make a`\n<!-- allowed names: pampa-corpus run,\nmake a -->\n",
+            0,
+            EXIST,
+        ),
+        (
+            "`make check`\n<!-- allowed names: make check -->\n",
+            1,
+            "README.md: make check needs no exception, remove it\n",
+        ),
+        ("List it: `<!-- allowed names: old -->`.\n", 0, EXIST),
+    ],
+    ids=[
+        "names that exist",
+        "two that do not",
+        "allowed",
+        "allowed for nothing",
+        "an example of the comment",
+    ],
+)
+def test_the_check_says_what_is_wrong_on_each_line(repo, capsys, page, status, said):
+    assert repo(page) == status
+    assert capsys.readouterr().out == said
 
 
 def test_a_picture_is_listed_but_not_read(check_files, tmp_path):
     (tmp_path / "map.png").write_bytes(b"\x89PNG\xff")
     assert check_files("map.png") == 0
-
-
-def test_an_allowed_name_passes(repo):
-    allowed = "<!-- allowed names: pampa-corpus run,\nrepair-assemble -->"
-    assert repo(f"`pampa-corpus run` and `repair-assemble`\n{allowed}\n") == 0
-
-
-def test_an_allowed_name_the_page_no_longer_needs_fails(repo, capsys):
-    assert repo("`make check`\n<!-- allowed names: make check -->\n") == 1
-    assert capsys.readouterr().out == "README.md: make check needs no exception, remove it\n"
-
-
-def test_an_example_of_the_comment_allows_nothing(repo):
-    assert repo("List it: `<!-- allowed names: old -->`.\n") == 0
 
 
 @pytest.mark.parametrize(

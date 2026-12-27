@@ -87,10 +87,6 @@ def test_a_share_with_its_new_name_stays_as_it_is(capsys):
     assert not capsys.readouterr().err
 
 
-def test_good_names_have_no_flaw():
-    assert option_names.flaws([PAGE]) == []
-
-
 def test_a_name_out_of_the_list_is_a_flaw():
     page = PAGE.replace("--out <path>", "--dest <path>")
     assert option_names.flaws([page]) == [

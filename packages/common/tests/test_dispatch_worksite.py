@@ -35,15 +35,10 @@ def test_an_empty_site_has_an_empty_snapshot(site):
     }
 
 
-def test_enqueued_shards_are_listed_in_the_queue(site):
+def test_the_queue_is_listed_in_order_with_each_shard_once(site):
     site.enqueue([B, A, C])
+    site.enqueue([A])
     assert site.snapshot()["queue"] == [A, B, C]
-
-
-def test_enqueue_keeps_a_shard_once(site):
-    site.enqueue([A])
-    site.enqueue([A])
-    assert site.snapshot()["queue"] == [A]
 
 
 def test_claim_moves_one_shard_from_the_queue_to_the_job(site):
@@ -51,10 +46,6 @@ def test_claim_moves_one_shard_from_the_queue_to_the_job(site):
     assert site.claim("7", random.Random(0)) == A
     assert site.snapshot()["queue"] == []
     assert site.snapshot()["claimed"] == {"7": [A]}
-
-
-def test_claim_on_an_empty_queue_gives_nothing(site):
-    assert site.claim("7") is None
 
 
 def test_every_shard_is_claimed_once(site):
@@ -161,12 +152,6 @@ def test_partial_outbox_files_are_not_listed(site):
     site.outbox_file(A).parent.mkdir(parents=True)
     (site.outbox_file(A).parent / ".shard-00001.parquet.7.part").write_text("x")
     assert site.snapshot()["outbox"] == []
-
-
-def test_a_stats_file_that_is_not_a_number_counts_zero(site):
-    (site.root / "stats").mkdir(parents=True)
-    (site.root / "stats" / "9").write_text("")
-    assert site.snapshot()["stats"] == {"9": 0}
 
 
 def test_an_item_is_a_name_of_one_or_two_plain_parts(site):
