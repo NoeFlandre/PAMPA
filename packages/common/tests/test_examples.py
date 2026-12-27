@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import datasets
 import duckdb
 import huggingface_hub
+import polars as pl
 import pytest
 
 from pampa_common import examples as module
@@ -58,6 +59,17 @@ def test_light_refuses_a_snapshot_of_no_file(monkeypatch) -> None:
     monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda *_, **__: [])
     with light(), pytest.raises(ValueError, match=r"^snapshot_download finds no file$"):
         huggingface_hub.snapshot_download("me/data", allow_patterns=["gone-*"])
+
+
+def test_light_reads_only_the_first_rows_of_a_polars_scan(tmp_path) -> None:
+    file = tmp_path / "rows.parquet"
+    pl.DataFrame({"id": range(module.SCANNED + 1)}).write_parquet(file)
+    kept = pl.scan_parquet
+    with light():
+        names: dict[str, pl.DataFrame] = {}
+        run("python", f"import polars as pl\nrows = pl.scan_parquet({str(file)!r}).collect()", names)
+        assert names["rows"].height == module.SCANNED
+    assert pl.scan_parquet is kept
 
 
 def test_run_reads_the_first_row_of_each_dataset_an_example_makes() -> None:

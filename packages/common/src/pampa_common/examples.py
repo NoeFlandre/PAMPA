@@ -5,6 +5,7 @@ of 92 GB takes seconds:
 
 - ``load_dataset`` streams, and the first row of each dataset that an example makes is read;
 - ``snapshot_download`` lists the files it would download, and fails if there are none;
+- ``scan_parquet`` of Polars reads the first ``SCANNED`` rows, so a filter or a join may find nothing;
 - DuckDB plans an SQL query, which reads its tables' columns and no row.
 
 The examples of one page run in order and share their names, as a reader who follows the page has them. An
@@ -26,17 +27,19 @@ from unittest.mock import patch
 import datasets
 import duckdb
 import huggingface_hub
+import polars as pl
 
 from pampa_common import pages, retry
 from pampa_common.pages import Page
 
+SCANNED = 10_000
 _EXAMPLE = re.compile(r"^```(python|sql)\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 @contextmanager
 def light() -> Generator[None]:
-    """Make ``load_dataset`` stream, and ``snapshot_download`` list the files instead of downloading them."""
-    load, download = datasets.load_dataset, huggingface_hub.snapshot_download
+    """Make ``load_dataset`` stream, ``scan_parquet`` stop early and ``snapshot_download`` only list files."""
+    load, download, scan = datasets.load_dataset, huggingface_hub.snapshot_download, pl.scan_parquet
 
     def stream(*args: Any, **options: Any) -> Any:  # noqa: ANN401 (the arguments and result of load_dataset)
         return load(*args, **options | {"streaming": True})
@@ -45,8 +48,13 @@ def light() -> Generator[None]:
         if not download(*args, **options, dry_run=True):
             raise ValueError("snapshot_download finds no file")
 
+    def started(*args: Any, **options: Any) -> pl.LazyFrame:  # noqa: ANN401 (the arguments of scan_parquet)
+        options["n_rows"] = SCANNED
+        return scan(*args, **options)
+
     with (
         patch.object(datasets, "load_dataset", stream),
+        patch.object(pl, "scan_parquet", started),
         patch.object(huggingface_hub, "snapshot_download", listed),
     ):
         yield
