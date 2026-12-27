@@ -92,8 +92,7 @@ SCHEMA = pa.schema(
 )
 
 
-LFM_MODEL = "LiquidAI/LFM3-VL-2B"
-LFM_REVISION = "23387beda43c60310348e83e25f78f33c3140d3a"
+LFM_MODEL, LFM_REVISION = (Path(__file__).parent / "lfm.txt").read_text().strip().split("@")
 MODEL_SOURCES = {"gemma": (MODEL, MODEL_REVISION), "lfm": (LFM_MODEL, LFM_REVISION)}
 PIXELS_PER_VISUAL_TOKEN = 32  # LFM3-VL: 16-pixel patches, a 2 x 2 block of them per visual token
 LFM_SAMPLING = {"temperature": 0.1, "top_k": 50, "top_p": 1.0, "repetition_penalty": 1.1}  # its model card
