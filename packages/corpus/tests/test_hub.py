@@ -7,8 +7,9 @@ import pytest
 from fake_hub import CUT, LOST, serve
 from huggingface_hub import CommitOperationCopy
 from pampa_common import parquet
+from pampa_common.contracts import ContractError
 
-from pampa_corpus import contracts, hub
+from pampa_corpus import hub
 
 REPO = "me/d"
 
@@ -150,7 +151,7 @@ def _broken(out):
 
 
 def test_a_release_that_breaks_its_contracts_is_never_pushed(fake, tmp_path):
-    with pytest.raises(contracts.ContractError, match="data/website/eng_Latn: lat: 1 null"):
+    with pytest.raises(ContractError, match="data/website/eng_Latn: lat: 1 null"):
         hub.propose(_broken(_out(tmp_path)), REPO, "Add")
     assert fake.requests == []
 

@@ -156,7 +156,7 @@ def publish_snapshot(
 
     ``path_in_repo`` puts the files in that folder of the repo. Files of that folder that match ``replaces``
     and are not in ``folder`` are deleted. A folder that breaks its data contracts (each file a table of its
-    own with ``per_file``) raises ``contracts.ContractError`` before anything is sent.
+    own with ``per_file``) raises ``pampa_common.contracts.ContractError`` before anything is sent.
     """
     contracts.enforce(folder, per_file=per_file)
     hub = Hub()

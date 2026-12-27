@@ -3,6 +3,7 @@ from typing import Any
 
 import polars as pl
 import pytest
+from pampa_common.contracts import ContractError
 
 from pampa_photos import contracts
 
@@ -77,10 +78,10 @@ def test_columns_without_a_rule_are_free(tmp_path):
 def test_enforce_raises_every_problem_of_every_table(tmp_path):
     first = _table(tmp_path / "a.parquet", PHOTOS | {"license": [None, None]})
     second = _table(tmp_path / "b.parquet", {"photo_id": ["1", "1"]})
-    with pytest.raises(contracts.ContractError) as error:
+    with pytest.raises(ContractError) as error:
         contracts.enforce([first, second])
     assert str(error.value) == (
-        "tables break their data contract, nothing was sent:\n"
+        "the tables break their data contracts, nothing was sent:\n"
         f"{first}: license: 2 null\n{second}: photo_id: 1 repeated"
     )
 
@@ -107,5 +108,5 @@ def test_a_closed_photo_without_its_image_may_be_shared(tmp_path):
 def test_enforce_lets_the_private_repo_hold_closed_images(tmp_path):
     table = _table(tmp_path / "t.parquet", CLOSED | {"image": [IMAGE, IMAGE, IMAGE]})
     contracts.enforce([table], shared=False)
-    with pytest.raises(contracts.ContractError, match="does not allow sharing"):
+    with pytest.raises(ContractError, match="does not allow sharing"):
         contracts.enforce([table])

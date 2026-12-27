@@ -3,6 +3,7 @@ from pathlib import Path
 import polars as pl
 import pyarrow.parquet as pq
 import pytest
+from pampa_common.contracts import ContractError
 
 from pampa_corpus import contracts
 
@@ -128,10 +129,10 @@ def test_schema_metadata_is_not_part_of_the_schema(tmp_path):
 
 def test_enforce_raises_every_problem(tmp_path):
     _shard(tmp_path / "unlabelled", lat=[None, 91.0], id=["a", "a"])
-    with pytest.raises(contracts.ContractError) as error:
+    with pytest.raises(ContractError) as error:
         contracts.enforce(tmp_path)
     assert str(error.value) == (
-        "the release breaks its data contracts, nothing was pushed:\n"
+        "the tables break their data contracts, nothing was sent:\n"
         "unlabelled: lat: 1 null\nunlabelled: lat: 1 outside [-90, 90]\nunlabelled: id: 1 repeated"
     )
 

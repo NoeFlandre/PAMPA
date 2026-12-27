@@ -9,10 +9,10 @@ import pytest
 from fake_hub import serve
 from fakes import FakeHub
 from pampa_common import parquet
+from pampa_common.contracts import ContractError
 from pampa_common.hub import EntryNotFoundError
 
 from pampa_photos import hub
-from pampa_photos.contracts import ContractError
 from pampa_photos.hub import REPO
 
 

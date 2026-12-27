@@ -8,7 +8,8 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
 - **The Hub**, with the `[hub]` extra: `hub`, the one door to the Hugging Face Hub
   ([decision](adr/0001-one-door-to-the-hub.md)).
 - **Tables**, with the `[parquet]` extra: `parquet`, the one way to write a Parquet file, which says
-  [what made it](vocabulary.md#what-made-a-table).
+  [what made it](vocabulary.md#what-made-a-table). `contracts`: the common rules of what a table must hold before it
+  is sent, to which each package adds its own.
 - **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy), `files` (write a
   file whole or not at all), `made_by` (the code, the command and the inputs of what a process writes), `log` (the
   jobs' [progress lines](development.md#saying-where-a-long-step-is) and log folder), `pinned` (files from outside the Hub, checked by SHA-256), `dispatch` (the

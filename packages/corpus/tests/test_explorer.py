@@ -11,10 +11,11 @@ import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
 from pampa_common import parquet
+from pampa_common.contracts import ContractError
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
-from pampa_corpus import cli, contracts, explorer, hub
+from pampa_corpus import cli, explorer, hub
 from pampa_corpus.embedding import vector_column
 from pampa_corpus.hub import Revision
 from pampa_corpus.label import attach
@@ -456,7 +457,7 @@ def test_publish_data_never_pushes_data_that_breaks_its_contracts(fake_hub, tmp_
         json.dumps({"revision": "b9975a6", "resolution": 4, "sentences": 1})
     )
     pl.DataFrame({"id": [1], "lat": [91.0], "lon": [0.0]}).write_parquet(tmp_path / "sentences.parquet")
-    with pytest.raises(contracts.ContractError, match=r"sentences\.parquet: lat: 1 outside \[-90, 90\]"):
+    with pytest.raises(ContractError, match=r"sentences\.parquet: lat: 1 outside \[-90, 90\]"):
         explorer.publish_data(tmp_path)
     assert fake_hub.requests == []
 

@@ -6,9 +6,9 @@ from pathlib import Path
 import h3
 import polars as pl
 import pytest
+from pampa_common.contracts import ContractError
 
 from pampa_assessment import publish
-from pampa_assessment.contracts import ContractError
 from pampa_assessment.publish import (
     HERO,
     drawing_operation,
