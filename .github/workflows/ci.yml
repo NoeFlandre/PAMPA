@@ -191,6 +191,11 @@ jobs:
       - name: The JavaScript's format, lint and types
         if: ${{ !cancelled() }}
         run: make javascript
+      - name: The website, for keyboards, screen readers and contrast
+        if: ${{ !cancelled() }}
+        run: make website
+        env:
+          CHROMIUM: /usr/bin/google-chrome  # the runner's own
       - name: The report's figures
         if: ${{ !cancelled() }}
         run: make figures

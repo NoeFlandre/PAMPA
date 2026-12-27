@@ -13,6 +13,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Mutation | `make mutate`, nightly | score at or above `MUTATION_FLOOR` (Makefile), which only goes up |
 | Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
 | Live pages | `make live` at the root, daily (`.github/workflows/live.yml`) | both live explorers answer a click on the map and a search, and the website opens. A page that fails gets a GitHub issue |
+| Accessibility | `make website` at the root, and `make check` in each `space/` | axe-core finds no problem on the website and at each step of a visit of the explorers, on a computer and a phone, and the Tab key reaches every control and shows where it is |
 | Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
 | Libraries loaded by link | `make audit` at the root, nightly (`.github/workflows/audit.yml`) | no known security flaw in the versions that the explorers' page names |
 | Library versions | `make workflows` at the root | the eight `uv.lock` files give each library in one version, except those of `.github/scripts/library-versions.txt` |
