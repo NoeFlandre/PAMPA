@@ -23,37 +23,8 @@ from pampa_assessment.cli import (
     release,
     runs,
 )
-from pampa_assessment.cli.answering import CYCLE_SECONDS, IDLE_MINUTES, STOP_BEFORE_END_MINUTES
-from pampa_assessment.cli.files import SHAPES_FILE
-from pampa_assessment.cli.options import (
-    ROUNDS,
-    TASKS,
-    Folder,
-    Root,
-    Round,
-    Snapshot,
-    Workers,
-)
-from pampa_assessment.cli.prepare import POOL_COLUMNS, Runs, Translation
 
-__all__ = [
-    "CYCLE_SECONDS",
-    "IDLE_MINUTES",
-    "POOL_COLUMNS",
-    "ROUNDS",
-    "SHAPES_FILE",
-    "STOP_BEFORE_END_MINUTES",
-    "TASKS",
-    "Folder",
-    "Root",
-    "Round",
-    "Runs",
-    "Snapshot",
-    "Translation",
-    "Workers",
-    "app",
-    "main",
-]
+__all__ = ["app", "main"]
 
 app = typer.Typer(
     help="Evaluate the PAMPA Corpus and photo captions against land-cover maps, one step per command.",

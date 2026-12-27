@@ -94,18 +94,9 @@ def text_keys(texts: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def vector_files(root: Path) -> list[Path]:
-    """Return the vector files of a root: the merged file, else its shards in order."""
-    merged = root / "vectors.parquet"
-    if merged.exists():
-        return [merged]
-    return sorted(root.glob("vectors-shard-*-of-*.parquet"))
-
-
 def read_vectors(root: Path) -> pl.DataFrame:
-    """Return every vector of a root as one table: the merged file or the shards."""
-    files = vector_files(root)
-    return pl.concat([pl.read_parquet(p) for p in files], how="vertical")
+    """Return every vector of a root as one table."""
+    return pl.read_parquet(root / "vectors.parquet")
 
 
 def vectors_by_key(keys: pl.DataFrame, stored: pl.DataFrame) -> pl.DataFrame:

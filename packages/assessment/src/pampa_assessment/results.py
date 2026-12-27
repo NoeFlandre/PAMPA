@@ -1,13 +1,12 @@
 """The headline results table: every score of every published pool, in one table.
 
-Each pool folder scores its texts three ways, each in its own table: the language
-model (``llm/metrics.parquet``), nearest neighbours on a random split
-(``knn/metrics.parquet``) and nearest neighbours on a split by place
-(``knn_places/metrics.parquet``). ``RESULTS`` (in ``publish``) stacks them, one row per pool,
-method, k and level, so a reader finds every headline number in one config.
-The language model's rows are those of its largest sample (its learning-curve
-prefixes stay in the folder's own table), and the place split's are those of every
-place size (``bucket`` "all"). Every other table stays in its folder, as files.
+Each pool folder scores its texts three ways, each in its own table: the language model
+(``llm/metrics.parquet``), the nearest neighbours of each text (``knn/metrics.parquet``) and of each place
+(``knn_places/metrics.parquet``), both tested on the held-out regions. ``RESULTS`` (in ``publish``) stacks
+them, one row per pool, method, k and level, so a reader finds every headline number in one config. The
+language model's rows are those of its largest sample (its learning-curve prefixes stay in the folder's own
+table), and the places' are those of every place size (``bucket`` "all"). Every other table stays in its
+folder, as files.
 """
 
 from __future__ import annotations

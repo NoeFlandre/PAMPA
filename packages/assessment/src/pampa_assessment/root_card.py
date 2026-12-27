@@ -2,7 +2,7 @@
 
 ``publish-comparison`` writes the card from local run roots. Once the runs are
 published, this module works from the Hub alone: it reads each pool's small files
-(summary, metrics, nearest-neighbour scores, per-source and gold tables) and redraws
+(summary, metrics, nearest-neighbour scores) and redraws
 the card's figures, the results table and every folder card. The root card's text is
 edited by hand on the Hub since its review, so it is kept as it is: it is only checked
 against the files, and the root figures it no longer shows are deleted.
@@ -109,7 +109,6 @@ def hub_variant(folder: Path, name: str | None = None) -> Variant:
         unit=record.get("unit", "sentence"),
         captioner=record.get("captioner", ""),
         sentences=record.get("sentences", "original"),
-        source_revision=record.get("source_revision", ""),
         location=_table(folder / GEO_DIR / GAP),
         location_metrics=_table(folder / GEO_DIR / METRICS),
         held_out=read_held_out(folder),

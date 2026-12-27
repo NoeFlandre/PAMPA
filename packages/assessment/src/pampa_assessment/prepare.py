@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 from pampa_assessment.pool import (
-    ORIGINAL,
     add_cells,
     attach_gold,
     select_sentences,
@@ -31,18 +30,12 @@ LABEL_COLUMNS = ["polygon_id", "eunis_code", "eunis_shares"]
 DECISION_COLUMNS = ["id", "decision"]
 
 
-def build_pool(
-    sentences: pl.DataFrame,
-    labels: pl.DataFrame,
-    landuse: pl.DataFrame,
-    translation: str = ORIGINAL,
-) -> pl.DataFrame:
+def build_pool(sentences: pl.DataFrame, labels: pl.DataFrame, landuse: pl.DataFrame) -> pl.DataFrame:
     """Return the evaluation pool: selected sentences with gold codes and cells.
 
-    ``landuse`` holds the ids of the land-use sentences (see ``landuse_ids``), and
-    ``translation`` picks the English or the translated ones (``select_sentences``).
+    ``landuse`` holds the ids of the land-use sentences (see ``landuse_ids``).
     """
-    selected = select_sentences(sentences, landuse, translation)
+    selected = select_sentences(sentences, landuse)
     return add_cells(attach_gold(selected, compact_labels(labels)))
 
 

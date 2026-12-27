@@ -1,9 +1,8 @@
 """Score the collected results and publish everything in one commit.
 
-The language model's answers go to ``llm/`` (``layout``), with the maps, the per-source and
-gold tables; each experiment folder given (``knn/``, ``knn_places/``) is
-uploaded under its name. The maps of a folder
-can also be redrawn alone from its published files.
+The language model's answers go to ``llm/`` (``layout``), with the maps. Each experiment folder given
+(``knn/``, ``knn_places/``) is uploaded under its name. The maps of a folder can also be redrawn alone from
+its published files.
 """
 
 from __future__ import annotations

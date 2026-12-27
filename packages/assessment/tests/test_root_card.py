@@ -74,13 +74,12 @@ def test_a_folder_keeps_every_field_of_its_record(tmp_path: Path, legend: Legend
     folder = tmp_path / "eunis/sentences/matched/gemma4"
     write_folder(folder, legend, places=True)
     record = json.loads((folder / "summary.json").read_text())
-    record |= {"labelling_round": "gemma4-e4b-p2fb4856", "sentences": "matched", "source_revision": "abc1234"}
+    record |= {"labelling_round": "gemma4-e4b-p2fb4856", "sentences": "matched"}
     (folder / "summary.json").write_text(json.dumps(record), encoding="utf-8")
 
     pool = hub_variant(folder)
 
     assert (pool.labelling_round, pool.sentences) == ("gemma4-e4b-p2fb4856", "matched")
-    assert pool.source_revision == "abc1234"
     assert pool.prefix == "gemma4/"
     assert pool.knn is not None
     assert pool.knn.regions.equals(knn_results().regions)
@@ -101,7 +100,7 @@ def test_an_older_record_is_an_english_sentence_run_of_the_first_round(
 
     assert pool.labelling_round == settings.DEFAULT_ROUND
     assert (pool.task, pool.unit, pool.captioner) == ("eunis", "sentence", "")
-    assert (pool.sentences, pool.source_revision) == ("original", "")
+    assert pool.sentences == "original"
 
 
 def test_a_folder_reads_its_held_out_and_balanced_scores(tmp_path: Path, legend: Legend) -> None:

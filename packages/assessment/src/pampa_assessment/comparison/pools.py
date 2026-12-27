@@ -27,8 +27,6 @@ class Variant:
     ``knn`` and ``places`` are ``None`` for a run that only has the model experiment.
     ``places`` holds the scores per place.
     ``folder`` is the pool's folder on the Hub; empty means the land-use pool's.
-    ``source_revision`` is the dataset revision its texts were read at; empty means
-    the pinned corpus revision.
     ``location`` holds its nearest neighbours by text against by location alone, per
     test text (``location.gap``), once computed, and ``location_metrics`` the location-only
     scores at every k and level, with their intervals.
@@ -50,7 +48,6 @@ class Variant:
     unit: str = "sentence"
     captioner: str = ""
     sentences: str = "original"
-    source_revision: str = ""
     location: pl.DataFrame | None = None
     location_metrics: pl.DataFrame | None = None
     held_out: pl.DataFrame | None = None

@@ -18,7 +18,7 @@ One row per pool, method, k and level. Files: `results/metrics.parquet`.
 | `source_revision` | string | no | The commit of that dataset | any |
 | `model` | string | no | The language model, or the embedding model of the nearest neighbours, and its commit | any |
 | `model_revision` | string | no | The language model, or the embedding model of the nearest neighbours, and its commit | any |
-| `method` | string | no | The language model, or the nearest neighbours split by text or by place | `llm`, `knn`, `knn_places` |
+| `method` | string | no | The language model, or the nearest neighbours of each text or of each place | `llm`, `knn`, `knn_places` |
 | `k` | int64 | yes | The number of neighbours. Null for the language model | any |
 | `level` | int64 | no | The level of the classes, 1 is the broadest | any |
 | `texts` | int64 | no | The texts scored | any |

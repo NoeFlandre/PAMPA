@@ -1,5 +1,4 @@
 import hashlib
-from pathlib import Path
 
 import h3
 import numpy as np
@@ -224,30 +223,6 @@ def test_score_languages_scores_each_k_per_source_language(legend: Legend) -> No
         (5, "fra_Latn", 1.0),
         (5, "deu_Latn", 1.0),
     ]
-
-
-def test_vector_files_prefer_the_merged_file_then_the_shards(tmp_path: Path) -> None:
-    from pampa_assessment.knn import vector_files
-
-    assert vector_files(tmp_path) == []
-    (tmp_path / "vectors-shard-1-of-2.parquet").write_text("")
-    (tmp_path / "vectors-shard-0-of-2.parquet").write_text("")
-    assert vector_files(tmp_path) == [
-        tmp_path / "vectors-shard-0-of-2.parquet",
-        tmp_path / "vectors-shard-1-of-2.parquet",
-    ]
-    (tmp_path / "vectors.parquet").write_text("")
-    assert vector_files(tmp_path) == [tmp_path / "vectors.parquet"]
-
-
-def test_read_vectors_joins_the_shards_into_one_table(tmp_path: Path) -> None:
-    from pampa_assessment.knn import read_vectors
-
-    pl.DataFrame({"id": ["a", "b"], "vector": [[1.0], [2.0]]}).write_parquet(
-        tmp_path / "vectors-shard-0-of-2.parquet"
-    )
-    pl.DataFrame({"id": ["c"], "vector": [[3.0]]}).write_parquet(tmp_path / "vectors-shard-1-of-2.parquet")
-    assert sorted(read_vectors(tmp_path)["id"].to_list()) == ["a", "b", "c"]
 
 
 def test_matrix_reads_variable_list_vectors_as_a_float_array() -> None:
