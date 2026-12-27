@@ -63,7 +63,7 @@ private buckets of these jobs. On each site, from a computer: `ssh <site> 'bash 
 
 ```bash
 cpu 1:00 "bash ~/pampa-src/scripts/g5k/convert_model.sh"                     # once: the model goes to the bucket
-cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh plan --revision v5.3"
+cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh plan --revision v5.4"
 gpu 1:00 "bash ~/pampa-src/scripts/g5k/translate_job.sh"                     # on both sites
 gpu 1:00 "bash ~/pampa-src/scripts/g5k/embed_job.sh"                         # on both sites
 cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh report"
@@ -182,7 +182,7 @@ Delete `~/geofabrik-cells` once the pull request is merged, then draw the figure
 These read what is published. They need no GPU and hold everything in `/tmp`:
 
 ```bash
-cpu 6:00 "bash ~/pampa-src/scripts/g5k/crosscheck_job.sh v5.3"                                       # 110 GB in /tmp
+cpu 6:00 "bash ~/pampa-src/scripts/g5k/crosscheck_job.sh v5.4"                                       # 110 GB in /tmp
 cpu 6:00 "bash pampa/scripts/g5k/cpu_job.sh crosscheck --revision v4.1.3 --embeddings"             # 55 GB in /tmp
 cpu 4:00 "bash pampa/scripts/g5k/cpu_job.sh explorer all --revision v4.1.3 --workers 16 --no-publish"
 ```
@@ -196,12 +196,11 @@ The polygons and the places of every sentence are made again from the 386 raw ex
 published ones. It is the only run on every extract, Italy included, the largest:
 
 ```bash
-cpu 12:00 "bash ~/pampa-src/scripts/g5k/rebuild_check_job.sh v5.3"
+cpu 12:00 "bash ~/pampa-src/scripts/g5k/rebuild_check_job.sh v5.4"
 ```
 
-**Pass:** `3 held, 0 failed`. Two numbers are not confirmed on v5.3. Up to 80 texts may keep their published polygons, a count
-that comes from v5.0. And 60 polygons are published with a wrong centre or area: until that is corrected, they may be the
-only ones listed as different. Any other line is a failure. The job ends by telling the memory and the disk it took: the aim is a computer with 16 GB.
+**Pass:** `3 held, 0 failed`. One number is not confirmed: up to 80 texts may keep their published polygons, a count that
+comes from v5.0. Any other line is a failure. The job ends by telling the memory and the disk it took: the aim is a computer with 16 GB.
 
 ## After
 

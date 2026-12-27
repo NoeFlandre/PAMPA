@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CPU job: one step of the check of the translation and embedding jobs against the published Corpus.
-#   plan --revision v5.3 [--broken]   queue published sentences in the buckets of both jobs
+#   plan --revision v5.4 [--broken]   queue published sentences in the buckets of both jobs
 #   report                           compare what the GPU jobs made with what is published (status 1 on a failure)
 #   clear                            delete the check's files from the buckets
 # Between plan and report, run translate_job.sh and embed_job.sh, by hand or through the dispatcher. The
