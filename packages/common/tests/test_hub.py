@@ -69,7 +69,7 @@ def test_a_commit_that_asks_for_a_pull_request_of_its_own_gets_it(fake):
 
 @pytest.mark.parametrize("branch", ["main", "refs/heads/main", "v1.0", "refs/pr/1/x", "a/refs/pr/1"])
 def test_a_commit_to_anything_but_a_pull_request_is_refused_before_it_is_sent(fake, branch):
-    with pytest.raises(ValueError, match="goes to a pull request"):
+    with pytest.raises(ValueError, match=f"{DATA}: a commit goes to a pull request"):
         hub.Hub().create_commit(DATA, [_add("x.txt")], commit_message="One", revision=branch)
     assert fake.requests == []
 
@@ -110,6 +110,7 @@ def test_a_commit_whose_answer_is_lost_is_not_sent_twice(fake, capsys):
     assert fake.pulls(DATA) == [(1, "One", "open")]
     assert (info.pr_revision, info.oid) == ("refs/pr/1", fake.repos["datasets/me/data"].refs["refs/pr/1"])
     assert info.commit_url == f"https://huggingface.co/datasets/me/data/commit/{info.oid}"
+    assert (info.commit_message, info.commit_description) == ("One", "")
     assert "only its answer was lost" in capsys.readouterr().out
 
 
@@ -177,6 +178,32 @@ def test_a_copy_over_an_older_file_is_sent_again_when_it_did_not_land(fake):
     assert fake.files(DATA, pull)["data/z.parquet"] == b"a"
 
 
+def test_a_copy_of_a_file_that_only_the_pull_request_has_is_found_after_a_lost_answer(fake, capsys):
+    pull = hub.Hub().open_pull_request(DATA, "Shared")
+    door = hub.Hub({DATA: pull})
+    door.create_commit(DATA, [_add("new.txt")], commit_message="Add")
+    fake.fail("commit", LOST)
+    door.create_commit(DATA, [CommitOperationCopy("new.txt", "again.txt")], commit_message="Copy")
+    assert fake.messages(DATA) == ["Add", "Copy"]
+    assert "'Copy' had landed" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("path", ["data/", "notes.txt"])
+def test_a_deletion_that_did_not_land_is_sent_again(fake, path):
+    pull = hub.Hub().open_pull_request(DATA, "Shared")
+    fake.fail("commit", CUT)
+    hub.Hub({DATA: pull}).create_commit(DATA, [CommitOperationDelete(path)], commit_message="Drop")
+    assert not [name for name in fake.files(DATA, pull) if name.startswith(path)]
+
+
+def test_a_file_deleted_and_written_in_one_commit_is_found_after_a_lost_answer(fake, capsys):
+    fake.fail("commit", LOST)
+    operations = [CommitOperationDelete("notes.txt"), _add("notes.txt")]
+    hub.Hub().create_commit(DATA, operations, commit_message="Replace")
+    assert fake.files(DATA, "refs/pr/1")["notes.txt"] == b"new"
+    assert "'Replace' had landed" in capsys.readouterr().out
+
+
 def test_a_copy_of_a_missing_file_fails(fake):
     copy = CommitOperationCopy("gone.parquet", "data/z.parquet")
     with pytest.raises(EntryNotFoundError):
@@ -239,6 +266,8 @@ def test_a_pull_request_whose_answer_is_lost_is_not_opened_twice(fake, monkeypat
     monkeypatch.setattr(hub.HfApi, "create_pull_request", _lost_once(hub.HfApi.create_pull_request))
     assert hub.Hub().open_pull_request(DATA, " Staging ") == "refs/pr/2"
     assert len(fake.pulls(DATA)) == 2
+    listings = [r for r in fake.sent if r.method == "GET" and r.url.path.endswith("/discussions")]
+    assert {listing.url.params.get("type") for listing in listings} == {"pull_request"}
 
 
 def _lost_once(real):
@@ -308,6 +337,12 @@ def test_a_folder_joins_the_pull_request_it_names_and_reads_what_it_holds(fake, 
     assert {name for name in fake.files(DATA, pull) if name.startswith("data/")} == {"data/d.parquet"}
 
 
+def test_a_folder_that_names_no_pull_request_gets_one_of_its_own(fake, tmp_path):
+    door = hub.Hub({DATA: hub.Hub().open_pull_request(DATA, "Shared")})
+    info = door.upload_folder(_folder(tmp_path, "x.txt"), DATA, commit_message="Alone")
+    assert info.pr_revision == "refs/pr/2"
+
+
 def test_a_folder_without_patterns_deletes_nothing(fake, tmp_path):
     hub.Hub().upload_folder(_folder(tmp_path, "x.txt"), DATA, commit_message="X")
     assert fake.files(DATA, "refs/pr/1").keys() == {*fake.files(DATA), "x.txt"}
@@ -323,6 +358,12 @@ def test_a_space_is_made_then_gets_its_files_in_a_pull_request(fake, tmp_path):
     # Nothing changed on main: the same files again say where they are.
     fake.publish("me/space", fake.files("me/space", "refs/pr/1", "spaces"), "spaces")
     assert "/commit/" in hub.Hub().publish_space(app, "me/space", ["app.py", "assets/*.js"], "App")
+
+
+def test_a_file_that_the_app_no_longer_has_is_deleted_from_its_space(fake, tmp_path):
+    fake.publish("me/space", {"assets/gone.js": b"", "README.md": CARD}, "spaces")
+    hub.Hub().publish_space(_folder(tmp_path, "app.py"), "me/space", ["app.py", "assets/*.js"], "App")
+    assert fake.files("me/space", "refs/pr/1", "spaces").keys() == {"app.py", "README.md"}
 
 
 def test_a_space_that_is_missing_is_a_gradio_one_on_zerogpu(monkeypatch, fake, tmp_path):
@@ -352,6 +393,50 @@ def test_a_revision_is_the_commit_a_reference_points_to(fake):
     pull = hub.Hub().open_pull_request(DATA, "Shared")
     hub.Hub().create_commit(DATA, [_add("x.txt")], commit_message="X", revision=pull)
     assert hub.Hub().revision(DATA, pull) == fake.repos["datasets/me/data"].refs[pull] != main
+
+
+def test_a_hub_that_stays_down_is_asked_for_minutes_then_the_read_fails(fake, waits):
+    fake.fail("info", *[503] * 100)
+    with pytest.raises(HfHubHTTPError, match="503"):
+        hub.Hub().revision(DATA)
+    assert fake.count("info") == hub.READ_ATTEMPTS
+    assert waits[:3] == [2, 4, 8]
+
+
+def test_a_read_does_not_wait_for_ever_and_carries_the_token_of_the_job(fake, monkeypatch, tmp_path):
+    monkeypatch.delenv("HF_TOKEN")
+    monkeypatch.setenv("HF_TOKEN_PATH", str(tmp_path / "token"))
+    (tmp_path / "token").write_text("hf_job")
+    door = hub.Hub()
+    door.revision(DATA)
+    assert fake.sent[-1].extensions["timeout"]["read"] == hub.TIMEOUT_S
+    door.read(DATA, "notes.txt")
+    assert fake.sent[-1].extensions["timeout"]["read"] == hub.constants.HF_HUB_DOWNLOAD_TIMEOUT
+    door.download(DATA, "notes.txt", dest=tmp_path)
+    door.snapshot(DATA, ["data/*"], dest=tmp_path, workers=1)
+    assert {request.headers.get("authorization") for request in fake.sent} == {"Bearer hf_job"}
+
+
+def test_a_file_is_the_one_of_the_revision_asked_for(fake, tmp_path):
+    old = hub.Hub().revision(DATA)
+    fake.publish(DATA, {"notes.txt": b"changed"})
+    assert hub.Hub().read(DATA, "notes.txt", revision=old) == b"n"
+    assert hub.Hub().download(DATA, "notes.txt", revision=old, dest=tmp_path).read_bytes() == b"n"
+
+
+def test_a_snapshot_downloads_as_many_files_at_once_as_asked(monkeypatch, tmp_path):
+    asked = []
+    monkeypatch.setattr(hub, "snapshot_download", lambda _, **options: asked.append(options) or tmp_path)
+    hub.Hub().snapshot(DATA, ["*"])
+    hub.Hub().snapshot(DATA, ["*"], workers=3)
+    assert [options["max_workers"] for options in asked] == [8, 3]
+
+
+def test_a_listing_stays_in_its_folder_unless_it_is_recursive(fake):
+    fake.publish(DATA, {"a.txt": b"", "data/b.txt": b""})
+    door = hub.Hub()
+    assert [entry.path for entry in door.list_repo_tree(DATA)] == ["a.txt", "data"]
+    assert [entry.path for entry in door.list_repo_tree(DATA, recursive=True)] == ["a.txt", "data/b.txt"]
 
 
 def test_the_releases_of_a_dataset_are_its_tags(fake):
@@ -488,6 +573,7 @@ class _BucketApi:
 
     def __init__(self):
         self.held, self.fails, self.calls = {}, [], []
+        self.buckets: set[str] = set()  # the ones that were read
 
     def create_bucket(self, *args, **options):
         self.calls.append(("create", args, options))
@@ -495,12 +581,14 @@ class _BucketApi:
     def delete_bucket(self, *args, **options):
         self.calls.append(("remove", args, options))
 
-    def list_bucket_tree(self, _, prefix, *, recursive):
+    def list_bucket_tree(self, bucket, prefix, *, recursive):
+        self.buckets.add(bucket)
         assert recursive
         found = [SimpleNamespace(path=path, type="file") for path in self.held if path.startswith(prefix)]
         return iter([*found, SimpleNamespace(path=f"{prefix}x", type="directory")])
 
-    def get_bucket_paths_info(self, _, paths):
+    def get_bucket_paths_info(self, bucket, paths):
+        self.buckets.add(bucket)
         return iter([SimpleNamespace(path=path) for path in paths if path in self.held])
 
     def batch_bucket_files(self, bucket, add=(), delete=()):
@@ -514,7 +602,8 @@ class _BucketApi:
         if failure == LOST:
             raise ConnectionError(failure)
 
-    def download_bucket_files(self, _, files, *, raise_on_missing_files):
+    def download_bucket_files(self, bucket, files, *, raise_on_missing_files):
+        self.buckets.add(bucket)
         assert raise_on_missing_files
         for path, local in files:
             local.write_bytes(self.held[path])
@@ -537,6 +626,7 @@ def test_a_bucket_holds_the_files_it_is_given(bucket, tmp_path):
     assert store.files("work/") == ["work/a", "work/b"]
     store.get([("work/a", tmp_path / "a")])
     assert (tmp_path / "a").read_bytes() == b"a"
+    assert api.buckets == {"me/b"}
     store.remove()
     batch = ("batch", "me/b", ["work/b", "work/a"], [])
     assert api.calls == [
@@ -552,4 +642,5 @@ def test_a_deletion_is_made_once(bucket, failure, batches):
     api.held, api.fails = {"a": b"", "b": b""}, [failure]
     store.delete(["a", "b"])
     assert api.held == {}
-    assert len(api.calls) == batches
+    assert [(call[0], call[1]) for call in api.calls] == [("batch", "me/b")] * batches
+    assert api.buckets == {"me/b"}
