@@ -4,5 +4,6 @@
   {"name": "photos-lfm", "package": "photos", "folder": "packages/photos/scripts/g5k/lfm-env", "options": "", "code": "caption.py", "tests": "test_photos_captions.py"},
   {"name": "corpus-jobs", "package": "corpus", "folder": "packages/corpus", "options": "--extra translate --extra embed --extra split --extra tokenize", "code": "embedding.py leftovers.py label/tokenizer.py translate/models.py translate/worker.py", "tests": "test_corpus_jobs.py"},
   {"name": "corpus-vllm", "package": "corpus", "folder": "packages/corpus", "options": "--extra vllm", "code": "translation_benchmark/generate.py translation_benchmark/config.py", "tests": "test_corpus_vllm.py"},
-  {"name": "corpus-label", "package": "corpus", "folder": "packages/corpus", "options": "--extra label", "code": "label/engine.py label/config.py", "tests": "test_corpus_sglang.py"}
+  {"name": "corpus-label", "package": "corpus", "folder": "packages/corpus", "options": "--extra label", "code": "label/engine.py label/config.py", "tests": "test_corpus_sglang.py"},
+  {"name": "assessment", "package": "assessment", "folder": "packages/assessment", "options": "--extra gpu", "code": "engine.py embedding.py search.py settings.py", "tests": "test_assessment.py"}
 ]
