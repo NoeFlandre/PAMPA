@@ -71,6 +71,10 @@ Every week, the Readers workflow opens the links and runs the code examples of t
 dataset cards. When it fails, its summary names the broken link or example and its page. To run it by hand, use
 `make links` or `make examples` at the root. Sites that refuse robots are listed as not checked.
 
+Every day, the Live workflow visits both live explorers and the website in a real browser: it clicks the map of each
+explorer and searches once. A page that still fails after 35 minutes gets an issue, which closes by itself once a visit
+works. To make the same visit by hand, use `make live` at the root.
+
 The Audit workflow also scans the system packages of the container images that the jobs run in. It fails on a serious
 flaw that has a fix. To install the fix, move `APT_DAY` to a later day in the `Dockerfile` of the image it names:
 the system packages are those of that day, so every build of a commit installs the same ones. Dependabot proposes new
