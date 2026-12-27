@@ -26,6 +26,7 @@ expect '["common","corpus","photos"]' packages/common/tools/visitors/crowd.py
 # files that no package reads: the `repository` job of ci.yml checks them on every change
 expect '[]' README.md PROVENANCE.md docs/index.html figures/preprint/build.py Makefile .github/workflows/audit.yml
 expect '[]' engines/environments.json engines/test_assessment.py
+expect '[]' biome.json package.json package-lock.json tsconfig.json
 expect '["photos"]' README.md packages/photos/src/a.py
 expect '["corpus"]' .github/workflows/image.yml
 # anything else runs every package

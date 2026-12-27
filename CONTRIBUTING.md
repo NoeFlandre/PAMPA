@@ -42,6 +42,12 @@ A column's name is plain text, so `make columns` at the root checks that each on
 new column of a published table in the package's `tables.py`. List one of another table under `[tool.columns.others]`
 in its `pyproject.toml`, when a file other than the one that makes it reads it.
 
+The JavaScript (the figures, the card drawings and the explorers' maps) has one configuration at the root, for the
+formatter and linter [Biome](https://biomejs.dev) and for TypeScript. It stays plain JavaScript: the types are in
+comments, such as `/** @type {(n: number) => string} */` before a function. `make javascript` checks it and
+`npm run fix` formats it. Both need Node 22. When a map uses something new of its libraries, describe it in
+`packages/common/tools/explorer-types/page.d.ts`.
+
 Code reaches the Hugging Face Hub only through `pampa_common.hub`, whose writes all go to a pull request.
 `.github/scripts/one-door.sh` checks it, and `one-door.txt` beside it lists the exceptions.
 

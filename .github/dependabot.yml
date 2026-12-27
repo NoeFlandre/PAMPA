@@ -46,14 +46,17 @@ updates:
       # The build tool is in no lock, and one new version of it stops the updates of the whole folder.
       - dependency-name: uv-build
   - package-ecosystem: npm
-    directories: [/figures, /packages/common/tools/hero]
+    directories: [/, /figures, /packages/common/tools/hero]
     schedule:
       interval: monthly
     cooldown:
       default-days: 7
     groups:
-      drawings:
+      javascript:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "@types/node"  # the major version is that of the Node that runs the scripts
+        update-types: ["version-update:semver-major"]
   # The starting images of the job images, locked by digest. Monthly: each update rebuilds several GB of layers.
   - package-ecosystem: docker
     directories: [/packages/assessment, /packages/corpus, /packages/photos]
