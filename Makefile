@@ -2,7 +2,7 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples live website inputs workflows mutation-gate rules doc-names columns javascript figures engines docs $(PACKAGES)
+.PHONY: check audit links examples live website inputs next-steps workflows mutation-gate rules doc-names columns javascript figures engines docs $(PACKAGES)
 
 check: workflows mutation-gate rules doc-names columns javascript website figures $(PACKAGES)  ## Everything CI runs, for every package
 
@@ -75,6 +75,11 @@ engines:  ## The captioning, embedding and labelling code on tiny models, withou
 
 inputs:  ## Each model, map and file that PAMPA reads from outside (inputs.csv) is still online and unchanged (needs the network)
 	cd packages/common && uv run python -m pampa_common.inputs ../.. --online
+
+# DATASET is corpus, photos or assessment. Without SINCE, the newest release. CHANGED asks what a change would need.
+next-steps:  ## What is out of date in a new version of a dataset, and the steps to run, in order (DATASET=corpus REVISION=refs/pr/N, needs the network)
+	@cd packages/common && uv run python -m pampa_common.next_steps ../.. $(DATASET) --revision $(or $(REVISION),main) \
+	  $(if $(SINCE),--since $(SINCE)) $(if $(CHANGED),--changed $(foreach files,$(CHANGED),'$(files)'))
 
 figures:  ## The report's figures: lint and tests of their scripts, and every committed figure is up to date (needs Node and Chrome)
 	cd packages/common && uv run ruff check ../../figures && uv run ruff format --check ../../figures
