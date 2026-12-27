@@ -6,6 +6,9 @@ from pampa_assessment.identifiers import Revision
 
 SOURCE_DATASET = "NoeFlandre/PAMPA-Corpus"
 SOURCE_DATASET_REVISION = Revision("2d89d7c40c3fc7f87b4d34f94eeb172a7182a49e")  # tag v2.2
+# Two published pools were scored on an earlier corpus, which their summary.json names and redraw-maps reads:
+# eunis/sentences/yes/lfm25 at v1.3 (a631910c0642911c64f43c0107df260a9ba75ee9)
+# eunis/sentences/no/lfm25 at v2.1 (890a7cc83296ee59e09e9a7e289e5811796b23cf)
 # The corpus vectors keyed by text (``embeddings/``: text_sha256, vector), from v2.3 on.
 EMBEDDINGS_REVISION = Revision("b9975a6eb6a386a55b4d23cf504160e68201c968")  # tag v2.3
 # Labelling rounds: one land-use decision per sentence (`yes`, `no` or `failed`).
