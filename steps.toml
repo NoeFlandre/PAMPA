@@ -1,0 +1,495 @@
+# What each table and figure of the three datasets is made from, and how to make it again.
+#
+# `make next-steps` compares two versions of a dataset with this list and prints the steps to run, in order
+# (CONTRIBUTING.md, "A new version of a dataset"). `make workflows` checks that the commands and scripts exist,
+# that the steps are in order and that every table of the dataset cards is made by one.
+#
+# Each step has:
+#   name     what it makes, in the words of the report
+#   makes    its files on the Hub. `*` is any name, `**` any path, `{source}` a part that `uses` repeats
+#   uses     the files of the same dataset that it reads. A step only uses what an earlier step makes
+#   skips    values of a `{part}` that another step makes
+#   needs    what matters in those files, when it is not all of them
+#   reads    another dataset that it reads, at the version fixed in the code
+#   run      the commands, in order. None when no command makes it again. `<n>` is the number of the pull request
+#   on       where they run
+#   command  the command that writes the files, as their footer names it
+#   says     the file, and the key in it, that names the version it was made from
+#   note     what to know before running it
+
+# --- PAMPA Corpus ------------------------------------------------------------------------------------------
+
+[corpus]
+repo = "NoeFlandre/PAMPA-Corpus"
+tables = "packages/corpus/docs/tables.md"
+finally = ["pampa-corpus crosscheck --folder <empty folder> --revision <revision>"]
+
+[[corpus.steps]]
+name = "the fetched texts"
+makes = ["texts/**"]
+note = "No command fetches them again."
+
+[[corpus.steps]]
+name = "the relevance benchmark"
+makes = ["benchmarks/relevance/*.parquet"]
+note = "A set of its own: it does not follow the Corpus."
+
+[[corpus.steps]]
+name = "the relevance benchmark's page and figure"
+makes = ["benchmarks/relevance/README.md", "benchmarks/relevance/plots/*"]
+uses = ["benchmarks/relevance/runs.parquet"]
+run = ["pampa-corpus relevance-card <folder>", "pampa-corpus relevance-pareto"]
+on = "any computer"
+
+[[corpus.steps]]
+name = "the translation benchmark"
+makes = ["benchmarks/translation/**"]
+run = [
+  "packages/corpus/scripts/g5k/benchmark_plan_job.sh",
+  "packages/corpus/scripts/g5k/benchmark_translate_job.sh",
+  "packages/corpus/scripts/g5k/benchmark_metrics_job.sh",
+  "packages/corpus/scripts/g5k/benchmark_assemble_job.sh",
+]
+on = "GPU jobs"
+command = "benchmark-assemble"
+note = "It reads public test sets: it does not follow the Corpus."
+
+[[corpus.steps]]
+name = "the outlines of the polygons"
+makes = ["polygons/shapes/*"]
+uses = ["texts/osm/**", "texts/wikipedia/documents/*", "texts/wikivoyage/documents/*"]
+reads = ["NoeFlandre/osm-geofabrik-raw-pbf-extracts@v1.0"]
+run = ["PR=<n> packages/corpus/scripts/g5k/rebuild_job.sh"]
+on = "CPU job"
+command = "rebuild"
+note = "It starts from the sentences of the version that RELEASE names in rebuild.py: move it first."
+
+[[corpus.steps]]
+name = "the sentences and their places"
+makes = ["data/**"]
+uses = [
+  "polygons/shapes/*",
+  "texts/osm/**",
+  "texts/wikipedia/documents/*",
+  "texts/wikivoyage/documents/*",
+]
+run = ["PR=<n> packages/corpus/scripts/g5k/rebuild_job.sh"]
+on = "CPU job"
+command = "rebuild"
+note = "The same job as the outlines: run it once for both."
+
+[[corpus.steps]]
+name = "the English translations, in the sentences"
+makes = ["data/**"]
+uses = ["data/**"]
+needs = "rows with no `translation`"
+run = [
+  "PR=<n> packages/corpus/scripts/g5k/plan_job.sh",
+  "packages/corpus/scripts/g5k/translate_job.sh",
+  "PR=<n> packages/corpus/scripts/g5k/translate_fill_job.sh",
+]
+on = "CPU job, GPU jobs, CPU job"
+command = "translate-fill"
+
+[[corpus.steps]]
+name = "the land-use labels"
+makes = ["labels/{model}/**"]
+uses = ["data/**"]
+needs = "new sentences, or a changed `text`"
+note = "No command labels new sentences: see Labelling rounds in packages/corpus/docs/pipeline.md."
+
+[[corpus.steps]]
+name = "the EUNIS labels of the polygons"
+makes = ["polygons/eunis/*"]
+uses = ["polygons/shapes/*"]
+run = [
+  "pampa-assessment label-corpus-eunis --part <file of polygons/shapes> --revision <revision> --out <folder>",
+  "pampa-assessment publish-corpus-labels --labels eunis --revision <revision> --out <folder> --pr <n>",
+]
+on = "CPU jobs"
+command = "label-corpus-eunis"
+
+[[corpus.steps]]
+name = "the WorldCover labels of the polygons"
+makes = ["polygons/worldcover/*"]
+uses = ["polygons/shapes/*"]
+run = [
+  "PARTS=<files of polygons/shapes> REVISION=<revision> packages/assessment/scripts/g5k/label_corpus_worldcover.sh",
+  "pampa-assessment publish-corpus-labels --labels worldcover --revision <revision> --out <folder> --pr <n>",
+]
+on = "CPU jobs"
+command = "label-corpus-worldcover"
+
+[[corpus.steps]]
+name = "the vectors of the relevant sentences"
+makes = ["embeddings/*"]
+uses = ["data/**", "labels/{model}/decisions.parquet"]
+needs = "relevant sentences that are new, gone, or with a changed `text`"
+run = [
+  "PR=<n> FOLDER=embeddings packages/corpus/scripts/g5k/embed_plan_job.sh",
+  "packages/corpus/scripts/g5k/embed_job.sh",
+  "PR=<n> FOLDER=embeddings packages/corpus/scripts/g5k/embed_fill_job.sh",
+]
+on = "CPU job, GPU jobs, CPU job"
+command = "embed-fill"
+
+[[corpus.steps]]
+name = "the vectors of the English translations"
+makes = ["embeddings_en/*"]
+uses = ["data/**", "labels/{model}/decisions.parquet"]
+needs = "relevant sentences that are new, gone, or with a changed `text_en`"
+run = [
+  "PR=<n> FOLDER=embeddings_en packages/corpus/scripts/g5k/embed_plan_job.sh",
+  "packages/corpus/scripts/g5k/embed_job.sh",
+  "PR=<n> FOLDER=embeddings_en packages/corpus/scripts/g5k/embed_fill_job.sh",
+]
+on = "CPU job, GPU jobs, CPU job"
+command = "embed-fill"
+
+[[corpus.steps]]
+name = "the maps of what places talk about"
+makes = ["assets/map_pc*.png"]
+uses = ["data/**", "labels/lfm25/decisions.parquet", "embeddings/*", "embeddings_en/*"]
+run = ["PR=<n> packages/corpus/scripts/g5k/pca_compute_job.sh"]
+on = "CPU job"
+note = "The card draws them: run its step after this one."
+
+[[corpus.steps]]
+name = "the card, its figures and the comparison of the labels"
+makes = [
+  "README.md",
+  "CITATION.cff",
+  "stac/collection.json",
+  "labels/agreement.json",
+  "assets/areas.png",
+  "assets/languages.png",
+  "assets/map.png",
+  "assets/map_description.png",
+  "assets/map_landuse.png",
+  "assets/map_website.png",
+  "assets/map_wikimedia.png",
+]
+uses = ["data/**", "labels/{model}/decisions.parquet", "polygons/**", "embeddings/*", "embeddings_en/*"]
+run = ["PR=<n> packages/corpus/scripts/g5k/card_render_job.sh"]
+on = "CPU job"
+
+[[corpus.steps]]
+name = "the data of the Corpus Explorer"
+makes = ["explorer/*"]
+uses = ["data/**", "labels/lfm25/decisions.parquet", "embeddings/*", "embeddings_en/*"]
+run = ["packages/corpus/scripts/g5k/explorer_job.sh <tag of the new version>"]
+on = "CPU job"
+command = "explorer-build"
+says = "explorer/manifest.json#revision"
+note = "It reads a published version: run it once the new version has its tag."
+
+[[corpus.steps]]
+name = "files kept by hand"
+makes = [".gitattributes", "assets/pipeline.svg", "labels/rounds.json", "provenance/**"]
+
+# --- PAMPA Photos ------------------------------------------------------------------------------------------
+
+[photos]
+repo = "NoeFlandre/PAMPA-Photos"
+tables = "packages/photos/docs/tables.md"
+finally = [
+  "PHOTOS_PR=refs/pr/<n> pampa-photos verify",
+  "pampa-photos crosscheck --folder <empty folder> --revision <revision>",
+]
+
+[[photos.steps]]
+name = "the iNaturalist source table"
+makes = ["sources/inaturalist/**"]
+reads = ["NoeFlandre/inat-landscape-filtering@74a16eef7d9d13a842a1178560224db085efe2ec"]
+note = "A copy of another dataset, made by hand."
+
+[[photos.steps]]
+name = "the photos"
+makes = ["data/{source}/*"]
+run = [
+  "pampa-photos manifest",
+  "pampa-photos landscape",
+  "PHOTOS_PR=refs/pr/<n> pampa-photos fetch --source <source>",
+  "PHOTOS_PR=refs/pr/<n> pampa-photos private",
+]
+on = "CPU jobs"
+command = "fetch"
+note = "Only for new photos. `cap` and `rewrite-cap` then remove those above the cap."
+
+[[photos.steps]]
+name = "the vectors of the iNaturalist photos"
+makes = ["embeddings/inaturalist/*"]
+uses = ["data/inaturalist/*"]
+reads = ["NoeFlandre/inat-landscape-filtering@74a16eef7d9d13a842a1178560224db085efe2ec"]
+run = [
+  "PHOTOS_PR=refs/pr/<n> pampa-photos index",
+  "PHOTOS_PR=refs/pr/<n> pampa-photos landscape-embeddings",
+]
+on = "CPU jobs"
+command = "landscape-embeddings"
+note = "The index says which photos are stored, so it goes first. It is made again below."
+
+[[photos.steps]]
+name = "the vectors of the photos"
+makes = ["embeddings/{source}/*"]
+uses = ["data/{source}/*"]
+skips = ["inaturalist"]
+run = ["PHOTOS_PR=refs/pr/<n> packages/photos/scripts/g5k/cpu_job.sh embed --source <source>"]
+on = "CPU or GPU jobs"
+command = "embed"
+
+[[photos.steps]]
+name = "the index"
+makes = ["index/*"]
+uses = ["data/**", "embeddings/**"]
+run = ["PHOTOS_PR=refs/pr/<n> packages/photos/scripts/g5k/cpu_job.sh index"]
+on = "CPU job"
+command = "index"
+
+[[photos.steps]]
+name = "the landscape scores"
+makes = ["scores/{source}/*"]
+uses = ["embeddings/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> pampa-photos landscape-score --source <source>"]
+on = "CPU job"
+command = "landscape-score"
+
+[[photos.steps]]
+name = "the captions"
+makes = ["captions/{model}/{source}/*"]
+uses = ["data/{source}/*"]
+run = ["packages/photos/scripts/g5k/dispatch.sh start"]
+on = "GPU jobs"
+note = "The workers read the main branch: merge the new photos first. Captions do not say what made them yet."
+
+[[photos.steps]]
+name = "the vectors of the captions"
+makes = ["caption_embeddings/{model}/{source}/*"]
+uses = ["captions/{model}/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> pampa-photos caption-embed --source <source> --model <model>"]
+on = "GPU jobs"
+command = "caption-embed"
+
+[[photos.steps]]
+name = "the 360° check, in the flags"
+makes = ["flags/{source}/*"]
+uses = ["data/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> packages/photos/scripts/g5k/cpu_job.sh shape"]
+on = "CPU job"
+command = "shape"
+
+[[photos.steps]]
+name = "the location problems, in the flags"
+makes = ["flags/{source}/*"]
+uses = ["index/*", "captions/gemma4/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> packages/photos/scripts/g5k/cpu_job.sh location"]
+on = "CPU job"
+command = "location"
+
+[[photos.steps]]
+name = "how alike the two captions are, in the flags"
+makes = ["flags/{source}/*"]
+uses = ["caption_embeddings/{model}/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> packages/photos/scripts/g5k/cpu_job.sh caption-similarity"]
+on = "CPU job"
+command = "caption-similarity"
+
+[[photos.steps]]
+name = "the maps of the photos"
+makes = ["assets/maps/photo_counts/{source}.png", "assets/maps/photo_pca/{source}.png"]
+uses = ["data/{source}/*", "embeddings/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> pampa-photos maps --source <source>"]
+on = "CPU job"
+
+[[photos.steps]]
+name = "the maps of the captions"
+makes = ["assets/maps/caption_pca/{model}/{source}.png"]
+uses = ["data/{source}/*", "caption_embeddings/{model}/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> pampa-photos caption-pca --source <source> --model <model>"]
+on = "CPU job"
+
+[[photos.steps]]
+name = "the mosaics of the landscape scores"
+makes = ["assets/mosaics/{source}.jpg"]
+uses = ["data/{source}/*", "index/*", "scores/{source}/*"]
+run = ["PHOTOS_PR=refs/pr/<n> pampa-photos landscape-mosaic publish --source <source>"]
+on = "CPU job"
+
+[[photos.steps]]
+name = "the figures of the captions"
+makes = [
+  "assets/charts/caption_similarity.png",
+  "assets/maps/caption_counts.png",
+  "assets/maps/caption_similarity.png",
+]
+uses = ["index/*", "captions/**", "caption_embeddings/**"]
+run = ["pampa-photos caption-agreement", "pampa-photos caption-counts"]
+on = "CPU job"
+note = "They write into packages/photos/dataset/: commit it. The card sends the figures."
+
+[[photos.steps]]
+name = "the card"
+makes = ["README.md", "CITATION.cff", "stac/collection.json"]
+uses = ["index/*", "flags/**", "scores/**", "captions/**"]
+run = ["PHOTOS_PR=refs/pr/<n> packages/photos/scripts/g5k/cpu_job.sh card"]
+on = "CPU job"
+
+[[photos.steps]]
+name = "the data of the Photos Explorer"
+makes = ["explorer/*"]
+uses = ["data/**", "index/*", "scores/**", "captions/**", "caption_embeddings/**"]
+run = ["packages/photos/scripts/g5k/cpu_job.sh explorer all --revision <commit of the new version>"]
+on = "CPU job"
+command = "explorer"
+says = "explorer/meta.json#revision"
+note = "It reads a published version: run it once the new version has its tag."
+
+[[photos.steps]]
+name = "files kept by hand"
+makes = [".gitattributes", "assets/pipeline.svg"]
+
+# --- PAMPA Assessment --------------------------------------------------------------------------------------
+
+[assessment]
+repo = "NoeFlandre/PAMPA-Assessment"
+tables = "packages/assessment/docs/tables.md"
+finally = ["pampa-assessment crosscheck --folder <empty folder> --revision <revision>"]
+
+[[assessment.steps]]
+name = "the answers of the language model and their scores"
+makes = [
+  "{pool}/summary.json",
+  "{pool}/llm/predictions.parquet",
+  "{pool}/llm/metrics.parquet",
+  "{pool}/llm/languages.parquet",
+]
+reads = [
+  "NoeFlandre/PAMPA-Corpus@2d89d7c40c3fc7f87b4d34f94eeb172a7182a49e",
+  "NoeFlandre/PAMPA-Photos@f5e6790298c97426c132489d1e5489139421cbc9",
+]
+run = [
+  "packages/assessment/scripts/g5k/prepare.sh",
+  "packages/assessment/scripts/g5k/dispatch.sh start",
+  "packages/assessment/scripts/g5k/run.sh finalize",
+  "packages/assessment/scripts/g5k/run.sh publish --pr refs/pr/<n>",
+]
+on = "CPU and GPU jobs"
+command = "finalize"
+note = "Only for new pools: packages/assessment/docs/evaluation.md gives the command that builds each kind."
+
+[[assessment.steps]]
+name = "the nearest neighbours of each text"
+makes = ["{pool}/knn/*"]
+uses = ["{pool}/llm/predictions.parquet"]
+reads = [
+  "NoeFlandre/PAMPA-Corpus@b9975a6eb6a386a55b4d23cf504160e68201c968",
+  "NoeFlandre/PAMPA-Photos@f5e6790298c97426c132489d1e5489139421cbc9",
+]
+run = [
+  "pampa-assessment knn-root --root <root> --pool <pool>",
+  "pampa-assessment knn-vectors --root <root>",
+  "packages/assessment/scripts/g5k/run.sh knn-embed --model-dir <model>",
+  "packages/assessment/scripts/g5k/run.sh knn",
+  "packages/assessment/scripts/g5k/run.sh publish --pr refs/pr/<n>",
+]
+on = "GPU jobs"
+command = "knn"
+
+[[assessment.steps]]
+name = "the nearest neighbours of each place"
+makes = ["{pool}/knn_places/*"]
+uses = ["{pool}/llm/predictions.parquet"]
+reads = ["NoeFlandre/PAMPA-Corpus@b9975a6eb6a386a55b4d23cf504160e68201c968"]
+run = [
+  "packages/assessment/scripts/g5k/run.sh knn-places",
+  "packages/assessment/scripts/g5k/run.sh publish --pr refs/pr/<n>",
+]
+on = "GPU jobs"
+command = "knn-places"
+
+[[assessment.steps]]
+name = "the nearest neighbours by location only"
+makes = [
+  "{pool}/location/predictions.parquet",
+  "{pool}/location/metrics.parquet",
+  "{pool}/location/summary.json",
+  "{pool}/location_places/predictions.parquet",
+  "{pool}/location_places/metrics.parquet",
+  "{pool}/location_places/summary.json",
+]
+uses = ["{pool}/llm/predictions.parquet"]
+run = ["packages/assessment/scripts/g5k/knn_geo.sh --pool <pool> --pr refs/pr/<n>"]
+on = "CPU job"
+command = "knn-geo"
+
+[[assessment.steps]]
+name = "the gap between text and location"
+makes = ["{pool}/location/gap.parquet", "{pool}/location_places/gap.parquet"]
+uses = [
+  "{pool}/knn/predictions.parquet",
+  "{pool}/knn_places/predictions.parquet",
+  "{pool}/location/predictions.parquet",
+  "{pool}/location_places/predictions.parquet",
+]
+run = ["pampa-assessment location-gap --snapshot <empty folder> --pr refs/pr/<n>"]
+on = "any computer"
+command = "location-gap"
+
+[[assessment.steps]]
+name = "the language model's scores on the held-out texts"
+makes = ["{pool}/llm/held_out.parquet"]
+uses = ["{pool}/llm/predictions.parquet", "{pool}/knn/predictions.parquet"]
+run = ["pampa-assessment held-out --snapshot <empty folder> --pr refs/pr/<n>"]
+on = "any computer"
+command = "held-out"
+
+[[assessment.steps]]
+name = "the scores of each pair of pools"
+makes = ["{task}/sentences/{kind}/{model}/analyses/balanced/metrics.parquet"]
+uses = ["{task}/sentences/*/{model}/llm/predictions.parquet"]
+run = ["pampa-assessment balanced --snapshot <empty folder> --pr refs/pr/<n>"]
+on = "any computer"
+command = "balanced"
+
+[[assessment.steps]]
+name = "the maps of each pool"
+makes = ["{pool}/assets/*"]
+uses = ["{pool}/llm/predictions.parquet", "{pool}/knn/regions.parquet"]
+run = ["pampa-assessment redraw-maps --snapshot <empty folder> --pr refs/pr/<n>"]
+on = "CPU job"
+
+[[assessment.steps]]
+name = "the results table, the charts and the page of each pool"
+makes = ["results/metrics.parquet", "assets/results/*", "{pool}/README.md"]
+uses = [
+  "**/summary.json",
+  "**/llm/metrics.parquet",
+  "**/llm/held_out.parquet",
+  "**/knn/metrics.parquet",
+  "**/knn/regions.parquet",
+  "**/knn_places/metrics.parquet",
+  "**/location/metrics.parquet",
+  "**/location/gap.parquet",
+  "**/analyses/balanced/metrics.parquet",
+]
+run = ["pampa-assessment refresh-card --pr refs/pr/<n>"]
+on = "any computer"
+command = "refresh-card"
+
+[[assessment.steps]]
+name = "the citation and the catalogue file"
+makes = ["CITATION.cff", "stac/collection.json"]
+uses = ["**/llm/predictions.parquet"]
+run = ["pampa-assessment root-files --snapshot <folder> --version <version>"]
+on = "any computer"
+note = "It writes them into a download of the dataset. Send them in the same pull request."
+
+[[assessment.steps]]
+name = "the card"
+makes = ["README.md"]
+uses = ["results/metrics.parquet", "assets/results/*"]
+note = "It is written by hand, in the pull request on the Hub."
+
+[[assessment.steps]]
+name = "files kept by hand"
+makes = [".gitattributes", "assets/pipeline.svg"]
