@@ -317,6 +317,20 @@ def caption_embed_queue(
     )
 
 
+@app.command("caption-check")
+def caption_check(
+    item: Annotated[str, typer.Argument(help="the item of the queue: <source>/<shard or pack>")],
+    results: Annotated[Path, typer.Option(help="the outbox of the site: ~/pampa-work/outbox")],
+    model: Annotated[str, _choice(tuple(PROFILES), "the worker's model")] = "gemma",
+    revision: Annotated[str, typer.Option(help="tag or commit of the dataset to compare with")] = "main",
+) -> None:
+    """A worker's captions or embeddings against the published ones (exit 1 when they are too far)."""
+    from pampa_photos import caption_check as step
+    from pampa_photos.hub import Revision
+
+    step.main(results=results, model=model, item=item, revision=Revision(revision))
+
+
 @app.command("caption-similarity")
 def caption_similarity() -> None:
     """Cosine of each photo's Gemma and LFM caption embeddings: writes it to the flags table."""
@@ -388,7 +402,10 @@ def verify() -> None:
 
 @app.command()
 def crosscheck(
-    folder: Annotated[Path, typer.Option(help="where to download the release, or where it already is")],
+    folder: Annotated[
+        Path | None,
+        typer.Option(help="where the release is, or goes (default: crosscheck/ in PHOTOS_WORK)"),
+    ] = None,
     revision: Annotated[str, typer.Option(help="tag, commit or refs/pr/N of the dataset")] = "main",
     embeddings: Annotated[
         bool, typer.Option("--embeddings", help="check the vectors too (tens of GB)")
@@ -397,7 +414,7 @@ def crosscheck(
     """Whether the tables, the borders and the card agree with each other (exit 1 on a problem)."""
     from pampa_photos import crosscheck as step
 
-    step.main(folder, revision, embeddings=embeddings)
+    step.main(folder or work_root() / "crosscheck", revision, embeddings=embeddings)
 
 
 @app.command()
@@ -417,6 +434,7 @@ def explorer(
         str, typer.Option(help="publish: the dataset repo of the sample")
     ] = EXPLORER_SAMPLE_REPO,
     code_only: Annotated[bool, typer.Option(help="publish: send the code, not the sample")] = False,
+    publish: Annotated[bool, typer.Option(help="all: open the pull requests at the end")] = True,
 ) -> None:
     """The sample of the explorer Space: one STEP, or all of them."""
     from pampa_photos import explorer as step
@@ -431,5 +449,6 @@ def explorer(
         space=space,
         sample_repo=sample_repo,
         code_only=code_only,
+        publish=publish,
     )
     step.main(step=step_name, options=options)

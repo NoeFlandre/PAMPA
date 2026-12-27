@@ -1,6 +1,7 @@
 import io
 import json
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast, override
 
@@ -735,6 +736,9 @@ def test_all_runs_every_step_in_one_job():
     assert sorted(ran[3:6], key=str) == [("captions", None), ("thumbs", (0, 2)), ("thumbs", (1, 2))]
     assert ran[6:] == [("assemble", None), ("publish", None)]
     assert {name for name, _ in ran} == set(explorer.STEPS)
+    ran.clear()
+    explorer.run_all(replace(options, publish=False), step, pool)
+    assert ran[6:] == [("assemble", None)]
 
 
 class FakeHubAtRevisions(FakeHub):

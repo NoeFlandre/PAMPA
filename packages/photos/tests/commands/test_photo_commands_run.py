@@ -123,6 +123,13 @@ def under(fake, folder: str) -> list[str]:
 
 def work_queue(folder: Path, fake, items: list[str], out: str, *command: object) -> None:
     """Run a GPU worker on a site's queue, then publish what it left, as the dispatcher does."""
+    site = work(folder, items, *command)
+    adds = [CommitOperationAdd(f"{out}/{item}", str(site.outbox_file(item))) for item in items]
+    fake.commit(REPO, "dataset", PULL, adds, "Captions")
+
+
+def work(folder: Path, items: list[str], *command: object) -> WorkSite:
+    """Run a GPU worker on a site's queue."""
     site = WorkSite(folder)
     site.enqueue(items)
     model = folder / "model"
@@ -130,8 +137,7 @@ def work_queue(folder: Path, fake, items: list[str], out: str, *command: object)
     (model / "config.json").touch()
     (model / "weights.safetensors").touch()
     run(*command, "--work-dir", folder, "--job", 7, "--model-dir", model, "--budget-minutes", 5)
-    adds = [CommitOperationAdd(f"{out}/{item}", str(site.outbox_file(item))) for item in items]
-    fake.commit(REPO, "dataset", PULL, adds, "Captions")
+    return site
 
 
 @pytest.fixture(scope="module")
@@ -247,6 +253,23 @@ def test_the_images_that_may_not_be_shared_move_to_the_private_dataset(dataset):
     assert "'private_photos': 2, 'missing': 0, 'unexpected': 0, 'public_closed_images': 0" in checked
 
 
+@pytest.mark.parametrize(
+    ("worker", "command"),
+    [
+        ("gemma", ("caption", "--gpu-memory-gb", 24, "--model", "gemma")),
+        ("lfm-embed", ("caption-embed-queue", "--model", layout.LFM)),
+    ],
+)
+@pytest.mark.usefixtures("dataset")
+def test_a_worker_makes_what_is_published_again(tmp_path, monkeypatch, worker, command):
+    item = "flickr/shard-00000.parquet"
+    with gpu_libraries(monkeypatch):
+        work(tmp_path / "site", [item], *command)
+    said = run("caption-check", item, "--results", tmp_path / "site" / "outbox", "--model", worker)
+    assert said.count("PASS") >= 3
+    assert "FAIL" not in said
+
+
 def test_verify_finds_nothing_wrong_with_the_dataset(dataset):
     assert run("verify").endswith("OK\n")
 
@@ -255,6 +278,9 @@ def test_the_explorer_gets_its_sample_and_its_code(dataset, monkeypatch):
     monkeypatch.setattr(explorer, "ProcessPoolExecutor", lambda workers, **_: ThreadPoolExecutor(workers))
     move_the_closed_images(dataset)
     revision = ("--revision", dataset.sha(REPO, "dataset"))
+    before = len(dataset.pull_requests(REPO))
+    run("explorer", "all", *revision, "--parts", 2, "--no-publish")
+    assert len(dataset.pull_requests(REPO)) == before
     assert "Pull requests to merge, in this order" in run("explorer", "all", *revision, "--parts", 2)
     sample = dataset.files(REPO, dataset.pull_requests(REPO)[-1])
     assert {"explorer/photos.parquet", "explorer/means.parquet", "explorer/README.md"} <= set(sample)
