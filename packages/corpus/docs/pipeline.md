@@ -45,11 +45,11 @@ instructions, and those of v5.1 at
 nothing, and ends with an error if one is not as published.
 
 ```bash
-pampa-corpus rebuild-check --revision v5.3 --region andorra --neighbour cataluna --neighbour midi-pyrenees
-pampa-corpus rebuild-check --revision v5.3 --carried 80  # the whole Corpus: all the extracts, 150 GB of disk
+pampa-corpus rebuild-check --revision v5.4 --region andorra --neighbour cataluna --neighbour midi-pyrenees
+pampa-corpus rebuild-check --revision v5.4 --carried 80  # the whole Corpus: all the extracts, 150 GB of disk
 ```
 
-On v5.3, the 263 polygons and 16,686 sentences of Andorra come out as published. When you read a result:
+On v5.4, the 263 polygons and 16,686 sentences of Andorra come out as published. When you read a result:
 
 - **Neighbours.** A polygon on a border is in several extracts. Name the regions that overlap with `--neighbour`, or the
   polygons that a smaller neighbour keeps are reported as `only rebuilt`.
