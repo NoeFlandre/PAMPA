@@ -8,7 +8,6 @@ write goes through `commit`, and `CommitBuffer` groups many files into one commi
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, cast
 
 import pyarrow as pa
@@ -23,6 +22,7 @@ from pampa_photos.schema import shard_name, shard_number
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
+    from pathlib import Path
 
 REPO = "NoeFlandre/PAMPA-Photos"
 PRIVATE_REPO = "NoeFlandre/PAMPA-Photos-private"  # the images that may not be shared
@@ -210,7 +210,7 @@ def repo_path(source: str, number: int) -> str:
 
 def next_shard_number(paths: list[str]) -> int:
     """First shard number not used yet, so a new file never overwrites a shard."""
-    return max((shard_number(Path(p).name) for p in paths), default=-1) + 1
+    return max((shard_number(p) for p in paths), default=-1) + 1
 
 
 def write_parquet(table: pa.Table, path: Path) -> Path:
@@ -226,11 +226,10 @@ def stage(table: pa.Table, work: Path, folder: str, name: str) -> Path:
 
 
 def read_columns(
-    fs: HubFs, path: str, columns: list[str], revision: Revision | None = None, repo: str = REPO
+    fs: HubFs, path: str, columns: list[str] | None, revision: Revision | None = None, repo: str = REPO
 ) -> pa.Table:
-    """Read some columns of one Parquet file of `repo`, at `revision` (a commit, a tag) if given."""
-    at = f"{repo}@{revision}" if revision else repo
-    with fs.open(f"datasets/{at}/{path}", "rb") as handle:
+    """Read some columns (None: all) of a Parquet file of `repo`, at `revision` (a commit, a tag) if given."""
+    with open_file(fs, path, repo, revision) as handle:
         return pq.read_table(handle, columns=columns)
 
 
@@ -244,11 +243,11 @@ def read_each(
     """Read many files at once, in the order of `paths`: only `columns` of each, or whole files when None.
 
     Use it for small reads. For whole files, pass a few paths at a time: each table is held in memory.
-    Column reads are at `revision` (a commit, a tag) if given.
+    Every read is at `revision` (a commit, a tag) if given.
     """
 
     def read(path: str) -> pa.Table:
-        return read_table(fs, path) if columns is None else read_columns(fs, path, columns, revision)
+        return read_columns(fs, path, columns, revision)
 
     return each(paths, read, workers)
 
@@ -275,8 +274,7 @@ def open_file(fs: HubFs, path: str, repo: str = REPO, revision: Revision | None 
 
 def read_table(fs: HubFs, path: str, repo: str = REPO) -> pa.Table:
     """Read a whole Parquet file of the dataset repo (or of `repo`), metadata included."""
-    with open_file(fs, path, repo) as handle:
-        return pq.read_table(handle)
+    return read_columns(fs, path, None, repo=repo)
 
 
 def fetch_bytes(path: str, *, revision: Revision = MAIN) -> bytes:

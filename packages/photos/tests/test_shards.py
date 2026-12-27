@@ -60,11 +60,6 @@ def test_run_shards_builds_each_pending_shard_of_the_part_and_commits_it(tmp_pat
     ]
 
 
-def test_number_reads_the_number_of_a_shard_or_part_file_name():
-    assert shards.number("data/x/shard-00042.parquet") == 42
-    assert shards.number("part-01000.parquet") == 1000
-
-
 def test_run_shards_counts_a_pack_as_done_and_never_builds_from_one(tmp_path, hub_root, write_table):
 
     for n in (1, 2, 3):

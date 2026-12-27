@@ -66,6 +66,13 @@ def test_read_columns_reads_at_a_revision(hub_root, write_table):
     assert fake.revisions == ["v1.0"]
 
 
+def test_whole_files_are_read_at_a_revision_too(hub_root, write_table):
+    write_table(hub_root / "data/x/s.parquet", {"a": [1]})
+    fake = FakeHub(hub_root)
+    assert hub.read_each(fake, ["data/x/s.parquet"], revision=hub.Revision("v1.0"))[0]["a"].to_pylist() == [1]
+    assert fake.revisions == ["v1.0"]
+
+
 def test_read_columns_reads_only_the_asked_columns(hub_root, write_table):
     local = write_table(hub_root.parent / "s.parquet", {"a": [1], "b": ["x"], "c": [2.0]})
     fake = FakeHub(hub_root, {"data/x/s.parquet": local})
