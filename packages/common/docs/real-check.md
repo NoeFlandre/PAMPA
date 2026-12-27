@@ -6,8 +6,8 @@ small part of a published result again, compares it with what is published, and 
 says `PASS`, 1 when one says `FAIL`. A `NOTE` is told and never fails.
 
 Run them after a library update that reaches a job image, or to try a change of the launcher or of the job
-scripts with real work. None writes to a published dataset, except the last step of the
-[map of the raw extracts](#6-map-of-the-raw-extracts), which opens a pull request.
+scripts with real work. None writes to a published dataset. The last step of the
+[map of the raw extracts](#6-map-of-the-raw-extracts) and the [new texts](https://noeflandre.github.io/PAMPA/corpus/new-texts/#with-the-real-models) open a pull request.
 
 ## In order
 
@@ -23,6 +23,7 @@ Each step only starts when the ones above it passed, except that the checks of o
 | 6 | [Map of the raw extracts](#6-map-of-the-raw-extracts) | Nancy, CPU | 1.1 GB in the home | 4 hours |
 | 7 | [Published vectors, Photos Explorer](#7-published-vectors-and-the-photos-explorer) | Grenoble, CPU | up to 110 GB in `/tmp` | 3 hours |
 | 8 | [The whole Corpus rebuilt](#8-the-whole-corpus-rebuilt) | Nancy or Rennes, CPU | 150 GB in `/tmp` | 12 hours |
+| 9 | [Corpus: new texts, on a page of its own](https://noeflandre.github.io/PAMPA/corpus/new-texts/#with-the-real-models) | Nancy | 160 GB in `/tmp` | 4 hours |
 
 The times are walltimes to ask for, not measures. Steps 6 to 8 use no GPU and can start at the same time as step 2.
 
