@@ -1,5 +1,8 @@
 [
   {"name": "photos-embed", "package": "photos", "folder": "packages/photos", "options": "--group embed", "code": "embed.py caption_embed.py landscape_score.py", "tests": "test_photos_embeddings.py"},
   {"name": "photos-gemma", "package": "photos", "folder": "packages/photos/scripts/g5k/caption-env", "options": "", "code": "caption.py embed.py caption_embed.py landscape_score.py", "tests": "test_photos_captions.py test_photos_embeddings.py"},
-  {"name": "photos-lfm", "package": "photos", "folder": "packages/photos/scripts/g5k/lfm-env", "options": "", "code": "caption.py", "tests": "test_photos_captions.py"}
+  {"name": "photos-lfm", "package": "photos", "folder": "packages/photos/scripts/g5k/lfm-env", "options": "", "code": "caption.py", "tests": "test_photos_captions.py"},
+  {"name": "corpus-jobs", "package": "corpus", "folder": "packages/corpus", "options": "--extra translate --extra embed --extra split --extra tokenize", "code": "embedding.py leftovers.py label/tokenizer.py translate/models.py translate/worker.py", "tests": "test_corpus_jobs.py"},
+  {"name": "corpus-vllm", "package": "corpus", "folder": "packages/corpus", "options": "--extra vllm", "code": "translation_benchmark/generate.py translation_benchmark/config.py", "tests": "test_corpus_vllm.py"},
+  {"name": "corpus-label", "package": "corpus", "folder": "packages/corpus", "options": "--extra label", "code": "label/engine.py label/config.py", "tests": "test_corpus_sglang.py"}
 ]
