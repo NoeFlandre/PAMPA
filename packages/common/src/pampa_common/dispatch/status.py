@@ -10,7 +10,7 @@ import json
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict, cast
 from zoneinfo import ZoneInfo
 
 if TYPE_CHECKING:
@@ -21,6 +21,23 @@ if TYPE_CHECKING:
 PARIS = ZoneInfo("Europe/Paris")
 WINDOW_S = 3600.0
 BAR = 30
+
+
+class Report(TypedDict):
+    """The status file: units done and in all, jobs, speed, end, and what needs attention."""
+
+    name: str
+    updated: str
+    done: int
+    total: int
+    groups: Mapping[str, Sequence[int]]  # per group: done, total
+    jobs: Mapping[str, Sequence[int]]  # per `site/cluster`: running, waiting
+    left_alone: Sequence[str]
+    silent: Sequence[str]
+    full: Sequence[str]
+    given_up: Sequence[str]
+    rate_per_hour: float | None
+    end: str | None
 
 
 def record(history: Sequence[tuple[float, int]], now: float, done: int) -> list[tuple[float, int]]:
@@ -53,7 +70,7 @@ def summary(
     silent: Sequence[str],
     full: Sequence[str] = (),
     given_up: Sequence[str] = (),
-) -> dict[str, Any]:
+) -> Report:
     """What the report shows: units done and in all, jobs, speed, end, and what needs attention."""
     done, total = (sum(pair[n] for pair in groups.values()) for n in (0, 1))
     rate = _rate(state.history, now.timestamp(), done)
@@ -93,13 +110,13 @@ def _jobs(jobs: Mapping[str, Sequence[int]]) -> list[str]:
     ]
 
 
-def _speed(data: Mapping[str, Any]) -> str:
+def _speed(data: Report) -> str:
     if data["rate_per_hour"] is None:
         return "speed: measuring..."
     return f"speed: {data['rate_per_hour']:.0f} per hour, done around {data['end'] or '-'} (Paris)"
 
 
-def notes(data: Mapping[str, Any]) -> list[str]:
+def notes(data: Report) -> list[str]:
     """What needs attention, one line each."""
     notes = {
         "left alone after failures": data["left_alone"],
@@ -110,7 +127,7 @@ def notes(data: Mapping[str, Any]) -> list[str]:
     return [f"{what}: {', '.join(names)}" for what, names in notes.items() if names]
 
 
-def render(data: Mapping[str, Any]) -> str:
+def render(data: Report) -> str:
     """The status file as text, for a terminal."""
     groups = [f"  {group:<15}{_bar(*pair)}" for group, pair in data["groups"].items() if group]
     return "\n".join(
@@ -130,7 +147,7 @@ def main(argv: Sequence[str]) -> None:
     """Command line: print a launcher's status file."""
     path = Path(argv[0]).expanduser()
     if path.exists():
-        print(render(json.loads(path.read_text(encoding="utf-8"))))
+        print(render(cast("Report", json.loads(path.read_text(encoding="utf-8")))))
     else:
         print(f"no status yet: the launcher writes {path} after its first cycle")
 

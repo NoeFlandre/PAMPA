@@ -117,7 +117,10 @@ exclude = ["shared/"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_names = ["people"]  # a key of a TypedDict: vulture does not see `row["people"]`, the type check does
+ignore_names = [
+    # keys of the TypedDict classes: vulture does not see `row["config_name"]`, the type check does
+    "config_name", "updated", "rate_per_hour", "people",
+]
 
 [tool.pylint.similarities]
 min-similarity-lines = 4
@@ -167,11 +170,9 @@ datasets = []
 "the Natural Earth maps, in GeoJSON" = ["bbox", "features", "geometry", "properties"]
 "coverage.json" = ["executed_lines", "files", "missing_lines"]
 "pyproject.toml and uv.lock" = [
-    "columns", "datasets", "name", "others", "package", "project", "source", "tool",
+    "columns", "datasets", "others", "package", "project", "source", "tool",
 ]
-"the configs of a dataset card" = ["config_name", "path"]
 "the settings of a launcher" = ["cluster", "gpu_model", "site", "sites"]
-"the progress report of a launcher" = ["total"]
 "the environment of a job" = ["OAR_JOB_ID"]
 "the ends of a check" = ["failed", "held", "skipped"]
 "the parts of a shard's name" = ["count", "index"]

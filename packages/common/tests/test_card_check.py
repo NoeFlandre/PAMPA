@@ -7,7 +7,7 @@ import pytest
 from fake_hub import CUT, serve
 
 from pampa_common import card_check as module
-from pampa_common.card_check import column_tables, patterns, snippets, table_files, types, unmatched
+from pampa_common.card_check import Config, column_tables, patterns, snippets, table_files, types, unmatched
 from pampa_common.skeleton import skeleton
 from pampa_common.tables import WITH_TYPE, Column, Dataset, Field, Table, card_table
 
@@ -100,20 +100,18 @@ def hub(monkeypatch):
 
 
 def test_patterns_read_every_form_of_data_files() -> None:
-    assert patterns({"data_files": "a/*.parquet"}) == ["a/*.parquet"]
-    assert patterns({"data_files": ["a/*", "b/*"]}) == ["a/*", "b/*"]
-    assert patterns(
-        {"data_files": [{"split": "train", "path": "a/*"}, {"split": "test", "path": ["b/*", "c/*"]}]}
-    ) == [
+    assert patterns("a/*.parquet") == ["a/*.parquet"]
+    assert patterns(["a/*", "b/*"]) == ["a/*", "b/*"]
+    assert patterns([{"split": "train", "path": "a/*"}, {"split": "test", "path": ["b/*", "c/*"]}]) == [
         "a/*",
         "b/*",
         "c/*",
     ]
-    assert patterns({"data_files": {"train": "a/*", "test": ["b/*"]}}) == ["a/*", "b/*"]
+    assert patterns({"train": "a/*", "test": ["b/*"]}) == ["a/*", "b/*"]
 
 
 def test_a_star_stays_within_one_folder() -> None:
-    configs = [
+    configs: list[Config] = [
         {"config_name": "one", "data_files": "data/*.parquet"},
         {"config_name": "deep", "data_files": "data/**/*.parquet"},
         {"config_name": "two", "data_files": "data/*/*.parquet"},
@@ -124,7 +122,7 @@ def test_a_star_stays_within_one_folder() -> None:
 
 def test_a_double_star_matches_any_depth_and_question_marks_one_character() -> None:
     files = ["top.csv", "x/y/z.parquet", "v1/a.json"]
-    configs = [
+    configs: list[Config] = [
         {"config_name": "deep", "data_files": "**/*.parquet"},
         {"config_name": "root", "data_files": "**/top.csv"},
         {"config_name": "anything", "data_files": "x/**"},

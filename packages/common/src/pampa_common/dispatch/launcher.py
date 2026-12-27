@@ -23,7 +23,7 @@ import json
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from pampa_common.dispatch import status
 from pampa_common.dispatch.grid import GridError
@@ -264,7 +264,7 @@ class Launcher(Generic[Seen]):
             say(note)
         self._write(report)
 
-    def _write(self, report: dict[str, Any]) -> None:
+    def _write(self, report: status.Report) -> None:
         if self.status_file is not None:
             self.status_file.parent.mkdir(parents=True, exist_ok=True)
             save_text(self.status_file, json.dumps(report, indent=1))
