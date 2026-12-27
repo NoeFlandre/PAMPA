@@ -500,7 +500,7 @@ class _FileSystem:
             revision, rest = "/".join([revision, *rest[:2]]), rest[2:]
         return self._hub.read(f"{owner}/{name}", "/".join(rest), revision or None, kind.removesuffix("s"))
 
-    def open(self, path: str, _mode: str = "rb") -> BinaryIO:
+    def open(self, path: str, _mode: str = "rb", **_: Any) -> BinaryIO:
         """Open a file for reading."""
         return io.BytesIO(self._read(path))
 

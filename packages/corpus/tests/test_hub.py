@@ -438,3 +438,28 @@ def test_publish_snapshot_opens_a_pull_request_replacing_what_it_names(tmp_path,
             },
         ),
     ]
+
+
+def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(tmp_path, monkeypatch):
+    folder = tmp_path / "datasets" / "me" / "d@abc" / "embeddings"
+    folder.mkdir(parents=True)
+    pl.DataFrame({"x": [1, 2, 3]}).write_parquet(folder / "0.parquet")
+    pl.DataFrame({"x": [4]}).write_parquet(folder / "1.parquet")
+    files = {
+        "embeddings/0.parquet",
+        "embeddings/1.parquet",
+        "embeddings/README.md",
+        "embeddings_en/0.parquet",
+    }
+    monkeypatch.setattr(hub, "list_files", lambda repo, rev: {("me/d", "abc"): frozenset(files)}[(repo, rev)])
+    waits = []
+    monkeypatch.setattr(hub.PACER, "wait", lambda: waits.append(1))
+
+    class Remote:
+        def open(self, path, block_size):
+            assert block_size == hub.FOOTER_BYTES
+            return (tmp_path / path).open("rb")
+
+    monkeypatch.setattr(hub, "HfFileSystem", Remote)
+    assert hub.count_rows("me/d", hub.Revision("abc"), "embeddings") == 4
+    assert len(waits) == 2

@@ -118,7 +118,9 @@ def _corpus_sample(n: int, seed: int, folder: Path) -> pl.DataFrame:  # pragma: 
     rev = hub.revision(REPO)
     files = sorted(f for f in hub.list_files(REPO, rev) if f.startswith("data/") and f.endswith(".parquet"))
     hub.snapshot(REPO, rev, folder, [*spread(files, 4), f"{attach.folder(attach.CURRENT)}/decisions.parquet"])
-    rows = attach.corpus(folder).select("id", "text", "landuse").collect(engine="streaming")
+    rows = (
+        attach.corpus(folder, folder / "scratch").select("id", "text", "landuse").collect(engine="streaming")
+    )
     return balanced(rows, n, seed)
 
 

@@ -48,12 +48,23 @@ def draw_maps(data: pl.LazyFrame, out: Path) -> None:
         worldmap.counts_map(*cell_counts(stats.points(data.filter(rows))), maps / name, MAP_LABEL)
 
 
+VECTOR_COUNTS = "vectors.json"  # in ``work``: the vectors of each folder of the release (``pca.render``)
+
+
+def vector_counts(work: Path) -> dict[str, int]:
+    """How many vectors each folder of the release holds, by its name; empty when nobody counted them."""
+    counts = work / VECTOR_COUNTS
+    if not counts.is_file():
+        return {}
+    return {folder: int(rows) for folder, rows in json.loads(counts.read_text()).items()}
+
+
 def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
-    """Maps of each embeddings PCA computed in ``work/themes``, with its vectors folder's rows in ``out``."""
+    """Maps of each embeddings PCA computed in ``work/themes``, with how many vectors its folder holds."""
     return tuple(
         replace(
             themes.render(work, out / "assets", corpus),
-            vectors=_rows(pl.scan_parquet(out / corpus.folder / "*.parquet")),
+            vectors=vector_counts(work)[corpus.folder],
         )
         for corpus in themes.CORPORA.values()
         if (work / "themes" / corpus.name / "summary.json").is_file()
@@ -106,12 +117,10 @@ def worldcover_context(out: Path) -> card.WorldCover | None:
     return card.WorldCover(labelled=_rows(labels.filter(pl.col("max_worldcover_share_code").is_not_null())))
 
 
-def english_context(out: Path) -> card.English | None:
-    """Counts of the English translations' vectors (``embeddings_en``), if they were added."""
-    folder = out / "embeddings_en"
-    if not folder.is_dir():
-        return None
-    return card.English(embedded=_rows(pl.scan_parquet(folder / "*.parquet")))
+def english_context(work: Path) -> card.English | None:
+    """Counts of the English translations' vectors (``embeddings_en``), if the release has them."""
+    embedded = vector_counts(work).get("embeddings_en")
+    return card.English(embedded=embedded) if embedded else None
 
 
 def labels_context(out: Path) -> agreement.Agreement | None:
@@ -126,7 +135,7 @@ def labels_context(out: Path) -> agreement.Agreement | None:
 
 def build_card(layout: Layout, repo_id: str) -> Path:
     """Draw the figures, compute the statistics, write the STAC Collection and the card; return its path."""
-    data = attach.corpus(layout.out)
+    data = attach.corpus(layout.out, layout.work)
     draw_maps(data, layout.out)
     figures.language_bars(
         stats.top_languages(data, card.TOP_LANGUAGES), layout.out / "assets" / "languages.png"
@@ -150,7 +159,7 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         themes=theme_context(layout.work, layout.out),
         translation=translation_context(layout.out, layout.work),
         extras=extras_context(layout.out),
-        english=english_context(layout.out),
+        english=english_context(layout.work),
         worldcover=worldcover_context(layout.out),
     )
     shutil.copyfile(str(HERO), layout.out / "assets" / "pipeline.svg")

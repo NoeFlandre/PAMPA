@@ -227,7 +227,7 @@ def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) ->
     """Plan ``folders`` from the pull request's rows and vectors; returns each one's summary."""
     release = scratch / "release"
     hub.snapshot(REPO, hub.pull_request_revision(REPO, pr), release, [*READ, *(f"{f}/*" for f in folders)])
-    texts = needed(attach.corpus(release))
+    texts = needed(attach.corpus(release, scratch))
     return {
         f: _plan_folder(f, sorted((release / f).glob("*.parquet")), texts[f], bucket, scratch)
         for f in folders
