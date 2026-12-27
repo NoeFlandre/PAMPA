@@ -9,6 +9,7 @@ propose   (CPU job) the release's card with the two maps, its figures, and a pul
 render    (CPU job) the card of a release's pull request, with the two maps, committed to it
 """
 
+import json
 from pathlib import Path
 
 import polars as pl
@@ -29,12 +30,9 @@ CORPORA = (themes.LANDUSE, themes.ENGLISH_POOL)  # the two maps, in the order of
 KEPT_ON_PR = ("assets", *hub.ROOT_FILES)  # the others are the release's, unchanged
 DROPPED_FLAGS = ("length_ratio_outlier", "wrong_language")  # translation checks that keep a text off the map
 CARD_MESSAGE = "Card, figures and STAC Collection of this release"
-# What the card counts besides data/ and polygons/: the vectors, both rounds' decisions (not their raw/).
-CARD_READ = [
-    "embeddings/*",
-    "embeddings_en/*",
-    *(f"{attach.folder(name)}/decisions.parquet" for name in (attach.CURRENT, attach.GEMMA)),
-]
+# What the card reads besides data/ and polygons/: both rounds' decisions (not their raw/). It only counts the
+# vectors, 78 GB, which ``hub.count_rows`` does without downloading them.
+CARD_READ = [f"{attach.folder(name)}/decisions.parquet" for name in (attach.CURRENT, attach.GEMMA)]
 PLACE = ("language", "lat", "lon")
 
 
@@ -45,26 +43,38 @@ def flagged() -> pl.Expr:
 
 
 def _hashed(texts: pl.Series) -> pl.Series:
-    """The SHA-256 of each text, as ``id``: the key of its vector."""
-    return pl.Series("id", [sha256_text(text) for text in texts.to_list()], dtype=pl.String)
+    """The SHA-256 of each text: the key of its vector."""
+    return pl.Series([sha256_text(text) for text in texts.to_list()], dtype=pl.String)
 
 
-def originals(data: pl.LazyFrame) -> pl.DataFrame:
+def _placed_once(rows: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
+    """The place of each distinct ``text`` of ``rows``: the one of its smallest ``id``.
+
+    ``id`` becomes the SHA-256 of the text. The texts are read once and not kept: ``scratch`` holds their
+    hashes and places while they are made distinct.
+    """
+    key = pl.col("text").map_batches(_hashed, return_dtype=pl.String, is_elementwise=True)
+    scratch.parent.mkdir(parents=True, exist_ok=True)
+    rows.select("id", *PLACE, key=key).sink_parquet(scratch)
+    first = stats.smallest_ids(pl.scan_parquet(scratch), "key")
+    scratch.unlink()
+    return first.select(pl.col("key").alias("id"), *PLACE)
+
+
+def originals(data: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     """The relevant sentences, one row per distinct text: the SHA-256 of its text as ``id``, and its place."""
-    first = stats.landuse_sentences(data).collect(engine="streaming")
-    return first.select(_hashed(first["text"]), *PLACE)
+    return _placed_once(data.filter(pl.col("landuse")), scratch / "originals.parquet")
 
 
-def translations(data: pl.LazyFrame) -> pl.DataFrame:
+def translations(data: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     """The relevant sentences' passing translations, one row per distinct ``text_en``.
 
     Each row has the SHA-256 of ``text_en`` as ``id``, and its place (a text flagged on some rows keeps the
     place of an unflagged one).
     """
     rows = data.filter(pl.col("landuse") & (pl.col("translation") == "nllb") & ~flagged())
-    rows = rows.select("id", "text_en", "lat", "lon").sort("id")
-    first = rows.unique("text_en", keep="first", maintain_order=True).collect(engine="streaming")
-    return first.select(_hashed(first["text_en"]), language=pl.lit(ENGLISH_LANGUAGE), lat="lat", lon="lon")
+    rows = rows.select("id", "lat", "lon", text="text_en", language=pl.lit(ENGLISH_LANGUAGE))
+    return _placed_once(rows, scratch / "translations.parquet")
 
 
 def aligned(places: pl.DataFrame, vectors: list[Path], out: Path) -> list[Path]:
@@ -98,10 +108,13 @@ def pools(
 
 def sentence_shards(data: pl.LazyFrame, vectors: Path, scratch: Path) -> tuple[list[Path], list[Path]]:
     """The relevant sentences lined up with ``embeddings``, then the translations with ``embeddings_en``."""
-    places = originals(data)
-    landuse = aligned(places, sorted((vectors / "embeddings").glob("train-*.parquet")), scratch / "landuse")
+    landuse = aligned(
+        originals(data, scratch),
+        sorted((vectors / "embeddings").glob("train-*.parquet")),
+        scratch / "landuse",
+    )
     english = sorted((vectors / "embeddings_en").glob("train-*.parquet"))
-    return landuse, aligned(translations(data), english, scratch / "translated")
+    return landuse, aligned(translations(data, scratch), english, scratch / "translated")
 
 
 def compute(
@@ -118,7 +131,7 @@ def compute(
         "embeddings_en/*",
     ]
     hub.snapshot(REPO, rev, folder, patterns)
-    data = attach.corpus(folder)
+    data = attach.corpus(folder, scratch)
     landuse, translated = sentence_shards(data, folder, scratch)
     for name, sentences, vectors, languages in pools(landuse, translated, folder):
         themes.compute(sentences, vectors, work, themes.CORPORA[name], languages=languages)
@@ -133,14 +146,20 @@ def fetch_themes(work: Path, bucket: Bucket) -> None:
         bucket.get([(path, work / "themes" / corpus.name / Path(path).name) for path in files])
 
 
+def _fetch_counted(release: str, out: Path, work: Path) -> None:
+    """What the card of ``release`` reads: files into ``out``, context and vector counts into ``work``."""
+    next_release.fetch_release(out, work, release)
+    rev = hub.revision_of(REPO, release)
+    hub.snapshot(REPO, rev, out, CARD_READ)
+    counts = {folder: hub.count_rows(REPO, rev, folder) for folder in KEY_COLUMN}
+    (work / report.VECTOR_COUNTS).write_text(json.dumps(counts))
+
+
 def propose(
     release: str, out: Path, work: Path, bucket: Bucket
 ) -> str:  # pragma: no cover (Grid'5000 CPU job)
     """The card of ``release`` with the maps, and a pull request with only the figures and the card."""
-    # The release, with the folders the card counts (vectors, decisions) and the context its card keeps.
-    next_release.fetch_release(
-        out, work, release, ("embeddings", "embeddings_en", attach.folder(attach.CURRENT))
-    )
+    _fetch_counted(release, out, work)
     fetch_themes(work, bucket)
     report.build_card(Layout(work, out), REPO)
     drop = [path.name for path in out.iterdir() if path.name not in KEPT_ON_PR]
@@ -150,8 +169,7 @@ def propose(
 def render(pr: int, out: Path, work: Path, bucket: Bucket) -> None:  # pragma: no cover (Grid'5000 CPU job)
     """The card of pull request ``pr``, with the maps in the bucket, committed to it with its figures."""
     ref = f"refs/pr/{pr}"
-    next_release.fetch_release(out, work, ref)
-    hub.snapshot(REPO, hub.revision_of(REPO, ref), out, CARD_READ)
+    _fetch_counted(ref, out, work)
     fetch_themes(work, bucket)
     report.build_card(Layout(work, out), REPO)
     written = [

@@ -32,7 +32,7 @@ def test_restore_context_keeps_the_translation_summary(tmp_path):
     assert (tmp_path / "translation.json").read_text() == json.dumps(summary, indent=2)
 
 
-def test_fetch_release_takes_the_release_and_the_given_folders(tmp_path, monkeypatch):
+def test_fetch_release_takes_the_release_then_its_context(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(next_release.hub, "revision_of", lambda repo, ref: f"{repo}@{ref}")
     monkeypatch.setattr(
@@ -40,20 +40,8 @@ def test_fetch_release_takes_the_release_and_the_given_folders(tmp_path, monkeyp
         "fetch_corpus",
         lambda repo, rev, out, work: calls.append(("corpus", repo, rev, out, work)),
     )
-    monkeypatch.setattr(
-        next_release.hub,
-        "snapshot",
-        lambda repo, rev, out, patterns: calls.append(("snapshot", repo, rev, out, patterns)),
-    )
     monkeypatch.setattr(next_release, "restore_context", lambda work: calls.append(("context", work)))
     out, work = tmp_path / "out", tmp_path / "work"
     rev = f"{next_release.REPO}@v9"
-    next_release.fetch_release(out, work, "v9", ("embeddings",))
-    assert calls == [
-        ("corpus", next_release.REPO, rev, out, work),
-        ("snapshot", next_release.REPO, rev, out, ["embeddings/*"]),
-        ("context", work),
-    ]
-    calls.clear()
     next_release.fetch_release(out, work, "v9")
     assert calls == [("corpus", next_release.REPO, rev, out, work), ("context", work)]

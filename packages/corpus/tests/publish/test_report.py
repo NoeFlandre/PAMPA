@@ -60,9 +60,7 @@ def test_theme_context_renders_each_computed_pca_and_counts_its_vectors(tmp_path
     assert report.theme_context(work, out) == ()
     (work / "themes" / "english").mkdir(parents=True)
     (work / "themes" / "english" / "summary.json").write_text("{}")
-    folder = out / report.themes.ENGLISH.folder
-    folder.mkdir(parents=True)
-    pl.DataFrame({"text_sha256": ["a", "b", "c"]}).write_parquet(folder / "train-00000-of-00001.parquet")
+    (work / "vectors.json").write_text('{"embeddings": 3}')
     rendered = card.Themes(report.themes.ENGLISH, "m", "p", 1, 1, [])
     calls = []
     monkeypatch.setattr(
@@ -159,9 +157,7 @@ def test_extras_context_counts_the_eunis_labels(tmp_path, monkeypatch):
 
 def test_build_card_adds_the_eunis_labels(layout):
 
-    for folder in ("embeddings", "polygons/eunis"):
-        (layout.out / folder).mkdir(parents=True)
-    pl.DataFrame({"id": ["a"]}).write_parquet(layout.out / "embeddings" / "train-0.parquet")
+    (layout.out / "polygons" / "eunis").mkdir(parents=True)
     pl.DataFrame({"polygon_id": ["way/1"], "max_eunis_share_code": ["T1"]}).write_parquet(
         layout.out / "polygons" / "eunis" / "train-0.parquet"
     )
@@ -170,22 +166,18 @@ def test_build_card_adds_the_eunis_labels(layout):
     assert "1 of the 3 polygons have a label" in text
 
 
-def test_english_context_counts_the_vectors(tmp_path, monkeypatch):
-
-    out = tmp_path / "out"
-    assert report.english_context(out) is None
-    (out / "embeddings_en").mkdir(parents=True)
-    pl.DataFrame({"id": ["a", "b"]}).write_parquet(out / "embeddings_en" / "train-0.parquet")
-    scanned, scan = [], pl.scan_parquet
-    monkeypatch.setattr(pl, "scan_parquet", lambda path: scanned.append(path) or scan(path))
-    assert report.english_context(out) == report.card.English(embedded=2)
-    assert [str(p.relative_to(out)) for p in scanned] == ["embeddings_en/*.parquet"]
+def test_english_context_counts_the_vectors(tmp_path):
+    assert report.english_context(tmp_path) is None
+    (tmp_path / "vectors.json").write_text('{"embeddings": 3, "embeddings_en": 2}')
+    assert report.english_context(tmp_path) == report.card.English(embedded=2)
+    (tmp_path / "vectors.json").write_text('{"embeddings": 3, "embeddings_en": 0}')
+    assert report.english_context(tmp_path) is None
 
 
 def test_build_card_adds_the_english_vectors(layout):
 
-    (layout.out / "embeddings_en").mkdir(parents=True)
-    pl.DataFrame({"id": ["a"]}).write_parquet(layout.out / "embeddings_en" / "train-0.parquet")
+    layout.work.mkdir(parents=True)
+    (layout.work / "vectors.json").write_text('{"embeddings_en": 1}')
     text = report.build_card(layout, "me/data").read_text()
     assert "**Embeddings of the English translations.** The same model embeds the 1 distinct" in text
 
@@ -271,6 +263,6 @@ def test_build_card_gives_the_card_every_context_read_from_the_release(layout, m
         "theme": (work, out),
         "translation": (out, work),
         "extras": (out,),
-        "english": (out,),
+        "english": (work,),
         "worldcover": (out,),
     }

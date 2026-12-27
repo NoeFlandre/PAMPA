@@ -140,21 +140,19 @@ def test_area_histogram_of_no_polygon_is_one_empty_decade():
     ]
 
 
-def test_landuse_sentences_keeps_relevant_distinct_texts():
-    data = pl.LazyFrame(
-        {
-            "id": ["c", "a", "b", "d"],
-            "text": ["x", "x", "y", "z"],
-            "landuse": [True, True, False, True],
-            "language": ["fra_Latn", "eng_Latn", "fra_Latn", "deu_Latn"],
-            "lat": [1.0, 2.0, 3.0, 4.0],
-            "lon": [5.0, 6.0, 7.0, 8.0],
-            "source": ["w", "w", "w", "w"],
-        }
+def test_smallest_ids_keep_one_row_per_key_sorted_by_id():
+    rows = pl.LazyFrame(
+        {"id": ["c", "a", "b", "d"], "text": ["x", "x", "y", "z"], "lat": [1.0, 2.0, 3.0, 4.0]}
     )
-    out = stats.landuse_sentences(data).collect()
-    assert out.columns == ["id", "text", "language", "lat", "lon"]
-    assert out.rows() == [("a", "x", "eng_Latn", 2.0, 6.0), ("d", "z", "deu_Latn", 4.0, 8.0)]
+    out = stats.smallest_ids(rows, "text")
+    assert out.rows() == [("a", "x", 2.0), ("b", "y", 3.0), ("d", "z", 4.0)]
+
+
+def test_a_query_in_parts_sees_every_row_of_a_key_at_once():
+    rows = pl.LazyFrame({"key": [i % 50 for i in range(200)]})
+    counts = stats.in_parts(rows, "key", lambda part: part.group_by("key").len())
+    assert sorted(counts["key"]) == list(range(50))
+    assert set(counts["len"]) == {4}
 
 
 def test_group_sums():

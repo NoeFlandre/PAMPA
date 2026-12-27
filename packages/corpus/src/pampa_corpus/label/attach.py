@@ -8,9 +8,12 @@ A release before v2.0 carries ``landuse`` inline. From v2.0 the labels live in t
 so the flag is the round's ``yes`` decision, joined on id: ``corpus`` reads either.
 """
 
+from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 
 import polars as pl
+import pyarrow.parquet as pq
 
 from pampa_corpus.label import prompt
 
@@ -33,19 +36,73 @@ def _decisions(release: Path, round_name: str) -> pl.LazyFrame:
     return pl.scan_parquet(release / folder(round_name) / "decisions.parquet")
 
 
-def corpus(release: Path) -> pl.LazyFrame:
+GROUP_ROWS = 5_000_000  # rows whose labels are looked up at a time
+
+
+def _labels(release: Path, *, landuse: bool) -> list[pl.LazyFrame]:
+    """The columns each round adds, by ``id``: LFM2.5's when ``landuse``, and Gemma's if it is there."""
+    decision = pl.col("decision")
+    found: list[pl.LazyFrame] = []
+    if landuse:
+        lfm = _decisions(release, CURRENT)
+        found.append(lfm.select("id", landuse=decision == "yes", lfm_failed=~decision.is_in(["yes", "no"])))
+    if (release / folder(GEMMA) / "decisions.parquet").is_file():
+        found.append(_decisions(release, GEMMA).select("id", gemma="decision"))
+    return found
+
+
+def _groups(files: Sequence[Path]) -> list[list[Path]]:
+    """``files``, in order, in groups of about ``GROUP_ROWS`` rows."""
+    groups: defaultdict[int, list[Path]] = defaultdict(list)
+    before = 0
+    for file in files:
+        groups[before // GROUP_ROWS].append(file)
+        before += pq.read_metadata(file).num_rows
+    return list(groups.values())
+
+
+def _write_labels(files: list[Path], labels: list[pl.LazyFrame], targets: list[Path]) -> None:
+    """The ``labels`` of the rows of each of ``files``, row for row, in the matching one of ``targets``."""
+    ids = [pl.read_parquet(file, columns=["id"]) for file in files]
+    rows = pl.concat(ids)
+    for label in labels:
+        # Only these rows' labels are kept while the round, 100 million rows, streams past.
+        found = label.join(rows.select("id").lazy(), on="id", how="semi").collect(engine="streaming")
+        rows = rows.join(found, on="id", how="left", maintain_order="left", validate="m:1")
+    targets[0].parent.mkdir(parents=True, exist_ok=True)
+    start = 0
+    for part, target in zip(ids, targets, strict=True):
+        rows.slice(start, part.height).drop("id").write_parquet(target)
+        start += part.height
+
+
+def beside(files: Sequence[Path], labels: list[pl.LazyFrame], out: Path) -> pl.LazyFrame:
+    """The rows of ``files`` with the columns of each of ``labels``, found by ``id`` (null when it lacks it).
+
+    The labels are looked up once, about ``GROUP_ROWS`` rows at a time, into ``out``: one file per file of
+    rows, row for row. The queries on the result then read them beside the rows, where joining 100 million
+    ids in each query does not fit in 16 GB.
+    """
+    targets = {file: out / f"{i:05d}.parquet" for i, file in enumerate(files)}
+    for group in _groups(files):
+        _write_labels(group, labels, [targets[file] for file in group])
+    rows = [pl.scan_parquet(list(files)), pl.scan_parquet(list(targets.values()))]
+    return pl.concat(rows, how="horizontal")
+
+
+def data_files(release: Path) -> list[Path]:
+    """The files of ``data/`` in the release downloaded in ``release``."""
+    return sorted((release / "data").glob("*/*/*.parquet"))
+
+
+def corpus(release: Path, scratch: Path) -> pl.LazyFrame:
     """The rows (``data/``) of the release downloaded in ``release``, with LFM2.5's booleans.
 
     ``landuse``: LFM2.5 said yes; ``lfm_failed``: it gave no usable answer. With the Gemma round in the
-    release, ``gemma`` holds its decision: ``yes``, ``no`` or ``failed``.
+    release, ``gemma`` holds its decision: ``yes``, ``no`` or ``failed``. ``scratch`` keeps the labels found
+    for each row (``beside``), so it must stay as long as the result is used.
     """
-    data = pl.scan_parquet(release / "data" / "*" / "*" / "*.parquet")
-    if "landuse" not in data.collect_schema().names():
-        decision = pl.col("decision")
-        labels = _decisions(release, CURRENT).select(
-            "id", landuse=decision == "yes", lfm_failed=~decision.is_in(["yes", "no"])
-        )
-        data = data.join(labels, on="id", how="left")
-    if (release / folder(GEMMA) / "decisions.parquet").is_file():
-        data = data.join(_decisions(release, GEMMA).select("id", gemma="decision"), on="id", how="left")
-    return data
+    files = data_files(release)
+    data = pl.scan_parquet(files)
+    labels = _labels(release, landuse="landuse" not in data.collect_schema().names())
+    return beside(files, labels, scratch / "labels") if labels else data

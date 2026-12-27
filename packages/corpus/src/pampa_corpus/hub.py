@@ -11,12 +11,14 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import NewType
 
+import pyarrow.parquet as pq
 from huggingface_hub import (
     CommitOperation,
     CommitOperationAdd,
     CommitOperationCopy,
     CommitOperationDelete,
     HfApi,
+    HfFileSystem,
     SpaceHardware,
     hf_hub_download,
     snapshot_download,
@@ -30,6 +32,7 @@ from pampa_corpus import contracts
 # The Hub allows 12,000 resolver requests per 5 minutes for the whole account, shared by every job. A download
 # makes two requests (a HEAD and a GET), so 2.5 downloads a second keeps a process at 5 requests a second.
 DOWNLOADS_PER_SECOND = 2.5
+FOOTER_BYTES = 1 << 20  # read at a time from the end of a remote Parquet file: a vectors file's whole footer
 # A commit of a Hub repo (40 hex digits), pinned for a whole run: never a branch or a tag, which move.
 Revision = NewType("Revision", str)
 
@@ -71,6 +74,26 @@ def snapshot(
     return Path(
         snapshot_download(repo, repo_type=repo_type, revision=rev, local_dir=dest, allow_patterns=patterns)
     )
+
+
+def count_rows(repo: str, rev: Revision, folder: str) -> int:
+    """The rows of the Parquet files of ``folder`` in the dataset ``repo`` at ``rev``.
+
+    Only each file's footer is read, not its data.
+    """
+    names = [name for name in sorted(list_files(repo, rev)) if name.startswith(f"{folder}/")]
+    return sum(_rows_of(f"datasets/{repo}@{rev}/{name}") for name in names if name.endswith(".parquet"))
+
+
+def _rows_of(path: str) -> int:
+    """The rows of one remote Parquet file, from its footer."""
+
+    def read() -> int:
+        PACER.wait()
+        with HfFileSystem().open(path, block_size=FOOTER_BYTES) as file:
+            return int(pq.read_metadata(file).num_rows)
+
+    return retry.retry(read)
 
 
 EXTRA_UNITS = (

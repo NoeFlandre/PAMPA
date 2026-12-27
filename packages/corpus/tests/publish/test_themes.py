@@ -20,7 +20,8 @@ LANGUAGES = ["fra_Latn", "afr_Latn", "jpn_Jpan", "eng_Latn", "por_Latn"]
 
 def _write_sentences(data: pl.LazyFrame, out, shards: int) -> int:
     """The distinct relevant texts (``id``, ``text``, ``language``, ``lat``, ``lon``) in ``shards`` files."""
-    rows = stats.landuse_sentences(data).collect()
+    relevant = data.filter(pl.col("landuse")).select("id", "text", "language", "lat", "lon")
+    rows = stats.smallest_ids(relevant, "text")
     out.mkdir(parents=True, exist_ok=True)
     size = -(-rows.height // shards)
     for i in range(shards):

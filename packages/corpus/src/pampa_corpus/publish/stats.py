@@ -4,6 +4,7 @@ Everything runs on polars' streaming engine: the corpus is far larger than memor
 Each query scans the data once; two branches over one scan would make polars cache it.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -145,10 +146,19 @@ def area_histogram(polygons: pl.LazyFrame, per_decade: int = AREA_BINS_PER_DECAD
     return pl.DataFrame({"lower_m2": edges[:-1], "upper_m2": edges[1:], "polygons": counts.astype(np.int64)})
 
 
-def landuse_sentences(data: pl.LazyFrame) -> pl.LazyFrame:
-    """Sentences labelled relevant, one per distinct text (the smallest ``id`` keeps it)."""
-    relevant = data.filter(pl.col("landuse")).select("id", "text", "language", "lat", "lon")
-    return relevant.sort("id").unique("text", keep="first", maintain_order=True)
+PARTS = 16  # distinct texts are found in this many parts: all of them at once do not fit in 16 GB
+
+
+def in_parts(rows: pl.LazyFrame, key: str, query: Callable[[pl.LazyFrame], pl.LazyFrame]) -> pl.DataFrame:
+    """``query`` of ``rows``, one part of the values of ``key`` at a time: right when it groups by ``key``."""
+    part = pl.col(key).hash(seed=0) % PARTS
+    return pl.concat(_collect(query(rows.filter(part == i))) for i in range(PARTS))
+
+
+def smallest_ids(rows: pl.LazyFrame, key: str) -> pl.DataFrame:
+    """One row per distinct ``key``, the one of its smallest ``id``, sorted by ``id``."""
+    first = in_parts(rows, key, lambda part: part.sort("id").unique(key, keep="first"))
+    return first.sort("id")
 
 
 def group_sums(groups: np.ndarray, values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
