@@ -74,7 +74,7 @@ def _code(root: Path) -> dict[str, str]:
     """The text of each file of code that git tracks, by its path, without tests and links."""
     kinds = ["*.py", "*.sh", "*.js", "*.csv", "*.txt"]
     listed = subprocess.run(
-        ["git", "ls-files", *kinds], cwd=root, check=True, capture_output=True, text=True
+        ["git", "ls-files", *kinds], cwd=root, check=True, capture_output=True, text=True, timeout=60
     ).stdout.splitlines()
     return {path: (root / path).read_text(encoding="utf-8") for path in listed if _is_ours(root, path)}
 
