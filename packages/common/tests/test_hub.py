@@ -1,15 +1,17 @@
 """``pampa_common.hub`` against a Hub that fails, slows down and cuts off (``fake_hub``)."""
 
+import io
 from pathlib import Path
 from types import SimpleNamespace
 
+import polars as pl
 import pytest
 from fake_hub import CUT, LOST, serve
 from huggingface_hub import CommitOperationAdd, CommitOperationCopy, CommitOperationDelete
 from huggingface_hub.errors import EntryNotFoundError, HfHubHTTPError
 from huggingface_hub.utils import _http, get_session
 
-from pampa_common import hub, retry
+from pampa_common import hub, made_by, parquet, retry
 
 DATA = "me/data"
 CARD = b"# Card\n"
@@ -33,8 +35,25 @@ def fake(monkeypatch):
         yield found
 
 
-def _add(path: str, content: bytes = b"new") -> CommitOperationAdd:
-    return CommitOperationAdd(path, content)
+def _table() -> bytes:
+    """A Parquet file that says which code made it."""
+    pl.DataFrame({"x": [1]}).write_parquet(file := io.BytesIO(), metadata={"code_commit": "0123abc"})
+    return file.getvalue()
+
+
+TABLE = _table()
+
+
+@pytest.fixture(autouse=True)
+def _in_a_job(monkeypatch):
+    """The commit that a job exports, and nothing read by the test before."""
+    monkeypatch.setenv("CODE_COMMIT", "0123abc")
+    made_by.forget()
+
+
+def _add(path: str, content: bytes | None = None) -> CommitOperationAdd:
+    """An upload: a table that says what made it, or any other file."""
+    return CommitOperationAdd(path, content or (TABLE if path.endswith(".parquet") else b"new"))
 
 
 # --- Commits go to a pull request --------------------------------------------------------------------------
@@ -94,15 +113,15 @@ def test_a_commit_that_did_not_land_is_sent_again(fake, waits, failure):
 def test_a_large_file_that_the_hub_does_not_take_is_sent_again(fake):
     """Longer than huggingface_hub does by itself."""
     fake.fail("upload", *[503] * 8)
-    hub.Hub().create_commit(DATA, [_add("data/c.parquet", b"c")], commit_message="One")
-    assert fake.files(DATA, "refs/pr/1")["data/c.parquet"] == b"c"
+    hub.Hub().create_commit(DATA, [_add("data/c.parquet")], commit_message="One")
+    assert fake.files(DATA, "refs/pr/1")["data/c.parquet"] == TABLE
 
 
 def test_a_commit_whose_answer_is_lost_is_not_sent_twice(fake, capsys):
     fake.fail("commit", LOST)
     operations = [
         _add("README.md", b"# New\n"),
-        _add("data/c.parquet", b"c"),
+        _add("data/c.parquet"),
         CommitOperationDelete("data/a.parquet"),
     ]
     info = hub.Hub().create_commit(DATA, operations, commit_message="One")
@@ -261,7 +280,7 @@ def _lost_once(real):
 def _folder(root: Path, *names: str) -> Path:
     for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_bytes(name.encode())
+        (root / name).write_bytes(TABLE if name.endswith(".parquet") else name.encode())
     return root
 
 
@@ -432,16 +451,100 @@ def test_an_open_file_is_the_pull_request_of_the_step_unless_it_names_a_revision
     monkeypatch.setenv("HF_TOKEN", "hf_test")
     monkeypatch.setattr(hub, "HfFileSystem", Files)
     door = hub.Hub({DATA: "refs/pr/7"})
+    monkeypatch.setattr(hub.Hub, "revision", lambda _, repo, ref, repo_type: f"{repo_type} {repo} at {ref}")
     door.open("datasets/me/data/a.parquet")
     door.open("datasets/me/data@v1/a.parquet")
     door.open("datasets/me/other/a.parquet")
+    door.open("buckets/me/store/a.parquet")
     assert door.info("datasets/me/data/a.parquet") == {"size": 3}
     assert asked == [
         "hf_test", ("datasets/me/data@refs/pr/7/a.parquet", "rb"),
         "hf_test", ("datasets/me/data@v1/a.parquet", "rb"),
         "hf_test", ("datasets/me/other/a.parquet", "rb"),
+        "hf_test", ("buckets/me/store/a.parquet", "rb"),
         "hf_test", "datasets/me/data@refs/pr/7/a.parquet",
     ]  # fmt: skip
+    assert made_by.inputs() == [
+        "me/data@dataset me/data at refs/pr/7",
+        "me/data@dataset me/data at v1",
+        "me/other@dataset me/other at main",
+    ]
+
+
+# --- What a step reads, and what a table must say -----------------------------------------------------------
+
+
+def test_every_way_to_read_notes_the_commit(fake, tmp_path):
+    old = fake.repos[f"datasets/{DATA}"].refs["main"]
+    new = fake.publish(DATA, {"notes.txt": b"n"})
+    model = fake.publish("me/model", {"w.bin": b"w"}, kind="models")
+    door = hub.Hub()
+    door.download(DATA, "notes.txt", revision=old)
+    assert made_by.inputs() == [f"me/data@{old}"]
+    for read in (
+        lambda: door.download(DATA, "notes.txt"),
+        lambda: door.download(DATA, "notes.txt", dest=tmp_path / "file"),
+        lambda: door.snapshot(DATA, ["*"]),
+        lambda: door.snapshot(DATA, ["*"], dest=tmp_path / "folder"),
+        lambda: door.read(DATA, "notes.txt"),
+        lambda: door.open(f"datasets/{DATA}@{new}/notes.txt"),
+    ):
+        made_by.forget()
+        read()
+        assert made_by.inputs() == [f"me/data@{new}"]
+    door.download("me/model", "w.bin", repo_type="model")
+    door.snapshot("me/model", ["*"], repo_type="model")
+    assert made_by.inputs() == [f"me/data@{new}", f"models/me/model@{model}"]
+
+
+def test_the_commit_of_a_branch_is_asked_once(fake, tmp_path):
+    door = hub.Hub()
+    for number in range(3):
+        door.read(DATA, "notes.txt")
+        door.download(DATA, "notes.txt", dest=tmp_path / str(number), revision=None)
+    asked = [path for _, path in fake.requests if path.endswith(("/revision/main", DATA))]
+    assert len(asked) <= 1
+
+
+def test_without_a_network_a_branch_is_noted_by_its_name(monkeypatch):
+    monkeypatch.setattr(hub.constants, "HF_HUB_OFFLINE", True)
+    hub.Hub()._note(DATA, "v5.3")
+    assert made_by.inputs() == ["me/data@v5.3"]
+
+
+def test_a_table_that_does_not_say_which_code_made_it_is_refused_before_it_is_sent(fake, tmp_path):
+    local = tmp_path / "local.parquet"
+    pl.DataFrame({"x": [1]}).write_parquet(local)
+    changed = CommitOperationAdd("data/changed.parquet", str(local))
+    adds = [_add("x.txt"), _add("data/good.parquet"), CommitOperationAdd("data/new.parquet", local), changed]
+    with pytest.raises(ValueError, match="nothing was sent, 2 tables are refused") as refused:
+        hub.Hub().create_commit(DATA, adds, commit_message="One")
+    assert str(refused.value).splitlines() == [
+        "me/data: nothing was sent, 2 tables are refused",
+        "data/new.parquet: it does not say which code made it. Write it with pampa_common.parquet",
+        "data/changed.parquet: it does not say which code made it. Write it with pampa_common.parquet",
+    ]
+    assert fake.messages(DATA) == []
+    hub.Hub().create_commit("me/data", adds[:2], commit_message="Two")
+    assert fake.messages(DATA) == ["Two"]
+
+
+def test_an_older_table_sent_again_as_it_is_passes_and_a_space_is_free(fake, tmp_path):
+    local = tmp_path / "old.parquet"
+    pl.DataFrame({"x": [1]}).write_parquet(local)
+    fake.publish(DATA, {"data/old.parquet": local.read_bytes(), "data/other.parquet": TABLE})
+
+    def old(path: str = "data/old.parquet") -> CommitOperationAdd:
+        return CommitOperationAdd(path, local)
+
+    hub.Hub().create_commit(DATA, [old(), _add("x.txt")], commit_message="Same")
+    assert fake.messages(DATA) == ["Same"]
+    with pytest.raises(ValueError, match="1 tables are refused"):
+        hub.Hub().create_commit(DATA, [old(), old("data/other.parquet")], commit_message="Not the same")
+    fake.publish("me/space", {"app.py": b""}, kind="spaces")
+    with pytest.warns(UserWarning, match="data file"):
+        hub.Hub().create_commit("me/space", [old()], commit_message="Demo", repo_type="space")
+    assert fake.messages("me/space", kind="spaces") == ["Demo"]
 
 
 # --- The limits, the time and the token -------------------------------------------------------------------
@@ -544,6 +647,15 @@ def test_a_bucket_holds_the_files_it_is_given(bucket, tmp_path):
         batch, batch, batch,
         ("remove", ("me/b",), {"missing_ok": True}),
     ]  # fmt: skip
+
+
+def test_a_job_takes_over_the_inputs_of_the_tables_of_its_bucket(bucket, tmp_path):
+    store, _ = bucket
+    made_by.note(DATA, "f" * 40)
+    store.put([(parquet.to_bytes(pl.DataFrame({"x": [1]})), "work/a.parquet"), (b"{}", "plan.json")])
+    made_by.forget()
+    store.get([("plan.json", tmp_path / "plan.json"), ("work/a.parquet", tmp_path / "a.parquet")])
+    assert made_by.inputs() == [f"{DATA}@{'f' * 40}"]
 
 
 @pytest.mark.parametrize(("failure", "batches"), [(LOST, 1), (CUT, 2)])
