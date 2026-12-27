@@ -13,6 +13,7 @@ Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-embed --source
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
@@ -28,12 +29,10 @@ from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from pampa_photos.hub import HubApi, HubFs
 
-MODEL = "microsoft/harrier-oss-v1-0.6b"
-REVISION = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"  # the revision that embedded the captions
+MODEL, REVISION = (Path(__file__).parent / "harrier.txt").read_text().strip().split("@")
 INSTRUCTION = "Instruct: Identify the land use or land cover described\nQuery: "
 DIM = 1024
 BATCH = 32
