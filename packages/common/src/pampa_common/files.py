@@ -4,6 +4,8 @@
 replaces ``path`` in one rename. When the block raises, ``path`` stays as it was and the temporary file is
 deleted. Each process has a temporary file of its own, so two can replace the same file at once: the last to
 end wins. A killed process cannot delete its temporary file, so the next write in the same folder does.
+``path`` can be a folder too: the block makes the temporary one. The old folder is deleted just before the
+rename, so two processes must not replace the same folder at once.
 Standard library only, so the Grid'5000 helpers can use it.
 """
 
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import socket
 import time
 from contextlib import contextmanager, suppress
@@ -45,12 +48,20 @@ def _left_over(temporary: Path) -> bool:
     return time.time() - temporary.stat().st_mtime > _LEFT_OVER_AFTER
 
 
+def _delete(temporary: Path) -> None:
+    """Delete a temporary file or folder, if the block made it."""
+    if temporary.is_dir():
+        shutil.rmtree(temporary)
+    else:
+        temporary.unlink(missing_ok=True)
+
+
 def _clean(folder: Path) -> None:
     """Delete the temporary files that killed processes left in ``folder``."""
     for temporary in folder.glob("*.tmp"):
         with suppress(OSError):  # gone since, or someone else's: never a reason to stop a write
             if _left_over(temporary):
-                temporary.unlink()
+                _delete(temporary)
 
 
 @contextmanager
@@ -58,9 +69,12 @@ def replacing(path: Path) -> Generator[Path]:
     """A temporary file beside ``path``, this process's own: it replaces ``path`` when the block succeeds."""
     _clean(path.parent)
     temporary = path.with_name(f"{path.name}.{os.getpid()}@{socket.gethostname()}.tmp")
+    _delete(temporary)  # left by a killed process that had the same number
     try:
         yield temporary
     except BaseException:
-        temporary.unlink(missing_ok=True)
+        _delete(temporary)
         raise
+    if temporary.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
     temporary.replace(path)

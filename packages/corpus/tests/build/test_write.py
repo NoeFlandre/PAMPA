@@ -142,6 +142,7 @@ def test_a_wrong_row_count_is_refused_and_keeps_the_earlier_shards(tmp_path, tot
     with pytest.raises(ValueError, match=f"expected {total} rows, got 3"):
         write_stream([pl.DataFrame({"x": [1, 2, 3]})], total, out, rows_per_shard=4)
     assert pl.read_parquet(out)["x"].to_list() == [0]
+    assert [path.name for path in tmp_path.iterdir()] == ["d"]  # no half-written folder beside it
 
 
 def test_the_row_groups_of_a_shard_do_not_depend_on_the_frames_the_rows_come_in(tmp_path):
