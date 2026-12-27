@@ -138,6 +138,9 @@ class Cluster:
             "USER": "rehearsal",
             "PYTHONPATH": str(HERE / "inside"),
             "PYTHONDONTWRITEBYTECODE": "1",
+            "OPENBLAS_NUM_THREADS": "1",  # other tests run beside this one, on the same cores
+            "OMP_NUM_THREADS": "1",
+            "MPLCONFIGDIR": str(self.root / "matplotlib"),  # its list of fonts, else made again by every job
             "HF_HUB_DISABLE_UPDATE_CHECK": "1",
             "REHEARSAL_ROOT": str(self.root),
             "REHEARSAL_SITE": site,
