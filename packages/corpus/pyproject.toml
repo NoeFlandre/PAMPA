@@ -245,7 +245,7 @@ forkserver_warmup = "none"
 [tool.coverage.run]
 branch = true
 source = ["pampa_corpus"]
-# Need a GPU (SGLang) or the real tokenizer: exercised on Grid'5000, not in the unit tests.
+# Need SGLang or transformers, which the unit tests do not have: engines/ checks them.
 omit = ["src/pampa_corpus/label/engine.py", "src/pampa_corpus/label/tokenizer.py"]
 
 [tool.coverage.report]

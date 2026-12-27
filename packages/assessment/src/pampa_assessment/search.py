@@ -1,4 +1,4 @@
-"""Exact cosine nearest-neighbour search on one GPU. Runs on a GPU node only."""
+"""Exact cosine nearest-neighbour search on one GPU (on a processor in the engine checks)."""
 
 from __future__ import annotations
 
@@ -13,15 +13,19 @@ KEY_CHUNK = 1 << 21
 class GpuNearest:  # pragma: no cover
     """Top-k search over L2-normalised vectors, where a dot product is the cosine."""
 
+    def __init__(self, device: str = "cuda") -> None:
+        """Search on ``device``, in half precision."""
+        self._device = device
+
     def __call__(self, queries: np.ndarray, keys: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
         """Return the indices and similarities of each query's k nearest keys."""
         import torch
 
-        on_gpu = torch.from_numpy(keys).to("cuda", torch.float16)
+        on_gpu = torch.from_numpy(keys).to(self._device, torch.float16)
         indices, values = [], []
         for start in range(0, len(queries), QUERY_CHUNK):
             chunk = torch.from_numpy(queries[start : start + QUERY_CHUNK])
-            chunk = chunk.to("cuda", torch.float16)
+            chunk = chunk.to(self._device, torch.float16)
             found, scores = [], []
             for first in range(0, len(keys), KEY_CHUNK):
                 part = (chunk @ on_gpu[first : first + KEY_CHUNK].T).topk(min(k, len(keys) - first), dim=1)
