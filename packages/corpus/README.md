@@ -45,7 +45,7 @@ map of the corpus with semantic search, lives in [`space/`](space/README.md); `p
 Labelling, translation and embedding run as Grid'5000 jobs (`scripts/g5k/`), from the container images that CI pushes
 to [`cr.hf.co/noeflandre/pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) on every
 merge to main, tagged with the commit (`docker pull cr.hf.co/noeflandre/pampa-corpus:<commit>`; see
-[Grid'5000 jobs](docs/abaca.md#container-images)). See [`docs/`](docs/index.md) for the pipeline, the commands and
+[Grid'5000 jobs](../common/docs/abaca.md#container-images)). See [`docs/`](docs/index.md) for the pipeline, the commands and
 the dataset layout.
 
 ## Development

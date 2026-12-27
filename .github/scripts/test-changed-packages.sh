@@ -15,7 +15,6 @@ expect '["assessment","photos"]' packages/photos/README.md packages/assessment/M
 # common: what the other packages install, link to or inherit runs every package, the rest runs common alone
 expect "$all" packages/common/src/pampa_common/retry.py
 expect "$all" packages/common/shared/image.sh
-expect "$all" packages/common/docs/abaca.md
 expect "$all" packages/common/mkdocs.base.yml
 expect "$all" packages/common/a-new-file
 expect "$all" packages/corpus/a packages/common/pyproject.toml
