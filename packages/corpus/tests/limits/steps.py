@@ -240,17 +240,17 @@ def map_counts(folder: Path) -> int:
 
 STEPS = {
     "explorer-build": Step(
-        "The data of the Corpus Explorer", make_release, explorer_build, 10_000_000, Limit(16, 60)
+        "The data of the Corpus Explorer", make_release, explorer_build, 10_000_000, Limit(8, 90)
     ),
-    "pca-compute": Step("The PCA maps of the card", make_release, pca_compute, 10_000_000, Limit(16, 60)),
+    "pca-compute": Step("The PCA maps of the card", make_release, pca_compute, 10_000_000, Limit(5, 20)),
     "rebuild": Step(
         "The largest table and the polygons, after the extracts",
         make_rebuild,
         rebuild_all,
         5_000_000,
-        Limit(16, 60),
+        Limit(4.5, 10),
     ),
     "geofabrik-map": Step(
-        "The polygons of the raw extracts per cell", make_cells, map_counts, 160_000_000, Limit(16, 60)
+        "The polygons of the raw extracts per cell", make_cells, map_counts, 160_000_000, Limit(1.5, 10)
     ),
 }

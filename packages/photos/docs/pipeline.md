@@ -93,6 +93,9 @@ all 8.9 million photos:
 | `explorer captions` | 2.6 GB |
 | `verify` | 2.1 GB |
 
+Every week, `make limits` runs `index`, `landscape-embeddings` and three steps of the explorer on made-up data, and
+fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
+
 The steps of the explorer hold a part of their result at a time. `explorer means` reads the caption embeddings
 (35 GB) four times, once for each 300,000 sums, so keep them on a local disk. `explorer all` makes the thumbnails and
 reads the captions together: add the two numbers. `--workers` and `--parts` set how many image shards are in memory

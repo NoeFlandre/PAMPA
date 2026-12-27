@@ -249,6 +249,9 @@ yet.
 The explorer is the tightest step: close other programs before running it. It takes about 14 minutes on 4 cores,
 without the download.
 
+Every week, `make limits` runs the rebuild after the extracts, the map, the PCA maps and the explorer on smaller
+made-up data, and fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
+
 The disk has to be larger than the memory. `rebuild` needs about 150 GB free. `card-render` and `pca-propose` download
 about 20 GB, because they count the vectors without fetching them. `pca-compute` and `explorer-build` download the
 vectors: about 90 GB, and `explorer-build` needs 20 GB more for its temporary files.
