@@ -1,0 +1,49 @@
+# Every day, visit the live pages in a real browser as a reader does: click the map of both explorers and search,
+# and open the website (packages/common/tools/visitors/live.py). A page that still fails after 35 minutes of new
+# tries gets one GitHub issue, which closes by itself once a visit works (.github/scripts/live-issues.sh). The job
+# itself fails only if the check breaks. One visit a day, because the explorers share Hugging Face limits with
+# their readers. A pull request that changes the check runs it too, without touching the issues.
+name: Live
+
+on:
+  schedule:
+    - cron: "41 6 * * *"  # every day, 06:41 UTC
+  pull_request:
+    paths:
+      - .github/workflows/live.yml
+      - .github/scripts/live-issues.sh
+      - packages/common/tools/visitors/live.py
+      - packages/common/tools/visitors/visitor.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.event_name == 'pull_request' && github.ref || 'issues' }}  # two runs could open an issue twice
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false  # the visit installs only Playwright and the test tools
+      - run: make live REPORTS="$RUNNER_TEMP/live"
+        env:
+          CHROMIUM: /usr/bin/google-chrome  # the runner's own
+      - name: What failed
+        run: cat "$RUNNER_TEMP"/live/*.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open, update or close the issues
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/live-issues.sh "$RUNNER_TEMP/live"
