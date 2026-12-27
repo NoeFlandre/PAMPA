@@ -11,6 +11,10 @@ project hold in one place:
 - **A folder is one commit**, so a pull request never holds half of it.
 - **Failures are waited out** (``pampa_common.retry``), and the file requests of a process are spaced by
   ``PACER``, whichever call makes them.
+- **A step notes what it reads**, with its commit (``pampa_common.made_by``), so the files it writes can say
+  what they were made from.
+- **A published table says which code made it.** A commit with a Parquet file that does not is refused before
+  anything is sent.
 
 It needs the ``[hub]`` extra.
 """
@@ -50,7 +54,8 @@ from huggingface_hub.utils import (
 )
 from huggingface_hub.utils._http import default_client_factory
 
-from pampa_common import retry
+from pampa_common import made_by, retry
+from pampa_common.failures import CannotRunError
 from pampa_common.log import say, unattended
 
 if TYPE_CHECKING:
@@ -93,6 +98,10 @@ PATHS_PER_REQUEST = 500
 _PULL_REQUEST = re.compile(r"refs/pr/\d+")
 _RACED = {HTTPStatus.CONFLICT, HTTPStatus.PRECONDITION_FAILED}  # another commit landed first
 _BYTECODE = ["**/__pycache__/**", "*.pyc"]  # left by a Space's tests, never uploaded
+# The commit in the path of a file of the Hub cache: .../snapshots/<commit>/...
+_CACHED = re.compile(r"/snapshots/([0-9a-f]{40})(?:/|$)")
+_HASH = re.compile(r"[0-9a-f]{40}")
+_OPENED = re.compile(r"datasets/([^/@]+/[^/@]+)(?:@(refs/pr/\d+|[^/]+))?/")
 _PAGES = {"dataset": "datasets/", "space": "spaces/", "model": ""}
 
 
@@ -161,6 +170,14 @@ def _refuse_branch(repo: str, revision: str | None) -> None:
         raise ValueError(f"{repo}: a commit goes to a pull request (refs/pr/N), never to {revision}")
 
 
+def _footer(table: CommitOperationAdd) -> dict[str, str]:
+    """What the footer of the Parquet file that ``table`` uploads says."""
+    from pampa_common import parquet  # noqa: PLC0415 (most steps that use the Hub need no Polars)
+
+    file = table.path_or_fileobj
+    return parquet.footer(file if isinstance(file, bytes) else Path(str(file)))
+
+
 def _sent_files(folder: Path, patterns: Sequence[str] | None) -> list[str]:
     """The files of ``folder`` that match ``patterns`` (None: all), without bytecode and cache files."""
     found = sorted(path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file())
@@ -186,6 +203,7 @@ class Hub:
 
     def __init__(self, pull_requests: Mapping[str, str] | None = None) -> None:
         self.pull_requests = dict(pull_requests or {})
+        self._commits: dict[tuple[str, str, str], str] = {}  # of a branch or a tag, when first read
 
     @property
     def _api(self) -> HfApi:
@@ -197,6 +215,21 @@ class Hub:
         """The commit that ``ref`` (a tag, a branch, a pull request; default: main) points to now."""
         found = _read(lambda: self._api.repo_info(repo, revision=ref, repo_type=repo_type, timeout=TIMEOUT_S))
         return Revision(str(found.sha))
+
+    def _note(self, repo: str, ref: str | None, repo_type: str = "dataset", path: str = "") -> None:
+        """Note that this step reads ``repo`` at ``ref``, by its commit: ``path``, else the Hub, tells it."""
+        name = repo if repo_type == "dataset" else f"{repo_type}s/{repo}"
+        cached = _CACHED.search(path)
+        made_by.note(name, cached[1] if cached else self._commit(repo, ref or "main", repo_type))
+
+    def _commit(self, repo: str, ref: str, repo_type: str) -> str:
+        """The commit of ``ref``, asked once. Without a network, ``ref`` itself is all that is known."""
+        if constants.HF_HUB_OFFLINE or _HASH.fullmatch(ref):
+            return ref
+        key = (repo_type, repo, ref)
+        if key not in self._commits:
+            self._commits[key] = self.revision(repo, ref, repo_type=repo_type)
+        return self._commits[key]
 
     def releases(self, repo: str) -> list[str]:
         """The releases of a dataset, by the name of their tag."""
@@ -241,13 +274,13 @@ class Hub:
 
         The file goes to ``dest``, or to the Hub cache, where a second call finds it without downloading.
         """
-        return Path(
-            _read(
-                lambda: hf_hub_download(
-                    repo, path, repo_type=repo_type, revision=revision, local_dir=dest, token=token()
-                )
+        local = _read(
+            lambda: hf_hub_download(
+                repo, path, repo_type=repo_type, revision=revision, local_dir=dest, token=token()
             )
         )
+        self._note(repo, revision, repo_type, local)
+        return Path(local)
 
     def snapshot(
         self,
@@ -264,19 +297,19 @@ class Hub:
         A failed download runs again and skips the files already there. Read the files from the folder
         afterwards: a step then makes one request per file, not one per read.
         """
-        return Path(
-            _read(
-                lambda: snapshot_download(
-                    repo,
-                    repo_type=repo_type,
-                    revision=revision,
-                    allow_patterns=list(patterns),
-                    local_dir=dest,
-                    max_workers=workers,
-                    token=token(),
-                )
+        folder = _read(
+            lambda: snapshot_download(
+                repo,
+                repo_type=repo_type,
+                revision=revision,
+                allow_patterns=list(patterns),
+                local_dir=dest,
+                max_workers=workers,
+                token=token(),
             )
         )
+        self._note(repo, revision, repo_type, folder)
+        return Path(folder)
 
     def read(self, repo: str, path: str, *, revision: str = "main") -> bytes:
         """A whole file of a dataset, in one request: the file system below makes one more for its size."""
@@ -291,7 +324,9 @@ class Hub:
             hf_raise_for_status(response)
             return response.content
 
-        return _read(attempt)
+        content = _read(attempt)
+        self._note(repo, revision)
+        return content
 
     def _at(self, path: str) -> str:
         """The path at the pull request of its repository; a path that names a revision is kept."""
@@ -304,7 +339,10 @@ class Hub:
 
         The reads come after the call, so it is the caller that tries again (``retry.retry``).
         """
-        handle = HfFileSystem(token=token()).open(self._at(path), mode)
+        at = self._at(path)
+        if named := _OPENED.match(at):  # a bucket has no commit to note
+            self._note(named[1], named[2])
+        handle = HfFileSystem(token=token()).open(at, mode)
         return cast("BinaryIO", handle)  # pragma: no mutate (types only)
 
     def info(self, path: str) -> dict[str, Any]:
@@ -329,11 +367,12 @@ class Hub:
         It joins the pull request ``revision`` (``refs/pr/N``), else the one this step has on the repository,
         else (or with ``create_pr``) it opens one named after the message. With ``parent_commit`` the commit
         lands only on that head: ``MovedError`` if there is a newer one. ValueError if ``revision`` is not a
-        pull request.
+        pull request. CannotRunError if a table of a dataset does not say which code made it.
         """
         pull = revision or (None if create_pr else self.pull_requests.get(repo_id))
         _refuse_branch(repo_id, pull)
         repo = _Repo(self._api, repo_id, repo_type)
+        _refuse_unnamed_code(repo, operations, pull)
         sending = _Sending(repo, list(operations), commit_message, pull, parent_commit)
         info = retry.retry(
             sending,
@@ -463,6 +502,32 @@ class _Repo:
             for entry in self.api.get_paths_info(self.name, some, revision=revision, repo_type=self.kind):
                 found[entry.path] = entry
         return found
+
+
+def _tables(operations: Iterable[CommitOperation]) -> dict[str, CommitOperationAdd]:
+    """The uploads of Parquet files among ``operations``, by their path in the repository."""
+    adds = (operation for operation in operations if isinstance(operation, CommitOperationAdd))
+    return {add.path_in_repo: add for add in adds if add.path_in_repo.endswith(".parquet")}
+
+
+def _refuse_unnamed_code(repo: _Repo, operations: Iterable[CommitOperation], pull: str | None) -> None:
+    """CannotRunError if ``operations`` upload to a dataset a table that does not say which code made it.
+
+    A table that the repository holds already, byte for byte, may be older than this rule: it passes.
+    """
+    tables = _tables(operations) if repo.kind == "dataset" else {}
+    found = made_by.problems({path: _footer(add) for path, add in tables.items()})
+    if new := _not_held(repo, found, tables, pull):
+        why = "\n".join([f"{repo.name}: nothing was sent, {len(new)} tables are refused", *new])
+        raise CannotRunError(why, "Fix what each line says, then run the command again.")
+
+
+def _not_held(
+    repo: _Repo, found: Mapping[str, str], tables: Mapping[str, CommitOperationAdd], pull: str | None
+) -> list[str]:
+    """The problems ``found``, by path, of the tables that the repository does not hold already."""
+    held = _read(lambda: repo.entries(list(found), pull)) if found else {}
+    return [text for path, text in found.items() if path not in held or not _holds(held[path], tables[path])]
 
 
 def _number(pull: str) -> int:
@@ -611,9 +676,13 @@ class Bucket:
             _read(attempt)
 
     def get(self, files: Sequence[tuple[str, Path]]) -> None:
-        """Download ``(path in the bucket, local file)`` pairs."""
+        """Download ``(path in the bucket, local file)`` pairs, and take over the inputs of the tables."""
         pairs: list[Any] = list(files)
         _read(lambda: self._api.download_bucket_files(self.id, pairs, raise_on_missing_files=True))
+        if tables := [local for _, local in files if local.suffix == ".parquet"]:
+            from pampa_common import parquet  # noqa: PLC0415 (most steps that use the Hub need no Polars)
+
+            parquet.reads(tables)
 
     def remove(self) -> None:
         """Delete the whole bucket and everything left in it."""
