@@ -113,7 +113,7 @@ online and unchanged. To run it by hand, use `make inputs` at the root.
    stays, so the bug cannot come back. When a type or a lint rule would have refused the code, add it too: it
    also stops the next bug of the same kind ([.github/rules](.github/rules/README.md)).
 6. Record a decision that shapes the code as a short record in the package's `docs/adr/`, and a known
-   weakness, with its cause and cleanup, in its `docs/tech-debt.md`.
+   weakness, with its cause and cleanup, in `packages/common/docs/tech-debt.md`.
 7. Run `make check`, then open a pull request against `main`. Fill in the template.
 
 Pull requests are merged by rebase, so each commit lands on `main` as you wrote it. Split the work into commits that
