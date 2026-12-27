@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import io
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from email.message import Message
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -49,6 +49,20 @@ def runner(app: Typer) -> Callable[..., str]:
         return done.output
 
     return run
+
+
+def failure(main: Callable[[], None], program: str, *args: object) -> list[str]:
+    """The last lines a user reads when the command `args` of `program` fails, outside a job."""
+    written = io.StringIO()
+    with pytest.MonkeyPatch.context() as patch, redirect_stderr(written):
+        patch.delenv("OAR_JOB_ID", raising=False)
+        patch.setattr(sys, "argv", [program, *map(str, args)])
+        with pytest.raises(SystemExit) as stop:
+            main()
+    assert stop.value.code == 1, written.getvalue()
+    assert "Traceback" not in written.getvalue()
+    lines = written.getvalue().splitlines()
+    return lines[lines.index(f"{program} {args[0]} failed.") :]
 
 
 @pytest.fixture
