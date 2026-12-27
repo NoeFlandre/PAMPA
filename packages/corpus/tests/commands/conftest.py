@@ -44,7 +44,6 @@ QUICK = {
     "gpu-check-clear",
     "label-remove",
     "label-report",
-    "repair-open",
     "translate-pending",
 }
 

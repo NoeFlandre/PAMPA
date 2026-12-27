@@ -42,12 +42,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `gpu-check-plan`: Queue published sentences to translate and...
 * `gpu-check-report`: Compare the new translations and vectors...
 * `gpu-check-clear`: Delete what the check put in the buckets...
-* `repair-open`: Open the pull request the repair shards...
-* `repair-shard`: Label one shard of LFM2.5&#x27;s failed texts...
-* `repair-benchmark`: Score each mode on the benchmark&#x27;s labels...
-* `leftovers-plan`: Make v4.0&#x27;s new rows, edits and texts to...
-* `leftovers-shard`: Label one shard of the staged texts in one...
-* `repair-residual`: Label again what no shard decided, in each...
+* `repair-benchmark`: Score each mode on the benchmark&#x27;s labels,...
 * `explorer-build`: Download a release and write the explorer...
 * `explorer-publish`: Open a pull request with the explorer&#x27;s...
 * `geofabrik-fetch`: Download the Geofabrik extracts the Corpus...
@@ -500,42 +495,9 @@ $ pampa-corpus gpu-check-clear [OPTIONS]
 
 * `--help`: Show this message and exit.
 
-## `pampa-corpus repair-open`
-
-Open the pull request the repair shards stage their results in, and print its number.
-
-**Usage**:
-
-```console
-$ pampa-corpus repair-open [OPTIONS]
-```
-
-**Options**:
-
-* `--help`: Show this message and exit.
-
-## `pampa-corpus repair-shard`
-
-Label one shard of LFM2.5&#x27;s failed texts in one round on this node&#x27;s GPU, and stage it (GPU job).
-
-**Usage**:
-
-```console
-$ pampa-corpus repair-shard [OPTIONS]
-```
-
-**Options**:
-
-* `--pr <int>`: The staging pull request (repair-open).  [required]
-* `--index <int>`: This shard.  [required]
-* `--count <int>`: Shards in all.  [required]
-* `--round <str>`: The round to run: gemma4 or lfm25.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-repair]
-* `--help`: Show this message and exit.
-
 ## `pampa-corpus repair-benchmark`
 
-Score each mode on the benchmark&#x27;s labels before any repair run, and time it (GPU job).
+Score each mode on the benchmark&#x27;s labels, and time it (GPU job).
 
 **Usage**:
 
@@ -551,60 +513,6 @@ $ pampa-corpus repair-benchmark [OPTIONS]
 * `--max-running-requests <int>`: Requests at once (speed canary), 0 for SGLang&#x27;s own.  [default: 64]
 * `--draft / --no-draft`: Gemma&#x27;s multi-token-prediction draft (speed canary).  [default: no-draft]
 * `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-repair-benchmark]
-* `--help`: Show this message and exit.
-
-## `pampa-corpus leftovers-plan`
-
-Make v4.0&#x27;s new rows, edits and texts to label from the release, and stage them (GPU job).
-
-**Usage**:
-
-```console
-$ pampa-corpus leftovers-plan [OPTIONS]
-```
-
-**Options**:
-
-* `--pr <int>`: The staging pull request (repair-open).  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-leftovers]
-* `--help`: Show this message and exit.
-
-## `pampa-corpus leftovers-shard`
-
-Label one shard of the staged texts in one round on this node&#x27;s GPU, and stage it (GPU job).
-
-**Usage**:
-
-```console
-$ pampa-corpus leftovers-shard [OPTIONS]
-```
-
-**Options**:
-
-* `--pr <int>`: The staging pull request (repair-open).  [required]
-* `--index <int>`: This shard.  [required]
-* `--count <int>`: Shards in all.  [required]
-* `--round <str>`: The round to run: gemma4 or lfm25.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-leftovers]
-* `--help`: Show this message and exit.
-
-## `pampa-corpus repair-residual`
-
-Label again what no shard decided, in each round given, and stage it (GPU job after the shards).
-
-**Usage**:
-
-```console
-$ pampa-corpus repair-residual [OPTIONS]
-```
-
-**Options**:
-
-* `--pr <int>`: The staging pull request (repair-open).  [required]
-* `--round <list[str]>`: A round to finish (gemma4, lfm25).  [required]
-* `--index <int>`: This shard.  [default: 0]
-* `--count <int>`: Shards in all.  [default: 1]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-repair-residual]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus explorer-build`

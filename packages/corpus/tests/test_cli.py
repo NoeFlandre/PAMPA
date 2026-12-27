@@ -6,7 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from pampa_corpus import bucket as bucket_module
-from pampa_corpus import cli, embedding, hub, leftovers, lengths, pca, workqueue
+from pampa_corpus import cli, embedding, hub, lengths, pca, workqueue
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
 from pampa_corpus.publish import pareto
@@ -121,10 +121,7 @@ def test_pca_propose_asks_for_the_release(monkeypatch):
     assert "Missing option" in result.output
 
 
-def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(hub, "open_pull_request", lambda repo, title: calls.append(("open", repo)) or 9)
-    monkeypatch.setattr(repair, "shard", lambda *a: calls.append(("shard", *a)))
+def test_repair_benchmark_scores_each_mode_and_prints_the_report(monkeypatch):
     monkeypatch.setattr(
         repair,
         "benchmark",
@@ -136,22 +133,6 @@ def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):
             "draft": draft,
         },
     )
-    assert runner.invoke(cli.app, ["repair-open"]).output == "9\n"
-    args = [
-        "repair-shard",
-        "--pr",
-        "9",
-        "--index",
-        "1",
-        "--count",
-        "4",
-        "--round",
-        "gemma4",
-        "--scratch",
-        str(tmp_path),
-    ]
-    assert runner.invoke(cli.app, args).exit_code == 0
-    assert calls == [("open", REPO), ("shard", "gemma4", 1, 4, 9, tmp_path)]
     scored = runner.invoke(
         cli.app, ["repair-benchmark", "--mode", "gemma4", "--mode", "gemma4-direct", "--cut-only"]
     )
@@ -172,34 +153,6 @@ def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):
         "running": None,  # 0: the engine's own
         "draft": True,
     }
-
-
-def test_repair_residual_calls_its_job(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(repair, "residual", lambda *a: calls.append(("residual", *a)))
-    residual = [
-        "repair-residual",
-        "--pr",
-        "9",
-        "--round",
-        "gemma4",
-        "--round",
-        "lfm25",
-        "--scratch",
-        str(tmp_path),
-    ]
-    assert runner.invoke(cli.app, residual).exit_code == 0
-    assert calls == [("residual", 9, ["gemma4", "lfm25"], 0, 1, tmp_path)]
-
-
-def test_leftovers_commands_call_their_jobs(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(leftovers, "plan", lambda *a: calls.append(("plan", *a)))
-    monkeypatch.setattr(leftovers, "shard", lambda *a: calls.append(("shard", *a)))
-    assert runner.invoke(cli.app, ["leftovers-plan", "--pr", "9", "--scratch", str(tmp_path)]).exit_code == 0
-    args = ["leftovers-shard", "--round", "gemma4", "--pr", "9", "--index", "1", "--count", "4"]
-    assert runner.invoke(cli.app, [*args, "--scratch", str(tmp_path)]).exit_code == 0
-    assert calls == [("plan", 9, tmp_path), ("shard", "gemma4", 1, 4, 9, tmp_path)]
 
 
 def test_text_lengths_reads_texts_at_the_revision_and_writes_the_json(tmp_path, monkeypatch):

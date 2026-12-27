@@ -17,7 +17,7 @@ from pampa_common import harrier
 from pampa_common.digest import sha256_text
 from rehearsal.inside import standins
 
-from pampa_corpus import geofabrik, leftovers
+from pampa_corpus import geofabrik
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
 from pampa_corpus.tables import LICENSES
@@ -258,34 +258,11 @@ def publish(hub) -> None:
     hub.publish(
         models.GLOTLID_REPO, {models.GLOTLID_FILE: b"GlotLID"}, "model", tags=(models.GLOTLID_REVISION,)
     )
-    hub.publish(leftovers.XLMR, {"tokenizer.json": b"{}"}, "model", tags=(leftovers.XLMR_REVISION,))
 
 
-def publish_before_the_repair(hub) -> None:
-    """Release v3.0, with what the splitter and LFM2.5 left out of `data/`, and the relevance benchmark."""
+def publish_benchmark(hub) -> None:
+    """The relevance benchmark, at the revision that the labelling rounds are scored on."""
     main = hub.sha(REPO)
-    linked = sentence("wikipedia", "fra_Latn", "[ modifier ] Une forest au nord.", 0)
-    left = [
-        sentence("wikipedia", "fra_Latn", "Une forest sans avis.", 0),
-        sentence("osm_description", "fra_Latn", "petite forest", 1),
-        sentence("website", "fra_Latn", "Une page. Elle parle du lieu.", 2),
-    ]
-    unlabelled = rows(left).with_columns(
-        status=pl.Series(["failed", "unsplit", "unsplit"]),
-        failure_reason=pl.Series(["truncated", None, None]),
-    )
-    raw = pl.DataFrame(
-        {
-            "text_sha256": [sha256_text("Horaires du lieu 0."), sha256_text("Horaires du lieu 1.")],
-            "raw_output": ["<|channel>thinking<channel|>no", "no"],
-            "truncated": [False, False],
-        }
-    )
-    before = {
-        shard("data/wikipedia/fra_Latn"): parquet(rows([linked])),
-        shard("unlabelled"): parquet(unlabelled),
-        shard("labels/gemma4/raw"): parquet(raw),
-    }
     items = pl.DataFrame(
         {
             "item_id": ["a", "b", "c"],
@@ -300,6 +277,5 @@ def publish_before_the_repair(hub) -> None:
         f"{repair.BENCHMARK}/items.parquet": parquet(items),
         f"{repair.BENCHMARK}/predictions.parquet": parquet(predictions),
     }
-    hub.publish(REPO, before, tags=(repair.RELEASE,))
     hub.publish(REPO, benchmark, tags=(str(repair.BENCHMARK_REVISION),))
     hub.set_main(REPO, main)

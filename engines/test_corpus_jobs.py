@@ -1,4 +1,4 @@
-"""The Corpus jobs without vLLM or SGLang: vectors, translation, sentences, prompts (`corpus-jobs`)."""
+"""The Corpus jobs without vLLM or SGLang: vectors, translation, prompts (`corpus-jobs`)."""
 
 import ctranslate2
 import numpy as np
@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 import transformers
 from pampa_common import harrier
-from pampa_corpus import embedding, hub, leftovers
+from pampa_corpus import embedding, hub
 from pampa_corpus.label import tokenizer
 from pampa_corpus.translate import models as translation
 from pampa_corpus.translate import worker
@@ -71,15 +71,6 @@ def test_glotlid_names_the_language(glotlid):
     labels, probabilities = glotlid.predict(["hello the\nworld", "", "bonjour le monde"])
     assert labels == ["eng_Latn", "", "fra_Latn"]
     assert probabilities[1] == 0
-
-
-def test_the_splitter_keeps_every_letter(models, monkeypatch):
-    folder = tiny_models.sat(models / "sat")
-    monkeypatch.setattr(leftovers, "SAT", str(folder))
-    # SaT reads its tokenizer from the folder that we give it, not from the repository that it names itself.
-    monkeypatch.setattr(leftovers.hub, "snapshot", lambda *_, **__: str(folder))
-    pages = ["A lake. A forest by the road.", "One sentence"]
-    assert ["".join(sentences) for sentences in leftovers._sat()(pages)] == pages
 
 
 def test_prompts_are_tokenized_as_the_chat_template_writes_them(models):
