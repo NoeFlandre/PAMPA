@@ -33,5 +33,5 @@ rebuild-check:  ## Rebuild Andorra from its raw inputs and compare it with the n
 	  --region andorra --neighbour cataluna --neighbour midi-pyrenees
 
 # Not part of `check` either: it needs the network. The Grow workflow runs it every week.
-grow-check:  ## Split the stored texts of Andorra again and compare the sentences with the newest release (needs the network)
+grow-check:  ## Split the texts of Andorra again, add documents again, and compare with the newest release (needs the network)
 	uv run --isolated --extra grow pampa-corpus grow-check --revision $(RELEASE) --region andorra

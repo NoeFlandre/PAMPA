@@ -97,7 +97,7 @@ def check(stored, run, tmp_path):
 def test_the_stored_texts_of_a_region_give_its_published_sentences(stored, check):
     before = stored.pull_requests(REPO)
     assert "PASS: sentences made again, of 4: 1.0000 (at least 0.999)" in check()
-    assert "PASS" in check("--at-least", 1)
+    assert "PASS: rows as published once added again, of 5: 1.0000 (at least 1.0)" in check("--at-least", 1)
     assert stored.pull_requests(REPO) == before
 
 
