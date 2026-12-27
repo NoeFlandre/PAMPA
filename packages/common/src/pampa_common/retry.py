@@ -4,8 +4,8 @@ A failure is transient when no answer came back (an ``OSError`` such as a reset 
 an unknown host, as ``requests`` and ``urllib`` raise, an answer cut short, or the ``TransportError`` of
 ``httpx``), when the server asks to slow down (429 Too Many Requests) or when it failed (5xx). Any other
 answer is final and raised at once: a missing file stays missing, a refused token stays refused. The server's
-``Retry-After`` (seconds or a date) or ``RateLimit`` header sets the wait. Without one that can be read, the
-wait doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a job's log
+``Retry-After`` (seconds or a date) or ``RateLimit`` header sets the wait. Without one that asks for a wait,
+it doubles from ``first_s``, up to ``MAX_WAIT_S``. Each wait is logged to standard error, so a job's log
 shows it. ``Pacer`` keeps a process under a request rate, so that it rarely needs a retry at all.
 """
 
@@ -100,7 +100,7 @@ def _asked_s(error: BaseException) -> float | None:
     """The wait the server asks for: its ``Retry-After``, else the reset of its ``RateLimit``."""
     headers = _headers(error)
     after = _seconds(str(headers.get("Retry-After", "")))
-    if after is not None:
+    if after is not None and after > 0:  # a busy server may send 0, and is still busy at once
         return after
     reset = _RESET.search(headers.get("RateLimit", ""))
     is_limit = status(error) == HTTPStatus.TOO_MANY_REQUESTS
@@ -110,7 +110,7 @@ def _asked_s(error: BaseException) -> float | None:
 def _wait_s(error: BaseException, first_s: float, attempt: int) -> float:
     """What the server asks for, else ``first_s`` doubled ``attempt`` times; never above the cap."""
     asked = _asked_s(_failure(error))
-    return min(MAX_WAIT_S, max(0.0, first_s * 2**attempt if asked is None else asked))
+    return min(MAX_WAIT_S, first_s * 2**attempt if asked is None else asked)
 
 
 T = TypeVar("T")  # what the retried call returns
