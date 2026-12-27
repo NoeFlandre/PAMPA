@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 
 import polars as pl
-from pampa_common.digest import sha256_text
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub, next_release
 from pampa_corpus.bucket import Bucket
@@ -42,20 +42,14 @@ def flagged() -> pl.Expr:
     return hit.fill_null(False)
 
 
-def _hashed(texts: pl.Series) -> pl.Series:
-    """The SHA-256 of each text: the key of its vector."""
-    return pl.Series([sha256_text(text) for text in texts.to_list()], dtype=pl.String)
-
-
 def _placed_once(rows: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     """The place of each distinct ``text`` of ``rows``: the one of its smallest ``id``.
 
     ``id`` becomes the SHA-256 of the text. The texts are read once and not kept: ``scratch`` holds their
     hashes and places while they are made distinct.
     """
-    key = pl.col("text").map_batches(_hashed, return_dtype=pl.String, is_elementwise=True)
     scratch.parent.mkdir(parents=True, exist_ok=True)
-    rows.select("id", *PLACE, key=key).sink_parquet(scratch)
+    rows.select("id", *PLACE, key=text_key()).sink_parquet(scratch)
     first = stats.smallest_ids(pl.scan_parquet(scratch), "key")
     scratch.unlink()
     return first.select(pl.col("key").alias("id"), *PLACE)

@@ -18,7 +18,7 @@ import polars as pl
 import shapely
 from pampa_common import countries
 from pampa_common.crosscheck import Check, differences, unsaid
-from pampa_common.digest import sha256_text
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import contracts, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
@@ -81,14 +81,9 @@ def folders_broken(root: Path) -> pl.DataFrame:
 @contextmanager
 def _hashed(root: Path) -> Generator[pl.LazyFrame]:
     """The ``id`` and ``text_sha256`` of every sentence, hashed once into a temporary file."""
-    digest = pl.col("text").map_batches(
-        lambda texts: pl.Series([sha256_text(text) for text in texts], dtype=pl.String),
-        return_dtype=pl.String,
-        is_elementwise=True,
-    )
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "texts.parquet"
-        _scan(root, DATA).select("id", text_sha256=digest).sink_parquet(file)
+        _scan(root, DATA).select("id", text_sha256=text_key()).sink_parquet(file)
         yield pl.scan_parquet(file)
 
 

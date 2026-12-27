@@ -165,7 +165,3 @@ def test_the_card_s_files_come_with_the_vectors_counted_not_downloaded(tmp_path,
         ("commit of v1", tmp_path / "out", decisions),
     ]
     assert report.vector_counts(tmp_path) == {"embeddings": 3, "embeddings_en": 2}
-
-
-def test_a_text_is_keyed_by_its_sha256():
-    assert pca._hashed(pl.Series(["été", "b"])).to_list() == [sha256_text("été"), sha256_text("b")]

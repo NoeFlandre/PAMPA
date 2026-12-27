@@ -45,7 +45,7 @@ from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 if TYPE_CHECKING:
     import faiss
 
-from pampa_common.digest import sha256_text
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import EXPLORER_SPACE, REPO
@@ -169,8 +169,7 @@ def _keys(sentences: pl.DataFrame, column: str, kind: int) -> pl.DataFrame:
     numbered = sentences.with_row_index("row")
     if kind == ENGLISH:
         numbered = numbered.filter(pl.col("translation") == "nllb")
-    key = pl.col(column).map_elements(sha256_text, return_dtype=pl.String)
-    return numbered.select(vector=vector_id(pl.col("row"), kind).cast(pl.Int64), key=key)
+    return numbered.select(vector=vector_id(pl.col("row"), kind).cast(pl.Int64), key=text_key(column))
 
 
 def _found(folder: Path, keys: pl.DataFrame) -> pl.DataFrame:

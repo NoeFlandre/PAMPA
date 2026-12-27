@@ -27,7 +27,7 @@ from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 
 import polars as pl
-from pampa_common.digest import sha256_text
+from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub
 from pampa_corpus.build.assemble import hashed
@@ -117,7 +117,7 @@ def texts(new: pl.LazyFrame, edits: pl.LazyFrame) -> pl.LazyFrame:
     """The distinct texts the rounds label: of the new rows, and the new texts of the edits kept."""
     every = pl.concat([new.select("text"), edits.filter("kept").select("text")])
     distinct = every.unique("text", keep="first", maintain_order=True)
-    return distinct.with_columns(text_sha256=pl.col("text").map_elements(sha256_text, return_dtype=pl.String))
+    return distinct.with_columns(text_sha256=text_key())
 
 
 # --- Grid'5000 jobs: the Hub I/O around the functions above ---------------------------------------------
