@@ -237,7 +237,7 @@ on disk and reads them in pieces.
 | The whole rebuild after the extracts, on a slice | `rebuild` | 6.6 GB | 16.5 GB | 1.3 million rows, 1.2 million polygons |
 | Card numbers | `card-render`, `pca-propose` | 2.6 GB | not measured | 99 million rows |
 | PCA maps | `pca-compute` | 5.8 GB | not measured | 20 million texts and 15 million translations |
-| Explorer data | `explorer-build` | 12.9 GB | not measured | 20 million texts, 392,000 places, a sample of 1.5 million sentences |
+| Explorer data | `explorer-build` | 11.0 GB | not measured | 20 million texts, 362,000 places, a sample of 1.5 million sentences |
 
 "Before" is the code this version replaced, on the same input, except for the map, where the input was a quarter
 of it. Memory is what the process and its children hold, without the files the system keeps in its cache. The
@@ -246,7 +246,8 @@ the PCA maps and the explorer were measured near the size of a release, with mad
 extracts have 846 million distinct polygons. A full rebuild on the real files has not been run on such a computer
 yet.
 
-The explorer is the tightest step: close other programs before running it.
+The explorer is the tightest step: close other programs before running it. It takes about 14 minutes on 4 cores,
+without the download.
 
 The disk has to be larger than the memory. `rebuild` needs about 150 GB free. `card-render` and `pca-propose` download
 about 20 GB, because they count the vectors without fetching them. `pca-compute` and `explorer-build` download the
