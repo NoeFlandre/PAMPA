@@ -204,3 +204,7 @@ def test_only_a_commit_is_good_enough_for_a_public_dataset():
             "Set CODE_COMMIT, then run it again",
         }.items()
     }
+
+
+def test_a_git_command_that_fails_says_nothing(tmp_path):
+    assert made_by._git(tmp_path, "rev-parse", "HEAD") is None

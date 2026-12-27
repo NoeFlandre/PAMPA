@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from pampa_common import pinned
+from pampa_common import made_by, pinned
 
 
 def _serve(content: bytes, calls: list[str]):
@@ -164,3 +164,13 @@ def test_a_file_is_downloaded_from_its_url(tmp_path, web):
 def test_a_page_is_read_as_text(web):
     web({"https://example.org/list": b"<Key>\xc3\xa9"})
     assert pinned.read("https://example.org/list") == "<Key>é"
+
+
+def test_what_is_read_is_noted_with_its_checksum(tmp_path, monkeypatch, web):
+    made_by.forget()
+    digest = hashlib.sha256(b"data").hexdigest()
+    web({"https://example.org/file.csv": b"data"})
+    pinned.fetch("https://example.org/file.csv", digest, tmp_path)
+    monkeypatch.setattr(pinned, "read", _bucket(FIRST, SECOND))
+    pinned.objects(BUCKET, PREFIX, LISTING)
+    assert made_by.inputs() == [f"{BUCKET}/{PREFIX}#{LISTING}", f"https://example.org/file.csv#{digest}"]

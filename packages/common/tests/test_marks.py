@@ -28,7 +28,10 @@ def test_a_share_of_nothing_never_passes():
 def test_vectors_are_compared_row_by_row_whatever_their_length():
     published = np.array([[1, 0], [0, 2]], dtype=np.float16)
     made = np.array([[3, 0], [3, 4]], dtype=np.float16)
-    assert [mark.value for mark in vector_marks(published, made)] == pytest.approx([0.8, 0.9])
+    assert [mark.line for mark in vector_marks(published, made)] == [
+        "FAIL: lowest cosine with the published vector: 0.8000 (at least 0.99)",
+        "FAIL: mean cosine with the published vector: 0.9000 (at least 0.999)",
+    ]
     assert all(mark.passes for mark in vector_marks(published, 5 * published))
 
 
