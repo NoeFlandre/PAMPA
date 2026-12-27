@@ -1,5 +1,6 @@
 import random
 
+import polars as pl
 import pytest
 from fakes import FakeHub
 
@@ -101,3 +102,17 @@ def test_dropped_photos_name_the_shard_of_each_photo_above_the_cap(write_table, 
     ranked = sorted(("mapillary", str(n)) for n in range(3))
     kept = set(sorted(ranked, key=lambda pair: cap.rank_key(*pair))[:2])
     assert dropped == [(p, i, f"s{i}") for p, i in ranked if (p, i) not in kept]
+
+
+def test_the_command_writes_the_photos_above_the_cap_and_counts_them(tmp_path, monkeypatch, capsys):
+    drops = [("flickr", "1", "flickr/a"), ("flickr", "2", "flickr/b"), ("mapillary", "3", "mapillary/a")]
+    monkeypatch.setattr(cap.hub, "connect", lambda: (None, None))
+    monkeypatch.setattr(cap, "dropped_photos", lambda *_: drops)
+    out = tmp_path / "new" / "folder"
+    for _ in range(2):  # a second run writes over the first
+        cap.main(out=out)
+    written = pl.read_parquet(out / "dropped.parquet")
+    assert written.columns == ["platform", "photo_id", "shard"]
+    assert written.rows() == drops
+    said = capsys.readouterr().out.splitlines()[-1]
+    assert "{'dropped': 3, 'per_platform': {'flickr': 2, 'mapillary': 1}}" in said

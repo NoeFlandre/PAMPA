@@ -209,6 +209,27 @@ def test_a_wrong_table_breaks_its_promise(
     assert _found(release, promise).height
 
 
+def test_a_photo_without_its_row_and_a_row_without_its_photo_are_both_named(release: Path) -> None:
+    broken = crosscheck._missing_from("flags/*/*.parquet")
+    assert broken(release).is_empty()
+    rows = pl.read_parquet(release / FLAGS)
+    lost, moved = rows["photo_id"][0], rows["photo_id"][1]
+    others = rows.slice(1).with_columns(
+        shard=pl.when(pl.col("photo_id") == moved).then(pl.lit("elsewhere")).otherwise("shard")
+    )
+    _write(release / FLAGS, others)
+    found = broken(release).sort("photo_id").select("platform", "photo_id", "found")
+    assert sorted(found.rows()) == sorted([("flickr", lost, "here"), ("flickr", moved, "both")])
+
+
+def test_a_broken_contract_names_its_file_and_its_problem(release: Path) -> None:
+    empty = crosscheck.contracts_broken(release)
+    assert empty.schema == {"file": pl.String, "problem": pl.String}
+    _write(release / INDEX, pl.read_parquet(release / INDEX).with_columns(license=pl.lit(None, pl.String)))
+    found = crosscheck.contracts_broken(release)
+    assert INDEX in found["file"][0]
+
+
 def test_a_distance_to_the_coast_that_differs_by_a_rounding_is_the_same(release: Path) -> None:
     rows = pl.read_parquet(release / FLAGS)
     _write(release / FLAGS, rows.with_columns(pl.col("sea_km") + 1e-6))

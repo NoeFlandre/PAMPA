@@ -605,3 +605,15 @@ def test_the_assessment_evaluations_of_the_flags_stay_with_the_assessment_result
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
     assert "in the Assessment evaluations" not in template
     assert "assessment_flags.json" not in template
+
+
+def test_the_caption_table_goes_from_the_platform_with_the_most_photos_and_ties_by_name():
+    stored = [("flickr", "f/1"), ("kartaview", "k/1"), ("wikimedia", "w/1"), ("wikimedia", "w/2")]
+    index = pl.DataFrame(stored, schema=["platform", "shard"], orient="row").with_columns(status=pl.lit("ok"))
+    lines = card.caption_stats(index, {"w/1"})["caption_table"].splitlines()
+    assert lines[0] == "| platform | stored photos | captioned | share |"
+    assert lines[2:] == [
+        "| wikimedia | 2 | 1 | 50.0% |",
+        "| flickr | 1 | 0 | 0.0% |",
+        "| kartaview | 1 | 0 | 0.0% |",
+    ]
