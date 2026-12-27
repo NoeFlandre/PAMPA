@@ -125,8 +125,26 @@ date in the root `CITATION.cff`.
 
 ### A new version of a dataset
 
-A dataset changes in a pull request on the Hub (`refs/pr/N`). Before it is merged and tagged, check that its
-tables agree with each other and with its card, from the package's folder:
+A dataset changes in a pull request on the Hub (`refs/pr/N`). [`steps.toml`](steps.toml) lists what each of its files
+is made from, and the commands that make it again. At the root of the repository, ask what is out of date:
+
+```bash
+make next-steps DATASET=corpus REVISION=refs/pr/N       # or photos, assessment
+make next-steps DATASET=corpus CHANGED='texts/osm/**'   # what a change would need, before you make it
+```
+
+It compares the pull request with the newest release and prints the steps to run, in order. It only reads: it starts
+no job and publishes nothing. Run it again after each step. A step is:
+
+- **to run** when a file it uses changed and the files it makes did not, or come from older files.
+- **to check** when both changed and the new files do not say what they were made from. Tables say it in their footer
+  ([vocabulary](packages/common/docs/vocabulary.md)), but those published before this rule do not, and an image never does.
+
+It compares files, not rows, so a step can be asked for a change that does not matter to it: "Only for" says what
+does. It does not see that two tables hold different values, nor that the code of a step changed. When you add a file to a
+dataset, or change the command that makes one, update `steps.toml` in the same pull request.
+
+Before the pull request is merged and tagged, check that its tables agree with each other and with its card, from the package's folder:
 
 ```bash
 uv run pampa-corpus crosscheck --folder <empty folder> --revision refs/pr/N  # or pampa-photos, pampa-assessment
