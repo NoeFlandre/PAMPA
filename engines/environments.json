@@ -1,0 +1,5 @@
+[
+  {"name": "photos-embed", "package": "photos", "folder": "packages/photos", "options": "--group embed", "code": "embed.py caption_embed.py landscape_score.py", "tests": "test_photos_embeddings.py"},
+  {"name": "photos-gemma", "package": "photos", "folder": "packages/photos/scripts/g5k/caption-env", "options": "", "code": "caption.py embed.py caption_embed.py landscape_score.py", "tests": "test_photos_captions.py test_photos_embeddings.py"},
+  {"name": "photos-lfm", "package": "photos", "folder": "packages/photos/scripts/g5k/lfm-env", "options": "", "code": "caption.py", "tests": "test_photos_captions.py"}
+]
