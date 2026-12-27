@@ -68,7 +68,7 @@ def test_corpus_keeps_the_rows_a_round_has_no_decision_for_and_says_which_it_fai
     assert rows["gemma"].to_list() == ["no", None, None, None]
 
 
-def test_labels_are_found_a_few_files_at_a_time_and_stay_on_their_rows(tmp_path, monkeypatch):
+def test_labels_are_found_a_few_files_at_a_time_and_stay_on_their_rows(tmp_path, monkeypatch, steps):
     monkeypatch.setattr(attach, "GROUP_ROWS", 3)
     ids = [f"{i:02d}" for i in range(10)]
     files = []
@@ -82,6 +82,7 @@ def test_labels_are_found_a_few_files_at_a_time_and_stay_on_their_rows(tmp_path,
     assert rows["id"].to_list() == ids
     assert rows["even"].to_list() == [None if i % 2 == 0 else i for i in range(10)]
     assert rows["third"].to_list() == [i if int(i) % 3 == 0 else None for i in ids]
+    assert {"groups of files matched with their labels: started, 3 to do"} <= steps()
 
 
 def test_an_id_labelled_twice_is_an_error(tmp_path):

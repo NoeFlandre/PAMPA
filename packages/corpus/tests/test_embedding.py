@@ -193,7 +193,9 @@ def _release(scratch):
     )
 
 
-def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(bucket, tmp_path, monkeypatch):
+def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
+    bucket, tmp_path, monkeypatch, steps
+):
     scratch, calls = tmp_path / "scratch", []
     monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"{repo}#{pr}"))
     monkeypatch.setattr(embedding.hub, "snapshot", lambda *a: calls.append(a) or _release(scratch))
@@ -237,6 +239,7 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(bucket,
     assert not scratch.exists()
     assert embedding.plan(4, scratch, bucket) == summary
     assert len(calls) == 1  # the plans in the bucket are read, not made again
+    assert {"folders of vectors planned: started, 2 to do"} <= steps()
 
 
 def test_plan_of_one_folder_reads_and_queues_only_that_folder(bucket, tmp_path, monkeypatch):
@@ -271,8 +274,11 @@ def _summary(new, orphans, needed, files):
 
 def test_fill_needs_every_shard_of_its_folders_embedded(bucket, tmp_path):
     bucket.data["work/embeddings/00000.parquet"] = b""
-    with pytest.raises(CannotRunError, match=r"^embeddings: work shards are left, embedding is not finished"):
+    with pytest.raises(
+        CannotRunError, match=r"^embeddings: work shards are left, embedding is not finished"
+    ) as e:
         embedding.fill(1, tmp_path, bucket)
+    assert e.value.do == "Run embed-work until none is left."
 
 
 def test_fill_of_one_folder_leaves_the_other_alone(bucket, tmp_path, monkeypatch):
@@ -326,7 +332,10 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
     monkeypatch.setattr(embedding.hub, "download", download)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", commit)
     embedding.fill(9, tmp_path / "scratch", bucket)
-    assert "embeddings: 2 vectors in, 1 out" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "Z vector files that lose vectors: started, 1 to do\n" in said
+    assert "Z files of new vectors: started, 1 to do\n" in said
+    assert "Z embeddings: 2 vectors in, 1 out\n" in said
     assert commits == [
         (
             9,

@@ -178,7 +178,7 @@ def test_the_shards_come_from_and_go_to_the_benchmark_s_bucket(tmp_path, monkeyp
     assert opened == [jobs.BUCKET] * 2
 
 
-def test_new_rows_join_shards_whose_columns_differ(tmp_path, monkeypatch):
+def test_new_rows_join_shards_whose_columns_differ(tmp_path, monkeypatch, steps):
     lid = type("Lid", (), {"labels": lambda self, texts: ["eng_Latn"] * len(texts)})
     monkeypatch.setattr(jobs.corpus_models, "GlotLid", lid)
     rows = {"source": ["Salut"], "reference": ["Hi"], "hypothesis": ["Hi"], "finish_reason": ["stop"]}
@@ -187,3 +187,4 @@ def test_new_rows_join_shards_whose_columns_differ(tmp_path, monkeypatch):
     pl.DataFrame({**rows, "comet22": [0.5]}).write_parquet(paths[0])
     pl.DataFrame(rows).write_parquet(paths[1])  # COMET-22 does not know Yoruba
     assert jobs.new_rows(paths)["comet22"].to_list() == [0.5, None]
+    assert {"scored files checked: started, 2 to do"} <= steps()

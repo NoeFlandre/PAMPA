@@ -52,7 +52,7 @@ def test_pending_counts_the_work_shards(bucket):
     ]
 
 
-def test_fetch_and_upload_model(bucket, tmp_path):
+def test_fetch_and_upload_model(bucket, tmp_path, steps):
     source = tmp_path / "converted"
     (source / "sub").mkdir(parents=True)
     (source / "model.bin").write_bytes(b"w")
@@ -63,6 +63,7 @@ def test_fetch_and_upload_model(bucket, tmp_path):
     folder = jobs.fetch_model(bucket, tmp_path / "scratch")
     assert folder == tmp_path / "scratch" / "model"
     assert (folder / "model.bin").read_bytes() == b"w"
+    assert {"upload of the model: started"} <= steps()
 
 
 def test_planned_units(bucket):
@@ -136,7 +137,7 @@ class _Pool:
         return map(fn, *iterables)
 
 
-def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch):
+def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch, steps):
     bucket.data["plan/deu_Latn.json"] = b"{}"
     done = []
     _Pool.made = []
@@ -156,6 +157,7 @@ def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch)
     done.clear()
     jobs.plan_all(tmp_path, 1, ["deu_Latn", "ita_Latn"], Revision("sha"))
     assert done == [("ita_Latn", "sha", tmp_path)]
+    assert {"units planned: started, 1 to do"} <= steps()
 
 
 def test_translate_runs_a_worker_with_the_downloaded_model(tmp_path, monkeypatch):
