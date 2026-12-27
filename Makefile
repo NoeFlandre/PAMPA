@@ -2,7 +2,7 @@
 # them all; CI runs only the packages a change touches (.github/scripts/changed-packages.sh).
 PACKAGES := assessment common corpus photos
 
-.PHONY: check audit links examples inputs workflows doc-names javascript figures engines docs $(PACKAGES)
+.PHONY: check audit links examples live inputs workflows doc-names javascript figures engines docs $(PACKAGES)
 
 check: workflows doc-names javascript figures $(PACKAGES)  ## Everything CI runs, for every package
 
@@ -19,6 +19,12 @@ links:  ## Open every link of the website, the READMEs and the dataset cards (ne
 
 examples:  ## Run the code examples of the same pages, reading only first rows (needs the network)
 	cd packages/common && uv run python -m pampa_common.examples ../..
+
+# The Space's environment holds Playwright. Only its development tools are installed, not PyTorch.
+REPORTS ?= live-reports
+live:  ## Visit both live explorers and the website in a real browser, and write what fails to REPORTS (needs the network)
+	cd packages/corpus/space && uv run --locked --isolated --only-group dev \
+	  python ../../common/tools/visitors/live.py $(abspath $(REPORTS))
 
 workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_common.hub; the packages' versions and job scripts agree, the outside inputs are listed and locked, the lock files give each library in one version; the workflows: least privilege, no persisted credentials (zizmor); every shell script (ShellCheck)
 	bash .github/scripts/test-changed-packages.sh

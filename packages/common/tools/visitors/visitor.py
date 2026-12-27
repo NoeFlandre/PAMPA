@@ -1,6 +1,7 @@
 """A visitor on an explorer's page, in a real browser: what they press, type and see.
 
-The robot visitor of the tests (``shared/test_browser.py``) is one.
+Both the tests' robot visitor (``shared/test_browser.py``) and the daily visit of the live pages (``live.py``)
+are one.
 """
 
 import os
@@ -80,8 +81,8 @@ class Visitor:
             self.page.mouse.click(x, y, delay=1_000 * seconds)
 
     def still(self) -> None:
-        """Wait for the end of the map's flight."""
-        self.page.wait_for_function("!theMap.isMoving() && theMap.loaded()")
+        """Wait for the map (Gradio loads it again when its server fails), then for the end of its flight."""
+        self.page.wait_for_function("window.theMap && !theMap.isMoving() && theMap.loaded()")
 
     def look_at(self, place: tuple[float, float], zoom: float) -> None:
         """Move the map to ``place``."""
