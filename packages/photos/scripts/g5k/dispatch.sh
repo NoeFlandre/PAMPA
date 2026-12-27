@@ -4,6 +4,8 @@
 # from the Nancy frontend. It does nothing when one is there already:
 #   bash pampa/scripts/g5k/dispatch.sh start
 # `run` is what each job runs, and `work` what `run` does once the next job is queued.
+# A trial, to test the jobs: while ~/pampa-work/TRIAL holds a line "MODEL SHARD SHARD...", only these shards run,
+# published or not. Their captions stay in ~/pampa-work/trial/MODEL, and nothing is written to the Hub.
 set -euo pipefail
 ACTION="${1:?usage: dispatch.sh start|run|work}"
 CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -31,6 +33,14 @@ HF_TOKEN="${HF_TOKEN:-$(cat "${HF_TOKEN_PATH:-$HOME/.hf_token}")}"
 export HF_TOKEN
 "$BASE/bin/uv" sync --project "$CODE" --frozen --no-default-groups -q
 photos() { "$BASE/venv/bin/python" -m pampa_photos "$@"; }
+dispatch() { photos dispatch --site "$SITE" --budget-minutes 690 --stage "$BASE/stage" "$@"; }
+
+if [ -e "$WORK/TRIAL" ]; then
+    read -r MODEL SHARDS < "$WORK/TRIAL" || true  # a last line may lack its end
+    [ -n "$SHARDS" ] || { echo "$WORK/TRIAL must hold: MODEL SHARD SHARD..." >&2; exit 1; }
+    dispatch --model "$MODEL" --trial "$SHARDS"
+    exit
+fi
 
 # One pull request holds the whole run: the first launcher opens it, the next ones read its name here.
 PULL="$WORK/pull-request"
@@ -38,7 +48,7 @@ PULL="$WORK/pull-request"
 PHOTOS_PR="$(cat "$PULL")"
 export PHOTOS_PR
 STATUS=0
-photos dispatch --site "$SITE" --budget-minutes 690 --model lfm-embed --stage "$BASE/stage" || STATUS=$?
+dispatch --model lfm-embed || STATUS=$?
 if [ "$STATUS" -eq 0 ]; then
     # Every caption is in the pull request: rebuild the dataset card there with the final counts.
     ssh -o BatchMode=yes -o ConnectTimeout=30 "$SITE.grid5000.fr" "oarsub -q abaca -n pampa-photos-card -p gpu_count=0 \
