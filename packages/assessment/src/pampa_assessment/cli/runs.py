@@ -18,7 +18,7 @@ from pampa_assessment.layout import (
 )
 
 if TYPE_CHECKING:
-    from pampa_assessment.card import KnnResults
+    from pampa_assessment.publish.card import KnnResults
 
 app = typer.Typer()
 
@@ -35,7 +35,7 @@ def finish(root: Path, *, publish: bool) -> None:
 def _fetch(root: Root) -> None:
     from pampa_common.hub import Hub
 
-    from pampa_assessment.record import RunRecord
+    from pampa_assessment.publish.record import RunRecord
 
     # The published answers become the one result item that finalize reads.
     path = f"{RunRecord.read(root).prefix}{LLM_PREDICTIONS}"
@@ -51,8 +51,8 @@ def _finalize(root: Root) -> None:
 
     from pampa_assessment.cli.files import read_shapes, run_pool
     from pampa_assessment.legend import load_legend
-    from pampa_assessment.publish import RunInputs, finalize
-    from pampa_assessment.record import RunRecord
+    from pampa_assessment.publish.pools import RunInputs, finalize
+    from pampa_assessment.publish.record import RunRecord
 
     parquet.reads(root.glob("*.parquet"))
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
@@ -84,7 +84,7 @@ def _knn(root: Path) -> KnnResults | None:
     """Return the nearest neighbours of a run root, or ``None`` before their job ran."""
     import polars as pl
 
-    from pampa_assessment.card import KnnResults
+    from pampa_assessment.publish.card import KnnResults
 
     folder = root / KNN_DIR
     if not (folder / METRICS).exists():
@@ -95,8 +95,8 @@ def _knn(root: Path) -> KnnResults | None:
 @app.command("publish", help="Upload one pool to the Hub, in one pull request")
 def _publish(root: Root, pr: PullRequest = None) -> None:
     from pampa_assessment.cli.hub_io import commit_to_hub
-    from pampa_assessment.publish import operations
-    from pampa_assessment.record import RunRecord
+    from pampa_assessment.publish.pools import operations
+    from pampa_assessment.publish.record import RunRecord
 
     record = RunRecord.read(root)
     uploads = operations(root / "final", experiment_folders(root), prefix=record.prefix)

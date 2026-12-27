@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pampa_assessment.balanced import (
+from pampa_assessment.score.balanced import (
     BALANCED,
     balanced_scores,
     mix_weights,

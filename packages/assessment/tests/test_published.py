@@ -8,7 +8,7 @@ import pytest
 
 from pampa_assessment.cli import published
 from pampa_assessment.cli.files import published_record, run_pool
-from pampa_assessment.record import RunRecord
+from pampa_assessment.publish.record import RunRecord
 
 
 def test_published_record_reads_the_summary_with_its_defaults(tmp_path: Path) -> None:

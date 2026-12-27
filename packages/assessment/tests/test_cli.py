@@ -17,13 +17,14 @@ import typer
 from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.testing import CliRunner
 
-from pampa_assessment import cli, launch
+from pampa_assessment import cli
+from pampa_assessment.answer import launch
+from pampa_assessment.answer.pipeline import Generation, build_rows
 from pampa_assessment.cli import answering, hub_io, runs
 from pampa_assessment.cli.hub_io import uploads_of
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
-from pampa_assessment.pipeline import Generation, build_rows
-from pampa_assessment.record import RunRecord
+from pampa_assessment.publish.record import RunRecord
 from support import CONFIG, make_order
 from test_golden import check_golden
 

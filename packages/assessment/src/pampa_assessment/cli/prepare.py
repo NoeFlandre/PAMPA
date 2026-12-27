@@ -44,11 +44,11 @@ def _prepare_worldcover(
     from pampa_common import parquet
 
     from pampa_assessment.cli.hub_io import polygon_shapes
-    from pampa_assessment.pool import add_cells, select_sentences
-    from pampa_assessment.publish import worldcover_folder
-    from pampa_assessment.record import write_record
-    from pampa_assessment.sampling import round_robin
-    from pampa_assessment.worldcover import legend_table as worldcover_legend
+    from pampa_assessment.prepare.pool import add_cells, select_sentences
+    from pampa_assessment.prepare.sampling import round_robin
+    from pampa_assessment.prepare.worldcover import legend_table as worldcover_legend
+    from pampa_assessment.publish.pools import worldcover_folder
+    from pampa_assessment.publish.record import write_record
 
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as folder:
@@ -87,8 +87,8 @@ def _corpus_pool(
     from pampa_common import parquet
 
     from pampa_assessment.cli.hub_io import downloaded, read_source, source_files
-    from pampa_assessment.pool import landuse_ids
-    from pampa_assessment.prepare import SENTENCE_COLUMNS, select_part
+    from pampa_assessment.prepare.corpus import SENTENCE_COLUMNS, select_part
+    from pampa_assessment.prepare.pool import landuse_ids
 
     files = source_files("data/")
     parts = min(parts, len(files))
@@ -118,8 +118,8 @@ def _worldcover_order(head: pl.DataFrame, shapes: pl.LazyFrame, root: Path, work
     """Label the polygons of an ordered head and keep the first sentences with gold."""
     import polars as pl
 
-    from pampa_assessment.worldcover import label_wkb
-    from pampa_assessment.worldcover import with_gold as with_worldcover_gold
+    from pampa_assessment.prepare.worldcover import label_wkb
+    from pampa_assessment.prepare.worldcover import with_gold as with_worldcover_gold
 
     wanted = shapes.filter(pl.col("polygon_id").is_in(head["polygon_id"].unique().implode())).collect()
     head = head.join(wanted, on="polygon_id", how="inner").sort("position")
@@ -150,7 +150,7 @@ def _prepare_translated(
     so the sentences are read once for both. The matched English sample takes
     the cells of the translated sample, with the same sampler and seed.
     """
-    from pampa_assessment.pool import NLLB, ORIGINAL
+    from pampa_assessment.prepare.pool import NLLB, ORIGINAL
 
     run = Translation(source, round_, task, translated, matched, workers, oversample)
     prepare = _eunis_runs if task == "eunis" else _worldcover_runs
@@ -189,8 +189,13 @@ def _local_pools(
     import polars as pl
     from pampa_common import parquet
 
-    from pampa_assessment.pool import NLLB, ONE_POLYGON, ORIGINAL, landuse_ids, select_sentences
-    from pampa_assessment.prepare import DECISION_COLUMNS, SENTENCE_COLUMNS, TRANSLATION_COLUMNS, select_part
+    from pampa_assessment.prepare.corpus import (
+        DECISION_COLUMNS,
+        SENTENCE_COLUMNS,
+        TRANSLATION_COLUMNS,
+        select_part,
+    )
+    from pampa_assessment.prepare.pool import NLLB, ONE_POLYGON, ORIGINAL, landuse_ids, select_sentences
 
     decisions = _local(run.source, settings.LABELLING_ROUNDS[run.labelling_round], DECISION_COLUMNS)
     files = [str(path) for path in run.source.glob("data/*/*/*.parquet")]
@@ -211,9 +216,9 @@ def _local_pools(
 def _eunis_runs(run: Translation, folder: Path) -> Runs:
     """Return the pools with gold, both orders and the EUNIS legend."""
     from pampa_assessment.cli.hub_io import eunis_legend
-    from pampa_assessment.pool import NLLB, ORIGINAL, add_cells, attach_gold
-    from pampa_assessment.prepare import LABEL_COLUMNS, compact_labels
-    from pampa_assessment.sampling import matched_order, round_robin
+    from pampa_assessment.prepare.corpus import LABEL_COLUMNS, compact_labels
+    from pampa_assessment.prepare.pool import NLLB, ORIGINAL, add_cells, attach_gold
+    from pampa_assessment.prepare.sampling import matched_order, round_robin
 
     labels = compact_labels(_local(run.source, "polygons/eunis/*.parquet", LABEL_COLUMNS).collect())
     pools = _local_pools(folder, run, lambda rows: add_cells(attach_gold(rows, labels)))
@@ -225,9 +230,9 @@ def _eunis_runs(run: Translation, folder: Path) -> Runs:
 
 def _worldcover_runs(run: Translation, folder: Path) -> Runs:
     """Return the pools, both orders labelled with WorldCover, and its legend."""
-    from pampa_assessment.pool import NLLB, ORIGINAL, add_cells
-    from pampa_assessment.sampling import matched_order, round_robin
-    from pampa_assessment.worldcover import legend_table as worldcover_legend
+    from pampa_assessment.prepare.pool import NLLB, ORIGINAL, add_cells
+    from pampa_assessment.prepare.sampling import matched_order, round_robin
+    from pampa_assessment.prepare.worldcover import legend_table as worldcover_legend
 
     pools = _local_pools(folder, run, add_cells)
     shapes = _local(run.source, "polygons/shapes/*.parquet", ["polygon_id", "geometry"])
@@ -248,8 +253,8 @@ def _write_run(
     """Write one run's order, legend and record."""
     from pampa_common import parquet
 
-    from pampa_assessment.publish import sentences_folder
-    from pampa_assessment.record import write_record
+    from pampa_assessment.publish.pools import sentences_folder
+    from pampa_assessment.publish.record import write_record
 
     root.mkdir(parents=True, exist_ok=True)
     parquet.save(root / "order.parquet", order)
@@ -270,7 +275,7 @@ def _write_pool(root: Path, pool: pl.LazyFrame, *, keep: bool) -> None:
 
     A WorldCover pool has gold only in its sample, so only its size is kept.
     """
-    from pampa_assessment.record import RECORD_FILE, write_record
+    from pampa_assessment.publish.record import RECORD_FILE, write_record
 
     size = _keep_pool(root, pool, POOL_COLUMNS) if keep else _size(pool)
     written = json.loads((root / RECORD_FILE).read_text(encoding="utf-8"))
@@ -293,9 +298,9 @@ def _prepare(
     from pampa_common import parquet
 
     from pampa_assessment.cli.hub_io import eunis_legend, read_source, source_files
-    from pampa_assessment.prepare import LABEL_COLUMNS, build_pool
-    from pampa_assessment.record import write_record
-    from pampa_assessment.sampling import round_robin
+    from pampa_assessment.prepare.corpus import LABEL_COLUMNS, build_pool
+    from pampa_assessment.prepare.sampling import round_robin
+    from pampa_assessment.publish.record import write_record
 
     labels = read_source(source_files("polygons/eunis/"), LABEL_COLUMNS)
     root.mkdir(parents=True, exist_ok=True)
@@ -313,7 +318,7 @@ def _prepare(
 
 def _write_worldcover_vrt(folder: Path) -> Path:
     """Write the VRT over ESA's public WorldCover tiles into ``folder``."""
-    from pampa_assessment.worldcover import tile_corner, tile_keys, tile_url, vrt
+    from pampa_assessment.prepare.worldcover import tile_corner, tile_keys, tile_url, vrt
 
     folder.mkdir(parents=True, exist_ok=True)
     raster = folder / "worldcover.vrt"
@@ -347,7 +352,7 @@ def _label_corpus_worldcover(
     out: Folder,
     workers: Workers = 64,
 ) -> None:
-    from pampa_assessment.worldcover import label_corpus
+    from pampa_assessment.prepare.worldcover import label_corpus
 
     def label(shapes: pl.DataFrame) -> pl.DataFrame:
         raster = out / "worldcover.vrt"
@@ -364,7 +369,7 @@ def _eunis_map(folder: Path) -> Path:
 
     from pampa_common import pinned
 
-    from pampa_assessment import eunis
+    from pampa_assessment.prepare import eunis
 
     raster = folder / eunis.MAP_MEMBER
     if not raster.is_file():
@@ -382,8 +387,8 @@ def _label_corpus_eunis(
     out: Folder,
     workers: Workers = 8,
 ) -> None:
-    from pampa_assessment import eunis
     from pampa_assessment.cli.hub_io import eunis_legend
+    from pampa_assessment.prepare import eunis
 
     def label(shapes: pl.DataFrame) -> pl.DataFrame:
         return eunis.label_corpus(shapes, _eunis_map(out), eunis.names(eunis_legend(out)), workers)
@@ -441,9 +446,9 @@ def _publish_corpus_labels(
 ) -> None:
     from pampa_common.hub import Hub
 
-    from pampa_assessment import eunis
     from pampa_assessment.cli.hub_io import POLYGON_SHAPES
-    from pampa_assessment.worldcover import CORPUS_FOLDER
+    from pampa_assessment.prepare import eunis
+    from pampa_assessment.prepare.worldcover import CORPUS_FOLDER
 
     # The commit starts from the head, once its polygons are checked to be those the labels were read from.
     folder = {"eunis": eunis.CORPUS_FOLDER, "worldcover": CORPUS_FOLDER}[labels]
@@ -471,7 +476,7 @@ def _prepare_photos_worldcover(
 ) -> None:
     from pampa_common import parquet
 
-    from pampa_assessment.photos import (
+    from pampa_assessment.prepare.photos import (
         captions_of,
         keyed_photos,
         labelled_head,
@@ -479,8 +484,8 @@ def _prepare_photos_worldcover(
         stored_index,
         with_captions,
     )
-    from pampa_assessment.sampling import round_robin
-    from pampa_assessment.worldcover import label_points
+    from pampa_assessment.prepare.sampling import round_robin
+    from pampa_assessment.prepare.worldcover import label_points
 
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
@@ -499,7 +504,7 @@ def _prepare_photos_worldcover(
 def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder) -> None:
     from pampa_common import parquet
 
-    from pampa_assessment.photos import (
+    from pampa_assessment.prepare.photos import (
         captions_of,
         eligible_pool,
         gold_codes_of,
@@ -507,7 +512,7 @@ def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder)
         stored_index,
         with_captions,
     )
-    from pampa_assessment.sampling import round_robin
+    from pampa_assessment.prepare.sampling import round_robin
 
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
@@ -533,10 +538,10 @@ def _photo_root(
     import polars as pl
     from pampa_common import parquet
 
-    from pampa_assessment.photos import for_captioner
-    from pampa_assessment.publish import photo_folder
-    from pampa_assessment.record import write_record
-    from pampa_assessment.worldcover import legend_table as worldcover_legend
+    from pampa_assessment.prepare.photos import for_captioner
+    from pampa_assessment.prepare.worldcover import legend_table as worldcover_legend
+    from pampa_assessment.publish.pools import photo_folder
+    from pampa_assessment.publish.record import write_record
 
     if task == "eunis" and legend is None:
         raise typer.BadParameter("the EUNIS task needs --legend")

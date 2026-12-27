@@ -8,10 +8,10 @@ import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import box
 
-from pampa_assessment.labelling import Label, read_shape
+from pampa_assessment.answer.prompt import build_messages
 from pampa_assessment.legend import load_legend
-from pampa_assessment.prompt import build_messages
-from pampa_assessment.worldcover import (
+from pampa_assessment.prepare.labelling import Label, read_shape
+from pampa_assessment.prepare.worldcover import (
     gold_codes,
     label_polygons,
     legend_table,
@@ -92,7 +92,7 @@ def test_read_shape_scales_large_windows_down() -> None:
 def test_with_gold_keeps_labelled_rows_and_renumbers_positions() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import with_gold
+    from pampa_assessment.prepare.worldcover import with_gold
 
     order = pl.DataFrame({"id": ["a", "b", "c"], "position": [0, 1, 2]})
     labels = [
@@ -109,7 +109,7 @@ def test_with_gold_keeps_labelled_rows_and_renumbers_positions() -> None:
 def test_label_wkb_gives_the_same_labels_in_one_or_two_processes(
     tmp_path: Path,
 ) -> None:
-    from pampa_assessment.worldcover import label_wkb
+    from pampa_assessment.prepare.worldcover import label_wkb
 
     tile = write_tile(tmp_path / "a.tif", 45, 3)
     path = tmp_path / "map.vrt"
@@ -122,7 +122,7 @@ def test_label_wkb_gives_the_same_labels_in_one_or_two_processes(
 
 
 def test_label_points_reads_the_class_under_each_point(tmp_path: Path) -> None:
-    from pampa_assessment.worldcover import label_points
+    from pampa_assessment.prepare.worldcover import label_points
 
     tile = write_tile(tmp_path / "a.tif", 45, 3)
     path = tmp_path / "map.vrt"
@@ -133,7 +133,7 @@ def test_label_points_reads_the_class_under_each_point(tmp_path: Path) -> None:
 
 
 def test_worldcover_folder_names_the_no_pool_apart() -> None:
-    from pampa_assessment.publish import worldcover_folder
+    from pampa_assessment.publish.pools import worldcover_folder
 
     assert worldcover_folder("yes", "gemma4-e4b-p2fb4856") == "worldcover/sentences/yes/gemma4"
     assert worldcover_folder("no", "lfm25-dspark-p2fb4856") == "worldcover/sentences/no/lfm25"
@@ -142,7 +142,7 @@ def test_worldcover_folder_names_the_no_pool_apart() -> None:
 def test_label_corpus_keeps_the_shapes_order_and_names_each_class(tmp_path: Path) -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import label_corpus
+    from pampa_assessment.prepare.worldcover import label_corpus
 
     west, east = write_tile(tmp_path / "a.tif", 45, 3), write_tile(tmp_path / "b.tif", 45, 6)
     path = tmp_path / "map.vrt"
@@ -165,7 +165,7 @@ def test_label_corpus_keeps_the_shapes_order_and_names_each_class(tmp_path: Path
 def test_tile_key_groups_points_by_three_degree_tile() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import tile_key
+    from pampa_assessment.prepare.worldcover import tile_key
 
     frame = pl.DataFrame({"lat": [47.9, 45.0, 44.99, -0.5], "lon": [3.0, 5.9, 3.1, -0.5]})
     keys = frame.select(tile_key()).to_series().to_list()
@@ -210,7 +210,7 @@ def test_read_shape_keeps_one_row_and_one_column() -> None:
 def test_with_gold_numbers_positions_as_the_order_does() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import with_gold
+    from pampa_assessment.prepare.worldcover import with_gold
 
     order = pl.DataFrame({"id": ["a"], "position": [7]})
     kept = with_gold(order, [Label(codes=(10,), shares=(1.0,), method="polygon")], limit=1)
@@ -220,7 +220,7 @@ def test_with_gold_numbers_positions_as_the_order_does() -> None:
 def test_tile_key_is_the_row_then_the_column_of_the_tile() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import tile_key
+    from pampa_assessment.prepare.worldcover import tile_key
 
     frame = pl.DataFrame({"lat": [0.0, 2.9, 3.0, -0.5], "lon": [-180.0, -177.1, -177.0, 179.9]})
     keys = frame.select(tile_key())
@@ -231,7 +231,7 @@ def test_tile_key_is_the_row_then_the_column_of_the_tile() -> None:
 def test_label_corpus_reads_the_polygons_tile_by_tile(monkeypatch: pytest.MonkeyPatch) -> None:
     import polars as pl
 
-    from pampa_assessment import worldcover
+    from pampa_assessment.prepare import worldcover
 
     asked: list[tuple[list[bytes], int]] = []
 

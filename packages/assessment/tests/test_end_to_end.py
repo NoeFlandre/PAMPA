@@ -15,12 +15,12 @@ import pytest
 from pampa_common.contracts import ContractError
 from pampa_common.dispatch.worksite import WorkSite
 
+from pampa_assessment.answer.pipeline import Generation
+from pampa_assessment.answer.worker import Limits, WorkerJob, item_name, work
 from pampa_assessment.legend import Legend
-from pampa_assessment.pipeline import Generation
-from pampa_assessment.pool import add_cells
-from pampa_assessment.publish import RunInputs, finalize, operations
-from pampa_assessment.sampling import round_robin
-from pampa_assessment.worker import Limits, WorkerJob, item_name, work
+from pampa_assessment.prepare.pool import add_cells
+from pampa_assessment.prepare.sampling import round_robin
+from pampa_assessment.publish.pools import RunInputs, finalize, operations
 from support import CONFIG
 
 SENTENCES = 300

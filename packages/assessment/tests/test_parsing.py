@@ -1,4 +1,4 @@
-from pampa_assessment.parsing import parse_prediction
+from pampa_assessment.answer.parsing import parse_prediction
 
 VALID = frozenset({"MA211", "MA22", "URBAN"})
 

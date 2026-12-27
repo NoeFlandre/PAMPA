@@ -4,7 +4,7 @@ from pathlib import Path
 
 import polars as pl
 
-from pampa_assessment.photos import (
+from pampa_assessment.prepare.photos import (
     captions_of,
     eligible_pool,
     for_captioner,
@@ -145,8 +145,8 @@ def test_gold_codes_of_reads_the_raster_under_each_photo(tmp_path: Path) -> None
     import numpy as np
     from pyproj import Transformer
 
-    from pampa_assessment.labelling import WGS84
-    from pampa_assessment.photos import gold_codes_of
+    from pampa_assessment.prepare.labelling import WGS84
+    from pampa_assessment.prepare.photos import gold_codes_of
     from support import RASTER_CRS
 
     data = np.full((10, 10), 4002, dtype=np.uint16)
@@ -184,7 +184,7 @@ def test_labelled_head_keeps_coded_photos_and_renumbers_positions() -> None:
 
 
 def test_caption_folder_is_the_name_of_the_captioner_model() -> None:
-    from pampa_assessment.photos import caption_folder
+    from pampa_assessment.prepare.photos import caption_folder
     from pampa_assessment.settings import CAPTIONERS
 
     assert {key: caption_folder(key) for key in CAPTIONERS} == {

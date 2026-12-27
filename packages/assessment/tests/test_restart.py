@@ -10,7 +10,7 @@ WORK = """
 import polars as pl
 from support import CONFIG, FakeEngine, make_order
 from pampa_assessment.legend import load_legend
-from pampa_assessment.worker import Limits, WorkerJob, work
+from pampa_assessment.answer.worker import Limits, WorkerJob, work
 from pampa_common.dispatch.worksite import WorkSite
 
 site = WorkSite(folder)

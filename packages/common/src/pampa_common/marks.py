@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     import numpy as np
 
-MIN_COSINE, MEAN_COSINE = 0.99, 0.999  # those of the Assessment's canary (``pampa_assessment.embedding``)
+MIN_COSINE, MEAN_COSINE = 0.99, 0.999  # as in the Assessment (``pampa_assessment.neighbours.embedding``)
 
 
 @dataclass(frozen=True)

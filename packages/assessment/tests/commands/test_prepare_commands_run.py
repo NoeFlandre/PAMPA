@@ -10,8 +10,9 @@ import pytest
 import world
 from pampa_common import parquet
 
-from pampa_assessment import eunis, settings
-from pampa_assessment.record import RunRecord
+from pampa_assessment import settings
+from pampa_assessment.prepare import eunis
+from pampa_assessment.publish.record import RunRecord
 
 ROUND = settings.DEFAULT_ROUND
 CORPUS = settings.SOURCE_DATASET

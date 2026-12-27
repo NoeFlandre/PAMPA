@@ -9,7 +9,7 @@ import typer
 
 from pampa_assessment import settings
 from pampa_assessment.cli import prepare
-from pampa_assessment.record import RunRecord
+from pampa_assessment.publish.record import RunRecord
 from support import photo_order
 
 ROUND = settings.DEFAULT_ROUND

@@ -11,20 +11,21 @@ import pytest
 from pampa_common.hub import Hub
 from typer.testing import CliRunner
 
-from pampa_assessment import cli, crosscheck, settings
-from pampa_assessment.balanced import BALANCED, balanced_scores, write_balanced
+from pampa_assessment import cli, settings
+from pampa_assessment.answer.pipeline import Generation, build_rows
 from pampa_assessment.cli import hub_io
-from pampa_assessment.comparison.headline import held_out_texts, sample_sizes, text_takeaways
-from pampa_assessment.held_out import held_out_scores, write_held_out
-from pampa_assessment.knn import build_sets, parent_cell, run_knn
 from pampa_assessment.layout import GEO_DIR, GEO_PLACES_DIR
 from pampa_assessment.legend import Legend
-from pampa_assessment.location import SphereNearest, compare_pools, run_located, sphere_vectors
-from pampa_assessment.pipeline import Generation, build_rows
-from pampa_assessment.places import run_places
-from pampa_assessment.results import results
-from pampa_assessment.root_card import hub_variant
-from pampa_assessment.scoring import score_prefixes, summarize
+from pampa_assessment.neighbours.knn import build_sets, parent_cell, run_knn
+from pampa_assessment.neighbours.location import SphereNearest, compare_pools, run_located, sphere_vectors
+from pampa_assessment.neighbours.places import run_places
+from pampa_assessment.publish import crosscheck
+from pampa_assessment.publish.comparison.headline import held_out_texts, sample_sizes, text_takeaways
+from pampa_assessment.publish.results import results
+from pampa_assessment.publish.root_card import hub_variant
+from pampa_assessment.score.balanced import BALANCED, balanced_scores, write_balanced
+from pampa_assessment.score.held_out import held_out_scores, write_held_out
+from pampa_assessment.score.scoring import score_prefixes, summarize
 from support import CONFIG, cell, make_order
 
 POOLS = ("eunis/sentences/yes/lfm25", "eunis/sentences/no/lfm25")

@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from pampa_assessment import metrics
 from pampa_assessment.legend import Legend
-from pampa_assessment.metrics import (
+from pampa_assessment.score import metrics
+from pampa_assessment.score.metrics import (
     F1Scores,
     Interval,
     LevelScores,

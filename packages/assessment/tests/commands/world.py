@@ -24,8 +24,9 @@ from rasterio.warp import transform
 from rasterio.windows import Window
 from rehearsal.inside import standins
 
-from pampa_assessment import eunis, settings, worldcover
-from pampa_assessment.photos import caption_folder
+from pampa_assessment import settings
+from pampa_assessment.prepare import eunis, worldcover
+from pampa_assessment.prepare.photos import caption_folder
 from pampa_assessment.settings import CAPTIONERS
 from tests.conftest import LEGEND_ROWS
 

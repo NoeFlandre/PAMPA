@@ -3,8 +3,8 @@ from pathlib import Path
 import h3
 import polars as pl
 
-from pampa_assessment.geometry import outline, polygon_rings
-from pampa_assessment.worldmap import NEIGHBOURS, TEST, draw, draw_polygons, draw_split, split_panels
+from pampa_assessment.publish.geometry import outline, polygon_rings
+from pampa_assessment.publish.worldmap import NEIGHBOURS, TEST, draw, draw_polygons, draw_split, split_panels
 
 
 def test_the_units_map_counts_the_units_of_each_cell_and_frames_them(tmp_path: Path, monkeypatch) -> None:

@@ -7,8 +7,8 @@ import polars as pl
 from pampa_common import harrier
 
 from pampa_assessment import settings
-from pampa_assessment.configs import TAGS
-from pampa_assessment.results import COLUMNS, results
+from pampa_assessment.publish.configs import TAGS
+from pampa_assessment.publish.results import COLUMNS, results
 
 POOL = "eunis/sentences/yes/lfm25"
 SUMMARY = {

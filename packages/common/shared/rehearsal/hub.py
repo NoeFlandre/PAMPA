@@ -641,5 +641,5 @@ PATCHES: dict[str, Callable[[Any], None]] = {
     "pampa_common.dispatch.policy": _from_noon,
     "pampa_common.pinned": _web,
     "pampa_common.worldmap": _no_land,
-    "pampa_assessment.worldcover": _local_tiles,
+    "pampa_assessment.prepare.worldcover": _local_tiles,
 }

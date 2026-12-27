@@ -2,8 +2,9 @@
 
 import numpy as np
 import pytest
-from pampa_assessment import embedding, search, settings
-from pampa_assessment.engine import VllmEngine
+from pampa_assessment import settings
+from pampa_assessment.answer.engine import VllmEngine
+from pampa_assessment.neighbours import embedding, search
 from pampa_common import harrier
 
 import tiny_models

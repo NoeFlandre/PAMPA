@@ -8,8 +8,9 @@ import polars as pl
 import pytest
 from pampa_common import harrier
 
-from pampa_assessment import embedding, settings
-from pampa_assessment.embedding import (
+from pampa_assessment import settings
+from pampa_assessment.neighbours import embedding
+from pampa_assessment.neighbours.embedding import (
     as_rows,
     canary_passes,
     cosines,

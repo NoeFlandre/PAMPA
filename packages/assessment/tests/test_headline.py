@@ -4,15 +4,15 @@ from dataclasses import replace
 
 import polars as pl
 
-from pampa_assessment.comparison import Variant
-from pampa_assessment.comparison.headline import (
+from pampa_assessment.legend import Legend
+from pampa_assessment.publish.comparison import Variant
+from pampa_assessment.publish.comparison.headline import (
     best_pools,
     held_out_texts,
     location_row,
     sample_sizes,
     text_takeaways,
 )
-from pampa_assessment.legend import Legend
 from support import gap_table, make_variant, score_frame
 
 

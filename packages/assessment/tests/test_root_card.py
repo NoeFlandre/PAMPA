@@ -8,12 +8,10 @@ import polars as pl
 import pytest
 
 from pampa_assessment import settings
-from pampa_assessment.balanced import BALANCED
-from pampa_assessment.held_out import write_held_out
-from pampa_assessment.knn import CARD_K
 from pampa_assessment.layout import LLM_METRICS
 from pampa_assessment.legend import Legend
-from pampa_assessment.root_card import (
+from pampa_assessment.neighbours.knn import CARD_K
+from pampa_assessment.publish.root_card import (
     SMALL_FILES,
     broken_links,
     checked,
@@ -21,7 +19,9 @@ from pampa_assessment.root_card import (
     in_folder,
     orphan_figures,
 )
-from pampa_assessment.scoring import score_prefixes, summarize
+from pampa_assessment.score.balanced import BALANCED
+from pampa_assessment.score.held_out import write_held_out
+from pampa_assessment.score.scoring import score_prefixes, summarize
 from support import gap_table, knn_results, make_results
 
 

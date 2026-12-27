@@ -11,11 +11,11 @@ from pampa_common.hub import Hub
 from pampa_assessment import settings
 from pampa_assessment.cli import hub_io, neighbours
 from pampa_assessment.cli.files import SHAPES_FILE
-from pampa_assessment.knn import read_vectors, text_keys
 from pampa_assessment.layout import KNN_DIR, PLACES_DIR
 from pampa_assessment.legend import load_legend
-from pampa_assessment.record import RunRecord
-from pampa_assessment.search import CpuNearest, GpuNearest
+from pampa_assessment.neighbours.knn import read_vectors, text_keys
+from pampa_assessment.neighbours.search import CpuNearest, GpuNearest
+from pampa_assessment.publish.record import RunRecord
 from support import cell
 
 # 40 texts in each of three places, enough training rows and places for the largest k.

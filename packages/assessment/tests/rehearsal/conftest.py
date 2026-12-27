@@ -25,7 +25,7 @@ def deployed(grid):
         ITEM_SIZE=corpus.ITEM_SIZE,
         LEGEND_SHA256=hashlib.sha256(legend.encode()).hexdigest(),
     )
-    grid.cluster.configure("pampa_assessment.scoring", PREFIXES=[corpus.LIMIT // 2, corpus.LIMIT])
+    grid.cluster.configure("pampa_assessment.score.scoring", PREFIXES=[corpus.LIMIT // 2, corpus.LIMIT])
     grid.cluster.configure("vllm", ANSWER="FINAL: MA211")
     script = grid.code / "packages" / "assessment" / "scripts" / "g5k" / "deploy.sh"
     done = grid.cluster.shell(f"bash {script} login main")

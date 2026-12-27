@@ -13,12 +13,12 @@ from pampa_common.hub import CommitOperationAdd, Hub
 from pampa_common.log import counted
 
 from pampa_assessment import settings
-from pampa_assessment.configs import tagged_operations
 from pampa_assessment.legend import Legend, load_legend
-from pampa_assessment.prepare import (
+from pampa_assessment.prepare.corpus import (
     legend_table_from_csv,
 )
-from pampa_assessment.worldcover import legend_table as worldcover_legend
+from pampa_assessment.prepare.worldcover import legend_table as worldcover_legend
+from pampa_assessment.publish.configs import tagged_operations
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
