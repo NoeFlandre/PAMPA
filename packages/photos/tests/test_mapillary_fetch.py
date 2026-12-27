@@ -309,7 +309,7 @@ def test_call_raises_other_errors_at_once(error):
         error.close()
 
 
-def test_read_source_reads_the_columns_of_the_bucket_file(tmp_path):
+def test_read_source_reads_the_columns_of_the_bucket_file(tmp_path, steps):
     local = tmp_path / "source.parquet"
     table = _source([("mapillary", "mapillary://1")]).append_column("extra", pa.array([0]))
     pq.write_table(table, local)
@@ -323,6 +323,7 @@ def test_read_source_reads_the_columns_of_the_bucket_file(tmp_path):
             return {"size": local.stat().st_size}
 
     assert fetch.read_source(Bucket()).column_names == fetch.SOURCE_COLUMNS
+    assert "source table read: started" in steps()
 
 
 def test_a_thumbnail_is_tried_again_after_the_wait_given(monkeypatch):
@@ -342,7 +343,9 @@ def test_a_thumbnail_is_tried_again_after_the_wait_given(monkeypatch):
     assert sleeps == [fetch.RETRY_FIRST_WAIT_S]
 
 
-def test_run_numbers_its_shards_after_the_stored_ones_and_places_each_photo(tmp_path, hub_root, monkeypatch):
+def test_run_numbers_its_shards_after_the_stored_ones_and_places_each_photo(
+    tmp_path, hub_root, monkeypatch, steps
+):
     monkeypatch.setattr(fetch, "PHOTOS_PER_SHARD", 2)
     monkeypatch.setattr(fetch, "REQUESTS_PER_SECOND", 1e9)
     asked = []
@@ -372,6 +375,7 @@ def test_run_numbers_its_shards_after_the_stored_ones_and_places_each_photo(tmp_
     assert tables[2].select(["country", "continent"]).to_pylist() == [
         {"country": "Squareland", "continent": "Asia"}
     ]
+    assert "photos fetched: started, 5 to do" in steps()
 
 
 @pytest.mark.parametrize("error", [IncompleteRead(b"half", 10), ConnectionResetError(), BadStatusLine("x")])

@@ -108,7 +108,7 @@ def test_cut_shards_with_nothing_complete_keeps_everything():
     assert photos.cut_shards(results, budget=100) == ([], results)
 
 
-def test_run_source_stores_all_rows_in_shards_under_the_budget(tmp_path, monkeypatch, hub_root):
+def test_run_source_stores_all_rows_in_shards_under_the_budget(tmp_path, monkeypatch, hub_root, steps):
     monkeypatch.setattr(photos, "CHUNK_ROWS", 2)
     monkeypatch.setattr(photos, "SHARD_IMAGE_BYTES", 40)
     rows = [_row("flickr", str(i)) for i in range(5)]
@@ -135,6 +135,7 @@ def test_run_source_stores_all_rows_in_shards_under_the_budget(tmp_path, monkeyp
     assert pq.read_table(hub_root / "data/flickr/shard-00004.parquet").num_rows == 1
     assert list((tmp_path / "shards" / "flickr").iterdir()) == []
     assert not (tmp_path / "tmp" / "flickr").exists()
+    assert "chunks of 2 photos fetched: started, 3 to do" in steps()
 
 
 def test_run_source_keeps_failures_in_the_shard_without_image(tmp_path, hub_root):

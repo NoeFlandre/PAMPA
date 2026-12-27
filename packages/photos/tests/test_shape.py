@@ -172,7 +172,7 @@ def test_read_flags_reads_files_written_before_a_check_was_added(hub_root):
     assert flags.schema == shape.FLAGS_SCHEMA
 
 
-def test_sweep_measures_only_the_shards_not_covered(tmp_path, hub_root, monkeypatch):
+def test_sweep_measures_only_the_shards_not_covered(tmp_path, hub_root, monkeypatch, steps):
     covered = put(tmp_path / "src" / "m.parquet", data_shard([("mapillary", "1", _wrapping())]))
     new = put(tmp_path / "src" / "f.parquet", data_shard([("flickr", "2", _wrapping())]))
     api = FakeHub(hub_root, {"data/mapillary/shard-00000.parquet": covered})
@@ -190,6 +190,7 @@ def test_sweep_measures_only_the_shards_not_covered(tmp_path, hub_root, monkeypa
     assert flags["is_360"].to_list() == [True, True]
     assert shape.read_flags(api, api).sort("platform").equals(flags)
     assert {message for _, message in api.uploads} == {"flags"}
+    assert {"flags files read: started, 1 to do", "batches of shards measured: started, 1 to do"} <= steps()
 
 
 def test_sweep_drops_the_flags_of_shards_no_longer_on_the_hub(tmp_path, hub_root):

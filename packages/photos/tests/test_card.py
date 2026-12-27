@@ -249,8 +249,9 @@ def test_the_citation_is_at_the_version_of_the_real_cards_newest_row():
     assert f'\nversion: "{newest.split(" | ")[0][2:]}"\n' in card.citation(template)
 
 
-def test_main_without_upload_writes_the_card_only(tmp_path, monkeypatch, hub_root):
+def test_main_without_upload_writes_the_card_only(tmp_path, monkeypatch, hub_root, steps):
     assert _main(tmp_path, monkeypatch, hub_root, publish=False).uploads == []
+    assert "STAC Collection: started" in steps()
 
 
 def test_main_refuses_to_upload_a_card_whose_structure_changed(tmp_path, monkeypatch, hub_root):
@@ -393,7 +394,7 @@ def test_caption_text_stats_without_captions_are_zero():
     assert "| **all** | n/a |" in stats["caption_length_table"]
 
 
-def test_write_card_reads_the_caption_files_beside_the_index(tmp_path):
+def test_write_card_reads_the_caption_files_beside_the_index(tmp_path, steps):
     work = tmp_path / "work"
     (work / "index").mkdir(parents=True)
     (work / "captions" / "gemma4" / "flickr").mkdir(parents=True)
@@ -405,6 +406,7 @@ def test_write_card_reads_the_caption_files_beside_the_index(tmp_path):
     dataset.mkdir()
     (dataset / "TEMPLATE.md").write_text("{caption_words_range} {caption_words_total}", encoding="utf-8")
     assert card.write_card(work, dataset).read_text(encoding="utf-8") == "2 to 6 13"
+    assert "caption files measured: started, 1 to do" in steps()
 
 
 def test_the_card_fills_the_lfm_caption_statistics_from_its_own_captions():
