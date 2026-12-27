@@ -154,9 +154,6 @@ class Corpus:
     selection: str  # which texts, for the methodology
     min_texts: int  # per hexagon
     placement: str  # where a text counts on the map, for the card
-    only_language: str = ""  # keep only the texts in this language; empty: all
-    # Column the vectors are keyed by: ``id``, or ``text_sha256`` (one vector per distinct text).
-    key: str = "id"
     suffix: str = ""  # of its maps
     coverage: str = ""  # which texts the vectors folder holds, where it differs from the maps' selection
 
@@ -260,17 +257,12 @@ WORLDCOVER_DIR = "polygons/worldcover"
 CC_BY_4 = "cc-by-4.0"  # the EUNIS habitat maps and ESA WorldCover
 
 
-def vectors_path(folder: str) -> str:
-    """Where a folder of vectors sits in the repo: top-level, keyed by text."""
-    return folder
-
-
 def _folders(ctx: Context) -> tuple[str, ...]:
     """Folders beyond the corpus' own: PCA vectors, EUNIS labels and vectors, WorldCover labels, English."""
-    pca = (vectors_path(themes.corpus.folder) for themes in ctx.themes)
-    extras = (vectors_path("embeddings"), EUNIS_DIR) if ctx.extras else ()
+    pca = (themes.corpus.folder for themes in ctx.themes)
+    extras = ("embeddings", EUNIS_DIR) if ctx.extras else ()
     worldcover = (WORLDCOVER_DIR,) if ctx.worldcover else ()
-    english = (vectors_path("embeddings_en"),) if ctx.english else ()
+    english = ("embeddings_en",) if ctx.english else ()
     return tuple(dict.fromkeys((*pca, *extras, *worldcover, *english)))
 
 
@@ -368,16 +360,8 @@ def _files_cell(path: str) -> str:
     return path.ljust(_FILES_COLUMN) if len(path) < _FILES_COLUMN else path + " "
 
 
-def key_text(key: str) -> str:
-    """How the card says a folder of vectors is keyed and joined."""
-    if key == "text_sha256":
-        return "one per distinct text. Join them on `text_sha256`, the SHA-256 of `text`"
-    return f"one per sentence. Join them on `{key}`"
-
-
 def _theme_values(themes: Themes, step: int) -> dict[str, str]:
     corpus = themes.corpus
-    folder = vectors_path(corpus.folder)
     return {
         "themes_model": themes.model,
         "themes_prompt": themes.prompt.replace("\n", "\\n"),
@@ -390,8 +374,7 @@ def _theme_values(themes: Themes, step: int) -> dict[str, str]:
         "themes_coverage": corpus.coverage,
         "themes_resolution": str(geo.CELL_RESOLUTION),
         "themes_folder": corpus.folder,
-        "themes_key_text": key_text(corpus.key),
-        "themes_files": _files_cell(f"{folder}/train-*.parquet"),
+        "themes_files": _files_cell(f"{corpus.folder}/train-*.parquet"),
         "themes_step": str(step),
     }
 
@@ -516,7 +499,7 @@ def english_parts(ctx: Context) -> dict[str, str]:
     values = {
         "embedded": fmt(ctx.english.embedded),
         "step": str(english_step(ctx)),
-        "english_path": vectors_path("embeddings_en"),
+        "english_path": "embeddings_en",
     }
     return _fill(ENGLISH_TEMPLATE, values)
 

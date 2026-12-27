@@ -1,7 +1,7 @@
 """What places talk about: PCA of the mean text embedding per H3 cell, one per corpus.
 
-Three corpora: the relevant sentences (``LANDUSE``), the same in English only (``ENGLISH``, on the same
-vectors) and the English pool (``ENGLISH_POOL``, original and translated). A corpus' texts come in shards
+Two corpora: the relevant sentences (``LANDUSE``) and the English pool (``ENGLISH_POOL``, original and
+translated). A corpus' texts come in shards
 (``id``, ``language``, ``lat``, ``lon``), each lined up row for row with a file of vectors. ``compute``
 reads the shards twice: the texts' H3 cells, then the cells' mean vectors, whose PCA it fits. Each text
 counts once, in its cell of ``geo.CELL_RESOLUTION``. ``render`` turns its outputs into the maps.
@@ -38,17 +38,7 @@ LANDUSE = card.Corpus(
     selection="distinct `text` of the sentences LFM2.5 labelled relevant",
     min_texts=20,
     placement="in the H3 cell of its location",
-    key="text_sha256",
     coverage=" It also holds the sentences that Gemma labelled relevant where LFM2.5 has no answer.",
-)
-# The relevant sentences' vectors, English only: what is left of the map without language.
-ENGLISH = replace(
-    LANDUSE,
-    name="english",
-    what="relevant sentences in English",
-    selection="relevant sentences in English (`language` `eng_Latn`)",
-    only_language="eng_Latn",
-    suffix="_english",
 )
 # The relevant sentences in English, original and translated, pooled. Original English vectors are LANDUSE's
 # (``embeddings``), translations are ``embeddings_en``.
@@ -57,12 +47,9 @@ ENGLISH_POOL = replace(
     name="english_pool",
     what="relevant sentences in English, original and translated",
     selection="relevant sentences in English: those labelled so, and the English translations of the rest",
-    only_language="",
     suffix="_english_pool",
 )
-CORPORA = {corpus.name: corpus for corpus in (LANDUSE, ENGLISH, ENGLISH_POOL)}
-
-
+CORPORA = {corpus.name: corpus for corpus in (LANDUSE, ENGLISH_POOL)}
 KEYS = ("id", "text_sha256", "text_en_sha256")  # what a vectors shard is keyed by, older layouts first
 
 
@@ -181,12 +168,12 @@ def compute(
 ) -> Path:
     """Each cell's mean vector, then the PCA of the cells with enough texts, in ``work/themes/<corpus>``.
 
-    ``languages``: the language each sentence shard is filtered to (empty: all its rows); by default, the
-    corpus' ``only_language`` for every shard.
+    ``languages``: the language each sentence shard is filtered to (empty: all its rows); by default, all the
+    rows of every shard.
 
     ``cells.parquet`` keeps every cell's scores on the axes.
     """
-    languages = languages or [corpus.only_language] * len(sentences)
+    languages = languages or [""] * len(sentences)
     cells = _locate(sentences, languages)
     means = _cell_means(_pairs(sentences, embeddings, languages), cells)
     kept, display_means, texts = _display(cells, means, corpus.min_texts)

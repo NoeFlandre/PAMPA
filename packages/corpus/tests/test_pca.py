@@ -108,7 +108,6 @@ def test_fetch_themes_brings_each_corpus_outputs_back(tmp_path, monkeypatch):
 
 def test_corpora_are_the_landuse_and_the_english_pool():
     assert pca.CORPORA == (themes.LANDUSE, themes.ENGLISH_POOL)
-    assert themes.ENGLISH_POOL.only_language == ""
 
 
 def test_originals_key_each_relevant_text_by_the_hash_of_its_text(tmp_path):
