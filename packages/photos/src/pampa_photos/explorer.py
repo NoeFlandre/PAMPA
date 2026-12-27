@@ -462,6 +462,7 @@ class Options:
     space: str = SPACE  # `publish`: the Space to update
     sample_repo: str = SAMPLE_REPO  # `publish`: the dataset repo of the sample
     code_only: bool = False  # `publish`: send the code, not the sample
+    publish: bool = True  # `all`: open the pull requests at the end
 
 
 SPACE_CODE = Path("space")  # relative to the checkout the command runs in, like dataset/
@@ -748,7 +749,7 @@ def run_all(
         jobs.append(workers.submit(step, options, "captions"))
         for job in jobs:
             job.result()
-    for name in LAST:
+    for name in LAST[: 1 + options.publish]:
         step(options, name)
 
 
