@@ -18,7 +18,7 @@ decoded while the GPU works on the current one. vLLM is sized to the GPU's memor
 more sequences at once, and each call gets whole shards up to a number of photos that keeps every sequence
 slot busy.
 
-  python -m pampa_photos caption --work-dir ~/pampa-work --job $OAR_JOB_ID --model-dir /dev/shm/model \
+  python -m pampa_photos caption --work ~/pampa-work --job $OAR_JOB_ID --model-dir /dev/shm/model \
       --gpu-memory-gb 48 --budget-minutes 220 --code-commit <sha>
 """
 

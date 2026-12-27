@@ -163,7 +163,10 @@ truthiness-test-of-none-union = "ignore"
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@app.command", "@app.callback", "@mosaic.command"]  # the commands, reached through the command line
+ignore_decorators = [
+    "@app.command", "@app.callback", "@mosaic.command",  # the commands, reached through the command line
+    "@pytest.fixture",  # pytest runs those with autouse, no test names them
+]
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use is
 # reported too. Names reached from outside the code:
 ignore_names = [
@@ -204,7 +207,7 @@ layers = [
     "pampa_photos.hub",
     "pampa_photos.download",
     "pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
-    "pampa_photos.config | pampa_photos.layout | pampa_photos.parts",
+    "pampa_photos.config | pampa_photos.layout",
 ]
 
 [[tool.importlinter.contracts]]

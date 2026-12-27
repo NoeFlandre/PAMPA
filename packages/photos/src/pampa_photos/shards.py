@@ -1,6 +1,6 @@
 """The shards a job works on: its part of a source, the shards with no output yet, and its time budget.
 
-Several jobs share a source by parts (``pampa_photos.parts``).
+Several jobs share a source by parts (``pampa_common.cli.Part``).
 """
 
 from __future__ import annotations

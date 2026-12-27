@@ -121,7 +121,7 @@ that does not exist:
 
 ```bash
 ITEM=wikimedia/shard-00000.parquet
-cpu 0:30 "bash pampa/scripts/g5k/cpu_job.sh caption-check $ITEM --results ~/pampa-work/trial/$MODEL --model $MODEL --revision v4.1.3"
+cpu 0:30 "bash pampa/scripts/g5k/cpu_job.sh caption-check $ITEM --folder ~/pampa-work/trial/$MODEL --model $MODEL --revision v4.1.3"
 ```
 
 **Pass, the captions:** every photo has a caption made with the published model, prompt and seed, 95% of them end by

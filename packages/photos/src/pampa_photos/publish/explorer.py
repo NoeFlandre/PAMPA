@@ -29,7 +29,7 @@ are called.
 Every step fits a computer with 16 GB of memory: what is too big to hold (the sums of the caption vectors, the
 thumbnails) is computed and written a piece at a time (MEANS_GROUPS, THUMB_SHARDS, THUMB_ROWS).
 
-`all` runs every step in one job, in this order (`--parts` thumbnail processes at once, and the captions
+`all` runs every step in one job, in this order (`--processes` thumbnail processes at once, and the captions
 beside them). On Grid'5000:
 
     bash scripts/g5k/cpu_job.sh explorer all --revision <dataset commit> --workers 16

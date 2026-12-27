@@ -14,7 +14,7 @@ MOST_LINES = 4
     "args",
     [
         ["crosscheck", "--folder", "data", "--revision", "v9"],
-        ["card", "--no-upload"],
+        ["card", "--no-publish"],
         ["maps"],
         ["caption-counts"],
         ["landscape-mosaic", "preview"],

@@ -160,7 +160,7 @@ def test_what_a_trial_wrote_is_compared_with_the_dataset(dataset):
     assert dataset.cluster.run(launcher(dataset)).status == 0
     written = work / "trial/lfm" / item
     dataset.hub.publish(REPO, {f"captions/{layout.LFM}/{item}": written.read_bytes()})
-    check = f"caption-check {item} --results ~/pampa-work/trial/lfm --model lfm"
+    check = f"caption-check {item} --folder ~/pampa-work/trial/lfm --model lfm"
     line = f'oarsub -l host=1,walltime=1:00 {LOGS} "bash pampa/scripts/g5k/cpu_job.sh {check}"'
     assert "PASS: photos captioned: 1.0000" in dataset.cluster.run(dataset.cluster.submit(line)).output()
     pq.write_table(pq.read_table(written).slice(1), written)
