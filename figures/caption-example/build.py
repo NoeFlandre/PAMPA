@@ -6,24 +6,27 @@
 
 Writes appendix.tex, a LaTeX fragment for a document that defines the `promptbox` tcolorbox (title as its one
 argument). The prompt is read from the photos package (PROMPT), so the appendix quotes the prompt the dataset
-used. The two captions are read verbatim from PAMPA-Photos at REVISION. The photo is the one of the teaser
-(../teaser/photo.jpg), included as PHOTO.
+used. The two captions are read verbatim from PAMPA-Photos at the release of ../releases.csv, which the first
+line of the fragment names. The photo is the one of the teaser (../teaser/photo.jpg), included as PHOTO.
 
 Run:  uv run --script build.py [OUTPUT]   (default: appendix.tex next to this file)
 """
 
 from __future__ import annotations
 
+import csv
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
 PROMPT = HERE.parents[1] / "packages/photos/src/pampa_photos/prompts/caption-v2.md"
-REPO = "NoeFlandre/PAMPA-Photos"
-REVISION = "79ba8bc70022d68b708835a0ad6894e89269a846"
+with (HERE.parent / "releases.csv").open(encoding="utf-8") as file:
+    [RELEASE] = [row for row in csv.DictReader(file) if row["dataset"] == "photos"]
 PHOTO_ID = "05da6bea8a9e743a"  # wikimedia, the teaser photo
 PHOTO = "assets/caption_example_photo.jpg"
 CAPTIONERS = (("gemma4", "Gemma 4 E4B"), ("lfm3_vl", "LFM3-VL-2B"))
+
+SOURCE = f"% Captions of PAMPA-Photos {RELEASE['tag']} ({RELEASE['revision']})"
 
 ESCAPES = {
     "\\": r"\textbackslash{}",
@@ -94,14 +97,15 @@ def figure(captions: dict[str, str]) -> str:
 
 def appendix(prompt: str, captions: dict[str, str]) -> str:
     """The whole fragment: the section, the prompt box and the example figure."""
-    return f"{INTRO}\n{box('Captioning prompt', prompt_body(prompt), 'footnotesize')}\n\n{figure(captions)}"
+    prompt_box = box("Captioning prompt", prompt_body(prompt), "footnotesize")
+    return f"{SOURCE}\n{INTRO}\n{prompt_box}\n\n{figure(captions)}"
 
 
 def read_captions() -> dict[str, str]:
-    """The two captions of PHOTO_ID, read from the Hub at REVISION (one query per captioner)."""
+    """The two captions of PHOTO_ID, read from the Hub at RELEASE (one query per captioner)."""
     import duckdb  # noqa: PLC0415  (only the build needs it, not the tests)
 
-    root = f"hf://datasets/{REPO}@{REVISION}/captions"
+    root = f"hf://datasets/{RELEASE['repo']}@{RELEASE['revision']}/captions"
     captions = {}
     for key, _ in CAPTIONERS:
         query = f"SELECT caption FROM '{root}/{key}/wikimedia/*.parquet' WHERE photo_id = ?"  # noqa: S608 constants

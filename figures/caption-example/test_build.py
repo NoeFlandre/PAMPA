@@ -1,6 +1,6 @@
 """Tests of build.py: escaping, prompt layout and the figure, without the Hub."""
 
-from build import CAPTIONERS, PROMPT, appendix, escape, prompt_body
+from build import CAPTIONERS, HERE, PROMPT, SOURCE, appendix, escape, prompt_body
 
 
 def test_escape_specials() -> None:
@@ -26,3 +26,10 @@ def test_appendix_quotes_the_dataset_prompt() -> None:
     assert r"11. human\_evidence \& activities" in text
     assert r"G \& g" in text
     assert text.count(r"\begin{promptbox}") == len(CAPTIONERS) + 1
+
+
+def test_the_committed_appendix_is_up_to_date() -> None:
+    """It quotes today's prompt and the captions of the current release. If not, run build.py again."""
+    text = (HERE / "appendix.tex").read_text(encoding="utf-8")
+    assert text.startswith(f"{SOURCE}\n")
+    assert prompt_body(PROMPT.read_text(encoding="utf-8")) in text

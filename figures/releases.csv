@@ -1,0 +1,5 @@
+dataset,repo,tag,revision
+corpus,NoeFlandre/PAMPA-Corpus,v5.3,f43b018a5d93b13f1895604f7f89da8d9a621c86
+photos,NoeFlandre/PAMPA-Photos,v4.1.3,2103c407fc8c5d02dbd3e270d635d469a606bc4c
+assessment,NoeFlandre/PAMPA-Assessment,v2.2,f5cac722dc0014963ffac36fd83ab3a6e40f1404
+extracts,NoeFlandre/osm-geofabrik-raw-pbf-extracts,v1.4,33a120e206c8fc896e01f4c0c757198befae103d
