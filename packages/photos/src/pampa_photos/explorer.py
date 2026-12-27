@@ -58,10 +58,10 @@ from pampa_common.files import replacing
 from pampa_common.log import say
 from pampa_common.retry import Pacer
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
-from PIL import Image, UnidentifiedImageError
 
 from pampa_photos import attribution, contracts, hub, layout, shards
 from pampa_photos.config import work_root
+from pampa_photos.embed import readable
 from pampa_photos.schema import VECTOR
 
 if TYPE_CHECKING:
@@ -174,11 +174,9 @@ def _credited(sample: pl.DataFrame) -> pl.DataFrame:
 
 
 def thumbnail(data: bytes) -> bytes | None:
-    """A WebP copy whose longest side is at most THUMB_SIDE pixels, or None when the image does not open."""
-    try:
-        with Image.open(io.BytesIO(data)) as image:
-            small = image.convert("RGB")
-    except (UnidentifiedImageError, OSError):
+    """A WebP copy whose longest side is at most THUMB_SIDE pixels, or None when it cannot be read."""
+    small = readable(data)
+    if small is None:
         return None
     small.thumbnail((THUMB_SIDE, THUMB_SIDE))
     out = io.BytesIO()
