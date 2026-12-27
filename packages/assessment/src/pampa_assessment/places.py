@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
+from pampa_common.vectors import unit_rows
 
 from pampa_assessment.knn import KS, default_baseline, evaluate, score_knn
 
@@ -51,7 +52,7 @@ def to_places(sentences: pl.DataFrame) -> pl.DataFrame:
     counts = places["sentences"].to_numpy().astype(np.int64)
     starts = np.cumsum(counts) - counts
     sums = np.add.reduceat(ordered["vector"].to_numpy().astype(np.float32), starts)
-    means = sums / np.maximum(np.linalg.norm(sums, axis=1, keepdims=True), 1e-12)  # a zero sum stays zero
+    means = unit_rows(sums)  # a zero sum stays zero
     return places.rename({"polygon_id": "id"}).with_columns(
         pl.Series("vector", means, dtype=pl.Array(pl.Float32, means.shape[1]))
     )
