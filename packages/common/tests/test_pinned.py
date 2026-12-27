@@ -34,6 +34,19 @@ def test_a_file_with_another_hash_is_refused_and_removed(tmp_path, monkeypatch):
     assert not (tmp_path / "file.csv").exists()
 
 
+def test_a_download_waits_for_its_check_in_the_folder_it_is_for(tmp_path, monkeypatch):
+    """The last step is then a rename on one disk, which cannot stop halfway."""
+    seen = []
+
+    def get(_url, path):
+        seen.append(path)
+        path.write_bytes(b"data")
+
+    monkeypatch.setattr(pinned, "_get", get)
+    pinned.fetch("https://example.org/file.csv", hashlib.sha256(b"data").hexdigest(), tmp_path)
+    assert seen[0].parent.parent == tmp_path
+
+
 def test_two_jobs_that_download_the_same_file_at_once_both_get_it(tmp_path, monkeypatch):
     both_started = threading.Barrier(2)
 
@@ -127,13 +140,27 @@ def test_a_bucket_whose_files_changed_is_refused(monkeypatch, changed):
         pinned.objects(BUCKET, PREFIX, LISTING)
 
 
-def test_a_file_is_downloaded_from_its_url(tmp_path, monkeypatch):
-    pages = {"https://example.org/file.csv": b"data"}
-    monkeypatch.setattr(pinned.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(pages[url]))
+@pytest.fixture
+def web(monkeypatch):
+    """Serves these pages, by address, to a caller that sets a time limit."""
+
+    def serve(pages: dict[str, bytes]) -> None:
+        def urlopen(url, timeout):
+            assert timeout == pinned.TIMEOUT_S
+            return io.BytesIO(pages[url])
+
+        monkeypatch.setattr(pinned.urllib.request, "urlopen", urlopen)
+
+    return serve
+
+
+def test_a_file_is_downloaded_from_its_url(tmp_path, web):
+    web({"https://example.org/file.csv": b"data"})
     path = pinned.fetch("https://example.org/file.csv", hashlib.sha256(b"data").hexdigest(), tmp_path)
     assert path.read_bytes() == b"data"
+    assert pinned.checksum(path) == hashlib.sha256(b"data").hexdigest()
 
 
-def test_a_page_is_read_as_text(monkeypatch):
-    monkeypatch.setattr(pinned.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"<Key>\xc3\xa9"))
+def test_a_page_is_read_as_text(web):
+    web({"https://example.org/list": b"<Key>\xc3\xa9"})
     assert pinned.read("https://example.org/list") == "<Key>é"

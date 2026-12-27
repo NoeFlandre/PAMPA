@@ -54,6 +54,11 @@ def test_a_key_repeated_on_one_side_is_a_difference():
     assert found["found"].to_list() == ["repeated"]
 
 
+def test_a_key_repeated_with_two_values_is_one_difference():
+    right = pl.LazyFrame({"id": ["a", "a", "b", "c"], "x": [1, 9, 2, None]})
+    assert differences(LEFT, right, on="id")["id"].to_list() == ["a"]
+
+
 def test_unsaid_gives_the_lines_of_the_data_the_card_lacks():
     assert unsaid("| a | 1 |\n| b | 2 |\n", "| a | 1 |\n| b | 3 |").to_dicts() == [
         {"the data gives": "| b | 3 |"}
@@ -62,6 +67,7 @@ def test_unsaid_gives_the_lines_of_the_data_the_card_lacks():
 
 def test_unsaid_finds_a_phrase_across_the_lines_of_a_paragraph():
     assert unsaid("the photos are in\n218,080 of these cells", "in 218,080 of").is_empty()
+    assert unsaid("all is said", "all").schema == {"the data gives": pl.String}
 
 
 def test_the_report_names_what_held_failed_and_was_skipped(tmp_path: Path, capsys):
@@ -86,6 +92,11 @@ def test_the_report_names_what_held_failed_and_was_skipped(tmp_path: Path, capsy
         "SKIPPED: each text has a vector: vectors/*.parquet is not in the folder",
         "1 held, 1 failed, 1 skipped",
     ]
+
+
+def test_a_skipped_check_names_every_file_it_lacks(tmp_path: Path, capsys):
+    crosscheck.run(tmp_path, [Check("all is there", ("a/*", "b/*"), lambda _: pl.DataFrame())])
+    assert "a/*, b/* is not in the folder" in capsys.readouterr().out
 
 
 def test_a_check_reads_the_folder_it_is_given(tmp_path: Path):

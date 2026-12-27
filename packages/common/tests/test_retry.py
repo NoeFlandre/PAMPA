@@ -282,12 +282,12 @@ def test_pacer_spaces_the_calls_of_one_process():
         ("nan", 2.0),
         ("-5", 2.0),
         ("inf", retry.MAX_WAIT_S),
-        ("Thu, 01 Jan 1970 00:01:30 GMT", 90.0),
-        ("Thu, 01 Jan 1970 00:01:30 -0000", 90.0),
+        ("Thu, 01 Jan 1970 00:01:30 GMT", 60.0),
+        ("Thu, 01 Jan 1970 00:01:30 -0000", 60.0),
     ],
 )
 def test_a_retry_after_that_is_a_date_or_unreadable_still_gives_a_wait(monkeypatch, retry_after, wait):
-    monkeypatch.setattr(retry.time, "time", lambda: 0.0)
+    monkeypatch.setattr(retry.time, "time", lambda: 30.0)
     slept: list[float] = []
     call = Failing(HttpError(429, retry_after=retry_after))
     assert retry.retry(call, sleep=slept.append, first_s=2.0) == "ok"

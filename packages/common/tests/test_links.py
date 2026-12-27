@@ -181,10 +181,11 @@ def test_check_sorts_broken_links_from_those_a_site_refuses_to_robots() -> None:
 
 def test_main_fails_on_a_broken_link_only(monkeypatch, capsys) -> None:
     monkeypatch.setattr(module.pages, "sources", lambda root: [str(root)])
-    monkeypatch.setattr(module, "check", lambda sources: (["- gone"], ["- refused"], 7))
+    monkeypatch.setattr(module, "check", lambda sources: ([f"- gone from {sources[0]}"], ["- refused"], 7))
     assert main(["here"]) == 1
     assert capsys.readouterr().out == (
-        "## Links: 1 broken of 7\n\n- gone\n\nNot checked, because the site refuses robots: 1\n\n- refused\n"
+        "## Links: 1 broken of 7\n\n- gone from here\n\n"
+        "Not checked, because the site refuses robots: 1\n\n- refused\n"
     )
     monkeypatch.setattr(module, "check", lambda sources: ([], [], len(sources)))
     assert main(["here"]) == 0
