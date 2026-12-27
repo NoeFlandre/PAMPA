@@ -375,7 +375,7 @@ def test_the_index_command_writes_the_csv(tmp_path, monkeypatch):
     assert lines[1].endswith(",2026-06-25T20:21:15Z,4827,1.412368,42.4276,1.787481,42.65717,15043")
 
 
-def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_path):
+def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_path, steps):
     places = [(float(lon), 10.0) for lon in range(-60, 60, 3)]
     rows = [("way", i, at) for i, at in enumerate(places)]
     a = _cells_file(tmp_path / "a.parquet", *rows)
@@ -383,9 +383,10 @@ def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_p
     cells, counts = geofabrik.cell_counts([a, b])
     assert counts.sum() == len(places)
     assert cells.tolist() == sorted(cells.tolist())
+    assert {"parts of the polygons counted: started, 32 to do"} <= steps()
 
 
-def test_every_file_that_differs_is_named(tmp_path, monkeypatch):
+def test_every_file_that_differs_is_named(tmp_path, monkeypatch, steps):
     _fake_fileinfo(monkeypatch)
     pbfs = [tmp_path / "a-latest.osm.pbf", tmp_path / "b-latest.osm.pbf"]
     for pbf in pbfs:
@@ -397,6 +398,7 @@ def test_every_file_that_differs_is_named(tmp_path, monkeypatch):
         geofabrik.check(pbfs, tmp_path / "extracts.csv")
     with pytest.raises(ValueError, match=names):
         geofabrik.index(pbfs, tmp_path / "manifests")
+    assert {"extracts checked: started, 2 to do", "extracts indexed: started, 2 to do"} <= steps()
 
 
 def test_header_reads_the_file_it_is_given_and_fails_when_osmium_fails(monkeypatch):

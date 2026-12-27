@@ -93,11 +93,14 @@ def test_fill_unit_fills_the_units_files_from_its_results(bucket, tmp_path):
 def test_fill_all_needs_every_shard_translated(bucket, tmp_path, monkeypatch):
     bucket.data["work/a/0.parquet"] = b""
     monkeypatch.setattr(fill.hub, "snapshot", lambda *a: pytest.fail("downloaded"))
-    with pytest.raises(CannotRunError, match=r"^Work shards are left: translation is not finished\.$"):
+    with pytest.raises(CannotRunError, match=r"^Work shards are left: translation is not finished\.$") as e:
         fill.fill_all(7, bucket, tmp_path / "out", tmp_path / "scratch")
+    assert e.value.do == "Run translate-work until none is left."
 
 
-def test_fill_all_commits_the_filled_files_of_every_unit_to_the_pull_request(bucket, tmp_path, monkeypatch):
+def test_fill_all_commits_the_filled_files_of_every_unit_to_the_pull_request(
+    bucket, tmp_path, monkeypatch, steps
+):
     out, scratch, calls = tmp_path / "out", tmp_path / "scratch", []
     monkeypatch.setattr(
         fill.hub, "pull_request_revision", lambda repo, pr: calls.append(("rev", repo, pr)) or Revision("s")
@@ -134,3 +137,4 @@ def test_fill_all_commits_the_filled_files_of_every_unit_to_the_pull_request(buc
         ("say", "unlabelled: 0 files filled"),
         ("pr", fill.REPO, 7, {"data/w/fra_Latn/a.parquet": out / "data/w/fra_Latn/a.parquet"}, fill.MESSAGE),
     ]
+    assert {"units filled: started, 2 to do"} <= steps()

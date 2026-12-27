@@ -197,7 +197,7 @@ def test_a_snapshot_replaces_what_it_names_in_its_folder(fake, tmp_path):
     assert fake.files(REPO, "refs/pr/1").keys() == {"README.md", "explorer/kept.txt", "explorer/new.txt"}
 
 
-def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake):
+def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake, steps):
     def table(*values: int) -> bytes:
         file = io.BytesIO()
         pl.DataFrame({"x": values}).write_parquet(file)
@@ -213,6 +213,7 @@ def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake):
     fake.publish(REPO, dict.fromkeys(files, b"newer"))
     fake.fail("file", 503, CUT)
     assert hub.count_rows(REPO, rev, "embeddings") == 4
+    assert {"files of embeddings: started, 2 to do"} <= steps()
 
 
 def test_a_snapshot_makes_the_dataset_if_it_is_missing(fake, tmp_path):
