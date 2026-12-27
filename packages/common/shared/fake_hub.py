@@ -21,15 +21,21 @@ import re
 from collections import defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from importlib import import_module
+from importlib.util import find_spec
 from pathlib import PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, unquote
 
-import httpx2
 from huggingface_hub import HfFileSystem, constants, set_client_factory
 
 from pampa_common import hub, retry
+
+if TYPE_CHECKING:
+    import httpx2
+else:  # huggingface_hub 1 brings the same library under its older name
+    httpx2 = import_module("httpx2" if find_spec("httpx2") else "httpx")
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping

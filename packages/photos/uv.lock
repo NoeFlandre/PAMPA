@@ -4259,13 +4259,13 @@ tools = [
 requires-dist = [
     { name = "datasets", marker = "extra == 'examples'", specifier = ">=5.2.0" },
     { name = "duckdb", marker = "extra == 'examples'", specifier = ">=1.4.0" },
-    { name = "h3", marker = "extra == 'maps'", specifier = ">=4.1.0" },
-    { name = "huggingface-hub", marker = "extra == 'examples'", specifier = ">=1.5.0" },
-    { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=1.5.0" },
-    { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.5.0" },
+    { name = "h3", marker = "extra == 'maps'", specifier = ">=4.1.2" },
+    { name = "huggingface-hub", marker = "extra == 'examples'", specifier = ">=1.27.0" },
+    { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=1.27.0" },
+    { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.27.0" },
     { name = "matplotlib", marker = "extra == 'maps'", specifier = ">=3.10.0" },
-    { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.0.0" },
-    { name = "numpy", marker = "extra == 'places'", specifier = ">=2.0.0" },
+    { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.1.0" },
+    { name = "numpy", marker = "extra == 'places'", specifier = ">=2.1.0" },
     { name = "polars", marker = "extra == 'parquet'", specifier = ">=2.0.0" },
     { name = "polars", marker = "extra == 'places'", specifier = ">=2.0.0" },
     { name = "polars", marker = "extra == 'tools'", specifier = ">=2.0.0" },
@@ -4364,9 +4364,9 @@ lfm = [
 
 [package.metadata]
 requires-dist = [
-    { name = "h3", specifier = ">=4.1.0" },
-    { name = "matplotlib", marker = "extra == 'figures'", specifier = ">=3.9.0" },
-    { name = "numpy", specifier = ">=2.0.0" },
+    { name = "h3", specifier = ">=4.1.2" },
+    { name = "matplotlib", marker = "extra == 'figures'", specifier = ">=3.10.0" },
+    { name = "numpy", specifier = ">=2.1.0" },
     { name = "pampa-common", extras = ["hub", "places"], editable = "../common" },
     { name = "pampa-common", extras = ["maps"], marker = "extra == 'figures'", editable = "../common" },
     { name = "pillow", specifier = ">=11.0.0" },
@@ -4402,7 +4402,7 @@ dev = [
 embed = [
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "torch", specifier = ">=2.5.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "pampa-photos", group = "embed" } },
-    { name = "transformers", specifier = ">=4.49.0" },
+    { name = "transformers", specifier = ">=5.3.0" },
 ]
 gemma = [
     { name = "numpy", specifier = "==2.4.6" },

@@ -43,15 +43,15 @@ figures = ["pampa-common[maps]", "matplotlib>=3.11.2"]
 benchmark = ["sacrebleu>=2.6"]
 # Grid'5000 job environments only: NLLB on CTranslate2 and GlotLID.
 translate = [
-    "ctranslate2>=4.6",
+    "ctranslate2>=4.7",
     "transformers>=5.20",
-    "sentencepiece>=0.2",
+    "sentencepiece>=0.2.1",
     "fasttext-turbo==0.1.1",
     "nvidia-cublas-cu12; sys_platform == 'linux'",
     "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",
 ]
 # Grid'5000 job environments only: the sentence embedder.
-embed = ["sentence-transformers>=5.1", "torch>=2.8"]
+embed = ["sentence-transformers>=5.4", "torch>=2.8"]
 # Grid'5000 CPU jobs only: the explorer Space's search index.
 explorer = ["faiss-cpu>=1.12"]
 # Grid'5000 GPU jobs only: the benchmark's runtime, SGLang with the DSpark draft (pins as in the benchmark).
@@ -63,7 +63,7 @@ label = [
 # Grid'5000 GPU jobs only: the translation benchmark's LLMs, on the vLLM and transformers of its runs.
 vllm = ["vllm==0.33.0", "transformers==5.20.2"]
 # Grid'5000 CPU jobs only: the chat template, to tokenize the prompts before the GPU job.
-tokenize = ["transformers>=5.12.1", "jinja2>=3.1"]
+tokenize = ["transformers>=5.12.1", "jinja2>=3.1.6"]
 
 [tool.uv]
 # SGLang and vLLM pin their own torch and transformers, so these environments cannot share a lock.

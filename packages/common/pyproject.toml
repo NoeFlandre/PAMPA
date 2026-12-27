@@ -22,18 +22,18 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-# The one door to the Hugging Face Hub (pampa_common.hub), whose storage buckets need 1.5.
-hub = ["huggingface-hub>=1.5.0"]
+# The one door to the Hugging Face Hub (pampa_common.hub), whose open files survive a cut connection from 1.27 on.
+hub = ["huggingface-hub>=1.27.0"]
 # The development checks: CRAP (radon) and the dataset-card check (polars, the Hub).
-tools = ["huggingface-hub>=1.5.0", "polars>=2.0.0", "radon>=6.0.1"]
+tools = ["huggingface-hub>=1.27.0", "polars>=2.0.0", "radon>=6.0.1"]
 # Tables that say what made them (pampa_common.parquet).
 parquet = ["polars>=2.0.0", "pyarrow>=26.0.0"]
 # The weekly check of the code examples a reader runs (pampa_common.examples).
-examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.5.0"]
+examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.27.0"]
 # The world maps of the dataset cards: geometry (pampa_common.world) and style (pampa_common.worldmap).
-maps = ["h3>=4.1.0", "matplotlib>=3.10.0", "numpy>=2.0.0"]
+maps = ["h3>=4.1.2", "matplotlib>=3.10.0", "numpy>=2.1.0"]
 # The country and continent of a point (pampa_common.countries).
-places = ["numpy>=2.0.0", "polars>=2.0.0", "shapely>=2.2.0"]
+places = ["numpy>=2.1.0", "polars>=2.0.0", "shapely>=2.2.0"]
 
 [project.urls]
 Repository = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/common"
