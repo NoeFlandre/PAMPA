@@ -1,6 +1,17 @@
 /* PAMPA explorers: dark showcase. Base #0b0e14, panels #131821, pampas green #9ccf6a, straw gold #e8c25a. */
 .gradio-container { max-width: 1600px !important; }
 
+/* Where the keyboard is. On the map and its zoom buttons the line is inside, as they hide what sticks out. */
+.gradio-container :focus-visible { outline: 2px solid #eef4c4 !important; outline-offset: 2px; }
+#gx-world .maplibregl-canvas:focus-visible, #gx-world .maplibregl-ctrl-group button:focus-visible { outline-offset: -3px; }
+/* The middle of the map, where the Enter key opens a place. */
+.gx-map:has(canvas:focus-visible)::after {
+  content: ""; position: absolute; inset: 0; width: 22px; height: 22px; margin: auto; pointer-events: none;
+  background: linear-gradient(#eef4c4, #eef4c4) center / 2px 100% no-repeat, linear-gradient(#eef4c4, #eef4c4) center / 100% 2px no-repeat;
+}
+/* Read aloud by screen readers, and not shown. */
+.gx-said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
 #gx-hero { align-items: center; }
 #gx-hero h1 {
   font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin: 0;
@@ -76,15 +87,17 @@
   color: #b9bfcc; background: transparent; cursor: pointer;
 }
 .gx-layers button:hover { color: #e6e8ee; }
-.gx-layers button.on { background: #9ccf6a; color: #0b0e14; }
+.gx-layers button[aria-pressed="true"] { background: #9ccf6a; color: #0b0e14; }
 .gx-alike {
   position: absolute; top: 12px; right: 12px; background: rgba(11, 14, 20, 0.85); color: #f3ebb5;
   border: 1px solid #f3ebb5; box-shadow: 0 0 12px rgba(243, 235, 181, 0.35);
 }
 .gx-alike[hidden] { display: none; }
 
+#gx-about :is(pre, pre code) { white-space: pre-wrap !important; overflow-wrap: anywhere; }  /* nothing to scroll sideways, which the keyboard could not do */
+
 #gx-panel { padding: 0 0.25rem; }
-.gx-head h3 { margin: 0.25rem 0; font-size: 1.15rem; }
+.gx-head h2 { margin: 0.25rem 0; font-size: 1.15rem; }
 .gx-head p { margin: 0.15rem 0; }
 .gx-muted, .gx-empty { color: #8b93a4; }
 .gx-empty { padding: 2rem 0; text-align: center; }

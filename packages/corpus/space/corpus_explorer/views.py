@@ -65,7 +65,7 @@ def cell_header(info: dict, shown: int) -> str:
     """Above a cell's sentences: how many relevant sentences it has, per source, and how many are shown."""
     parts = [f"{SOURCES[s]} {info[s]:,}" for s in SOURCES if info[s]]
     return (
-        f'<div class="gx-head"><h3>{count(info["relevant"], "relevant sentence")} in this cell</h3>'
+        f'<div class="gx-head"><h2>{count(info["relevant"], "relevant sentence")} in this cell</h2>'
         f'<p>{" · ".join(parts)}</p><p class="gx-muted">Showing {count(shown, "sentence")} of the sample.</p>'
         "</div>"
     )

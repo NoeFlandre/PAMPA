@@ -134,13 +134,17 @@ def citation(title: str, url: str) -> str:
 
 def _map(layers: dict[str, str]) -> str:
     """The map's HTML, with a button for each of the app's ``layers``."""
-    buttons = "".join(f'<button data-layer="{layer}">{name}</button>' for layer, name in layers.items())
+    buttons = "".join(
+        f'<button data-layer="{layer}" aria-pressed="false">{name}</button>' for layer, name in layers.items()
+    )
     return f"""<div class="gx-wrap"><div class="gx-map" data-zoom="{START_ZOOM}"></div>
 <div class="gx-layers" role="group" aria-label="Map colours">
-<button data-layer="density" class="on">Density</button><button data-layer="pca">PCA</button>
+<button data-layer="density" aria-pressed="true">Density</button>
+<button data-layer="pca" aria-pressed="false">PCA</button>
 {buttons}</div>
 <button class="gx-alike" hidden>Places like this</button>
-<div class="gx-legend"></div></div>"""
+<div class="gx-legend"></div>
+<p class="gx-said" role="status"></p></div>"""
 
 
 def _search_on_click(chip: gr.Button, query: gr.Textbox, search: tuple) -> None:
@@ -200,9 +204,16 @@ def blocks(
             gr.Markdown(f"# {page.title}\n{page.tagline}")
             surprise_button = gr.Button("🎲 Surprise me", elem_id="gx-surprise", scale=0, variant="secondary")
         with gr.Row(elem_id="gx-search"):
-            query = gr.Textbox(placeholder=page.placeholder, show_label=False, submit_btn="Search", scale=3)
+            query = gr.Textbox(
+                placeholder=page.placeholder,
+                label="Describe a landscape",  # for screen readers
+                show_label=False,
+                submit_btn="Search",
+                scale=3,
+            )
             other = gr.Textbox(
                 placeholder="Compare with… (optional): “open-pit mine”",
+                label="Compare with",
                 show_label=False,
                 submit_btn="Compare",
                 elem_id="gx-other",
