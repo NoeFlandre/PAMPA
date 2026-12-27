@@ -8,7 +8,7 @@ import functools
 import gzip
 import json
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import zip_longest
 from typing import ClassVar
 
@@ -81,6 +81,18 @@ class Explorer(ABC):
     @abstractmethod
     def rows_of(self, cell: Cell, *filters: Filter, resolution: int | None = None) -> pl.DataFrame:
         """The rows a click on ``cell`` lists when there is no search."""
+
+    @abstractmethod
+    def tools(self) -> list[Callable[..., str]]:
+        """What AI assistants can call: a search by meaning, then what is around a point (see ``tools``)."""
+
+    @abstractmethod
+    def entry(self, row: dict) -> dict:
+        """One row of the sample as an assistant reads it: its text, place, source, licence and link."""
+
+    @abstractmethod
+    def covers(self) -> str:
+        """What the sample holds and leaves out, so that an assistant does not take it for everything."""
 
     def world(
         self,

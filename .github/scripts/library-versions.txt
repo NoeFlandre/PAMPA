@@ -4,6 +4,8 @@
 huggingface-hub  packages/corpus  1.33.0    SGLang 0.5.20 needs transformers 5.12.1, which refuses version 2
 tokenizers       packages/corpus  0.22.2    SGLang 0.5.20 needs transformers 5.12.1, which refuses version 0.23.3
 cuda-tile        packages/corpus  1.6.0rc5  the version of the SGLang environment, the others follow vLLM
+mcp              packages/corpus/space  1.30.0  Gradio 6 refuses version 2
+mcp              packages/photos/space  1.30.0  Gradio 6 refuses version 2
 
 # The engines of the GPU jobs. Only a run on a GPU can show that another version gives the same results.
 vllm             *                *         each job keeps the version of its own runs

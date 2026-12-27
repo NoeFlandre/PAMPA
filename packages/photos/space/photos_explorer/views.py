@@ -7,6 +7,7 @@ a thumbnail when its card comes on the screen.
 from html import escape
 
 from explorer_base.headers import Words, count, link, report, score
+from explorer_base.tools import quoted
 
 PLATFORMS = {
     "flickr": "Flickr",
@@ -55,6 +56,20 @@ def card(row: dict, thumb: str, revision: str) -> str:
         f"{report(f'{row["platform"]} {row["photo_id"]}', row['page'] or '', revision, WORDS)}"
         f"</footer></div></article>"
     )
+
+
+def entry(row: dict) -> dict:
+    """One photo as an AI assistant reads it. Its link shows the photo and names its author."""
+    return {
+        "captions": {name: quoted(row[key] or "") for key, name in CAPTIONERS.items()},
+        "platform": PLATFORMS.get(row["platform"], row["platform"]),
+        "lat": round(row["lat"], 5),
+        "lon": round(row["lon"], 5),
+        "licence": row["license_name"],
+        "licence_link": row["license_url"],
+        "credit": row["credit"],
+        "link": row["page"],
+    }
 
 
 def cell_header(info: dict, shown: int) -> str:

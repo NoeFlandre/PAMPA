@@ -4,7 +4,7 @@ The map shows sentences, filtered by source and by language. ``explorer_base`` h
 with the Photos Explorer: the search, the clicks and the layout.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from importlib.resources import files
 
 import gradio as gr
@@ -13,7 +13,7 @@ import polars as pl
 from corpus_explorer import views
 from corpus_explorer.corpus import Corpus
 from explorer_base import explorer as base
-from explorer_base import page
+from explorer_base import page, tools
 from explorer_base.explorer import AUTO, Scores
 from explorer_base.headers import listed
 from explorer_base.page import citation
@@ -80,6 +80,50 @@ class Explorer(base.Explorer):
     def rows_of(self, cell: Cell, *filters: Filter, resolution: int | None = None) -> pl.DataFrame:
         """Every sampled sentence of ``cell``."""
         return self.corpus.in_cell(cell, *filters, resolution=resolution)
+
+    def tools(self) -> list[Callable[..., str]]:
+        """What AI assistants can call."""
+        return [self.search_sentences, self.sentences_around]
+
+    def search_sentences(self, query: str, limit: int = 10) -> str:
+        """Find what people write about a kind of land or landscape, anywhere on Earth.
+
+        Searches PAMPA by meaning: sentences from Wikipedia, Wikivoyage, OpenStreetMap and websites that
+        describe land use, land cover or the environment of a real place. Each comes with its place,
+        coordinates, source, licence and link, best match first.
+
+        Args:
+            query: What the land looks like or is used for, in any language, such as "sheep on salt marshes".
+            limit: How many sentences to give, 20 at most.
+        """
+        return tools.search(self, query, limit)
+
+    def sentences_around(self, lat: float, lon: float, radius_km: float = 10, limit: int = 10) -> str:
+        """Read what people write about the land around a point.
+
+        Gives the PAMPA sentences whose place is closest to the point, from Wikipedia, Wikivoyage,
+        OpenStreetMap and websites, each with its distance, source, licence and link. "found" counts all
+        those within the radius.
+
+        Args:
+            lat: Latitude of the point, in degrees, from -90 to 90.
+            lon: Longitude of the point, in degrees, from -180 to 180.
+            radius_km: How far to look, in kilometres, 500 at most.
+            limit: How many sentences to give, 20 at most.
+        """
+        return tools.around(self, lat, lon, radius_km, limit)
+
+    def entry(self, row: dict) -> dict:
+        """One sentence as an assistant reads it."""
+        return views.entry(row)
+
+    def covers(self) -> str:
+        """What the sample holds and leaves out."""
+        return (
+            f"A sample of {self.corpus.sentences.height:,} of the {self.corpus.relevant:,} PAMPA sentences "
+            "that describe the land. Finding nothing does not mean that nothing is written. "
+            f"All of them: {DATASET}"
+        )
 
     def detail(
         self, choice: str, query: str, other: str, cell: Cell | None, k: int, *filters: Filter

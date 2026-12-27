@@ -9,6 +9,7 @@ dependencies = [
     "h3>=4.1.0",
     "gradio==6.33.0",
     "huggingface-hub>=1.0.0",
+    "mcp>=1.26,<2",  # the tools for AI assistants (explorer_base/tools.py), as gradio[mcp] asks
     "numpy>=2.0.0",
     "pillow>=11.0.0",
     "polars>=1.30.0",

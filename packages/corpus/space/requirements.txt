@@ -6,6 +6,7 @@ h3>=4.5
 huggingface-hub>=1.5
 langcodes>=3.5
 language-data>=1.4
+mcp>=1.26,<2
 polars>=1.30
 scipy>=1.14
 sentence-transformers>=5.1
