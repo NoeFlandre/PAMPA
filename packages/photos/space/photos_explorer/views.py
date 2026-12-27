@@ -6,7 +6,7 @@ a thumbnail when its card comes on the screen.
 
 from html import escape
 
-from explorer_base.headers import Words, count, link, score
+from explorer_base.headers import Words, count, link, report, score
 
 PLATFORMS = {
     "flickr": "Flickr",
@@ -21,6 +21,7 @@ PLATFORMS = {
 CAPTIONERS = {"caption_gemma4": "Gemma 4 E4B", "caption_lfm3_vl": "LFM3-VL 2B"}
 
 WORDS = Words(
+    dataset="https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos",
     noun="photo",
     vectors="captions",
     open_match="see its photos",
@@ -35,8 +36,11 @@ def _link(url: str | None, text: str) -> str:
     return link(url, text) or escape(text)
 
 
-def card(row: dict, thumb: str) -> str:
-    """One photo: its thumbnail (at address ``thumb``), both captions, its platform, licence and credit."""
+def card(row: dict, thumb: str, revision: str) -> str:
+    """One photo: its thumbnail (at address ``thumb``), both captions, its platform, licence and credit.
+
+    A last link reports it as wrong, at this ``revision`` of the dataset.
+    """
     captions = "".join(
         f'<p class="gx-text"><b class="gx-model">{name}</b> {escape(row[key] or "")}</p>'
         for key, name in CAPTIONERS.items()
@@ -47,7 +51,8 @@ def card(row: dict, thumb: str) -> str:
         f'<img class="gx-thumb" alt="{escape(platform)} photo" loading="lazy" src="{escape(thumb)}">'
         f"<div>{captions}"
         f'<footer><span class="gx-badge gx-{escape(row["platform"])}">{escape(platform)}</span> '
-        f"{_link(row['license_url'], row['license_name'])} · {_link(row['page'], row['credit'])}"
+        f"{_link(row['license_url'], row['license_name'])} · {_link(row['page'], row['credit'])} · "
+        f"{report(f'{row["platform"]} {row["photo_id"]}', row['page'] or '', revision, WORDS)}"
         f"</footer></div></article>"
     )
 

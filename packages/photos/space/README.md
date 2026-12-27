@@ -45,7 +45,8 @@ paragraph. Search these descriptions in plain words, and see where the matching 
 
 ## Good to know
 
-- Machines wrote the descriptions, and nobody checked them. They can be wrong.
+- Machines wrote the descriptions, and nobody checked them. They can be wrong. To report one, press
+  *This is wrong* on the photo. It opens a discussion on the dataset, already filled in.
 - Some photo locations are wrong, as in the sources.
 - Each photo shows its license and a link to its page at the source.
 - To have a photo removed, open a discussion on this Space.

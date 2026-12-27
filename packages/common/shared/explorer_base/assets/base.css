@@ -111,6 +111,7 @@
 .gx-en { margin: 0.35rem 0 0; color: #b9bfcc; font-style: italic; line-height: 1.4; }
 .gx-card footer { margin-top: 0.5rem; font-size: 0.8rem; color: #8b93a4; }
 .gx-card a { color: #9ccf6a; }
+.gx-card a.gx-report { color: #b9bfcc; white-space: nowrap; }
 .gx-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
 .gx-first { color: #9ccf6a; }
 .gx-second { color: #c77dff; }
