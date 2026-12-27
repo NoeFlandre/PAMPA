@@ -35,7 +35,8 @@ def _help(argv, capsys):
     return " ".join(capsys.readouterr().out.split())
 
 
-def test_help_names_the_program_and_explains_every_option(capsys):
+def test_help_names_the_program_and_explains_every_option(capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "100")
     top = _help(["--help"], capsys)
     assert top.startswith("usage: python -m pampa_common.dispatch [-h] {run,free-gpus}")
     assert "run keep jobs running until the project reports nothing pending" in top
