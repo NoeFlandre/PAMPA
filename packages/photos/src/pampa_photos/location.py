@@ -164,9 +164,7 @@ def track_jumps(photos: pl.DataFrame) -> pl.DataFrame:
 def bad_timestamp(captured_at: pl.Expr, now: datetime) -> pl.Expr:
     """Missing, unreadable, later than `now`, before `FIRST_PHOTOGRAPH`, or a camera default date.
 
-    It is judged on the date alone.
-
-    The date alone reads both the full timestamps of most platforms and the bare dates of iNaturalist.
+    It is judged on the date alone, which most platforms give with the time and iNaturalist without.
     """
     day = captured_at.str.slice(0, len("2000-01-01"))
     parsed = day.str.to_date("%Y-%m-%d", strict=False)
