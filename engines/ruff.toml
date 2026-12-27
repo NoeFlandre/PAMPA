@@ -1,0 +1,8 @@
+# The engine checks follow the packages' Ruff rules. They run in the job environments, and import the engines and
+# the models' classes where they use them: each environment has only its own.
+extend = "../packages/ruff.toml"
+
+[lint.per-file-ignores]
+"*.py" = ["INP001", "PLC0415"]
+"test_*.py" = ["D", "ANN", "S101", "PLR2004", "SLF001", "ARG"]
+"tiny_models.py" = ["S106"]  # the names of special tokens are not passwords
