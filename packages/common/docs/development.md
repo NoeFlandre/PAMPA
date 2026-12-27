@@ -17,6 +17,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Cost of a read | by hand, `packages/common/tools/read-cost/` | what typical questions to the datasets download, before and after a change of the card examples |
 | Live pages | `make live` at the root, daily (`.github/workflows/live.yml`) | both live explorers answer a click on the map and a search, and the website opens. A page that fails gets a GitHub issue |
 | Memory and time | `make limits` in the other packages, weekly (`.github/workflows/limits.yml`) | the heaviest steps without a GPU stay within the limits of `tests/limits/steps.py`, on large made-up data (below) |
+| Accessibility | `make website` at the root, and `make check` in each `space/` | axe-core finds no problem on the website and at each step of a visit of the explorers, on a computer and a phone, and the Tab key reaches every control and shows where it is |
 | Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
 | Columns | `make columns` at the root | each column or key that the code reads is described in a `tables.py`, made in the same file, or listed under `[tool.columns.others]` in the package's `pyproject.toml` |
 | Libraries loaded by link | `make audit` at the root, nightly (`.github/workflows/audit.yml`) | no known security flaw in the versions that the explorers' page names |
