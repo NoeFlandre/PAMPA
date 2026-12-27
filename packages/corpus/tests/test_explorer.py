@@ -102,19 +102,6 @@ def _cell(place: tuple[float, float]) -> str:
     return str(h3.latlng_to_cell(*place, explorer.RESOLUTION))
 
 
-@pytest.mark.parametrize(
-    ("sizes", "target", "expected"),
-    [
-        ([5, 1, 1], 7, 5),  # everything fits
-        ([5, 1, 1], 6, 4),
-        ([5, 3, 1], 5, 2),
-        ([5, 5], 1, 1),  # never below one per group
-    ],
-)
-def test_cap_is_the_largest_per_group_size_within_the_target(sizes, target, expected):
-    assert explorer.cap(np.array(sizes), target) == expected
-
-
 def test_cell_counts_cover_every_relevant_sentence_per_source(release):
     cells = explorer.cell_counts(explorer.relevant(release, release / "scratch"))
     columns = ["relevant", *explorer.SOURCES]

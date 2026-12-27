@@ -14,11 +14,6 @@ def test_bbox_is_west_south_east_north():
     assert stac.bbox(_points([48.8, -33.9, 10.0], [2.3, 18.4, -70.5])) == [-70.5, -33.9, 18.4, 48.8]
 
 
-def test_collection_is_valid_stac():
-    document = stac.collection("me/data", [-70.5, -33.9, 18.4, 48.8])
-    assert pystac.validation.validate_dict(document)  # the core schemas ship with pystac: no network
-
-
 def test_collection_extent_is_the_bbox_up_to_the_snapshot():
     document = stac.collection("me/data", [-70.5, -33.9, 18.4, 48.8])
     assert document["extent"] == {
@@ -50,4 +45,4 @@ def test_write_puts_the_collection_at_its_path(tmp_path):
     assert path == tmp_path / stac.PATH
     written = json.loads(path.read_text())
     assert written["extent"]["spatial"]["bbox"] == [[3.0, 1.0, 4.0, 2.0]]
-    assert pystac.validation.validate_dict(written)
+    assert pystac.validation.validate_dict(written)  # the core schemas ship with pystac: no network

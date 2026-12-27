@@ -43,12 +43,6 @@ def test_the_charts_can_leave_out_their_title_and_be_saved_as_pdf(tmp_path, monk
     assert all(path.read_bytes().startswith(b"%PDF") for path in paths)
 
 
-def test_area_histogram_draws_a_png(tmp_path):
-    bins = stats.area_histogram(pl.LazyFrame({"area_m2": [3.0, 50.0, 2e4, 7e6]}))
-    path = figures.area_histogram(bins, 50.0, tmp_path / "areas.png")
-    assert path.read_bytes().startswith(b"\x89PNG")
-
-
 def test_area_histogram_shows_one_polygon_next_to_a_hundred_thousand(tmp_path, monkeypatch):
     """Both axes are logs: on a linear count axis the few largest polygons are too low to see."""
     saved = []

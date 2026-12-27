@@ -2,6 +2,7 @@ import json
 from typing import Any
 
 import polars as pl
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -23,27 +24,18 @@ def test_polygon_id():
     ]
 
 
-def test_primary_tag_follows_priority():
-    tags = [
-        '{"building":"yes","amenity":"school","landuse":"education"}',
-        '{"building":"yes"}',
-    ]
-    assert _eval(primary_tag(pl.col("j")), j=tags) == [
-        "landuse=education",
-        "building=yes",
-    ]
-
-
-def test_primary_tag_tolerates_spaces_and_missing():
-    assert _eval(primary_tag(pl.col("j")), j=['{"natural": "wood"}', '{"name":"x"}', None]) == [
-        "natural=wood",
-        None,
-        None,
-    ]
-
-
-def test_primary_tag_matches_whole_key():
-    assert _eval(primary_tag(pl.col("j")), j=['{"disused:shop":"bakery","shop":"bread"}']) == ["shop=bread"]
+@pytest.mark.parametrize(
+    ("tags", "primary"),
+    [
+        ('{"building":"yes","amenity":"school","landuse":"education"}', "landuse=education"),
+        ('{"natural": "wood"}', "natural=wood"),  # with a space
+        ('{"disused:shop":"bakery","shop":"bread"}', "shop=bread"),  # the whole key
+        ('{"name":"x"}', None),
+        (None, None),
+    ],
+)
+def test_primary_tag_follows_priority(tags, primary):
+    assert _eval(primary_tag(pl.col("j")), j=pl.Series([tags], dtype=pl.String)) == [primary]
 
 
 _KEYS = st.sampled_from([*PRIMARY_KEYS[:4], "name", "old:landuse"]) | st.text(max_size=6)
