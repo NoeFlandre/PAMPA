@@ -189,6 +189,40 @@ an article's, those its fetch resolved (`texts/osm/wiki_links`, with OSM ids ins
 the release's, keyed by row `id`: each row finds its text again (its URL, its permalink's document, or its
 description's id) and only its places change. Nothing is uploaded unless every row keeps its text and finds
 its places, and every other column is unchanged; `provenance/v5/rebuild.json` reports what changed.
+See [what a rebuild needs](#what-a-rebuild-needs) for its memory and disk.
+
+## What a rebuild needs
+
+Every CPU step of a release is written to run on a computer with 16 GB of memory. Each one keeps its large inputs
+on disk and reads them in pieces.
+
+| Step | Command | Peak memory | Before | Measured on |
+| --- | --- | ---: | ---: | --- |
+| Read one extract | `rebuild` | 0.7 GB per worker | not measured | Denmark, 490 MB |
+| Give polygons their places, write the outlines | `rebuild` | 5.7 GB | 14.2 GB | 4.8 million polygons |
+| Largest table, English websites | `rebuild` | 8.1 GB | 26.9 GB | 17.0 million rows |
+| English Wikipedia | `rebuild` | 5.9 GB | 22.8 GB | 8.4 million rows |
+| Map of the raw extracts | `geofabrik-map` | 2.7 GB | over 18 GB | 648 million distinct polygons |
+| The whole rebuild after the extracts, on a slice | `rebuild` | 6.6 GB | 16.5 GB | 1.3 million rows, 1.2 million polygons |
+| Card numbers | `card-render`, `pca-propose` | 2.6 GB | not measured | 99 million rows |
+| PCA maps | `pca-compute` | 5.8 GB | not measured | 20 million texts and 15 million translations |
+| Explorer data | `explorer-build` | 12.9 GB | not measured | 20 million texts, 392,000 places, a sample of 1.5 million sentences |
+
+"Before" is the code this version replaced, on the same input, except for the map, where the input was a quarter
+of it. Memory is what the process and its children hold, without the files the system keeps in its cache. The
+`rebuild` rows come from real slices of release v5.3, and both versions wrote the same files. The map, the card,
+the PCA maps and the explorer were measured near the size of a release, with made-up texts and vectors. The real
+extracts have 846 million distinct polygons. A full rebuild on the real files has not been run on such a computer
+yet.
+
+The explorer is the tightest step: close other programs before running it.
+
+The disk has to be larger than the memory. `rebuild` needs about 150 GB free. `card-render` and `pca-propose` download
+about 20 GB, because they count the vectors without fetching them. `pca-compute` and `explorer-build` download the
+vectors: about 90 GB, and `explorer-build` needs 20 GB more for its temporary files.
+
+`rebuild --workers` sets how many extracts are read at a time. On 16 GB, use 4: the largest extract, Italy, is
+4.5 times the size of Denmark.
 
 ## What places talk about
 
@@ -260,7 +294,7 @@ LFM2.5 labelled relevant. `pampa-corpus explorer-build --release <tag or commit>
 Space's data: the map cells (every relevant sentence), a sample of about 1.5 million with at most the same number
 per place and source, its FAISS index (vectors compressed to 128 bytes), the per-place mean vectors behind the PCA
 layer (64 principal axes, computed on the spot for any filter) and a manifest with the release's revision and the
-query model. It needs a node with 250 GB of memory or more.
+query model. [What a rebuild needs](#what-a-rebuild-needs) gives its memory and disk.
 
 `scripts/g5k/explorer_job.sh <tag or commit>` builds and publishes on Grid'5000. `pampa-corpus
 explorer-publish --data <out>` opens two pull requests: the data in the `explorer/` folder of the dataset,

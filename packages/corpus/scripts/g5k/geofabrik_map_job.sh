@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CPU job: draw the polygons of every Geofabrik extract per H3 cell from the cells of geofabrik_count_job.sh
 # (CELLS, default ~/geofabrik-cells, all 386 extracts gathered on this site), and open a pull request that adds
-# the map to the extracts dataset as assets/polygons_map.png. Needs about 40 GB of memory for the deduplication.
+# the map to the extracts dataset as assets/polygons_map.png. Needs about 4 GB of memory.
 # Usage: oarsub -q abaca -p "gpu_count=0" -l host=1,walltime=1:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "bash ~/pampa-src/scripts/g5k/geofabrik_map_job.sh"
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
