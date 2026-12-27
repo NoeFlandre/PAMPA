@@ -12,10 +12,12 @@ import pyarrow.parquet as pq
 import shapely
 from huggingface_hub import CommitOperationAdd
 from pampa_common.digest import sha256_text
+from rehearsal.inside import standins
 
 from pampa_corpus import leftovers
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
+from pampa_corpus.publish import themes
 from pampa_corpus.tables import LICENSES
 from pampa_corpus.translate import models
 
@@ -82,7 +84,7 @@ def sentence(source: str, language: str, text: str, place: int, *, translated: b
         row["text_en"] = text if english else text.upper()
         row["translation"] = "original" if english else "nllb"
         row["translation_language"] = None if english else language
-        row["translation_flags"] = []
+        row["translation_flags"] = [] if english else ["untranslated_copy"]  # what the checks say of it
     return row
 
 
@@ -139,9 +141,8 @@ def decisions(data: dict[str, list[dict[str, Any]]]) -> bytes:
 
 
 def vectors(key: str, texts: Sequence[str]) -> bytes:
-    """A file of vectors, keyed by the hash of their text."""
-    drawn = np.random.default_rng(len(texts)).normal(size=(len(texts), 1024)).astype(np.float32)
-    drawn /= np.linalg.norm(drawn, axis=1, keepdims=True)
+    """A file of vectors, keyed by the hash of their text: those that the fake model gives."""
+    drawn = np.stack([standins.vector(themes.PROMPT + text, 1024) for text in texts])
     flat = pa.array(drawn.astype(np.float16).reshape(-1), type=pa.float16())
     column = pa.FixedSizeListArray.from_arrays(flat, 1024)
     return parquet(pa.table({key: [sha256_text(text) for text in texts], "vector": column}))

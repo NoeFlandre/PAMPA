@@ -255,7 +255,7 @@ name = "Layers: the command line on top, the Hub and the bucket at the bottom"
 type = "layers"
 layers = [
     "pampa_corpus.cli",
-    "pampa_corpus.crosscheck",
+    "pampa_corpus.crosscheck | pampa_corpus.gpu_check",
     "pampa_corpus.rebuild",
     "pampa_corpus.extract",
     "pampa_corpus.embedding | pampa_corpus.explorer | pampa_corpus.geofabrik | pampa_corpus.pca",
