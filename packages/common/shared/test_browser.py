@@ -267,7 +267,9 @@ def test_the_daily_visit_works_on_the_explorer(visitor):
 
 
 def test_the_daily_visit_names_the_step_that_fails(visitor, monkeypatch):
-    monkeypatch.setattr(live, "PATIENCE", 3)
+    # Only the wait for the answer that never comes is short: every other step can be slow on a busy machine.
+    monkeypatch.setattr(live, "ANSWER", 1)
+    monkeypatch.setattr(live, "CLICKS", 1)
     page = live.Live("Explorer", visitor.page.url, live.explorer)
     visitor.page.route("**/queue/join*", lambda route: route.abort())
     found = live.failure(visitor.page, page)
