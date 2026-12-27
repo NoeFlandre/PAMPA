@@ -14,4 +14,6 @@ nav:
   - Decisions:
       - adr/index.md
       - adr/0001-one-door-to-the-hub.md
+      - adr/0002-jobs-run-from-container-images.md
+      - adr/0003-frontend-tools-are-standard-library.md
   - Known weaknesses: tech-debt.md
