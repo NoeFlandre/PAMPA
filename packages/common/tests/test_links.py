@@ -190,3 +190,10 @@ def test_main_fails_on_a_broken_link_only(monkeypatch, capsys) -> None:
     monkeypatch.setattr(module, "check", lambda sources: ([], [], len(sources)))
     assert main(["here"]) == 0
     assert capsys.readouterr().out == "## Links: 0 broken of 1\n\n"
+
+
+def test_links_does_not_join_the_words_around_code_and_drops_the_last_mark_only() -> None:
+    assert links(Page(README, "https://a.org/X`code` and https://a.org/fooX.")) == [
+        "https://a.org/X",
+        "https://a.org/fooX",
+    ]

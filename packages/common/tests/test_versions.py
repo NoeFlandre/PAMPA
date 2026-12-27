@@ -127,3 +127,8 @@ def test_an_exception_fails_once_the_versions_agree(check, row):
 def test_an_exception_without_a_reason_fails(check):
     with pytest.raises(ValueError, match=r"exceptions.txt: vllm \* \*: give the reason"):
         check({"a": [package("vllm", "1")]}, "vllm * *\n")
+
+
+def test_a_long_reason_is_read_like_a_short_one(check):
+    locks = {"a": [package("polars", "2.2.0")], "b": [package("polars", "2.1.0"), package("polars", "2.2.0")]}
+    assert check(locks, "polars b 2.1.0 the engine needs it until its next version\n")[0] == 0

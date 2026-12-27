@@ -202,3 +202,7 @@ def test_a_card_is_refused_with_every_change_and_missing_legend():
     with pytest.raises(CardStructureError) as refused:
         require(card, skeleton(LEGENDED))
     assert str(refused.value).endswith("-## Rows\n+## Lines\n | Source |\nno legend: | Source |")
+
+
+def test_the_edges_of_a_table_header_without_a_space_are_pipes_only():
+    assert skeleton("|X|b X|\n|---|---|\n") == "| X | b X |\n"

@@ -112,3 +112,35 @@ def test_the_help_explains_every_option(capsys):
     with pytest.raises(SystemExit):
         watch.main(["--help"])
     assert " ".join(capsys.readouterr().out.split()) == HELP
+
+
+def test_the_limits_of_the_command_line_are_those_of_the_watch(monkeypatch: pytest.MonkeyPatch):
+    given = []
+    monkeypatch.setattr(subprocess, "Popen", lambda _: None)
+    monkeypatch.setattr(watch, "watch", lambda _, limit: given.append(limit) or watch.Use(0, 0, "time"))
+    watch.main(["--gigabytes", "2", "--minutes", "3", "true"])
+    assert given == [watch.Limit(gigabytes=2, minutes=3)]
+
+
+def test_memory_is_counted_in_bytes(monkeypatch: pytest.MonkeyPatch):
+    status = "\n".join(f"{name}\t100 kB" for name in watch.HELD)
+    monkeypatch.setattr(watch, "_read", lambda _: status)
+    assert watch._held(1) == 100 * 1024 * len(watch.HELD)
+
+
+def test_a_file_that_is_gone_reads_as_nothing(tmp_path: Path):
+    assert watch._read(tmp_path / "gone") == ""
+
+
+def test_a_child_that_ends_first_does_not_stop_the_end_of_the_others(monkeypatch: pytest.MonkeyPatch):
+    process = _python("import time; time.sleep(60)")
+    gone = _python("")
+    gone.wait()
+    monkeypatch.setattr(watch, "_processes", lambda _: [gone.pid, process.pid])
+    watch._stop(process)
+    assert process.returncode == -9
+
+
+def test_the_peak_of_a_process_that_holds_nothing_is_zero(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(watch, "memory", lambda _: 0)
+    assert watch.watch(_python(""), watch.Limit()).peak == 0

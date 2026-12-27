@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+from pampa_common import vectors
 from pampa_common.vectors import Sums, prefetched, unit_rows
 
 
@@ -51,3 +52,12 @@ def test_sums_skip_the_vectors_without_a_row_and_give_a_zero_mean_to_a_row_witho
 
 def test_sums_are_in_double_precision_by_default():
     assert Sums(1, 1).totals.dtype == np.float64
+
+
+def test_the_counts_are_whole_numbers_and_prefetched_uses_few_threads(monkeypatch):
+    assert Sums(1, 1).counts.dtype == np.int64
+    asked = []
+    real = vectors.ThreadPoolExecutor
+    monkeypatch.setattr(vectors, "ThreadPoolExecutor", lambda count: asked.append(count) or real(count))
+    assert list(prefetched(str, [1], 2)) == ["1"]
+    assert asked == [2]
