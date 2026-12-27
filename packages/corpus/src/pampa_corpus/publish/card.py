@@ -651,9 +651,8 @@ def label_counts(labels: Agreement | None) -> dict[str, str]:
 
 def _sentence_fields(ctx: Context) -> str:
     """The table of the ``sentences`` columns, with the translation's when the release has one."""
-    return card_table(
-        (*tables.SENTENCE_FIELDS, *(tables.TRANSLATION_FIELDS if ctx.translation else ())), WITH_TYPE
-    )
+    translation = tables.TRANSLATION_FIELDS if ctx.translation else ()
+    return card_table((*tables.SENTENCE_FIELDS, *translation, *tables.LABEL_FIELDS), WITH_TYPE)
 
 
 def _render(ctx: Context) -> str:

@@ -82,21 +82,27 @@ def folders_broken(root: Path) -> pl.DataFrame:
 
 @contextmanager
 def _hashed(root: Path) -> Generator[pl.LazyFrame]:
-    """The ``id`` and ``text_sha256`` of every sentence, hashed once into a temporary file."""
+    """The ``id``, ``text_sha256`` and labels of every sentence, hashed once into a temporary file."""
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "texts.parquet"
-        parquet.save(file, _scan(root, DATA).select("id", text_sha256=text_key()))
+        labels = attach.COLUMNS.values()
+        parquet.save(file, _scan(root, DATA).select("id", *labels, text_sha256=text_key()))
         yield pl.scan_parquet(file)
 
 
 def labels_broken(root: Path) -> pl.DataFrame:
-    """The sentences without exactly one decision per round on their very text, and stray decisions."""
+    """The sentences without exactly one decision per round on their very text, and stray decisions.
+
+    The labels beside the sentences must be these decisions.
+    """
     with _hashed(root) as texts:
         return pl.concat(
             differences(
-                texts, pl.scan_parquet(root / file).select("id", "text_sha256"), on="id"
+                texts.select("id", "text_sha256", decision=column),
+                pl.scan_parquet(root / file).select("id", "text_sha256", "decision"),
+                on="id",
             ).with_columns(file=pl.lit(file))
-            for file in DECISIONS
+            for file, column in zip(DECISIONS, attach.COLUMNS.values(), strict=True)
         )
 
 
@@ -375,7 +381,9 @@ CHECKS = (
         folders_broken,
     ),
     Check(
-        "every sentence has one decision of each model, on its very text", (DATA, *DECISIONS), labels_broken
+        "every sentence has one decision of each model, on its very text, and the same label beside it",
+        (DATA, *DECISIONS),
+        labels_broken,
     ),
     Check("every decision has its answer or its failure", DECISIONS, decisions_broken),
     Check("every sentence has its polygons in shapes", (DATA, SHAPES), polygons_broken),

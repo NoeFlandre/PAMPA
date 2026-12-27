@@ -87,6 +87,8 @@ def test_each_item_of_a_list_is_checked(tmp_path):
         "area_m2": 1.0,
         "polygon_ids": ["way/1"],
         "translation": "nllb",
+        "label_lfm25": "yes",
+        "label_gemma4": "failed",
     }
     flags = [["truncated", "odd"], [], None]
     rows = [row | {"id": str(i), "translation_flags": flag} for i, flag in enumerate(flags)]
