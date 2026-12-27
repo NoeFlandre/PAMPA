@@ -117,6 +117,7 @@ exclude = ["shared/"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
+ignore_names = ["people"]  # a key of a TypedDict: vulture does not see `row["people"]`, the type check does
 
 [tool.pylint.similarities]
 min-similarity-lines = 4
