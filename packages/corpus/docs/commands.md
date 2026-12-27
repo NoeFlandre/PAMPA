@@ -53,6 +53,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
+* `label-columns`: Write each model&#x27;s label beside every...
 * `crosscheck`: Check that a release&#x27;s tables agree with...
 
 ## `pampa-corpus translate-plan`
@@ -692,6 +693,21 @@ $ pampa-corpus rebuild-check [OPTIONS]
 * `--carried <int>`: Texts known to have no polygon in the extracts (80 in the whole Corpus).  [default: 0]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-rebuild-check]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 4]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus label-columns`
+
+Write each model&#x27;s label beside every sentence of data/, from labels/ (9 GB of memory).
+
+**Usage**:
+
+```console
+$ pampa-corpus label-columns [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: A local copy of the release, with data/ and labels/.  [required]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus crosscheck`
