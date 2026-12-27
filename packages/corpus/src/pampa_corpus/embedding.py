@@ -205,7 +205,7 @@ def _planned(bucket: Bucket, folder: str, scratch: Path) -> dict[str, Any] | Non
     if not bucket.files(name):
         return None
     bucket.get([(name, scratch / name)])
-    return json.loads((scratch / name).read_text())
+    return json.loads((scratch / name).read_text(encoding="utf-8"))
 
 
 def plan(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDERS) -> dict[str, Any]:
@@ -315,7 +315,7 @@ def fill(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDER
         here = scratch / folder
         names = [f"plan/{folder}.json", f"orphans/{folder}.parquet", *bucket.files(f"results/{folder}/")]
         bucket.get([(name, here / name) for name in names])
-        summary = json.loads((here / "plan" / f"{folder}.json").read_text())
+        summary = json.loads((here / "plan" / f"{folder}.json").read_text(encoding="utf-8"))
         dropped = pl.read_parquet(here / "orphans" / f"{folder}.parquet")
         fill_folder(pr, folder, here, summary=summary, dropped=dropped, new=_results(here))
         say(f"{folder}: {summary['new']:,} vectors in, {summary['orphans']:,} out")

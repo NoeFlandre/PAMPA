@@ -99,7 +99,9 @@ def index(pbfs: Iterable[Path], manifests: Path) -> pl.DataFrame:
     """
     rows, bad = [], []
     for pbf in sorted(pbfs):
-        manifest = json.loads((manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text())
+        manifest = json.loads(
+            (manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text(encoding="utf-8")
+        )
         digest = checksum(pbf)
         if digest != manifest["source"]["sha256"]:
             bad.append(pbf.name)

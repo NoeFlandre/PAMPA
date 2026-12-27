@@ -222,7 +222,7 @@ def load_land(paths: list[Path]) -> MultiPolygon:
     polygons = [
         part
         for path in paths
-        for feature in json.loads(path.read_text())["features"]
+        for feature in json.loads(path.read_text(encoding="utf-8"))["features"]
         for part in shapely.get_parts(shape(feature["geometry"]))
     ]
     return shapely.MultiPolygon(polygons)

@@ -100,7 +100,7 @@ def write(scores: pl.LazyFrame, models: pl.DataFrame, out: Path) -> Path:
     pareto(points, out / FIGURE)
     text = (
         ASSETS.joinpath("README.md")
-        .read_text()
+        .read_text(encoding="utf-8")
         .format(
             models_table=models_table(points),
             testsets_table=testsets_table(results.by_testset(rows), points),

@@ -111,7 +111,7 @@ def _control(
     memory_file = root / "controller.json"
     stop_at = time.monotonic() + hours * 3600
     while time.monotonic() < stop_at:
-        memory = load_memory(memory_file.read_text() if memory_file.exists() else "")
+        memory = load_memory(memory_file.read_text(encoding="utf-8") if memory_file.exists() else "")
         report = cycle(grid, setup, memory, datetime.now().astimezone())
         save_text(memory_file, dump_memory(memory))
         save_text(root / "status.json", json.dumps(report, indent=1))
