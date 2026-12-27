@@ -5,6 +5,7 @@
 the explorers' dark theme and style.
 """
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from importlib.resources import files
@@ -34,6 +35,11 @@ LIBRARIES = (
     '<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"'
     ' integrity="sha384-tEG529toczQRv/bqd2PyHy5vTO49FMjQri0c1oB44gSkYiNouZz8L9yNTVx0YGl+"'
     ' crossorigin="anonymous"></script>'
+)
+# The same scripts, asked for with the page: they download while Gradio starts, not after.
+PRELOADS = "".join(
+    f'<link rel="preload" as="script" href={source}>'
+    for source in re.findall(r"<script src=(.+?)></script>", LIBRARIES)
 )
 CITATION = Template("""```bibtex
 @misc{flandre2026pampa,
@@ -185,10 +191,6 @@ def blocks(
     ``run`` is the search, as the page's one API endpoint names its inputs: the two queries, the filters, the
     detail and the number of matches. ``controls`` makes the filters, and ``wire`` the app's own events.
     """
-
-    def cells(asked: dict) -> str:  # Gradio marks the function it serves, which it cannot do to a method
-        return explorer.cells(asked)
-
     with gr.Blocks(title=page.title, fill_width=True) as demo:
         scores = gr.State({})
         selected = gr.State(None)
@@ -218,7 +220,6 @@ def blocks(
                 html_template=_map(page.layers),
                 js_on_load=ASSETS.joinpath("base.js").read_text() + page.script,
                 head=LIBRARIES,
-                server_functions=[cells],
                 elem_id="gx-world",
                 scale=3,
                 **page.props,
@@ -260,7 +261,13 @@ def blocks(
     return demo
 
 
-def launch(demo: gr.Blocks, style: str) -> None:
+def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
     """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``."""
     demo.queue(default_concurrency_limit=TOGETHER)
-    demo.launch(theme=THEME, css=ASSETS.joinpath("base.css").read_text() + style, js=DARK)
+    demo.launch(
+        theme=THEME,
+        css=ASSETS.joinpath("base.css").read_text() + style,
+        js=DARK,
+        head=PRELOADS,
+        app_kwargs={"routes": explorer.routes()},
+    )

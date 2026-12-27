@@ -5,7 +5,8 @@ import gradio as gr
 import h3
 import numpy as np
 import pytest
-from conftest import LATS, LONS, cell_of, drawn
+from conftest import LATS, LONS, cell_of
+from serving import drawn
 
 from explorer_base import page
 from explorer_base.encoder import with_fallback
@@ -31,7 +32,7 @@ def test_a_search_shows_the_matching_photos_as_cards_and_glows_their_cells(explo
     world, panel, scores = explorer.search("a", [])
     assert "gx-photo" in panel
     assert "A river. Trees." in panel
-    assert "data:image/webp;base64," in panel
+    assert 'loading="lazy" src="gradio_api/thumbs/abc/0"' in panel
     assert scores
     assert max(scores, key=scores.get) == 0
     assert '"matches"' in world
@@ -217,6 +218,10 @@ def test_the_map_state_names_the_pca_of_the_filters(explorer):
     assert sorted(c[2] for c in drawn(explorer, world)) == ["#000000", "#ff0000"]
 
 
+def test_a_filter_that_keeps_no_photo_draws_no_cell(explorer):
+    assert drawn(explorer, explorer.world(["wildobs"])) == []
+
+
 def test_the_page_offers_only_the_search_as_an_api(explorer):
     api = ui.blocks(explorer).get_api_info()
     assert list(api["named_endpoints"]) == ["/search"]
@@ -255,7 +260,7 @@ def test_launch_serves_the_page_dark_with_the_shared_style_then_its_own(explorer
     demo = ui.blocks(explorer)
     seen = {}
     monkeypatch.setattr(demo, "launch", lambda **options: seen.update(options))
-    ui.launch(demo)
+    ui.launch(demo, explorer)
     assert seen["theme"] is page.THEME
     assert "dark" in seen["js"]
     assert 0 < seen["css"].index(".gx-card {") < seen["css"].index(".gx-thumb {")

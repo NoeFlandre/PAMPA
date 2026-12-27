@@ -1,5 +1,3 @@
-import base64
-
 import pytest
 
 from explorer_base import headers
@@ -14,8 +12,8 @@ def corpus(sample):
 
 def test_a_card_shows_the_thumbnail_both_captions_and_the_credit(corpus):
     row = corpus.sentences.row(0, named=True)
-    html = views.card(row, b"thumb")
-    assert "data:image/webp;base64," + base64.b64encode(b"thumb").decode() in html
+    html = views.card(row, "thumbs/0?a&b")
+    assert 'src="thumbs/0?a&amp;b"' in html
     assert "Gemma 4 E4B" in html
     assert "LFM3-VL 2B" in html
     assert "A river. Trees." in html
@@ -26,14 +24,14 @@ def test_a_card_shows_the_thumbnail_both_captions_and_the_credit(corpus):
 
 
 def test_a_card_links_the_licence_and_the_photo_page(corpus):
-    html = views.card(corpus.sentences.row(0, named=True), b"x")
+    html = views.card(corpus.sentences.row(0, named=True), "x")
     assert 'href="https://creativecommons.org/licenses/by/2.0/"' in html
     assert 'href="https://example.org/0"' in html
 
 
 def test_a_card_escapes_the_caption_and_the_credit(corpus):
     row = corpus.sentences.row(3, named=True)
-    html = views.card(row, b"x")
+    html = views.card(row, "x")
     assert "<script>" not in html
     assert "&lt;script&gt;" in html
     assert "A &lt;b&gt;, via X" in html
@@ -41,7 +39,7 @@ def test_a_card_escapes_the_caption_and_the_credit(corpus):
 
 def test_a_link_that_is_not_web_is_not_kept(corpus):
     row = corpus.sentences.row(0, named=True) | {"page": "javascript:alert(1)"}
-    assert "javascript:" not in views.card(row, b"x")
+    assert "javascript:" not in views.card(row, "x")
 
 
 def test_the_headers_count_in_the_same_words_as_the_corpus(corpus):

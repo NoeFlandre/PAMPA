@@ -4,7 +4,8 @@ import json
 import gradio as gr
 import numpy as np
 import pytest
-from conftest import COARSE, LYON, PARIS, cell, cell_at, drawn, vector
+from conftest import COARSE, LYON, PARIS, cell, cell_at, vector
+from serving import drawn
 
 from corpus_explorer import ui
 from corpus_explorer.corpus import Corpus
@@ -97,7 +98,7 @@ def test_launch_serves_the_page_dark_with_its_theme_and_style(explorer, monkeypa
     demo = ui.blocks(explorer)
     seen = {}
     monkeypatch.setattr(demo, "launch", lambda **options: seen.update(options))
-    ui.launch(demo)
+    ui.launch(demo, explorer)
     assert seen["theme"] is page.THEME
     assert "gx-card" in seen["css"]
     assert "dark" in seen["js"]
@@ -194,7 +195,7 @@ def test_the_map_state_carries_the_filtered_layers_and_names_their_pca(explorer)
         [cell(PARIS), 70, "#ff0000", "fra_Latn", "website"],
         [cell(LYON), 40, "#000000", "fra_Latn", "website"],
     )
-    assert drawn(explorer, world) == [paris, lyon]
+    assert drawn(explorer, world) == sorted([paris, lyon])
     assert json.loads(world)["pca_label"] == "Website"
     assert json.loads(explorer.world())["pca_label"] == "all sentences"
 
@@ -348,5 +349,5 @@ def test_a_query_is_encoded_once(data):
 def test_several_visitors_are_served_at_the_same_time(explorer, monkeypatch):
     demo = ui.blocks(explorer)
     monkeypatch.setattr(demo, "launch", lambda **options: None)
-    ui.launch(demo)
+    ui.launch(demo, explorer)
     assert demo._queue.default_concurrency_limit == page.TOGETHER > 1

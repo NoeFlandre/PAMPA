@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import base64
-import gzip
 import io
 import json
 from typing import TYPE_CHECKING
@@ -126,8 +124,3 @@ def everywhere(sample: Path) -> tuple[ModuleType, ui.Explorer]:
     """The page's module and its events, for the robot visitor: the sample has cells of every size."""
     vectors = np.eye(4, dtype=np.float32)
     return ui, ui.Explorer(Corpus(sample), lambda query: vectors[len(query) % 4], np.random.default_rng(0))
-
-
-def drawn(explorer: ui.Explorer, world: str) -> list[list]:
-    """The cells the page draws for the map's state ``world``, asked for and unpacked as its script does."""
-    return json.loads(gzip.decompress(base64.b64decode(explorer.cells(json.loads(world)))))

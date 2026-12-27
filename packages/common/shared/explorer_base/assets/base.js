@@ -4,7 +4,7 @@
 //
 // `props.value` (JSON) carries the resolution and the filters of the cells, their PCA label, and the search,
 // selection and comparison. The cells themselves are megabytes, so the script asks Python for them only when the
-// resolution or the filters change: `server.cells` gives one row per cell, [cell, count, PCA colour or null, ...,
+// resolution or the filters change: `download` gives one row per cell, [cell, count, PCA colour or null, ...,
 // main source].
 //
 // The layer buttons colour the cells by density (log scale, additive blending: dense places glow), by PCA, by
@@ -67,14 +67,24 @@ function colour(d) {
 const MAPS_KEPT = 6;
 const maps = new Map();
 
-async function unpack(packed) {
-  const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
-  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+// One row per cell, from the columns that `Explorer.cells` packs: a cell is a step from the one before it.
+async function download(resolution, filters) {
+  const answer = await fetch(`gradio_api/cells?${new URLSearchParams({ resolution, filters: JSON.stringify(filters) })}`);
+  if (!answer.ok) throw new Error(`The map's cells: ${answer.status}`);
+  const [steps, ...columns] = await answer.json();
+  const start = `8${resolution}`;
+  const size = 8 ** (15 - resolution);
+  let at = 0;
+  return steps.map((step, i) => {
+    at += step;
+    const cell = start + ((at + 1) * size - 1).toString(16).padStart(13, "0");
+    return [cell, ...columns.map((column) => column[i])];
+  });
 }
 
 function cellsOf({ resolution, filters }) {
   const key = JSON.stringify([resolution, filters]);
-  const rows = maps.get(key) ?? server.cells({ resolution, filters }).then(unpack);
+  const rows = maps.get(key) ?? download(resolution, filters);
   maps.delete(key);
   maps.set(key, rows);  // the last one used is the last to go
   if (maps.size > MAPS_KEPT) maps.delete(maps.keys().next().value);
@@ -226,6 +236,7 @@ map.on("click", ({ lngLat, point }) => {
 // Draws the map for `differences` (see `app`), once it has loaded and at every new state.
 function start(differences) {
   app = { layers: {}, ...differences };
+  cellsOf(JSON.parse(props.value));  // they download while the basemap loads
   map.on("load", () => {
     labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
     refresh();

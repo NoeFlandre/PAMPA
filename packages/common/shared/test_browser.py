@@ -8,7 +8,6 @@ It needs Chromium: ``uv run playwright install chromium``, or ``CHROMIUM=/path/t
 """
 
 import functools
-import json
 import os
 import re
 import urllib.request
@@ -76,7 +75,7 @@ class Visitor:
     def __post_init__(self) -> None:
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
-        self.page.on("request", lambda r: self.maps.append(r) if "component_server" in r.url else None)
+        self.page.on("request", lambda r: self.maps.append(r) if "/cells?" in r.url else None)
 
     @property
     def panel(self) -> Locator:
@@ -204,6 +203,15 @@ def test_a_search_shows_its_matches_even_from_far_away(visitor):
     assert south < north
 
 
+def test_the_pictures_of_a_search_come_when_they_are_on_the_screen(visitor):
+    visitor.search("a park")
+    expect(visitor.panel).to_contain_text("“a park”")
+    for picture in visitor.panel.locator("img").all():
+        picture.scroll_into_view_if_needed()
+        expect(picture).to_have_js_property("complete", True)
+        assert picture.evaluate("(image) => image.naturalWidth") > 0
+
+
 def test_a_comparison_stays_when_the_map_zooms_and_its_places_can_be_read(visitor):
     visitor.search("a park")
     expect(visitor.panel).to_contain_text("“a park”")
@@ -246,7 +254,7 @@ def test_the_cells_are_downloaded_once_for_each_size(visitor):
     visitor.look_at(PARIS, 8)
     expect(visitor.page.locator("#gx-world")).to_be_visible()
     visitor.page.wait_for_timeout(1000)
-    assert [json.loads(r.post_data or "")["data"]["resolution"] for r in visitor.maps] == [2, 6]
+    assert [re.findall(r"resolution=(\d)", r.url) for r in visitor.maps] == [["2"], ["6"]]
     visitor.press_on(PARIS)
     expect(visitor.panel).to_contain_text("in this cell")
     visitor.search("a park")

@@ -4,7 +4,6 @@ They are plain methods that take and return values, so they are tested without a
 page out and calls them.
 """
 
-import base64
 import functools
 import gzip
 import json
@@ -17,6 +16,9 @@ import gradio as gr
 import h3
 import numpy as np
 import polars as pl
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
 
 from explorer_base import headers
 from explorer_base.cache import Kept
@@ -27,6 +29,8 @@ K = 200  # matches shown by default
 SHOWN = 8  # closest rows listed per query in a comparison
 QUERIES_KEPT = 1_000  # queries whose vector is kept: the examples of the page need the GPU once
 MAPS_KEPT = 32  # maps kept packed, of a few MB at most
+FINEST = 15  # the smallest size of an H3 cell
+PLACE = 2**52 - 1  # the bits of an H3 cell that say where it is. Those before say its size.
 AUTO = "auto"  # the Detail choice that follows the zoom
 HINT = headers.message("Click a cell, search, or press “Surprise me”.")
 
@@ -47,6 +51,20 @@ class Explorer(ABC):
         self.encode = functools.lru_cache(maxsize=QUERIES_KEPT)(encode)
         self.rng = rng or np.random.default_rng()
         self._packed = Kept(self._pack, MAPS_KEPT)
+
+    def routes(self) -> list[Route]:
+        """What the server answers besides the page and its events: here, the map's cells.
+
+        An address starts with ``/gradio_api``: on the Space, Gradio's front server sends only that to Python.
+        """
+
+        def cells(request: Request) -> Response:
+            asked = {key: json.loads(value) for key, value in request.query_params.items()}
+            return Response(
+                self.cells(asked), media_type="application/json", headers={"Content-Encoding": "gzip"}
+            )
+
+        return [Route("/gradio_api/cells", cells)]
 
     @abstractmethod
     def card(self, row: dict) -> str:
@@ -94,17 +112,29 @@ class Explorer(ABC):
         }
         return json.dumps(state)
 
-    def cells(self, asked: dict) -> str:
+    def cells(self, asked: dict) -> bytes:
         """The map's cells of the ``resolution`` and ``filters`` of a map's state, packed for the page.
 
         They are megabytes at the finest Detail size, and most events leave them as they are. So the page asks
-        for them apart, only when they change, and keeps the last ones. They come as JSON, gzipped, in base64.
+        for them apart, only when they change, and keeps the last ones. They come as gzipped JSON.
+
+        The JSON is one list per column, the cells first and in order. All cells of a size share their first
+        and last bits, so each is written as the number in between, less the one before: half the bytes.
         """
         return self._packed(int(asked["resolution"]), *(tuple(kept) for kept in asked["filters"]))
 
-    def _pack(self, resolution: int, *filters: tuple[str, ...]) -> str:
-        rows = json.dumps(self.corpus.layers(*filters, resolution=resolution), separators=(",", ":"))
-        return base64.b64encode(gzip.compress(rows.encode(), compresslevel=5)).decode()
+    def _pack(self, resolution: int, *filters: tuple[str, ...]) -> bytes:
+        rows = self.corpus.layers(*filters, resolution=resolution)
+        table = pl.DataFrame({str(i): column for i, column in enumerate(zip(*rows, strict=True))})
+        if table.is_empty():
+            return gzip.compress(b"[[]]")
+        table = table.sort("0")
+        shared = 3 * (FINEST - resolution)  # three bits for each size that the cells do not have, all at 1
+        numbers = (table["0"].str.to_integer(base=16, dtype=pl.Int64) & PLACE) // 2**shared
+        steps = numbers.diff().fill_null(numbers.first())
+        columns = [column.to_list() for column in (steps, *table.get_columns()[1:])]
+        packed = json.dumps(columns, separators=(",", ":"))
+        return gzip.compress(packed.encode(), compresslevel=5)
 
     def _hits(self, scores: Scores) -> pl.DataFrame:
         """The rows of the last search, with their ``score``."""

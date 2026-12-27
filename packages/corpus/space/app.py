@@ -50,7 +50,8 @@ def encoder(model: SentenceTransformer) -> Encode:
 
 
 encode_on_gpu = spaces.GPU(duration=15)(encoder(load("cuda", torch.bfloat16)))
-demo = blocks(Explorer(corpus, with_fallback(encode_on_gpu, lambda: encoder(load("cpu", torch.float32)))))
+explorer = Explorer(corpus, with_fallback(encode_on_gpu, lambda: encoder(load("cpu", torch.float32))))
+demo = blocks(explorer)
 
 if __name__ == "__main__":
-    launch(demo)
+    launch(demo, explorer)

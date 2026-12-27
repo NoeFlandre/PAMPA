@@ -9,6 +9,7 @@ from importlib.resources import files
 
 import gradio as gr
 import polars as pl
+from starlette.routing import Route
 
 from explorer_base import explorer as base
 from explorer_base import page
@@ -16,7 +17,7 @@ from explorer_base.explorer import AUTO, Scores
 from explorer_base.headers import listed
 from explorer_base.page import START_ZOOM, citation
 from explorer_base.sample import Cell, Filter
-from photos_explorer import views
+from photos_explorer import thumbs, views
 from photos_explorer.corpus import Corpus, resolution_for_zoom
 
 DATASET = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos"
@@ -48,9 +49,13 @@ class Explorer(base.Explorer):
     WORDS = views.WORDS
     corpus: Corpus
 
+    def routes(self) -> list[Route]:
+        """The map's cells, and the thumbnails."""
+        return [*super().routes(), thumbs.route(self.corpus)]
+
     def card(self, row: dict) -> str:
         """One photo as HTML, with its thumbnail."""
-        return views.card(row, self.corpus.thumb(row["row"]))
+        return views.card(row, thumbs.address(self.corpus, row["row"]))
 
     def cell_header(self, info: dict, shown: int) -> str:
         """Above a cell's photos."""
@@ -145,6 +150,6 @@ def blocks(explorer: Explorer) -> gr.Blocks:
     return page.blocks(explorer, says, run=search, controls=lambda: _controls(explorer.corpus), wire=wire)
 
 
-def launch(demo: gr.Blocks) -> None:
+def launch(demo: gr.Blocks, explorer: Explorer) -> None:
     """Serve ``demo`` with the explorers' style and this one's."""
-    page.launch(demo, ASSETS.joinpath("style.css").read_text())
+    page.launch(demo, explorer, ASSETS.joinpath("style.css").read_text())
