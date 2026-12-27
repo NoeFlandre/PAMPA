@@ -7,21 +7,16 @@ Assessment jobs all run through it. It uses the standard library only, so any no
 ## What it does
 
 A launcher is a small CPU job. Every few minutes it asks each site about its jobs, decides what is missing, and
-submits it. It makes the same promises to every project:
+submits it. For every project:
 
-* **It survives its own death.** Each launcher job queues the next one before it does anything else. The next one
-  starts when the first ends, for whatever reason, and finds the running jobs again by their names.
-* **There is one at a time.** Starting a launcher twice does nothing, and a second one leaves at once.
+* **It survives its own death.** Each launcher job first queues the next one, which starts when it ends, for whatever
+  reason, and finds the running jobs again by their names.
+* **There is one at a time.** Starting a launcher twice does nothing.
 * **A silent site is left alone.** Its jobs are neither lost nor judged, and the other sites go on.
-* **A cluster that fails twice in a row** (OAR refuses the job, or the job dies without doing anything) is left
-  alone for two hours, then tried again.
-* **A home is never filled.** Each cycle reads the storage quota of every site, and always keeps 1 GB free under its
-  soft limit. In the `feed` plan, a site gets a new worker or more work only if the results still to come from all
-  its work, running jobs included, fit above that 1 GB (`Project.item_gb`). The jobs of the `free` plan write only their logs in the home. A site
-  without room gets nothing new, and the other sites take over what it had not started. Its running jobs finish. It
-  is used again as soon as there is room.
-* **Work that always crashes is given up**, after three crashes. The rest of the run goes on, and what was given up
-  is listed (see [below](#work-that-is-given-up)).
+* **A cluster that fails twice in a row** is left alone for two hours, then tried again.
+* **A home is never filled.** A site gets new work only if the results still to come fit in its quota with 1 GB to spare.
+  The other sites take over what it had not started.
+* **Work that always crashes is given up**, after three crashes (see [below](#work-that-is-given-up)).
 * **A launcher that cannot work stops.** After five failures in a row no other is queued.
 * **The policy holds.** No job in the default queue crosses 09:00 or 19:00 Paris time. By day, those clusters are
   used through the besteffort queue or not at all.
@@ -36,34 +31,21 @@ submits it. It makes the same promises to every project:
 | Results | the jobs bring them home themselves | the launcher collects them from the site's `outbox/` folder |
 | Settings | a TOML file | Python, in the project |
 
-They share everything else: `launcher` (the cycle), `relay` (the chain of launcher jobs), `grid` (ssh, OAR, rsync),
-`policy`, `health` (what failed and until when), `state` (what is remembered between two launchers) and `status`
-(the progress report).
-
-`worksite` is the folder of work: an item moves from `queue/` to `claimed/<job id>/` to `outbox/` by renames, so two
-workers never take the same one, and the items of a dead worker go back to the queue. A worker imports it to
-claim and finish its items.
+In a `feed` plan, an item moves from `queue/` to `claimed/<job id>/` to `outbox/` by renames, so two workers never take the same
+one, and the items of a dead worker go back to the queue.
 
 ## Work that is given up
 
 A work item that crashes three jobs is left out, so that it cannot keep a run going forever.
 
-**What counts as a crash.** The job says so itself, when its program ends with an error while it holds the item. A
-job that the site kills (besteffort, end of the walltime, a dead node) says nothing, and nothing is held against its
-items. A program killed for using too much memory cannot be told from one the site killed, so it does not count.
-
-**Who is blamed.** A worker may hold several items when it crashes, and each gets a crash. From then on each of them
-runs alone, so only the one at fault gets to three.
-
-**Where it shows.** Every progress report and every line of the log since then list the items. A run that ends
-without them ends with status 4, not 0, and the projects then publish nothing as if it were complete.
-
-**How to try again.** Fix the cause, then start the launcher as usual once the run has ended. The crashes are
-forgotten at the end of a run, so the next one tries everything that is missing. To try again during a run, delete
-the item's file in the folder of crashes: `crashes/` beside `queue/` on the site, or in the bucket for Corpus.
-
-With `feed`, the worker runs under `pampa_common.dispatch.guard`, which notes the crashes. With `free`, the project's
-jobs note them, and its `pending` command reports them.
+- **What counts.** A program that ends with an error while it holds the item. A job that the site kills, or that uses too
+  much memory, does not count.
+- **Who is blamed.** A worker may hold several items when it crashes, and each gets a crash. From then on each of them
+  runs alone, so only the one at fault gets to three.
+- **Where it shows.** In every progress report and in the log. A run that ends without them ends with status 4, not 0, and
+  the projects then publish nothing as if it were complete.
+- **How to try again.** Fix the cause, then start the launcher as usual once the run has ended: the crashes are forgotten. To
+  try again during a run, delete the item's file in `crashes/`, beside `queue/` on the site, or in the bucket for Corpus.
 
 ## A project in a TOML file
 
@@ -120,7 +102,8 @@ On Grid'5000, from a frontend, for a project in a TOML file:
 bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start ~/pampa-src/configs/translate.toml
 ```
 
-Its logs are in `~/pampa-logs/dispatch`. Photos and Assessment have their own scripts (see their documentation).
+Its logs are in `~/pampa-logs/dispatch`. Photos and Assessment have their own scripts
+([Photos](https://noeflandre.github.io/PAMPA/photos/grid5000/), [Assessment](https://noeflandre.github.io/PAMPA/assessment/grid5000/)).
 To see what a launcher would submit, without submitting anything:
 
 ```bash
@@ -134,9 +117,3 @@ PYTHONPATH=pampa-repo/packages/common/src python3 -m pampa_common.dispatch.look
 ```
 
 To stop a launcher, delete its jobs with `oardel`, the waiting one first.
-
-## Where it comes from
-
-The Corpus launcher was its own repository, `g5k-dispatch`, until December 2026. Its history is in the git history
-of this repository and, at Corpus tag v4.0.2, in
-[`provenance/code/g5k-dispatch.bundle`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code).
