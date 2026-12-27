@@ -12,10 +12,10 @@ reproducible.
 
 - The judge is `LiquidAI/LFM2.5-2.6B` with its DSpark draft on SGLang, chosen on
   [`benchmarks/relevance/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/main/benchmarks/relevance)
-  (53 models, 25,500 sentences in 85 languages).
+  (52 runs, 25,500 sentences in 85 languages).
 - The benchmark's model and draft revisions, prompt (by its SHA-256), greedy sampling, token budget and parser
   are reused verbatim (`label/config.py`, `label/prompt.py`, `label/parse.py`); tests pin them.
-- Each labelling is a round in its own folder (`labels/<round>/`), named from the model and the prompt hash. A
+- Each labelling is a round, named from the model and the prompt hash, in its own folder (`labels/<model>/`). A
   second judge (Gemma) is a second round, side by side, and changes nothing in the first.
 
 ## Consequences

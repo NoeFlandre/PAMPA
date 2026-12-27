@@ -1,6 +1,6 @@
 """Give every corpus sentence a decision from both rounds: re-read or relabel what failed.
 
-Each round is repaired in its benchmarked mode, in place, in its folder (``labels/<round>/``):
+Each round is repaired in its benchmarked mode, in place, in its folder (``labels/<model>/``):
 
 * Gemma answers given without thinking were read as unclosed thinking: their stored outputs are re-read.
 * Gemma labels every text it has no decision for (its own failures and LFM2.5's) without thinking, greedily:
