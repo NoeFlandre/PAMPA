@@ -8,6 +8,7 @@ import shutil
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
+from multiprocessing import get_context
 from pathlib import Path
 
 import polars as pl
@@ -67,7 +68,7 @@ def plan_all(scratch: Path, workers: int, only: list[str] | None, rev: hub.Revis
     bucket.create()
     units = only or plan.units(hub.list_files(REPO, rev))
     todo = [u for u in units if u not in planned(bucket)]
-    with ProcessPoolExecutor(workers, initializer=_init_identify) as pool:
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_init_identify) as pool:
         list(pool.map(_plan_in_process, todo, [rev] * len(todo), [scratch] * len(todo)))
 
 
