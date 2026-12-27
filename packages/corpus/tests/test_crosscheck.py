@@ -11,7 +11,6 @@ from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, crosscheck, rebuild
-from pampa_corpus.build import assemble
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement
 from pampa_corpus.publish import stac
@@ -21,7 +20,7 @@ ONE = "train-00000-of-00001.parquet"
 LFM, GEMMA = crosscheck.DECISIONS
 VIEW = "https://www.openstreetmap.org/way/3"
 WIKI = "https://{}.org/w/index.php?oldid={}"
-DESCRIPTION = pl.DataFrame({"source": ["osm_description"], "doc_key": ["d"], "position": [0]})
+TAG = "820c03d0627289c3a06118f7378070e3"  # the row id of sentence 0 of the description "d"
 # id, source, language, polygons, url, text, English text (null when unsupported), decisions of each model.
 SENTENCES = [
     ("w0", "website", "eng_Latn", ["way/1"], "https://a.org", "A meadow.", "A meadow.", "yes", "yes"),
@@ -29,8 +28,7 @@ SENTENCES = [
     ("p0", "wikipedia", "fra_Latn", ["way/2", "way/1"], WIKI.format("fr.wikipedia", 7), "Un pré.", "A field.",
      "failed", "yes"),
     ("v0", "wikivoyage", "xxx_Latn", ["way/2"], WIKI.format("fr.wikivoyage", 8), "Zzz.", None, "yes", "no"),
-    (DESCRIPTION.select(assemble.row_id()).item(), "osm_description", "eng_Latn", ["way/3"], VIEW, "A lake.",
-     "A lake.", "yes", "failed"),
+    (TAG, "osm_description", "eng_Latn", ["way/3"], VIEW, "A lake.", "A lake.", "yes", "failed"),
 ]  # fmt: skip
 
 
@@ -181,6 +179,69 @@ def test_a_sound_release_keeps_every_promise(release):
     for check in crosscheck.CHECKS:
         assert all(any(release.glob(pattern)) for pattern in check.reads), check.promise
         assert check.broken(release).is_empty(), check.promise
+
+
+def test_the_labels_are_counted_per_source_and_language_whatever_the_part_of_the_ids(release):
+    counted = crosscheck._said(release).sort("source")
+    names = ["source", "language", "sentences", "landuse", "gemma", "lfm_failed", "gemma_failed"]
+    assert counted.select(names).rows() == [
+        ("osm_description", "eng_Latn", 1, 1, 0, 0, 1),
+        ("website", "eng_Latn", 2, 1, 2, 0, 0),
+        ("wikipedia", "fra_Latn", 1, 0, 1, 1, 0),
+        ("wikivoyage", "xxx_Latn", 1, 1, 0, 0, 0),
+    ]
+
+
+def test_the_shares_of_a_source_are_of_its_own_sentences(release):
+    counted = crosscheck._by_source(release)
+    shares = {row["source"]: row for row in counted.iter_rows(named=True)}
+    assert (shares["website"]["landuse"], shares["website"]["gemma"]) == (0.5, 1.0)
+    assert (shares["total"]["sentences"], shares["total"]["landuse"]) == (5, 0.6)
+    assert (shares["total"]["lfm_failed"], shares["total"]["gemma_failed"]) == (0.2, 0.2)
+
+
+def test_the_benchmark_s_answers_are_counted_by_what_they_say_and_what_is_true(release):
+    cases = {("yes", "yes"): 1, ("yes", "no"): 2, ("no", "no"): 3, ("no", "yes"): 4, (None, "yes"): 5}
+    rows = [case for case, times in cases.items() for _ in range(times)]
+    keys = {"language": ["en"] * len(rows), "item_id": [str(n) for n in range(len(rows))]}
+    folder = crosscheck.BENCHMARK
+    _write(release, f"{folder}/items.parquet", pl.DataFrame({**keys, "label": [truth for _, truth in rows]}))
+    said = pl.DataFrame({"run": ["m"] * len(rows), **keys, "predicted": [answer for answer, _ in rows]})
+    _write(release, f"{folder}/predictions.parquet", said)
+    counts = {"true_positive": 1, "false_positive": 2, "true_negative": 3, "false_negative": 4, "unparsed": 5}
+    scores = {"run": ["m"], "language": ["en"], **{name: [n] for name, n in counts.items()}, "n_items": [15]}
+    _write(release, f"{folder}/scores.parquet", pl.DataFrame(scores))
+    assert crosscheck.benchmark_broken(release).is_empty()
+
+
+@pytest.mark.parametrize(
+    "spoiled",
+    [
+        {"max_eunis_share_code": None},  # shares and codes, but no class
+        {"eunis_shares": None, "max_eunis_share_code": None, "unlabelled_reason": "nodata"},
+        {"eunis_code": None, "max_eunis_share_code": None, "unlabelled_reason": "nodata"},
+        {"eunis_code": None, "eunis_shares": None, "max_eunis_share_code": None},  # no reason
+    ],
+)
+def test_a_polygon_whose_label_does_not_hold_together_is_named_with_its_map(release, spoiled):
+    labels = pl.read_parquet(release / EUNIS)
+    first = pl.col("polygon_id") == "way/1"
+    changed = {
+        name: pl.when(first).then(pl.lit(value, labels.schema[name])).otherwise(name)
+        for name, value in spoiled.items()
+    }
+    _write(release, EUNIS, labels.with_columns(**changed))
+    found = crosscheck.habitats_broken(release)
+    assert found.select("polygon_id", "found", "labels").rows() == [("way/1", "incoherent", "eunis")]
+
+
+def test_a_direct_answer_is_as_good_as_a_reasoned_one_and_a_wrong_one_is_named_with_its_file(release):
+    said = pl.read_parquet(release / LFM)
+    _write(release, LFM, said.with_columns(answer=pl.col("answer").replace("reasoned", "direct")))
+    assert crosscheck.decisions_broken(release).is_empty()
+    _write(release, LFM, said.with_columns(answer=pl.lit(None, pl.String)))
+    found = crosscheck.decisions_broken(release)
+    assert (len(found), found["file"].unique().to_list()) == (4, [LFM])
 
 
 def test_the_card_lines_count_the_release(release):
