@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, cast
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import retry
-from pampa_common.files import replacing
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, EntryNotFoundError, Hub, Revision
 from pampa_common.log import unattended
 
@@ -214,19 +213,6 @@ def repo_path(source: str, number: int) -> str:
 def next_shard_number(paths: list[str]) -> int:
     """First shard number not used yet, so a new file never overwrites a shard."""
     return max((shard_number(p) for p in paths), default=-1) + 1
-
-
-def write_parquet(table: pa.Table, path: Path) -> Path:
-    """Write `table` as a zstd Parquet file at `path`, creating its folder first. Returns `path`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with replacing(path) as part:
-        pq.write_table(table, part, compression="zstd")
-    return path
-
-
-def stage(table: pa.Table, work: Path, folder: str, name: str) -> Path:
-    """Write `table` as a zstd Parquet file under work/folder, ready to commit. Returns the file."""
-    return write_parquet(table, work / folder / name)
 
 
 def read_columns(

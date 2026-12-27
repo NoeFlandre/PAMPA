@@ -9,8 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pyarrow as pa
-import pyarrow.parquet as pq
-from pampa_common.files import replacing
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_photos import cap, hub, layout, packs, shards
@@ -82,9 +81,7 @@ def _apply(
         counts["deleted"] += 1
         return
     local = work / path
-    local.parent.mkdir(parents=True, exist_ok=True)
-    with replacing(local) as part:
-        pq.write_table(kept, part)
+    parquet.save(local, kept)
     adds.append((local, path))
     counts["rewritten"] += 1
 

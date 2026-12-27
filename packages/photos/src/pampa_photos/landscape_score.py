@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pyarrow as pa
+from pampa_common import parquet
 from pampa_common.failures import CannotRunError
 from pampa_common.files import replacing
 from pampa_common.layout import shard_file
@@ -234,7 +235,7 @@ def _publish(api: HubApi, source: str, scores: pa.Table, work: Path) -> None:
     """Commit the one score file of `source`, deleting its older score files in the same commit."""
     target = scores_file(source)
     local = work / target
-    hub.write_parquet(scores, local)
+    parquet.save(local, scores, compression="zstd")
     older = [path for path in hub.list_files(api, f"{SCORES_DIR}/{source}/") if path != target]
     hub.commit(api, [(local, target)], older, f"scores {source} {VERSION}")
 

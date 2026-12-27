@@ -18,8 +18,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
-from pampa_common import countries
-from pampa_common.files import save
+from pampa_common import countries, parquet
 
 from pampa_photos import hub, links
 from pampa_photos.config import inputs_root, work_root
@@ -112,9 +111,9 @@ def write_parts(index: pl.DataFrame, folder: Path) -> list[Path]:
     for number, start in enumerate(range(0, index.height, INDEX_ROWS_PER_PART)):
         part = folder / part_name(number)
         rows = index.slice(start, INDEX_ROWS_PER_PART)
-        save(
+        parquet.save(
             part,
-            rows.with_columns(pl.selectors.categorical().cast(pl.String)).write_parquet,
+            rows.with_columns(pl.selectors.categorical().cast(pl.String)),
             compression="zstd",
         )
         parts.append(part)
@@ -128,6 +127,7 @@ def run(api: HubApi, fs: HubFs, audit: Path, work: Path) -> pl.DataFrame:
     never shows a mix of the two indexes.
     """
     raw = normalize_raw(pl.read_parquet(audit / "raw" / "geo_space_cleaned.parquet", columns=RAW_COLUMNS))
+    parquet.reads([work / "manifest.parquet"])
     manifest = pl.read_parquet(work / "manifest.parquet")
     attempts = read_attempts(fs, hub.list_shards(api))
     index = build_index(raw, manifest, attempts, read_embedded(api, fs))

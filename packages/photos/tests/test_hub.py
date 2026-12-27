@@ -8,6 +8,7 @@ import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
 from fakes import FakeHub
+from pampa_common import parquet
 from pampa_common.hub import EntryNotFoundError
 
 from pampa_photos import hub
@@ -318,15 +319,6 @@ def test_list_files_of_a_folder_that_is_not_on_the_hub_is_empty(hub_root):
     assert hub.list_files(Api(hub_root), "embeddings/wikimedia/") == []
 
 
-def test_stage_writes_a_parquet_file_under_the_folder_of_the_work_dir(tmp_path):
-
-    table = pa.table({"photo_id": ["1", "2"]})
-    local = hub.stage(table, tmp_path, "drop", "shard-00001.parquet")
-    assert local == tmp_path / "drop" / "shard-00001.parquet"
-    assert pq.read_table(local).equals(table)
-    assert pq.ParquetFile(local).metadata.row_group(0).column(0).compression == "ZSTD"
-
-
 def test_keyed_statuses_pairs_each_photo_with_its_status():
     table = pa.table({"platform": ["flickr", "mapillary"], "photo_id": ["1", "2"], "status": ["ok", "404"]})
     assert list(hub.keyed_statuses(table)) == [(("flickr", "1"), "ok"), (("mapillary", "2"), "404")]
@@ -416,18 +408,19 @@ def _new_file(tmp_path, content=b"new"):
 
 
 def test_the_commits_of_a_step_share_one_pull_request_and_its_reads_follow(tmp_path, monkeypatch):
+    small, large = (parquet.to_bytes(pl.DataFrame({"x": range(rows)})) for rows in (1, 1000))
     with serve(monkeypatch) as fake:
         main = fake.publish(REPO, {"data/a.parquet": b"old"})
         api, fs = hub.connect()
         assert hub.file_size(fs, "data/a.parquet") == 3
-        hub.commit(api, [(_new_file(tmp_path, b"newer"), "data/a.parquet")], [], "one step")
-        hub.commit(api, [(_new_file(tmp_path), "data/b.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path, large), "data/a.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path, small), "data/b.parquet")], [], "one step")
         assert len(fake.pulls(REPO)) == 1
         assert fake.files(REPO) == {"data/a.parquet": b"old"}  # never main
         assert hub.list_files(api, "data/") == ["data/a.parquet", "data/b.parquet"]
-        assert hub.file_size(fs, "data/a.parquet") == 5
+        assert hub.file_size(fs, "data/a.parquet") == len(large)
         with hub.open_file(fs, "data/a.parquet") as handle:
-            assert handle.read() == b"newer"
+            assert handle.read() == large
         with hub.open_file(fs, "data/a.parquet", revision=hub.Revision(main)) as handle:
             assert handle.read() == b"old"
 

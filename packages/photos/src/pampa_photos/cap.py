@@ -14,8 +14,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import h3.api.basic_int as h3_int
 import pyarrow as pa
-import pyarrow.parquet as pq
-from pampa_common.files import replacing
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_photos import hub
@@ -96,8 +95,7 @@ def main(*, out: Path) -> None:
         }
     )
     out.mkdir(parents=True, exist_ok=True)
-    with replacing(out / "dropped.parquet") as part:
-        pq.write_table(table, part)
+    parquet.save(out / "dropped.parquet", table)
     per_platform: dict[str, int] = {}
     for platform, _, _ in drops:
         per_platform[platform] = per_platform.get(platform, 0) + 1

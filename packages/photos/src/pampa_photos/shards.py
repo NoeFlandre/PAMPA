@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
@@ -100,7 +101,7 @@ def run_shards(
         if not budget_left(ends_at):
             break
         name = Path(path).name
-        local = hub.stage(build(path), work, f"{out_folder}/{source}", name)
+        local = parquet.save(work / out_folder / source / name, build(path), compression="zstd")
         buffer.add(local, f"{out_folder}/{source}/{name}")
         count += 1
         say(f"{source} {name}: {verb} ({count} in this job)")

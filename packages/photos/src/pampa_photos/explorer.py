@@ -54,7 +54,7 @@ import h3
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common import pinned
+from pampa_common import parquet, pinned
 from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
 from pampa_common.retry import Pacer
@@ -320,10 +320,9 @@ def _write_pieces(frames: Iterable[pl.DataFrame], path: Path) -> Path:
 
     `frames` holds at least one. The file appears once every row is in it.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
     tables = (frame.to_arrow(compat_level=pl.CompatLevel.oldest()) for frame in frames)
     table = next(tables)
-    with replacing(path) as temporary, pq.ParquetWriter(temporary, table.schema, compression="zstd") as file:
+    with parquet.writer(path, table.schema, compression="zstd") as file:
         while table is not None:
             file.write_table(table, row_group_size=ROW_GROUP)
             table = None  # freed before the next one is made
@@ -401,6 +400,11 @@ def _complete(photos: pl.DataFrame, work: Path) -> pl.DataFrame:
     return photos
 
 
+def _earlier_tables(work: Path, out: Path) -> list[Path]:
+    """The tables in `work` that the steps before wrote: all but those of `out`."""
+    return [path for path in sorted(work.rglob("*.parquet")) if not path.is_relative_to(out)]
+
+
 def assemble(work: Path, revision: hub.Revision) -> dict[str, int]:
     """The files of the Space, in `work`/space, from what the steps before left in `work`.
 
@@ -408,6 +412,7 @@ def assemble(work: Path, revision: hub.Revision) -> dict[str, int]:
     the platforms of shown cells it leaves without a photo.
     """
     out = work / "space"
+    parquet.reads(_earlier_tables(work, out))
     plan_frame, counts = (pl.read_parquet(work / f"{name}.parquet") for name in ("plan", "counts"))
     photos = _complete(plan_frame, work)
     keys = photos.select(KEYS)
@@ -652,12 +657,14 @@ def _plan(api: Hub, fs: HubFs, options: Options, _part: tuple[int, int]) -> None
 
 
 def _thumbs(_api: Hub, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
+    parquet.reads([options.out / "plan.parquet"])
     run_thumbs(
         pl.read_parquet(options.out / "plan.parquet"), part, options.revision, options.out, options.workers
     )
 
 
 def _captions(api: Hub, _fs: HubFs, options: Options, part: tuple[int, int]) -> None:
+    parquet.reads([options.out / "plan.parquet"])
     keys = pl.read_parquet(options.out / "plan.parquet").select(KEYS)
     run_captions(_files(api, options), keys, part, options)
 

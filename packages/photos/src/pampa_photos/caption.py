@@ -30,12 +30,12 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 import pyarrow as pa
-import pyarrow.parquet as pq
-from pampa_common import retry
+from pampa_common import parquet, retry
 from pampa_common.digest import sha256_text
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
@@ -309,8 +309,8 @@ def _release(site: WorkSite, job: str, batch: Batch) -> None:
 
 def _finish(site: WorkSite, job: str, captioner: Captioner, batch: Batch, settings: Settings) -> int:
     start = time.monotonic()
-    for (item, _), table in zip(batch, caption_batch(captioner, batch, settings), strict=True):
-        site.complete(job, item, lambda path, table=table: pq.write_table(table, path, compression="zstd"))
+    for (item, _), made in zip(batch, caption_batch(captioner, batch, settings), strict=True):
+        site.complete(job, item, partial(parquet.save, table=made, compression="zstd"))
     photos, seconds = _photos(batch), time.monotonic() - start
     rate = photos / max(seconds, 1e-9)
     say(f"{len(batch)} shards, {photos} photos in {seconds:.0f} s ({rate:.1f}/s)")
