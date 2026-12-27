@@ -1,9 +1,8 @@
 // How the assessment works, in four figures of the report: the nearest-neighbour vote, round-robin sampling over
 // H3 cells, the held-out test regions and where neighbours come from, and the fair pairs of text groups. Width
-// 454 pt. FINAL maps each file to its design. The other designs were tried along the way. Uses ../lib.js.
-// The values drawn follow pampa_assessment: a class is true when it covers at least 10% of the polygon
-// (GOLD_MIN_SHARE), round robin over H3 resolution-5 cells up to 100,000 texts, 20% of the resolution-2 cells
-// held out (TEST_SHARE), a class predicted when half the neighbours carry it (VOTE_SHARE).
+// 454 pt. Uses ../lib.js. NUMBERS.settings holds what pampa_assessment applies: the size of the sample, the H3
+// resolutions, the share of regions held out and the share of the neighbours a class needs. The texts, classes
+// and cells drawn are examples.
 const W = 454;
 const hexPts = (cx, cy, r) => [0, 1, 2, 3, 4, 5].map((i) => [cx + r * Math.cos(i * Math.PI / 3), cy + r * Math.sin(i * Math.PI / 3)]);
 function hex(S, cx, cy, r, o = {}) { return S.add(S.draw.polygon(hexPts(cx, cy, r), { stroke: C.ink, strokeWidth: 0.9, ...o })); }
@@ -23,48 +22,6 @@ function stat(S, x, y, big, small) {
 }
 // seeded random
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-const SPOTS = [[-8, -8], [0, -8], [8, -8], [-8, 0], [0, 0], [8, 0], [-8, 8], [0, 8], [8, 8]];
-const ORDER9 = [4, 0, 8, 2, 6, 1, 7, 3, 5];
-
-// ---------- 1. round robin against a random draw ----------
-// counts per cell, and which texts each row draws: kind per text index
-const COUNTS = [2, 9, 1, 5, 3];
-const RANDOM_PICKS = [[], [0, 2, 4, 7], [], [1, 3, 4], [2]];          // 8 texts, drawn at random
-const RR_PICKS = [[[0, 'dark'], [1, 'light']], [[0, 'dark'], [1, 'light']], [[0, 'dark']], [[0, 'dark'], [1, 'light']], [[0, 'dark']]];
-function cellRow(S, x0, y, step, r, picks, kindOf) {
-  COUNTS.forEach((n, i) => {
-    const cx = x0 + i * step;
-    hex(S, cx, y, r, { fill: C.white, fillStyle: 'solid' });
-    const got = new Map(picks[i].map((p) => (Array.isArray(p) ? p : [p, kindOf])));
-    for (let j = 0; j < n; j++) {
-      const [u, v] = SPOTS[ORDER9[j]];
-      dot(S, cx + u * r / 24, y + v * r / 24, got.get(j) || 'hollow', 2.4 * r / 24);
-    }
-  });
-}
-function rrVsRandom(S, x0, y0, o = {}) {
-  const r = o.r || 24, step = o.step || 62, gap = o.gap || 64, lx = o.lx ?? 8;
-  const cx0 = x0 + (o.cx || 112);
-  const y1 = y0 + r + 4, y2 = y1 + gap;
-  text(S, lx, y1, 'random', { size: 8.5, weight: 600, color: C.ink });
-  text(S, lx, y2, 'round robin', { size: 8.5, weight: 600, color: C.accent });
-  cellRow(S, cx0, y1, step, r, RANDOM_PICKS, 'ink');
-  cellRow(S, cx0, y2, step, r, RR_PICKS);
-  if (o.stats !== false) {
-    const sx = cx0 + 4 * step + r + 30;
-    stat(S, sx, y1 - 3, '3 / 5', 'cells reached');
-    stat(S, sx, y2 - 3, '5 / 5', 'cells reached');
-  }
-  return [y2 + r];
-}
-function rrLegend(S, x, y, items) {
-  let cx = x;
-  for (const [k, s] of items) {
-    dot(S, cx, y, k);
-    const t = text(S, cx + 6, y + 0.4, s, { size: 7, color: C.muted });
-    cx += 14 + t.getBBox().width + 10;
-  }
-}
 
 // ---------- 2. the round-robin order, as a staircase ----------
 const SC = [3, 1, 5, 2, 4, 2];
@@ -86,13 +43,13 @@ function staircase(S, x0, y0) {
     }
   });
   for (let rd = 0; rd < 5; rd++) text(S, cx0 - 30, y0 + 32 + rd * rowH + sq / 2, `round ${rd + 1}`, { size: 7.5, anchor: 'end', color: rd < 3 ? C.ink : C.muted, weight: 500 });
-  text(S, cx0 - 30, y0 + 12, 'H3 res-5 cells', { size: 7, anchor: 'end', color: C.muted });
+  text(S, cx0 - 30, y0 + 12, `H3 res-${NUMBERS.settings.sampling_resolution} cells`, { size: 7, anchor: 'end', color: C.muted });
   // order arrow along round 1
   const xr = cx0 + 5 * cw + 22;
   arrow(S, cx0 - 12, y0 + 32 + 5 * rowH + 4, cx0 + 5 * cw + 10, y0 + 32 + 5 * rowH + 4, { color: C.muted, width: 0.8 });
   head(S, (cx0 + cx0 + 5 * cw) / 2, y0 + 32 + 5 * rowH + 14, 'read round by round, cells in a fixed random order');
   // right: the cut
-  stat(S, xr + 52, y0 + 60, 'first 100k', 'of this order');
+  stat(S, xr + 52, y0 + 60, `first ${thousands(NUMBERS.settings.sampled_texts)}`, 'of this order');
   S.add(S.draw.rectangle(xr + 26, y0 + 86, 12, 12, { fill: C.panel, fillStyle: 'solid', stroke: C.accent, strokeWidth: 1.1 }));
   text(S, xr + 44, y0 + 92.5, 'sampled', { size: 7, color: C.ink });
   S.add(S.draw.rectangle(xr + 26, y0 + 104, 12, 12, { stroke: C.muted, strokeWidth: 0.7 }));
@@ -132,7 +89,7 @@ function splitMap(S, x0, y0, mode) {
   let nn;
   if (mode === 'location') nn = [...train].sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y)).slice(0, 5);
   else { const R = rng(5); nn = [...train].filter((p) => Math.hypot(p.x - q.x, p.y - q.y) > 55).sort(() => R() - 0.5).slice(0, 5); }
-  if (mode) for (const p of nn) S.add(S.draw.line(q.x, q.y, p.x, p.y, { stroke: C.accent, strokeWidth: 0.9 }));
+  for (const p of nn) S.add(S.draw.line(q.x, q.y, p.x, p.y, { stroke: C.accent, strokeWidth: 0.9 }));
   for (const p of pts) {
     if (p.test) { if (!(Math.abs(p.x - q.x) < 6 && Math.abs(p.y - q.y) < 6)) S.add(el('circle', { cx: p.x, cy: p.y, r: 2.1, fill: C.white, stroke: C.ink, 'stroke-width': 0.8 })); }
     else dot(S, p.x, p.y, mode && nn.includes(p) ? 'dark' : 'light', mode && nn.includes(p) ? 2.6 : 2);
@@ -171,18 +128,18 @@ function vote(S, x0, y0) {
   });
   head(S, nx + 26, y0 + 2, 'k = 5 nearest train texts');
   // tally
-  const tx = x0 + 214, bw = 110, unit = bw / 5;
+  const tx = x0 + 214, bw = 110, unit = bw / 5, needed = 5 * NUMBERS.settings.vote_share;
   const tally = [['tree', 4], ['grass', 3], ['built', 1]];
   tally.forEach(([k, v], i) => {
-    const y = y0 + 26 + i * 24, on = v >= 2.5;
+    const y = y0 + 26 + i * 24, on = v >= needed;
     swatch(S, k, tx - 16, y + 1, 10, 10);
     S.add(el('rect', { x: tx, y, width: v * unit, height: 12, fill: C.white }));
     S.add(S.draw.rectangle(tx, y, v * unit, 12, { ...CLS[k].o, stroke: on ? C.ink : C.muted, strokeWidth: 0.8 }));
     text(S, tx + v * unit + 4, y + 6.5, `${v} / 5`, { size: 7.5, weight: 600, color: on ? C.ink : C.muted });
   });
-  const hx = tx + 2.5 * unit;
+  const hx = tx + needed * unit;
   dashed(S, hx, y0 + 18, hx, y0 + 98, { color: C.accent, width: 1.2, dash: '3 2' });
-  text(S, hx, y0 + 12, 'half', { size: 7.5, weight: 600, color: C.accent, anchor: 'middle' });
+  text(S, hx, y0 + 12, NUMBERS.settings.vote_share === 0.5 ? 'half' : percent(NUMBERS.settings.vote_share), { size: 7.5, weight: 600, color: C.accent, anchor: 'middle' });
   arrow(S, nx + 60, y0 + 62, tx - 22, y0 + 62, { color: C.muted, width: 0.8 });
   // output
   const ox = x0 + 362;
@@ -248,89 +205,39 @@ function fairPair(S, x0, y0) {
   head(S, ax + bw / 2, y0 + 120, 'a class set held by one group only weighs 0');
 }
 
-const DESIGNS = {
-  A_rr_vs_random() {
-    const S = mkSvg(W, 172);
-    head(S, 260, 8, '20 texts in 5 H3 res-5 cells, draw 8');
-    const [yb] = rrVsRandom(S, 0, 18);
-    rrLegend(S, 112, yb + 18, [['ink', 'drawn at random'], ['dark', 'round 1'], ['light', 'round 2'], ['hollow', 'not drawn']]);
-    return S;
-  },
-  B_rr_staircase() {
-    const S = mkSvg(W, 170);
-    staircase(S, 0, 4);
-    return S;
-  },
-  C_split_neighbours() {
-    const S = mkSvg(W, 184), pw = 218;
-    const a = splitMap(S, 6, 22, 'text');
-    const b = splitMap(S, pw + 18, 22, 'location');
-    title(S, 6 + a.w / 2, 10, 'kNN by text', { anchor: 'middle' });
-    head(S, 6 + a.w / 2, 158, 'closest in meaning, from any train region', { color: C.ink });
-    title(S, pw + 18 + b.w / 2, 10, 'kNN by location', { anchor: 'middle' });
-    head(S, pw + 18 + b.w / 2, 158, 'closest on the map, outside the test regions', { color: C.ink });
-    splitLegend(S, 40, 175, { testLabel: 'test region (20% of H3 res-2)' });
-    return S;
-  },
-  D_split_only() {
-    const S = mkSvg(W, 150);
-    const a = splitMap(S, 10, 6, null);
-    // right: what each side is used for
-    const x = a.w + 40;
-    S.add(S.draw.rectangle(x, 22, 14, 12, { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.2 }));
-    title(S, x + 22, 28, '20% of H3 res-2 regions');
-    text(S, x + 22, 41, 'their sampled texts are scored', { size: 7.5, color: C.ink });
-    S.add(S.draw.rectangle(x, 66, 14, 12, { stroke: C.muted, strokeWidth: 0.9 }));
-    text(S, x + 22, 72, 'other regions', { size: 8.5, weight: 600, color: C.ink });
-    text(S, x + 22, 85, 'their sampled texts are the only', { size: 7.5, color: C.ink });
-    text(S, x + 22, 96, 'neighbours kNN can use', { size: 7.5, color: C.ink });
-    head(S, x + 22, 124, 'a test text never sees a neighbour', { anchor: 'start' });
-    head(S, x + 22, 134, 'from its own region', { anchor: 'start' });
-    return S;
-  },
-  E_knn_vote() {
-    const S = mkSvg(W, 124);
-    vote(S, 2, 8);
-    return S;
-  },
-  F_fair_pairs() {
-    const S = mkSvg(W, 132);
-    fairPair(S, 4, 6);
-    return S;
-  },
-  G_one_figure() {
-    // (a) round robin vs random, (b) held-out regions and text neighbours
-    const S = mkSvg(W, 160);
-    text(S, 4, 9, '(a) sampling, until 100k texts', { size: 8.5, weight: 600, color: C.ink });
-    const r = 15, step = 36;
-    const cx0 = 22;
-    const y1 = 46, y2 = 104;
-    text(S, cx0 - 15, y1 - 22, 'random', { size: 7.5, weight: 600, color: C.ink });
-    text(S, cx0 - 15, y2 - 22, 'round robin', { size: 7.5, weight: 600, color: C.accent });
-    cellRow(S, cx0, y1, step, r, RANDOM_PICKS, 'ink');
-    cellRow(S, cx0, y2, step, r, RR_PICKS);
-    text(S, cx0 + 4 * step + 2, y1 - 22, '3 / 5 cells', { size: 7.5, weight: 600, color: C.muted, anchor: 'end' });
-    text(S, cx0 + 4 * step + 2, y2 - 22, '5 / 5 cells', { size: 7.5, weight: 600, color: C.accent, anchor: 'end' });
-    rrLegend(S, cx0 - 8, 136, [['ink', 'drawn at random'], ['dark', 'round 1']]);
-    rrLegend(S, cx0 - 8, 149, [['light', 'round 2'], ['hollow', 'not drawn']]);
-    // (b)
-    const bx = 196;
-    text(S, bx, 9, '(b) held-out regions', { size: 8.5, weight: 600, color: C.ink });
-    const a = splitMap(S, bx + 2, 20, 'text');
-    splitLegendSmall(S, bx + 4, 148);
-    return S;
-  },
-};
-function splitLegendSmall(S, x, y) {
-  S.add(S.draw.rectangle(x, y - 5, 12, 10, { fill: C.accent, fillStyle: 'tint', stroke: C.accent, strokeWidth: 1.1 }));
-  let t = text(S, x + 16, y + 0.4, 'test 20%', { size: 7, color: C.ink }); x += 16 + t.getBBox().width + 10;
-  S.add(S.draw.rectangle(x, y - 5, 12, 10, { stroke: C.muted, strokeWidth: 0.8 }));
-  t = text(S, x + 16, y + 0.4, 'train', { size: 7, color: C.ink }); x += 16 + t.getBBox().width + 10;
-  dot(S, x + 3, y, 'dark', 2.6); text(S, x + 9, y + 0.4, 'k nearest by text', { size: 7, color: C.ink });
+function knnVote() {
+  const S = mkSvg(W, 124);
+  vote(S, 2, 8);
+  return S;
 }
-const FINAL = {
-  assessment_knn_vote: 'E_knn_vote',
-  assessment_round_robin: 'B_rr_staircase',
-  assessment_heldout_knn: 'C_split_neighbours',
-  assessment_fair_pairs: 'F_fair_pairs',
+
+function roundRobin() {
+  const S = mkSvg(W, 170);
+  staircase(S, 0, 4);
+  return S;
+}
+
+function heldOut() {
+  const S = mkSvg(W, 184), pw = 218;
+  const a = splitMap(S, 6, 22, 'text');
+  const b = splitMap(S, pw + 18, 22, 'location');
+  title(S, 6 + a.w / 2, 10, 'kNN by text', { anchor: 'middle' });
+  head(S, 6 + a.w / 2, 158, 'closest in meaning, from any train region', { color: C.ink });
+  title(S, pw + 18 + b.w / 2, 10, 'kNN by location', { anchor: 'middle' });
+  head(S, pw + 18 + b.w / 2, 158, 'closest on the map, outside the test regions', { color: C.ink });
+  splitLegend(S, 40, 175, { testLabel: `test region (${percent(NUMBERS.settings.test_share)} of H3 res-${NUMBERS.settings.split_resolution})` });
+  return S;
+}
+
+function fairPairs() {
+  const S = mkSvg(W, 132);
+  fairPair(S, 4, 6);
+  return S;
+}
+
+const FIGURES = {
+  assessment_knn_vote: knnVote,
+  assessment_round_robin: roundRobin,
+  assessment_heldout_knn: heldOut,
+  assessment_fair_pairs: fairPairs,
 };
