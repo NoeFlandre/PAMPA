@@ -45,7 +45,8 @@ _ONLY_BRACKETS = r"^\s*(\[[^\[\]]{1,80}\]\s*)+$"
 _EDIT_LINK = r"^\s*\[ [^\[\]]{1,60} \]\s*"
 _LETTERS = 2
 
-COLUMNS = ["id", "text", "language", "source", "url"]
+PUBLISHED = ["id", "text", "language", "source", "url"]  # the columns of ``data/`` that a text gives
+COLUMNS = [*PUBLISHED, "doc_key"]
 
 
 class Splitter(Protocol):
