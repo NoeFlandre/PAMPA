@@ -363,6 +363,7 @@ datasets = ["pampa_corpus.tables"]
     "lower_m2", "n", "p25", "p50", "p75", "regions", "thresholds", "upper_m2", "words",
 ]
 "the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
+"an article, as its page gives it" = ["heading", "page_id", "page_url"]
 "the outputs of the two labellers" = ["generated_tokens", "raw_output"]
 "the texts of a rebuild" = [
     "doc_key", "document_id", "position", "project", "revision_id",

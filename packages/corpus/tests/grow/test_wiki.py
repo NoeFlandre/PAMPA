@@ -67,13 +67,16 @@ def test_the_articles_of_an_entity_are_those_of_the_languages_that_are_split(rea
     assert sections.filter(project="wikipedia").rows(named=True) == [
         {
             "document_id": "Q1:wikipedia:ca:5:7",
+            "wikidata": "Q1",
             "project": "wikipedia",
             "language": "ca",
+            "page_id": 5,
             "revision_id": 7,
             "section_index": 0,
             "heading": "",
             "level": 0,
             "text": "Un estany.",
+            "page_url": LAKE,
         }
     ]
 

@@ -2,18 +2,20 @@
 
 It finds the web pages and the articles that a release does not have (``grow.find``, ``grow.wiki``), reads
 them (``grow.web``), splits them (``grow.split``) and adds their rows to a copy of the files that change
-(``grow.add``). Nothing is uploaded.
+(``grow.add``), with their texts and their polygons (``grow.tables``). ``propose`` then opens a pull request,
+when asked. Without it, nothing is uploaded.
 """
 
 import shutil
 from pathlib import Path
 
 import polars as pl
+from pampa_common.failures import CannotRunError
 from pampa_common.log import say, stage
 
 from pampa_corpus import extract, hub, rebuild
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import add, find, split, stored, web, wiki
+from pampa_corpus.grow import add, find, split, stored, tables, web, wiki
 from pampa_corpus.grow.archive import CommonCrawl, Copy
 from pampa_corpus.grow.kept import kept
 from pampa_corpus.normalize.regions import SUFFIX
@@ -33,7 +35,7 @@ def _pages(urls: pl.Series, visitor: web.Web, work: Path, *, lost: bool) -> pl.D
 
 
 def grow(revision: str, region: str, pbf: Path | None, work: Path, *, lost: bool = False) -> list[Path]:
-    """The files of ``data/`` that change, in ``work/out``, once the new texts of ``region`` joined them.
+    """The files that change or are new, in ``work/out``, once the new texts of ``region`` joined.
 
     With ``lost``, the web pages that the release could not read are read again, or their copy in an archive.
     """
@@ -52,7 +54,45 @@ def grow(revision: str, region: str, pbf: Path | None, work: Path, *, lost: bool
         return []
     sat = split.Sat()
     sentences = pl.concat([split.pages(pages, sat, GlotLid()), split.articles(sections, sat)])
-    rows = add.placed(sentences, find.places(candidates, pl.concat([links, article_links]), rev))
+    links = links.join(pages, left_on="doc_key", right_on="url", how="semi")
+    places = find.places(candidates, pl.concat([links, article_links]), rev)
+    rows = add.placed(sentences, places.documents)
     say(f"{rows.height:,} new sentences")
     stored.fetch_files_for(rows, rev, release)
-    return add.add(rows, release, out)
+    texts = {
+        tables.SHAPES: tables.shapes(candidates, places.polygons),
+        "texts/website/pages": tables.pages(polygons[extract.Source.WEBSITE], pages, sentences),
+        "texts/osm/website_links": tables.website_links(links),
+        **tables.of_articles(article_links, sections, region),
+    }
+    return [*add.add(rows, release, out), *tables.write(texts, rev, out)]
+
+
+def refuse(revision: str, *, lost: bool) -> None:
+    """Stop when no pull request can be made: with ``lost``, or if ``revision`` is not the newest version."""
+    if lost:
+        raise CannotRunError(
+            "--propose does not work with --lost: a page read again would be in texts/website/pages twice.",
+            "Run it again without --propose. The files stay in the --work folder.",
+        )
+    if hub.revision_of(REPO, revision) != hub.revision(REPO):
+        raise CannotRunError(
+            f"{revision} is not the newest version of {REPO}, which a pull request adds to.",
+            "Run it again with --revision main.",
+        )
+
+
+def propose(files: list[Path], work: Path, revision: str, region: str) -> int:
+    """Open a pull request of the dataset with the ``files`` of ``work/out``; returns its number.
+
+    It stays a draft, which cannot be merged: its sentences have no label, translation nor vector yet.
+    """
+    adds = {file.relative_to(work / "out").as_posix(): file for file in files}
+    published = hub.list_files(REPO, hub.revision_of(REPO, revision))
+    added = sorted({str(Path(name).parent) for name in adds.keys() - published})
+    operations = hub.operations(adds, [])
+    for change in tables.layouts(published, added).values():
+        operations += hub.operations({}, change.deletes, change.copies)
+    number = hub.open_pull_request(REPO, f"New texts of {region}")
+    hub.commit_to_pr(REPO, number, operations, f"New texts of {region}")
+    return number

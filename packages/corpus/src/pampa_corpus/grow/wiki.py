@@ -27,6 +27,7 @@ from pampa_corpus.rebuild import ARTICLES
 ENTITY = "https://www.wikidata.org/wiki/Special:EntityData/"
 _DOCUMENTS = [f"texts/{project}/documents/" for project in ARTICLES]
 _PAGE = ["project", "language", "page_id"]
+DOCUMENT = ["document_id", "wikidata", *_PAGE, "revision_id"]  # what names an article in ``texts/``
 
 
 class Entity(NamedTuple):
@@ -168,4 +169,4 @@ def articles(
     sections = documents.explode("sections").unnest("sections")
     links = found.join(documents.select(*_PAGE, "document_id"), on=_PAGE)
     links = links.select(doc_key="document_id", polygon_id="polygon_id").unique(maintain_order=True)
-    return links, sections.select("document_id", "project", "language", "revision_id", *Section._fields)
+    return links, sections.select(*DOCUMENT, *Section._fields, page_url="url")

@@ -1,6 +1,7 @@
 """Find what the polygons of an extract name in their tags and a release does not have."""
 
 from pathlib import Path
+from typing import NamedTuple
 
 import polars as pl
 import pyarrow.dataset as ds
@@ -33,8 +34,15 @@ def new_addresses(links: pl.DataFrame, rev: hub.Revision, *, lost: bool = False)
     return links.join(known, left_on="doc_key", right_on="url", how="anti")
 
 
-def places(candidates: pl.DataFrame, links: pl.DataFrame, rev: hub.Revision) -> pl.DataFrame:
-    """The place of each document of ``links``, as ``build.assemble.doc_meta``.
+class Places(NamedTuple):
+    """The place of each document (``build.assemble.doc_meta``), and the polygons that a release lacks."""
+
+    documents: pl.DataFrame
+    polygons: pl.DataFrame
+
+
+def places(candidates: pl.DataFrame, links: pl.DataFrame, rev: hub.Revision) -> Places:
+    """The places of the documents of ``links``.
 
     ``candidates`` are the polygons of the extract. One that the release has keeps its published place, so
     that its rows agree.
@@ -42,6 +50,6 @@ def places(candidates: pl.DataFrame, links: pl.DataFrame, rev: hub.Revision) -> 
     kept, _ = rebuild.places(candidates.lazy(), links.lazy())
     ids = ds.field("polygon_id").isin(links["polygon_id"].unique().to_arrow())
     published = stored.read(rev, ["polygons/shapes/"], _PLACES, ids)
-    others = kept.select(_PLACES).join(published, on="polygon_id", how="anti")
-    polygons = pl.concat([published, others], how="vertical_relaxed")
-    return doc_meta(links.lazy(), polygons.lazy()).collect()
+    new = kept.join(links, on="polygon_id", how="semi").join(published, on="polygon_id", how="anti")
+    polygons = pl.concat([published, new.select(_PLACES)], how="vertical_relaxed")
+    return Places(doc_meta(links.lazy(), polygons.lazy()).collect(), new)

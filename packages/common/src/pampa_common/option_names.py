@@ -29,6 +29,7 @@ WORDS = {
     "--revision": "the version of a dataset to read: a tag, a commit or refs/pr/N",
     "--pr": "the open pull request to work on: its number, or refs/pr/N",
     "--version": "the version of a dataset to write in its files, such as v2.2",
+    "--propose": "open a pull request of the dataset with the result, a draft",
     "--publish": "send the result to the Hub, or only write it with --no-publish",
     # Folders and files
     "--folder": "the folder to read: a copy of a dataset, or what an earlier step wrote",
