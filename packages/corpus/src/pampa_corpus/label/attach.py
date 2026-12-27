@@ -14,7 +14,7 @@ from pathlib import Path
 
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common.files import save
+from pampa_common import parquet
 
 from pampa_corpus.label import prompt
 
@@ -73,7 +73,7 @@ def _write_labels(files: list[Path], labels: list[pl.LazyFrame], targets: list[P
     targets[0].parent.mkdir(parents=True, exist_ok=True)
     start = 0
     for part, target in zip(ids, targets, strict=True):
-        save(target, rows.slice(start, part.height).drop("id").write_parquet)
+        parquet.save(target, rows.slice(start, part.height).drop("id"))
         start += part.height
 
 

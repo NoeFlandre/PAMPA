@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common import worldmap
-from pampa_common.files import save, save_text
+from pampa_common import parquet, worldmap
+from pampa_common.files import save_text
 
 from pampa_corpus.publish import card, geo, stats
 
@@ -181,14 +181,14 @@ def compute(
     fit = stats.pca(display_means, COMPONENTS)
     out = work / "themes" / corpus.name
     out.mkdir(parents=True, exist_ok=True)
-    save(
+    parquet.save(
         out / "hexagons.parquet",
-        _with_scores(pl.DataFrame({"hexagon": kept, "n": texts}), fit.scores(display_means)).write_parquet,
+        _with_scores(pl.DataFrame({"hexagon": kept, "n": texts}), fit.scores(display_means)),
     )
     cell_scores = pl.DataFrame(
         {"cell": cells.ids, "n": cells.texts}, schema={"cell": pl.UInt64, "n": pl.Int64}
     )
-    save(out / "cells.parquet", _with_scores(cell_scores, fit.scores(means)).write_parquet)
+    parquet.save(out / "cells.parquet", _with_scores(cell_scores, fit.scores(means)))
     summary = {"sentences": cells.total, "cells": len(cells.ids), "explained": fit.explained.tolist()}
     save_text(out / "summary.json", json.dumps(summary))
     return out

@@ -27,7 +27,7 @@ from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 
 import polars as pl
-from pampa_common.files import save
+from pampa_common import parquet
 from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub
@@ -149,9 +149,9 @@ def plan(pr: int, scratch: Path) -> None:
     edits = edited(pl.scan_parquet(corpus / "data" / "*" / "*" / "*.parquet").select("id", "source", "text"))
     out = scratch / "out"
     out.mkdir(parents=True, exist_ok=True)
-    save(out / "rows.parquet", new.write_parquet)
-    save(out / "edits.parquet", edits.sink_parquet)
-    save(out / "texts.parquet", texts(new.lazy(), pl.scan_parquet(out / "edits.parquet")).sink_parquet)
+    parquet.save(out / "rows.parquet", new)
+    parquet.save(out / "edits.parquet", edits)
+    parquet.save(out / "texts.parquet", texts(new.lazy(), pl.scan_parquet(out / "edits.parquet")))
     staged = {
         f"{repair.LEFTOVERS}/{name}": out / name
         for name in ("rows.parquet", "edits.parquet", "texts.parquet")
@@ -183,7 +183,7 @@ def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
         return
     hub.snapshot(REPO, staging, scratch, [f"{repair.LEFTOVERS}/texts.parquet"])
     mine = repair.share(pl.scan_parquet(scratch / repair.LEFTOVERS / "texts.parquet"), index, count)
-    save(scratch / "todo.parquet", repair.todo(mine).collect().write_parquet)
+    parquet.save(scratch / "todo.parquet", repair.todo(mine).collect())
     out = scratch / "out" / f"{key}.parquet"
     repair.work_on_gpu(repair.ROUNDS[key], scratch / "todo.parquet", out)
     hub.add_to_pr(REPO, pr, {name: out}, f"Leftovers {key} shard {index}")

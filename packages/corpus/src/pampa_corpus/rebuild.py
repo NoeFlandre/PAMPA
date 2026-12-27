@@ -35,7 +35,8 @@ from typing import Any
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common.files import replacing, save, save_text
+from pampa_common import parquet
+from pampa_common.files import save_text
 from pampa_common.log import say
 
 from pampa_corpus import extract, geofabrik, hub
@@ -442,8 +443,7 @@ def _stage_extract(stem: str, work: Path, index: Path) -> None:
     candidates, links = stage(extract.extract_all(pbf), stem)
     for frame, path in ((candidates, polygons_out), (links, links_out)):
         path.parent.mkdir(parents=True, exist_ok=True)
-        with replacing(path) as temporary:
-            frame.write_parquet(temporary)
+        parquet.save(path, frame)
     pbf.unlink()
     say(f"{stem}: {candidates.height:,} candidate polygons, {links.height:,} website links")
 
@@ -586,7 +586,7 @@ def rewrite(folder: Path, work: Path, keys: Keys, docs: pl.DataFrame, known: pl.
         moves.append(row_moves(rows, placed))
         carried.append(kept.select("source", "url", "region", "polygon_ids"))
         ordered = placed.with_row_index("_row", offset=start).with_columns(_shared=shared)
-        save(spilled / file.name, ordered.sort("region").write_parquet, row_group_size=ROW_GROUP_SIZE)
+        parquet.save(spilled / file.name, ordered.sort("region"), row_group_size=ROW_GROUP_SIZE)
         start += rows.height
         total += placed.height
     after = []
@@ -622,6 +622,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
     ``work`` holds the staged extracts (``_stage_extract``), ``texts`` and ``release`` the downloaded files.
     """
     out = work / "out"
+    parquet.reads((work / "links").glob("*.parquet"))  # each names the extracts it comes from
     text_links, keys = _texts_links(texts)
     links = pl.concat([pl.scan_parquet(work / "links" / "*.parquet"), text_links])
     kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)

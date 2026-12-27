@@ -27,8 +27,7 @@ from typing import IO
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common import worldmap
-from pampa_common.files import replacing
+from pampa_common import parquet, worldmap
 from pampa_common.log import say
 from pampa_common.pinned import checksum
 
@@ -177,8 +176,7 @@ def count(pbf: Path, out: Path) -> int:
     frames = [parse(chunk) for chunk in export(pbf)]
     cells = pl.concat(frames) if frames else pl.DataFrame(schema=SCHEMA)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with replacing(out) as tmp:  # a file in place counts as done: a killed job must not leave half of one
-        cells.write_parquet(tmp)
+    parquet.save(out, cells)
     return cells.height
 
 

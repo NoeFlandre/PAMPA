@@ -20,7 +20,7 @@ from itertools import chain
 from pathlib import Path
 
 import polars as pl
-from pampa_common.files import save
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_corpus import hub, workqueue
@@ -122,7 +122,7 @@ def shards(segments: pl.DataFrame, folder: str, existing: set[str], scratch: Pat
             continue
         local = scratch / path
         local.parent.mkdir(parents=True, exist_ok=True)
-        save(local, part.write_parquet)
+        parquet.save(local, part)
         pairs.append((local, path))
     return pairs
 
@@ -211,7 +211,7 @@ def write_scores(rows: pl.DataFrame, out: Path) -> list[Path]:
         path = out / "scores" / str(model) / f"{benchmark}.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         ordered = part.drop("model").sort("corpus_lang", pl.col("segment_id").cast(pl.Int64))
-        save(path, ordered.write_parquet, compression="zstd")
+        parquet.save(path, ordered, compression="zstd")
         written.append(path)
     return written
 

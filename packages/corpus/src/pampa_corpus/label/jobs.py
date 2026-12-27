@@ -15,8 +15,8 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+from pampa_common import parquet
 from pampa_common.digest import sha256_text
-from pampa_common.files import save
 
 from pampa_corpus import hub
 from pampa_corpus.bucket import Bucket
@@ -151,7 +151,7 @@ def _results(generations: list[Generation]) -> pl.DataFrame:
 def _put(bucket: Bucket, scratch: Path, frame: pl.DataFrame, path: str) -> None:
     local = scratch / path
     local.parent.mkdir(parents=True, exist_ok=True)
-    save(local, frame.write_parquet)
+    parquet.save(local, frame)
     bucket.put([(local, path)])
 
 

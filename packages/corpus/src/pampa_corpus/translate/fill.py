@@ -13,7 +13,7 @@ from pathlib import Path
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common.files import replacing
+from pampa_common import parquet
 from pampa_common.log import say
 
 from pampa_corpus import hub
@@ -57,13 +57,8 @@ def write_columns(path: Path, old: pa.Table, columns: Mapping[str, pl.Series]) -
         index = table.schema.get_field_index(name)
         table = table.set_column(index, table.field(name), column.to_arrow().cast(table.field(name).type))
     row_group = pq.ParquetFile(path).metadata.row_group(0).num_rows
-    with replacing(path) as part:
-        pq.write_table(
-            table.replace_schema_metadata(old.schema.metadata),
-            part,
-            row_group_size=row_group,
-            compression=COMPRESSION,
-        )
+    table = table.replace_schema_metadata(old.schema.metadata)
+    parquet.save(path, table, row_group_size=row_group, compression=COMPRESSION)
 
 
 def fill_unit(unit: str, out: Path, bucket: Bucket, scratch: Path) -> list[Path]:

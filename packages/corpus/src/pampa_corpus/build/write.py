@@ -11,7 +11,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
-from pampa_common.files import replacing
+from pampa_common import parquet
 from pampa_common.layout import shard_file
 
 ROW_GROUP_SIZE = 100_000
@@ -96,10 +96,10 @@ class _Shards:
 
     def _open(self, table: pa.Table) -> pq.ParquetWriter:
         # `write_stream` renames the whole folder once every shard is written.
-        # ast-grep-ignore: whole-files
+        # ast-grep-ignore: one-way-to-write-parquet
         return pq.ParquetWriter(
             self.folder / shard_file(self.index, self.count),
-            table.schema,
+            parquet.stamped(table.schema),
             compression=COMPRESSION,
             write_page_index=True,
         )
@@ -127,12 +127,9 @@ def write_table(table: pa.Table, path: Path, *, row_group_size: int = ROW_GROUP_
 
     The page index lets the Hub viewer read one page of a group instead of the whole group.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with replacing(path) as part:
-        pq.write_table(
-            table, part, row_group_size=row_group_size, compression=COMPRESSION, write_page_index=True
-        )
-    return path
+    return parquet.save(
+        path, table, row_group_size=row_group_size, compression=COMPRESSION, write_page_index=True
+    )
 
 
 def write_stream(

@@ -38,7 +38,7 @@ def test_fill_file_translates_only_the_rows_without_a_translation(tmp_path):
     assert fill.fill_file(path, NONE, TRANSLATIONS)
     new = pq.read_table(path)
     assert new.schema == _table(["nllb", None, None]).schema
-    assert new.schema.metadata == {b"k": b"v"}
+    assert new.schema.metadata[b"k"] == b"v"
     assert new.select(
         ["text_en", "translation", "translation_language", "translation_flags"]
     ).to_pylist() == [
