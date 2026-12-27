@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Protocol
 import numpy as np
 import pyarrow as pa
 from pampa_common.log import say
+from pampa_common.vectors import unit_rows, vector_column
 from PIL import Image, ImageFile
 
 from pampa_photos import hub, shards
@@ -105,12 +106,6 @@ def readable(image: bytes) -> Image.Image | None:
         return None
 
 
-def normalise(features: np.ndarray) -> np.ndarray:
-    """Each row scaled to unit length (a zero row stays zero)."""
-    norms = np.linalg.norm(features, axis=1, keepdims=True)
-    return features / np.clip(norms, 1e-12, None)
-
-
 def ok_photos(table: pa.Table) -> list[tuple[str, str, bytes]]:
     """(platform, photo_id, image bytes) of the photos of a shard that have an image."""
     images = table["image"].to_pylist()
@@ -150,14 +145,14 @@ def encode_photos(
             batch = readable_photos(photos[start : start + BATCH], pool.map)
             if batch:
                 keys += [(platform, i) for platform, i, _ in batch]
-                batches.append(normalise(encoder([image for *_, image in batch]).astype(np.float32)))
+                batches.append(unit_rows(encoder([image for *_, image in batch]).astype(np.float32)))
     return keys, np.concatenate(batches)
 
 
 def embed_table(encoder: Encoder, table: pa.Table) -> pa.Table:
     """The embedding table of one photo shard, with one row per photo that has a readable image."""
     keys, vectors = encode_photos(encoder, ok_photos(table))
-    embedding = pa.FixedSizeListArray.from_arrays(pa.array(vectors.ravel(), pa.float32()), DIM)
+    embedding = vector_column(vectors, np.float32)
     columns = {
         "platform": [p for p, _ in keys],
         "photo_id": [i for _, i in keys],

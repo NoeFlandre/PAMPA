@@ -20,9 +20,9 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 from pampa_common.log import counted
+from pampa_common.vectors import unit_rows
 
 from pampa_photos import hub, layout, packs
-from pampa_photos.embed import normalise
 from pampa_photos.schema import VECTOR
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ _SCHEMA = pl.Schema({"platform": pl.String, "photo_id": pl.String, **COLUMNS})
 
 
 def _unit(embeddings: pl.Series) -> np.ndarray:
-    return normalise(embeddings.to_numpy().astype(np.float32))
+    return unit_rows(embeddings.to_numpy().astype(np.float32))
 
 
 def joined(gemma: pl.DataFrame, lfm: pl.DataFrame) -> tuple[pl.DataFrame, np.ndarray, np.ndarray]:

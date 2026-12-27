@@ -39,6 +39,7 @@ from pampa_common.failures import CannotRunError
 from pampa_common.layout import code_commit, provenance, shard_file
 from pampa_common.log import counted, say, stage
 from pampa_common.text_keys import text_key
+from pampa_common.vectors import vector_column
 
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
@@ -94,12 +95,6 @@ def work(scratch: Path, offset: int, budget_s: float) -> int:
     """Embed work shards until the queue is empty or ``budget_s`` runs out; return the shards done."""
     encode = encoder(torch_dtype(os.environ.get("DTYPE")))
     return workqueue.Worker(Bucket(BUCKET), partial(embed_shard, encode), scratch, offset, budget_s).run()
-
-
-def vector_column(vectors: np.ndarray) -> pa.FixedSizeListArray:
-    """The rows of ``vectors`` as a fixed-size list of float16: the stored form."""
-    flat = pa.array(vectors.astype(np.float16).reshape(-1), type=pa.float16())  # pragma: no mutate (same)
-    return pa.FixedSizeListArray.from_arrays(flat, vectors.shape[1])
 
 
 def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:

@@ -34,6 +34,7 @@ from pampa_common.failures import CannotRunError
 from pampa_common.files import replacing
 from pampa_common.layout import shard_file
 from pampa_common.log import say
+from pampa_common.vectors import unit_rows
 
 from pampa_photos import embed, hub
 from pampa_photos.config import work_root
@@ -127,8 +128,7 @@ class Calibration:
 def logits(embeddings: np.ndarray, prompts: Prompts) -> np.ndarray:
     """Scale * cosine + bias of each embedding row against each prompt: shape (rows, prompts), float64."""
     rows = np.asarray(embeddings, dtype=np.float64)
-    unit_rows = embed.normalise(rows)
-    return prompts.scale * (unit_rows @ prompts.vectors.T) + prompts.bias
+    return prompts.scale * (unit_rows(rows) @ prompts.vectors.T) + prompts.bias
 
 
 def probabilities(
@@ -191,7 +191,7 @@ def load_prompts() -> Prompts:
         outputs = model.get_text_features(**inputs)
         features = outputs.pooler_output.float().cpu().numpy().astype(np.float64)
     return Prompts(
-        vectors=embed.normalise(features),
+        vectors=unit_rows(features),
         scale=float(model.logit_scale.detach().exp()),
         bias=float(model.logit_bias.detach()),
     )

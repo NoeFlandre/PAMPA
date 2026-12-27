@@ -28,13 +28,6 @@ def test_instructed_puts_the_corpus_instruction_before_each_caption():
     ]
 
 
-def test_normalise_scales_each_row_to_length_one_and_keeps_zero_rows_zero():
-    vectors = np.array([[3.0, 4.0], [0.0, 0.0]])
-    normalised = caption_embed.normalise(vectors)
-    assert np.allclose(normalised[0], [0.6, 0.8])
-    assert np.allclose(normalised[1], [0.0, 0.0])
-
-
 def test_embedding_table_stores_float16_vectors_of_1024_values(tmp_path):
     vectors = np.ones((2, caption_embed.DIM), dtype=np.float32) / np.sqrt(caption_embed.DIM)
     table = caption_embed.embedding_table(["flickr", "flickr"], ["1", "2"], vectors)

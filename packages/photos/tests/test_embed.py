@@ -57,13 +57,6 @@ def test_decode_keeps_what_a_truncated_photo_has():
     assert image.size == (64, 64)
 
 
-def test_normalise_gives_unit_rows_and_keeps_a_zero_row_zero():
-    out = embed.normalise(np.array([[3.0, 4.0], [0.0, 0.0], [0.03, 0.04]]))
-    assert np.allclose(out[2], [0.6, 0.8])
-    assert np.allclose(out[0], [0.6, 0.8])
-    assert np.allclose(out[1], [0.0, 0.0])
-
-
 def test_ok_photos_keeps_only_ok_rows_that_have_an_image():
     jpeg = _jpeg()
     table = photo_table(
