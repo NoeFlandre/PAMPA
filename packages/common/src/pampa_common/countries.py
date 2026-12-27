@@ -87,7 +87,7 @@ def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarr
     continent = np.full(len(lat), None, dtype=object)
     known = np.flatnonzero(~(np.isnan(lat) | np.isnan(lon)))
     points = shapely.points(lon[known], lat[known])
-    inside, polygon = _holding(points, borders.tree)
+    inside, polygon = holding(points, borders.tree)
     first = np.unique(inside, return_index=True)[1]  # a point on a shared border takes the first polygon
     inside, polygon = inside[first], polygon[first]
     outside = np.setdiff1d(np.arange(len(known)), inside)
@@ -98,7 +98,7 @@ def locate(lat: np.ndarray, lon: np.ndarray, borders: Borders) -> tuple[np.ndarr
     return country, continent
 
 
-def _holding(points: np.ndarray, tree: shapely.STRtree) -> tuple[np.ndarray, np.ndarray]:
+def holding(points: np.ndarray, tree: shapely.STRtree) -> tuple[np.ndarray, np.ndarray]:
     """Each point inside a polygon of ``tree``, and that polygon, as positions sorted by point.
 
     The tree finds the polygons whose box holds the point. Each polygon is prepared once to test its points:
