@@ -1,6 +1,7 @@
 # Every night, compare the locked libraries of each package and Space with the public list of known security
 # flaws (`make audit`). Pull requests that change a lock run it too. A flaw we accept is listed with its reason
 # in the package's pyproject.toml, under [tool.uv.audit], or for the translation scoring in the Corpus's Makefile.
+# The libraries that a web page loads by link are in no lock: inputs.csv lists them (pampa_common.page_flaws).
 # The `images` jobs do the same for the system packages of the container images: they build each image's `system`
 # stage and scan it with Grype. A pull request scans only the images whose Dockerfile it changes. They fail on a
 # serious flaw that has a fix, and list the milder ones. To fix one, move APT_DAY forward in the Dockerfile.
@@ -18,6 +19,8 @@ on:
       - .github/images.json
       - .github/grype.yaml
       - packages/corpus/Makefile
+      - inputs.csv
+      - packages/common/src/pampa_common/page_flaws.py
       - packages/corpus/scripts/translation_metrics.py*
       - .github/workflows/audit.yml
   workflow_dispatch:
