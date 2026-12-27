@@ -26,8 +26,12 @@ audit-metrics:  ## Known security flaws in the locked libraries of the translati
 
 # Not part of `check`: it needs the network and osmium. The Rebuild workflow runs it every week. The newest release is
 # the one that the figures read (the Card workflow checks that every night).
-.PHONY: rebuild-check
-rebuild-check: RELEASE ?= $(shell sed -n 's|^corpus,[^,]*,\([^,]*\),.*|\1|p' ../../figures/releases.csv)
+.PHONY: rebuild-check grow-check
+rebuild-check grow-check: RELEASE ?= $(shell sed -n 's|^corpus,[^,]*,\([^,]*\),.*|\1|p' ../../figures/releases.csv)
 rebuild-check:  ## Rebuild Andorra from its raw inputs and compare it with the newest release (needs the network and osmium)
 	uv run pampa-corpus rebuild-check --revision $(RELEASE) \
 	  --region andorra --neighbour cataluna --neighbour midi-pyrenees
+
+# Not part of `check` either: it needs the network. The Grow workflow runs it every week.
+grow-check:  ## Split the stored texts of Andorra again and compare the sentences with the newest release (needs the network)
+	uv run --isolated --extra grow pampa-corpus grow-check --revision $(RELEASE) --region andorra
