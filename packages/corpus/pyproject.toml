@@ -19,15 +19,13 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "pampa-common[hub,maps,places]",
+    "pampa-common[hub,places]",
     "h3>=4.5.0",
     "langcodes>=3.5.1",
     "language-data>=1.4.0",
-    "matplotlib>=3.11.2",
     "numpy>=2.3",
     "polars>=2.0.0",
     "pyarrow>=26.0.0",
-    "sacrebleu>=2.6",
     "shapely>=2.2.0",
     "typer>=0.27.3",
 ]
@@ -39,6 +37,10 @@ Issues = "https://github.com/NoeFlandre/PAMPA/issues"
 Dataset = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus"
 
 [project.optional-dependencies]
+# The maps and figures of the cards.
+figures = ["pampa-common[maps]", "matplotlib>=3.11.2"]
+# The scores of the translation benchmark (chrF++).
+benchmark = ["sacrebleu>=2.6"]
 # Grid'5000 job environments only: NLLB on CTranslate2 and GlotLID.
 translate = [
     "ctranslate2>=4.6",
@@ -105,6 +107,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pampa-common[tools]",
+    "pampa-corpus[benchmark,figures]",
     "faiss-cpu>=1.12",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",

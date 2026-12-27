@@ -19,12 +19,19 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "pampa-common[hub,maps,places]",
+    "pampa-common[hub,places]",
+    "h3>=4.1.0",
+    "numpy>=2.0.0",
+    "pillow>=11.0.0",
     "polars>=2.0.0",
     "pyarrow>=26.0.0",
     "shapely>=2.2.0",
     "typer>=0.27.3",
 ]
+
+[project.optional-dependencies]
+# The maps and figures of the card.
+figures = ["pampa-common[maps]", "matplotlib>=3.9.0"]
 
 [project.urls]
 Homepage = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
@@ -91,28 +98,9 @@ lfm = [
     "transformers==5.22.2",
     "vllm==0.34.0",
 ]
-maps = [
-    "h3>=4.1.0",
-    "matplotlib>=3.9.0",
-]
-card = [
-    "numpy>=2.0.0",
-    "pillow>=11.0.0",
-]
-location = [
-    "numpy>=2.0.0",
-    "shapely>=2.0.0",
-]
-explorer = [
-    "h3>=4.1.0",
-    "numpy>=2.0.0",
-    "pillow>=11.0.0",
-]
 dev = [
     "pampa-common[tools]",
-    {include-group = "maps"},
-    {include-group = "location"},
-    {include-group = "explorer"},
+    "pampa-photos[figures]",
     "deptry>=0.25.1",
     "hypothesis>=6.170.15",
     "import-linter>=2.17",
@@ -244,9 +232,8 @@ forbidden_modules = [
 ]
 
 [tool.deptry.per_rule_ignores]
-# The step groups (embed, gemma, lfm, maps, card, explorer, location) are runtime dependencies of their steps: the image
-# of each job installs them (Dockerfile).
-DEP004 = ["numpy", "PIL", "h3", "matplotlib", "shapely", "torch", "transformers", "vllm"]
+# The groups (embed, gemma, lfm) are runtime dependencies of their steps: the image of each job installs them (Dockerfile).
+DEP004 = ["torch", "transformers", "vllm"]
 
 [tool.deptry.package_module_name_map]
 pillow = "PIL"

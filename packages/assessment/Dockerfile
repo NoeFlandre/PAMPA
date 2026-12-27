@@ -1,6 +1,6 @@
 # Runtime image of the Grid'5000 jobs (scripts/g5k), pushed by CI (.github/workflows/image.yml) to
 # cr.hf.co/noeflandre/pampa-assessment, tagged with the commit it was built from: the package with
-# the gpu (vLLM) and labelling extras. Model weights are not included: jobs download them at the
+# all its extras: figures, location, gpu (vLLM) and labelling. Model weights are not included: jobs download them at the
 # revisions pinned in settings.py.
 #   docker build -t pampa-assessment -f packages/assessment/Dockerfile packages   # from the repository root
 FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
@@ -25,7 +25,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT
 # runs again whenever pyproject.toml changes (a lint setting, the version), but its output changes only with
 # the dependencies.
 FROM base AS lock
-ARG EXTRAS="--extra gpu --extra labelling"
+ARG EXTRAS="--extra figures --extra location --extra gpu --extra labelling"
 RUN --mount=type=bind,source=assessment/pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=assessment/uv.lock,target=uv.lock \
     uv export --frozen --no-dev --no-emit-project --no-emit-local --no-header $EXTRAS -o /pylock.toml
