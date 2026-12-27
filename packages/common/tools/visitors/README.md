@@ -1,4 +1,7 @@
-# Visitors: a crowd on an explorer
+# Visitors: a crowd on an explorer, and one visit a day to the live pages
+
+`live.py` makes one visit to each live page in a real browser: both explorers and the website. The Live workflow runs
+it every day (`make live` at the root). The rest of this page is about crowds.
 
 `serve.py` serves an explorer on this machine with a stand-in for its GPU model. `crowd.py` sends it many visitors
 at once and prints how long each action takes, how much it downloads, and what fails. Only a local explorer can be

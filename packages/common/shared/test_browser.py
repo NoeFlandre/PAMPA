@@ -13,6 +13,7 @@ import urllib.request
 from collections.abc import Iterator
 from typing import Any
 
+import live
 import pytest
 from playwright.sync_api import Browser, Route, expect, sync_playwright
 from serving import served
@@ -176,3 +177,19 @@ def test_the_cells_are_downloaded_once_for_each_size(visitor):
     visitor.look_at((28, 10), 1.4)
     visitor.page.wait_for_timeout(1000)
     assert len(visitor.maps) == 2
+
+
+def test_the_daily_visit_works_on_the_explorer(visitor):
+    page = live.Live("Explorer", visitor.page.url, live.explorer)
+    assert live.failure(visitor.page, page) is None
+
+
+def test_the_daily_visit_names_the_step_that_fails(visitor, monkeypatch):
+    monkeypatch.setattr(live, "PATIENCE", 3)
+    page = live.Live("Explorer", visitor.page.url, live.explorer)
+    visitor.page.route("**/queue/join*", lambda route: route.abort())
+    found = live.failure(visitor.page, page)
+    assert found
+    assert found.startswith("Click the map")
+    assert "in this cell" in found
+    visitor.errors.clear()  # those of the answer that never comes

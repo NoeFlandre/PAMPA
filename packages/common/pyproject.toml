@@ -95,7 +95,7 @@ extend = "../ruff.toml"
 # The rehearsals' stand-ins, for the tests only: they copy the untyped calls of the libraries they stand for.
 "shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
 "tools/**/*.py" = ["INP001"]  # stand-alone scripts, not part of the package
-"tools/visitors/crowd.py" = ["T201"]  # prints its table
+"tools/visitors/{crowd,live}.py" = ["T201"]  # print their results
 "tools/read-cost/measure.py" = ["S603", "S607", "T201"]  # runs our own requests and their proxy, prints its table
 "tools/visitors/visitor.py" = ["S101"]  # an assertion that fails is a failed visit
 
