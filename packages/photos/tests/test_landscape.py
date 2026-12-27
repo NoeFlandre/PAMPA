@@ -49,7 +49,7 @@ def test_write_atomic_replaces_the_file_and_leaves_no_temporary(tmp_path):
     pl.DataFrame({"a": [1]}).write_parquet(path)
     landscape.write_atomic(pl.DataFrame({"a": [2, 3]}), path)
     assert pl.read_parquet(path)["a"].to_list() == [2, 3]
-    assert not (tmp_path / "manifest.parquet.tmp").exists()
+    assert [file.name for file in tmp_path.iterdir()] == ["manifest.parquet"]
 
 
 def test_the_subset_is_read_from_the_copy_in_this_dataset():
