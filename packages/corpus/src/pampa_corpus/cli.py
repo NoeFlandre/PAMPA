@@ -597,6 +597,19 @@ def rebuild_check_cmd(
         raise typer.Exit(1)
 
 
+@app.command("label-columns")
+def label_columns(
+    folder: Annotated[Path, typer.Option(help="A local copy of the release, with data/ and labels/.")],
+) -> None:
+    """Write each model's label beside every sentence of data/, from labels/ (9 GB of memory)."""
+    import tempfile
+
+    from pampa_corpus.label import attach
+
+    with tempfile.TemporaryDirectory(dir=folder) as scratch:
+        typer.echo(f"{len(attach.label_columns(folder, Path(scratch)))} files written")
+
+
 @app.command("crosscheck")
 def crosscheck_release(
     folder: Annotated[Path, typer.Option(help="Where to download the release, or where it already is.")],

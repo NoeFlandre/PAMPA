@@ -100,6 +100,14 @@ needs = "new sentences, or a changed `text`"
 note = "No command labels new sentences: see Labels in packages/corpus/docs/pipeline.md."
 
 [[corpus.steps]]
+name = "each model's label, beside the sentences"
+makes = ["data/**"]
+uses = ["data/**", "labels/{model}/decisions.parquet"]
+run = ["pampa-corpus label-columns --folder <folder of the version>"]
+on = "a computer with 16 GB of memory"
+command = "label-columns"
+
+[[corpus.steps]]
 name = "the EUNIS labels of the polygons"
 makes = ["polygons/eunis/*"]
 uses = ["polygons/shapes/*"]

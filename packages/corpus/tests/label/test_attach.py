@@ -1,8 +1,10 @@
 from pathlib import Path
 
 import polars as pl
+import pyarrow.parquet as pq
 import pytest
 
+from pampa_corpus.build import write
 from pampa_corpus.label import attach
 
 
@@ -90,3 +92,49 @@ def test_an_id_labelled_twice_is_an_error(tmp_path):
     twice = pl.LazyFrame({"id": ["a", "a"], "x": [1, 2]})
     with pytest.raises(pl.exceptions.ComputeError, match="m:1"):
         attach.beside([tmp_path / "a.parquet"], [twice], tmp_path / "beside")
+
+
+def _decide(out: Path, round_name: str, decisions: dict[str, str]) -> None:
+    folder = out / attach.folder(round_name)
+    folder.mkdir(parents=True)
+    rows = pl.DataFrame({"id": list(decisions), "decision": list(decisions.values())})
+    rows.write_parquet(folder / "decisions.parquet")
+
+
+def test_label_columns_puts_each_decision_beside_its_sentence_and_changes_nothing_else(tmp_path):
+    path = tmp_path / "data" / "website" / "fra_Latn" / "train-00000-of-00001.parquet"
+    before = pl.DataFrame({"id": ["b", "a", "c"], "text": ["t2", "t1", "t3"]})
+    write.write_table(before.to_arrow().replace_schema_metadata({b"model": b"m"}), path, row_group_size=2)
+    _decide(tmp_path, attach.CURRENT, {"a": "yes", "b": "no", "c": "failed", "of no row": "yes"})
+    _decide(tmp_path, attach.GEMMA, {"c": "yes", "b": "no", "a": "no"})
+    assert attach.label_columns(tmp_path, tmp_path / "scratch") == [path]
+    after = pl.read_parquet(path)
+    assert after.columns == ["id", "text", "label_lfm25", "label_gemma4"]
+    assert after.select("id", "text").equals(before)
+    assert after["label_lfm25"].to_list() == ["no", "yes", "failed"]
+    assert after["label_gemma4"].to_list() == ["no", "no", "yes"]
+    file = pq.ParquetFile(path)
+    assert file.metadata.num_row_groups == 2
+    assert file.schema_arrow.metadata[b"model"] == b"m"
+    assert file.metadata.row_group(0).column(0).has_offset_index
+
+
+def test_label_columns_replaces_the_labels_of_an_earlier_round(tmp_path):
+    old = pl.DataFrame({"id": ["a"], "label_gemma4": ["no"], "label_lfm25": ["no"], "text": ["t"]})
+    _data(tmp_path, old)
+    _decide(tmp_path, attach.CURRENT, {"a": "yes"})
+    _decide(tmp_path, attach.GEMMA, {"a": "failed"})
+    (path,) = attach.label_columns(tmp_path, tmp_path / "scratch")
+    after = pl.DataFrame({"id": ["a"], "text": ["t"], "label_lfm25": ["yes"], "label_gemma4": ["failed"]})
+    assert pl.read_parquet(path).equals(after)
+
+
+def test_a_sentence_without_a_decision_stops_label_columns_and_its_file_stays(tmp_path):
+    _data(tmp_path, pl.DataFrame({"id": ["a", "b"]}))
+    _decide(tmp_path, attach.CURRENT, {"a": "yes", "b": "no"})
+    _decide(tmp_path, attach.GEMMA, {"a": "yes"})
+    with pytest.raises(
+        ValueError, match=r"sentences without a decision: {'label_lfm25': 0, 'label_gemma4': 1}$"
+    ):
+        attach.label_columns(tmp_path, tmp_path / "scratch")
+    assert pl.read_parquet(attach.data_files(tmp_path)[0]).columns == ["id"]
