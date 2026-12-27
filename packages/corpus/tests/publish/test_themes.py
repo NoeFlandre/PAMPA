@@ -219,24 +219,26 @@ def test_pairs_leave_out_vectors_without_a_place(tmp_path):
     assert vectors.tolist() == [[1.0], [3.0]]
 
 
-def test_cell_means_sum_every_row_of_every_shard_once():
+def test_cell_means_sum_every_row_of_every_shard_once(steps):
     placements = [np.array([0, 1, 0, 0, 1]), np.array([1, 1, 0])]
     cells = themes._Cells(np.array([7, 9], np.uint64), placements, np.array([4, 4]), 8)
     first = np.array([[1.0], [10.0], [2.0], [3.0], [20.0]])
     second = np.array([[30.0], [40.0], [6.0]])
     means = themes._cell_means([(pl.DataFrame(), first), (pl.DataFrame(), second)], cells)
     assert means.tolist() == [[12 / 4], [100 / 4]]
+    assert {"vector files averaged per cell: started, 2 to do"} <= steps()
 
 
-def test_locate_counts_only_the_rows_in_the_language_asked_for(tmp_path):
+def test_locate_counts_only_the_rows_in_the_language_asked_for(tmp_path, steps):
     _write_sentences(_data(4), tmp_path / "s", 1)
     sentences = sorted((tmp_path / "s").glob("*.parquet"))
     one = themes._locate(sentences, ["eng_Latn"])
     assert (one.total, one.texts.tolist()) == (4, [4])
     assert themes._locate(sentences, [""]).total == 20
+    assert {"files of sentences placed on the map: started, 1 to do"} <= steps()
 
 
-def test_render_says_what_was_embedded_and_labels_each_axis(computed, monkeypatch):
+def test_render_says_what_was_embedded_and_labels_each_axis(computed, monkeypatch, steps):
     n, _, tmp_path = computed
     labels = []
     monkeypatch.setattr(worldmap, "rgb_map", lambda index, rgb, path, label: labels.append(label))
@@ -247,3 +249,9 @@ def test_render_says_what_was_embedded_and_labels_each_axis(computed, monkeypatc
     assert labels[0].endswith(f"\n{grey}")
     assert [label.split(" (")[0] for label in labels[1:]] == ["PC1", "PC2", "PC3"]
     assert all(label.endswith(f"({grey})") for label in labels[1:])
+    assert {"maps of landuse: started, 3 to do"} <= steps()
+
+
+def test_no_text_gives_no_mean():
+    nowhere = themes._Cells(np.array([], np.uint64), [], np.array([], np.int64), 0)
+    assert themes._cell_means([], nowhere).shape == (0, 0)
