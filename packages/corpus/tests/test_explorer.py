@@ -13,10 +13,10 @@ from fake_hub import serve
 from pampa_common import parquet
 from pampa_common.contracts import ContractError
 from pampa_common.digest import sha256_text
+from pampa_common.vectors import vector_column
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, explorer, hub
-from pampa_corpus.embedding import vector_column
 from pampa_corpus.hub import Revision
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN

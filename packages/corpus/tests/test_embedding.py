@@ -17,6 +17,7 @@ import pytest
 from pampa_common.digest import sha256_text
 from pampa_common.failures import CannotRunError
 from pampa_common.layout import read_provenance
+from pampa_common.vectors import vector_column
 
 from pampa_corpus import embedding
 from pampa_corpus.hub import Revision
@@ -142,7 +143,7 @@ def test_needed_texts_are_the_distinct_relevant_texts_and_their_translations():
 def _vectors(path, keys, column="text_sha256"):
     path.parent.mkdir(parents=True, exist_ok=True)
     table = pa.table({column: pa.array(keys, pa.large_string())})
-    table = table.append_column("vector", embedding.vector_column(np.ones((len(keys), 2), dtype=np.float32)))
+    table = table.append_column("vector", vector_column(np.ones((len(keys), 2), dtype=np.float32)))
     pq.write_table(table, path)
     return path
 
@@ -261,9 +262,7 @@ def _plan_files(bucket, tmp_path, summary, dropped, results):
         bucket.data[f"orphans/{folder}.parquet"] = orphans.read_bytes()
     for i, (folder, keys) in enumerate(results):
         table = pa.table({"folder": [folder] * len(keys), "key": keys})
-        table = table.append_column(
-            "vector", embedding.vector_column(np.ones((len(keys), 2), dtype=np.float32))
-        )
+        table = table.append_column("vector", vector_column(np.ones((len(keys), 2), dtype=np.float32)))
         pq.write_table(table, tmp_path / f"r{i}.parquet")
         bucket.data[f"results/{folder}/{i:05d}.parquet"] = (tmp_path / f"r{i}.parquet").read_bytes()
 
@@ -392,9 +391,7 @@ def test_keyed_texts_are_distinct_in_order_and_typed_even_when_none():
 
 
 def test_new_files_cut_the_vectors_evenly_into_compressed_files_in_new_folders(tmp_path):
-    new = pa.table(
-        {"text_sha256": ["a", "b", "c"], "vector": embedding.vector_column(np.ones((3, 2), np.float32))}
-    )
+    new = pa.table({"text_sha256": ["a", "b", "c"], "vector": vector_column(np.ones((3, 2), np.float32))})
     names = ["embeddings/train-00001-of-00003.parquet", "embeddings/train-00002-of-00003.parquet"]
     files = embedding._new_files(new, names, new.schema, tmp_path / "out" / "deep")
     assert list(files) == names
@@ -406,9 +403,7 @@ def test_new_files_cut_the_vectors_evenly_into_compressed_files_in_new_folders(t
 
 def test_vector_files_are_cut_into_row_groups_the_hub_viewer_can_read(tmp_path, monkeypatch):
     monkeypatch.setattr(embedding, "VECTOR_ROW_GROUP", 1)
-    table = pa.table(
-        {"text_sha256": ["a", "b"], "vector": embedding.vector_column(np.ones((2, 2), np.float32))}
-    )
+    table = pa.table({"text_sha256": ["a", "b"], "vector": vector_column(np.ones((2, 2), np.float32))})
     [new] = embedding._new_files(table, ["e/n.parquet"], table.schema, tmp_path / "n").values()
     kept = embedding._without(new, "text_sha256", pl.Series(["z"]), tmp_path / "k.parquet")
     for path in (new, kept):
@@ -444,7 +439,7 @@ def test_new_vectors_alone_fill_files_the_size_of_the_old_ones(tmp_path, monkeyp
     monkeypatch.setattr(embedding.hub, "download", lambda repo, path, rev, dest: tmp_path / "hub" / path)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda repo, pr, ops, message: committed.extend(ops))
     keys = ["a", "b", "c", "d"]
-    new = pa.table({"key": keys, "vector": embedding.vector_column(np.ones((4, 2), np.float32))})
+    new = pa.table({"key": keys, "vector": vector_column(np.ones((4, 2), np.float32))})
     dropped = pl.DataFrame(schema={"file": pl.String, "key": pl.String})
     (tmp_path / "scratch").mkdir()
     embedding.fill_folder(

@@ -22,10 +22,10 @@ import pyarrow as pa
 from pampa_common import parquet
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
+from pampa_common.vectors import unit_rows, vector_column
 
 from pampa_photos import caption, hub, layout, shards
 from pampa_photos.config import work_root
-from pampa_photos.embed import normalise
 from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
@@ -97,12 +97,11 @@ def instructed(captions: Sequence[str]) -> list[str]:
 
 def embedding_table(platforms: list[str], photo_ids: list[str], vectors: np.ndarray) -> pa.Table:
     """One row per caption: platform, photo_id and its vector stored as float16."""
-    flat = pa.array(vectors.astype(np.float16).reshape(-1), type=pa.float16())
     table = pa.Table.from_arrays(
         [
             pa.array(platforms, pa.string()),
             pa.array(photo_ids, pa.string()),
-            pa.FixedSizeListArray.from_arrays(flat, DIM),
+            vector_column(vectors),
         ],
         schema=SCHEMA,
     )
@@ -116,7 +115,7 @@ def embed_table(captions: pa.Table, encoder: Encoder) -> pa.Table:
     if not platforms:
         return embedding_table([], [], np.zeros((0, DIM), dtype=np.float32))
     texts = captions.column("caption").to_pylist()
-    vectors = normalise(np.asarray(encoder(instructed(texts)), dtype=np.float32))
+    vectors = unit_rows(np.asarray(encoder(instructed(texts)), dtype=np.float32))
     return embedding_table(platforms, photo_ids, vectors)
 
 

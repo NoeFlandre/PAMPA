@@ -19,7 +19,7 @@ The code and tooling that the PAMPA packages share, written once and used, as a 
   file names and footer metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys
   texts, prompts and vectors) and `cli` (the option parsers the command lines share).
 - **Places and maps**, with the `[places]` and `[maps]` extras: `countries` (the country and continent of a point),
-  `world` (land, projection, H3 cells), `cells` (the H3 cell of each row of a table), `vectors` (averages by group of
+  `world` (land, projection, H3 cells), `cells` (the H3 cell of each row of a table), `vectors` (vectors of length one and their column, averages by group of
   more vectors than the memory holds) and `worldmap` (the look of every static map).
 - **Development checks**: `columns` (the code reads only columns that exist), `doc_names` (the docs name only what
   exists), with the `[tools]` extra `crap`, `mutation`, `card_check`, `inputs`, `next_steps`, `page_flaws`, `links` and

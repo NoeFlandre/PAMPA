@@ -21,10 +21,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import parquet
 from pampa_common.log import counted, say
+from pampa_common.vectors import unit_rows, vector_column
 
 from pampa_photos import hub, packs
 from pampa_photos.config import work_root
-from pampa_photos.embed import DIM, SCHEMA, normalise
+from pampa_photos.embed import DIM, SCHEMA
 from pampa_photos.index import INDEX_PREFIX
 from pampa_photos.landscape import UPSTREAM, UPSTREAM_REVISION, upstream_file
 from pampa_photos.layout import LANDSCAPE
@@ -74,7 +75,7 @@ def copy_source_file(table: pa.Table, remaining: set[int]) -> tuple[list[int], n
             remaining.discard(photo)
             rows.append(row)
             copied.append(photo)
-    return copied, normalise(float_rows(table[VECTOR], rows)).astype(np.float16)
+    return copied, unit_rows(float_rows(table[VECTOR], rows)).astype(np.float16)
 
 
 def copy_files(
@@ -100,7 +101,7 @@ def copy_files(
 
 def embedding_table(ids: list[int], vectors: np.ndarray, shard_of: dict[int, str]) -> pa.Table:
     """The copied rows in PACK_SCHEMA, each with the data shard of its photo."""
-    embedding = pa.FixedSizeListArray.from_arrays(pa.array(vectors.ravel(), pa.float16()), DIM)
+    embedding = vector_column(vectors)
     columns = {
         "platform": [LANDSCAPE] * len(ids),
         "photo_id": [str(photo) for photo in ids],

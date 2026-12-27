@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from pampa_common.vectors import unit_rows
 from pampa_photos import caption_embed, embed, landscape_score
 from PIL import Image
 
@@ -33,6 +34,6 @@ def test_landscape_prompts_become_unit_vectors(siglip, monkeypatch):
 def test_harrier_reads_each_caption_at_its_last_token(models):
     folder = tiny_models.harrier(models / "harrier")
     texts = ["short", "a longer caption, so the first is padded"]
-    vectors = embed.normalise(caption_embed.HarrierEncoder(str(folder), None)(texts))
+    vectors = unit_rows(caption_embed.HarrierEncoder(str(folder), None)(texts))
     expected = tiny_models.harrier_vectors(folder, texts, caption_embed.MAX_TOKENS)
     np.testing.assert_allclose(vectors, expected, atol=1e-4)
