@@ -52,6 +52,8 @@ configs:
   data_files: "scores/*/*.parquet"
 - config_name: flags
   data_files: "flags/*/*.parquet"
+- config_name: polygons
+  data_files: "polygons/*/*.parquet"
 - config_name: captions_gemma4
   data_files: "captions/gemma4/*/*.parquet"
 - config_name: captions_lfm3_vl
@@ -179,6 +181,7 @@ Each config is one table, and every table joins on `platform` and `photo_id`:
 | `embeddings` | photo | a SigLIP2 image embedding, 768 numbers |
 | `scores` | photo | the landscape score, from 0 to 1 |
 | `flags` | photo | `is_360`, location artifacts and `caption_similarity` |
+| `polygons` | photo and polygon | the [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) polygons that the photo was taken in |
 | `index` | link | every link of the source table, stored or not, and why |
 
 *Table: one row per config, with what one of its rows is and what it holds.*
@@ -381,6 +384,38 @@ phrases: expect some misses and some false hits.
 
 We assess how alike the two captions are with the cosine of the photo's Gemma and LFM caption embeddings.
 
+## Corpus polygons
+
+`polygons` says in which polygons of [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) (v5.4) each photo
+was taken. It joins the photos and their captions with the sentences of the Corpus about the same place:
+3 photos are in 2 polygons. About 95% of these photos are in a polygon that has a sentence.
+
+- **A point is not a view.** It is where the camera stood: the photo can show something outside the polygon, or only a
+  detail inside it. Most Wikimedia photos share their point with nine others or more (`stacked_location`), so it can be
+  that of the landmark.
+- **Small polygons are less sure.** A GPS point can be some metres off, and many polygons are single buildings.
+  Filter on `area_m2`.
+- **Several polygons per photo.** A photo in a pond of a park has a row for each, the smallest first.
+- **Polygons over 100 km² are left out.** They are regions and countries, not places.
+
+```python
+import polars as pl
+
+photos = "hf://datasets/NoeFlandre/PAMPA-Photos"
+corpus = "hf://datasets/NoeFlandre/PAMPA-Corpus"
+
+# Captions and English Wikivoyage sentences about the same place, for the Wikimedia photos
+links = pl.scan_parquet(f"{photos}/polygons/wikimedia/*.parquet")
+captions = pl.scan_parquet(f"{photos}/captions/gemma4/wikimedia/*.parquet")
+sentences = pl.scan_parquet(f"{corpus}/data/wikivoyage/eng_Latn/*.parquet").explode("polygon_ids")
+pairs = (
+    links.join(sentences.select("text", polygon_id="polygon_ids"), on="polygon_id")
+    .join(captions.select("platform", "photo_id", "caption"), on=["platform", "photo_id"])
+    .select("platform", "photo_id", "polygon_id", "caption", "text")
+    .collect()
+)
+```
+
 ## Results
 
 
@@ -467,6 +502,7 @@ The columns of the configs:
 | `bad_location`, `coarse_location`, `stacked_location`, `at_sea`, `aircraft_view`, `not_photo`, `bad_timestamp` | `flags`: location artifacts |
 | `sea_km`, `pile` | `flags`: distance to the coast in km (0 on land), photos of the platform on the same point |
 | `caption_similarity` | `flags`: cosine of the photo's two caption embeddings |
+| `polygon_id`, `area_m2` | `polygons`: a polygon of [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) that the photo was taken in, for example `way/123`, and its area in m² |
 
 *Table: one row per column or group of columns, with what it holds.*
 

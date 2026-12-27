@@ -20,6 +20,7 @@
 | flag | rule |
 | flag | photos | share |
 ### Caption agreement: `caption_similarity`
+## Corpus polygons
 ## Results
 ### How alike are the two captions?
 | platform | mean | median | Nth percentile | random pairs, mean |

@@ -21,6 +21,7 @@ from pampa_common.crosscheck import Check, crosscheck, differences, unsaid
 from pampa_photos import contracts, hub, layout, packs
 from pampa_photos.config import work_root
 from pampa_photos.curate import location, shape
+from pampa_photos.curate.polygons import POLYGONS_DIR
 from pampa_photos.publish import card, explorer, maps, stac
 from pampa_photos.schema import FLAGS_DIR
 
@@ -32,6 +33,7 @@ INDEX = "index/*.parquet"
 FLAGS = f"{FLAGS_DIR}/*/*.parquet"
 SCORES = "scores/*/*.parquet"
 CAPTIONS = tuple(f"captions/{model}/*/*.parquet" for model in layout.CAPTION_MODELS)
+POLYGONS = f"{POLYGONS_DIR}/*/*.parquet"
 COUNTS = "explorer/counts.parquet"
 # One row per stored photo in each. The embeddings are large: a copy without them skips their checks.
 PER_PHOTO = {
@@ -68,6 +70,12 @@ def _missing_from(pattern: str) -> Callable[[Path], pl.DataFrame]:
         return differences(_stored(root).select(*KEYS, "shard"), table, on=KEYS)
 
     return broken
+
+
+def polygons_broken(root: Path) -> pl.DataFrame:
+    """The photos of the polygons table that are not stored, or not in the shard the index gives."""
+    linked = pl.scan_parquet(root / POLYGONS).select(*KEYS, "shard").unique()
+    return differences(linked, _stored(root).select(*KEYS, "shard"), on=KEYS, subset=True)
 
 
 def names_broken(root: Path) -> pl.DataFrame:
@@ -151,6 +159,7 @@ CHECKS = (
         )
         for what, pattern in PER_PHOTO.items()
     ),
+    Check("every photo in a Corpus polygon is stored", (INDEX, POLYGONS), polygons_broken),
     Check("every pack holds the shards its name says", (FLAGS, *CAPTIONS), names_broken),
     Check("every photo is in the country and continent it claims", (INDEX,), borders_broken),
     Check("every caption has its text and its tokens", CAPTIONS, captions_broken),
@@ -159,7 +168,7 @@ CHECKS = (
     Check("the STAC Collection gives the area and dates of the photos", (INDEX, stac.PATH), stac_broken),
     Check(
         "the card's numbers are those of the data",
-        (INDEX, FLAGS, SCORES, *CAPTIONS, "README.md"),
+        (INDEX, FLAGS, SCORES, POLYGONS, *CAPTIONS, "README.md"),
         card_broken,
     ),
 )

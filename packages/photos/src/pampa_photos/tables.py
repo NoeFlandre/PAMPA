@@ -66,6 +66,12 @@ SCORE = Field("`scores`: the landscape score", Column("score_landscape", "float6
 _FILE = (
     "every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried"
 )
+POLYGON = Field(
+    "`polygons`: a polygon of [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) that "
+    "the photo was taken in, for example `way/123`, and its area in m²",
+    Column("polygon_id", "string", required=True),
+    Column("area_m2", "float64", required=True),
+)
 INDEX_SHARD = Field(_FILE, Column("shard", "string"))
 SHARD = Field(_FILE, Column("shard", "string", required=True))
 EMBEDDED = Field(
@@ -159,6 +165,7 @@ CARD_FIELDS = (
     LOCATION,
     DISTANCES,
     SIMILARITY,
+    POLYGON,
 )
 
 # What the card leaves out.
@@ -191,6 +198,12 @@ DATASET = Dataset(
             ("flags/*/*.parquet",),
             "One row per photo",
             (KEY, SHARD, SHAPE, LOCATION, DISTANCES, SIMILARITY),
+        ),
+        Table(
+            "polygons",
+            ("polygons/*/*.parquet",),
+            "One row per photo and Corpus polygon that holds its point, of at most 100 km²",
+            (KEY, POLYGON, SHARD),
         ),
         *(
             Table(

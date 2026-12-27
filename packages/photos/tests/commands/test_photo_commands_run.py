@@ -204,6 +204,15 @@ def test_the_flags_table_gathers_its_three_checks(dataset, monkeypatch):
     assert flags["caption_similarity"].null_count() == 0
 
 
+def test_the_photos_of_three_spots_are_in_the_polygon_of_the_corpus(dataset, monkeypatch):
+    monkeypatch.setenv("PHOTOS_PR", run("open-pr", "Polygons").strip())
+    said = run("polygons")
+    links = read(dataset, "polygons", dataset.pull_requests(REPO)[-1])
+    stored = read(dataset, "index").filter(pl.col("status") == "ok", pl.col("lat") < 5)
+    assert links.height == stored.height
+    assert f"polygons: {stored.height} photos in 1 polygons" in said
+
+
 def test_the_card_is_made_from_the_flags_and_the_figures(dataset, monkeypatch):
     monkeypatch.setenv("PHOTOS_PR", run("open-pr", "Card").strip())
     for command in ("shape", "location", "caption-similarity", "caption-agreement", "caption-counts"):

@@ -311,6 +311,16 @@ on = "CPU job"
 command = "caption-similarity"
 
 [[photos.steps]]
+name = "the Corpus polygons of the photos"
+makes = ["polygons/{source}/*"]
+uses = ["index/*"]
+reads = ["NoeFlandre/PAMPA-Corpus@v5.4"]
+run = ["packages/photos/scripts/g5k/cpu_job.sh polygons --pr <n>"]
+on = "any computer"
+command = "polygons"
+note = "Also run it when the outlines of the Corpus change: move CORPUS_VERSION in polygons.py first."
+
+[[photos.steps]]
 name = "the maps of the photos"
 makes = ["assets/maps/photo_counts/{source}.png", "assets/maps/photo_pca/{source}.png"]
 uses = ["data/{source}/*", "embeddings/{source}/*"]
@@ -346,7 +356,7 @@ note = "They write into packages/photos/dataset/: commit it. The card sends the 
 [[photos.steps]]
 name = "the card"
 makes = ["README.md", "CITATION.cff", "stac/collection.json"]
-uses = ["index/*", "flags/**", "scores/**", "captions/**"]
+uses = ["index/*", "flags/**", "scores/**", "polygons/**", "captions/**"]
 run = ["packages/photos/scripts/g5k/cpu_job.sh card --pr <n>"]
 on = "CPU job"
 

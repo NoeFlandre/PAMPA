@@ -328,6 +328,26 @@ def test_write_card_reads_the_shape_flags_beside_the_index(tmp_path):
     assert card.write_card(work, dataset).read_text(encoding="utf-8") == "3 1"
 
 
+LINKS = pl.DataFrame(
+    {
+        "platform": ["flickr", "flickr", "kartaview", "flickr"],
+        "photo_id": ["1", "1", "1", "2"],
+        "polygon_id": ["way/1", "way/2", "way/1", "way/1"],
+    }
+)
+
+
+def test_write_card_counts_the_photos_in_a_corpus_polygon_and_those_polygons(tmp_path):
+    for folder in ("index", "polygons/flickr", "polygons/kartaview", "dataset"):
+        (tmp_path / folder).mkdir(parents=True)
+    INDEX.write_parquet(tmp_path / "index/part-00000.parquet")
+    for platform in ("flickr", "kartaview"):
+        file = tmp_path / "polygons" / platform / "train-00000-of-00001.parquet"
+        LINKS.filter(platform=platform).write_parquet(file)
+    (tmp_path / "dataset/TEMPLATE.md").write_text("{polygon_photos} {polygons}", encoding="utf-8")
+    assert card.write_card(tmp_path, tmp_path / "dataset").read_text(encoding="utf-8") == "3 2"
+
+
 def test_caption_stats_count_the_stored_photos_of_the_captioned_shards():
     stats = card.caption_stats(INDEX, {"flickr/shard-00000.parquet"})
     assert stats["captioned_photos"] == "1"
@@ -543,6 +563,7 @@ def test_the_whole_card_is_unchanged():
             INDEX,
             shape=SHAPE.with_columns(null_island=pl.Series([True, None, False])),
             scores=SCORES,
+            links=LINKS,
             thresholds=THRESHOLDS,
             captioned={"flickr/shard-00000.parquet"},
             lengths=lengths,
