@@ -54,7 +54,7 @@ def _items(folder: Path) -> list[str]:
 
 
 def _count(path: Path) -> int:
-    text = path.read_text().strip()
+    text = path.read_text(encoding="utf-8").strip()
     return int(text) if text.isdigit() else 0
 
 
@@ -135,7 +135,7 @@ class WorkSite:
         stats = self.root / "stats" / job
         stats.parent.mkdir(parents=True, exist_ok=True)
         done = _count(stats) if stats.exists() else 0
-        stats.write_text(str(done + 1))
+        stats.write_text(str(done + 1), encoding="utf-8")
 
     def _give_back(self, job: str) -> list[str]:
         """Queue again the shards claimed by `job`, except those whose caption is in the outbox."""
