@@ -73,6 +73,8 @@ def _data(shapes: pl.DataFrame) -> pl.DataFrame:
         translation=kind,
         translation_language=pl.when(kind == "nllb").then("language"),
         translation_flags=pl.when(kind == "nllb").then(pl.lit(["length_ratio_outlier"])),
+        label_lfm25=pl.Series([row[7] for row in SENTENCES]),
+        label_gemma4=pl.Series([row[8] for row in SENTENCES]),
     )
     places = shapes.select("polygon_id", *crosscheck.PLACE)
     return rows.join(places, on="polygon_id", how="left", maintain_order="left").drop("polygon_id")
@@ -296,6 +298,8 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("every sentence has one decision", LFM, _lose),
     ("every sentence has one decision", GEMMA, _first("text_sha256", "0")),
     ("every sentence has one decision", WEB, _first("text", "Another meadow.")),
+    ("every sentence has one decision", WEB, _first("label_lfm25", "failed")),
+    ("every sentence has one decision", WEB, _first("label_gemma4", "no")),
     ("every decision has", LFM, _first("decision", "maybe")),
     ("every decision has", LFM, _first("failure", "truncated")),
     ("every decision has", LFM, lambda rows: _first("answer", None)(_first("decision", "maybe")(rows))),

@@ -102,6 +102,11 @@ def fetched_texts() -> dict[str, bytes]:
     return {shard(f"texts/{name}"): parquet(table) for name, table in tables.items()}
 
 
+def relevant(text: str) -> str:
+    """The label that both models give: a sentence that names a forest is relevant."""
+    return "yes" if "forest" in text.lower() else "no"
+
+
 def sentence(source: str, language: str, text: str, place: int, *, translated: bool = True) -> dict[str, Any]:
     """One row of `data/`. The fake NLLB translates by writing in capitals."""
     english = language == "eng_Latn"
@@ -126,6 +131,8 @@ def sentence(source: str, language: str, text: str, place: int, *, translated: b
         "translation": None,
         "translation_language": None,
         "translation_flags": None,
+        "label_lfm25": relevant(text),
+        "label_gemma4": relevant(text),
     }
     if translated:
         row["text_en"] = text if english else text.upper()
@@ -172,14 +179,14 @@ def new_sentences() -> dict[str, list[dict[str, Any]]]:
 
 
 def decisions(data: dict[str, list[dict[str, Any]]]) -> bytes:
-    """A labelling round's decisions: a sentence that names a forest is relevant."""
+    """A labelling round's decisions."""
     every = [row for part in data.values() for row in part]
     return parquet(
         pl.DataFrame(
             {
                 "id": [row["id"] for row in every],
                 "text_sha256": [sha256_text(row["text"]) for row in every],
-                "decision": ["yes" if "forest" in row["text"].lower() else "no" for row in every],
+                "decision": [relevant(row["text"]) for row in every],
                 "failure": pl.Series([None] * len(every), dtype=pl.String),
                 "answer": ["reasoned"] * len(every),
             }
@@ -230,13 +237,13 @@ def _shapes() -> bytes:
 def files() -> dict[str, bytes]:
     """Every file of the published release."""
     data = published_sentences()
-    relevant = [row for part in data.values() for row in part if "forest" in row["text"].lower()]
-    translated = [row["text_en"] for row in relevant if row["translation"] == "nllb"]
+    kept = [row for part in data.values() for row in part if relevant(row["text"]) == "yes"]
+    translated = [row["text_en"] for row in kept if row["translation"] == "nllb"]
     return {
         **{shard(folder): parquet(rows(part)) for folder, part in data.items()},
         "labels/lfm25/decisions.parquet": decisions(data),
         "labels/gemma4/decisions.parquet": decisions(data),
-        **_vector_files("embeddings", "text_sha256", [row["text"] for row in relevant]),
+        **_vector_files("embeddings", "text_sha256", [row["text"] for row in kept]),
         **_vector_files("embeddings_en", "text_en_sha256", translated),
         shard("polygons/shapes"): _shapes(),
         "README.md": CARD.encode(),
