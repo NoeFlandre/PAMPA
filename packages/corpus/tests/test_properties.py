@@ -88,9 +88,9 @@ def _sample(pool: pl.DataFrame, target: int) -> pl.DataFrame:
             if c not in {*pool.columns, "cell"}
         )
     )
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as scratch:
         pool.select("text_sha256").write_parquet(Path(folder) / "train-00000-of-00001.parquet")
-        return explorer.sample(rows.lazy(), Path(folder), target)
+        return explorer.sample(rows.lazy(), Path(folder), Path(scratch), target)
 
 
 @SLOW
