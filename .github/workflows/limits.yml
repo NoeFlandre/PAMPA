@@ -1,0 +1,53 @@
+# Every week, run the heaviest steps that need no GPU on large made-up data, and fail when one uses more memory or
+# time than its limit (`make limits`, the steps and their limits are in each package's tests/limits/steps.py). Small
+# tests cannot see this: a step that passes on a million rows may need more memory than a computer has at full size.
+#
+# The summary of a job gives the memory and the time of each step, so a slow rise shows before a limit is reached.
+# A pull request that changes the steps or the tool that measures them runs them too.
+name: Limits
+
+on:
+  schedule:
+    - cron: "37 3 * * 3"  # Wednesdays, 03:37 UTC
+  pull_request:
+    paths:
+      - .github/workflows/limits.yml
+      - packages/*/tests/limits/**
+      - packages/common/src/pampa_common/limits.py
+      - packages/common/src/pampa_common/made_up.py
+      - packages/common/src/pampa_common/watch.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: limits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  limits:
+    name: limits (${{ matrix.package }})
+    runs-on: ubuntu-latest  # 4 cores, 16 GB of memory
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [assessment, corpus, photos]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
+      - name: Free disk space
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/free-disk.sh" 40
+      - run: uv sync --locked
+      - run: make --silent limits | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash  # with pipefail, so that a step over its limit fails the job
