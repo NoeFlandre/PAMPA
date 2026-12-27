@@ -2100,7 +2100,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
-    { name = "pampa-common", extras = ["hub"], git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e" },
+    { name = "pampa-common", extras = ["hub"], git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=e93f9c7ed0ab5ac2b16c057e27b3a73149e7e77d" },
     { name = "pillow", specifier = ">=11.0.0" },
     { name = "polars", specifier = ">=2.0.0" },
     { name = "pyarrow", specifier = ">=26.0.0" },
@@ -2112,7 +2112,7 @@ requires-dist = [
 [[package]]
 name = "pampa-common"
 version = "0.13.0"
-source = { git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e#c7ee95fc53718fc801ee2cc7a24fa7557bc01a7e" }
+source = { git = "https://github.com/NoeFlandre/PAMPA?subdirectory=packages%2Fcommon&rev=e93f9c7ed0ab5ac2b16c057e27b3a73149e7e77d#e93f9c7ed0ab5ac2b16c057e27b3a73149e7e77d" }
 
 [package.optional-dependencies]
 hub = [
