@@ -107,8 +107,8 @@ src = ["src", "tests", "."]
 # Golden files are rendered output: formatting them would break the comparison.
 extend-exclude = [
     "tests/golden",
-    "tests/killed.py",  # the same
-    "tests/fake_hub.py",  # a link to a file of packages/common, which checks it
+    # Links to files of packages/common, which checks them.
+    "tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py",
 ]
 
 [tool.ruff.lint.per-file-ignores]

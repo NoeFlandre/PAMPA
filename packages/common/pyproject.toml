@@ -93,6 +93,7 @@ extend = "../ruff.toml"
 "src/pampa_common/dispatch/status.py" = ["T201"]  # its output is a report for a person
 "tests/test_dispatch_grid.py" = ["S607"]  # runs the frontend's Python
 "tests/test_dispatch_worksite.py" = ["S311"]  # seeds that make a test repeatable
+"shared/test_startup.py" = ["S603"]  # runs this Python on a fixed script
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
 "tests/killed.py" = ["S603"]  # the same file, by its link

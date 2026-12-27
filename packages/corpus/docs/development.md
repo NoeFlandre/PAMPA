@@ -25,6 +25,7 @@ What `make check` enforces, and where each rule is set (`pyproject.toml` unless 
 | Job scripts | `make rehearse` | every script of `scripts/g5k/` runs on a [fake Grid'5000](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#rehearsing-the-grid5000-jobs), and a killed job loses nothing |
 | CRAP | `pampa_common.crap` | every function under 6 |
 | Docs | mkdocs | `--strict` |
+| Fast start | `tests/test_startup.py` | the command line loads no library but Typer until a command needs one, so `--help` answers at once |
 | Commands page | `make commands-current` | `docs/commands.md` lists the commands as the code has them. `make commands` writes it |
 
 Every upload of a whole folder (`hub.propose` for a release, `hub.publish_snapshot` for the explorer's data and the
