@@ -211,6 +211,18 @@ element.querySelectorAll(".gx-layers button").forEach((button) => {
 });
 element.querySelector(".gx-alike").addEventListener("click", () => trigger("similar", { cell: shown.selected }));
 
+// A click picks the glowing dot under it (a match, a place alike or a compared place): at world zoom the dot is much
+// bigger than its cell. Else it picks the cell at its coordinates, without deck.gl: deck.gl picks on the press and
+// drops the click when that takes longer than a tap, as on a slow phone or over a few hundred thousand cells.
+const DOTS = ["matches-dots", "similar-dots", "compare-dots"];
+map.on("click", ({ lngLat, point }) => {
+  if (!cells.length) return;
+  const dot = overlay.pickObject({ x: point.x, y: point.y, radius: 2, layerIds: DOTS });
+  if (dot) return trigger("pick", { cell: dot.object[0] });
+  const cell = h3.latLngToCell(lngLat.lat, lngLat.lng, h3.getResolution(cells[0][0]));
+  if (cells.some((d) => d[0] === cell)) trigger("pick", { cell });
+});
+
 // Draws the map for `differences` (see `app`), once it has loaded and at every new state.
 function start(differences) {
   app = { layers: {}, ...differences };
