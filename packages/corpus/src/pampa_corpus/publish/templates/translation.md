@@ -5,7 +5,11 @@
 Read the English text only, whatever the original language:
 
 ```python
-english = load_dataset("$repo_id", split="train").select_columns(["id", "text_en", "translation"])
+english = (
+    pl.scan_parquet("hf://datasets/$repo_id/data/wikivoyage/*/*.parquet")
+    .select("id", "text_en", "translation")
+    .collect()
+)
 ```
 
 <!-- section -->
