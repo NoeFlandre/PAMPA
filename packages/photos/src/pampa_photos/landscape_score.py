@@ -187,7 +187,7 @@ def load_prompts() -> Prompts:
         outputs = model.get_text_features(**inputs)
         features = outputs.pooler_output.float().cpu().numpy().astype(np.float64)
     return Prompts(
-        vectors=features / np.linalg.norm(features, axis=1, keepdims=True),
+        vectors=embed.normalise(features),
         scale=float(model.logit_scale.detach().exp()),
         bias=float(model.logit_bias.detach()),
     )

@@ -40,6 +40,8 @@ import h3
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
+from pampa_common.files import replacing, save, save_text
+from pampa_common.vectors import unit_rows
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
 if TYPE_CHECKING:
@@ -266,7 +268,7 @@ def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.n
     if len(cells) < MIN_PLACES:
         empty = pl.DataFrame(schema={"cell": pl.String, **dict.fromkeys("rgb", pl.UInt8)})
         return empty, np.zeros((0, PLACE_DIMS), np.float16)
-    centred = means / np.linalg.norm(means, axis=1, keepdims=True)
+    centred = unit_rows(means)
     centred -= centred.mean(axis=0)
     _, spread, axes = np.linalg.svd(_square(centred), full_matrices=False)
     axes = axes.astype(centred.dtype)
@@ -275,7 +277,7 @@ def _pca_places(cells: list[str], means: np.ndarray) -> tuple[pl.DataFrame, np.n
     first = np.pad(scores[:, :3], ((0, 0), (0, max(0, 3 - scores.shape[1]))))
     rgb = np.round(stats.unit_scale(first) * 255).astype(np.uint8)
     colours = pl.DataFrame({"cell": cells, "r": rgb[:, 0], "g": rgb[:, 1], "b": rgb[:, 2]})
-    unit = scores / np.maximum(np.linalg.norm(scores, axis=1, keepdims=True), 1e-12)
+    unit = unit_rows(scores)
     return colours, unit.astype(np.float16)
 
 
