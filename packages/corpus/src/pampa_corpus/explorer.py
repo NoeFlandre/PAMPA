@@ -202,12 +202,44 @@ def vectors(sentences: pl.DataFrame, release: Path, path: Path) -> tuple[np.ndar
 ADDED = 1 << 16  # vectors added to the index at a time: FAISS copies them to rotate them
 
 
+ROTATION_VECTORS = 1 << 16  # vectors the rotation is trained on: what FAISS takes
+
+
+def _train_rotation(opq: "faiss.OPQMatrix", vectors: np.ndarray) -> None:
+    """Train the rotation that comes before the compression of the vectors, as ``opq.train`` does.
+
+    Each round compresses the rotated vectors, then finds the rotation that brings them closest to what the
+    compression kept. FAISS finds it with an old LAPACK routine, 16 times slower than NumPy's on 1024
+    dimensions, and that was most of the time of the whole index.
+    """
+    import faiss
+
+    centred, dims = vectors - vectors.mean(axis=0), vectors.shape[1]
+    start = np.random.default_rng(0).normal(size=(dims, dims)).astype(np.float32)
+    rotation = np.linalg.qr(start)[0]
+    codec: Any = faiss.ProductQuantizer(dims, opq.M, 8)
+    codec.cp.max_points_per_centroid = 1000
+    codec.cp.niter = opq.niter_pq_0
+    for _ in range(opq.niter):
+        rotated = centred @ rotation.T
+        codec.train(rotated)
+        codec.train_type, codec.cp.niter = faiss.ProductQuantizer.Train_hot_start, opq.niter_pq
+        left, _, right = np.linalg.svd(codec.decode(codec.compute_codes(rotated)).T @ centred)
+        rotation = left @ right
+    faiss.copy_array_to_vector(rotation.ravel(), opq.A)
+    opq.is_trained = opq.is_orthonormal = True
+
+
 def index(vectors: np.ndarray, ids: np.ndarray, factory: str = FACTORY) -> "faiss.Index":
     """A FAISS inner-product index of ``vectors`` under ``ids``, trained on up to ``TRAIN`` of them."""
     import faiss
 
     built = faiss.index_factory(vectors.shape[1], factory, faiss.METRIC_INNER_PRODUCT)
     picks = np.random.default_rng(0).permutation(len(vectors))[:TRAIN]
+    if isinstance(built, faiss.IndexPreTransform) and isinstance(
+        first := faiss.downcast_VectorTransform(built.chain.at(0)), faiss.OPQMatrix
+    ):
+        _train_rotation(first, vectors[np.sort(picks[:ROTATION_VECTORS])])
     built.train(vectors[np.sort(picks)])
     for start in range(0, len(vectors), ADDED):
         part = slice(start, start + ADDED)

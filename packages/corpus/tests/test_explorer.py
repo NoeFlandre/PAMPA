@@ -665,6 +665,27 @@ def test_the_index_compares_vectors_by_inner_product():
     assert scores.tolist() == [[3.0, 1.0]]
 
 
+def test_the_rotation_makes_the_compression_as_close_as_the_one_faiss_trains():
+    drawn = np.random.default_rng(0)
+    # Values that go together lie in different halves: only a rotation can bring them together.
+    vectors = (drawn.normal(size=(2000, 4)) @ drawn.normal(size=(4, 8))).astype(np.float32)
+    ids = np.arange(len(vectors))
+
+    def loss(index: faiss.Index) -> float:
+        return float(((index.sa_decode(index.sa_encode(vectors)) - vectors) ** 2).sum())
+
+    plain, theirs = (faiss.index_factory(8, name) for name in ("PQ2", "OPQ2,PQ2"))
+    plain.train(vectors)
+    theirs.train(vectors)
+    ours = explorer.index(vectors, ids, "OPQ2,IVF1,PQ2")
+    assert isinstance(ours, faiss.IndexPreTransform)
+    opq = faiss.downcast_VectorTransform(ours.chain.at(0))
+    assert isinstance(opq, faiss.OPQMatrix)
+    rotation = faiss.vector_to_array(opq.A).reshape(8, 8)
+    np.testing.assert_allclose(rotation @ rotation.T, np.eye(8), atol=1e-5)
+    assert loss(ours) < 1.1 * loss(theirs) < 0.5 * loss(plain)
+
+
 def test_place_pca_tells_apart_places_that_differ_very_little():
     means = np.array([[1.0, 0.0, 0.0], [1.0, 1e-4, 0.0], [1.0, 0.0, 2e-4]])
     _, alike = explorer._pca_places(list("abc"), means)
