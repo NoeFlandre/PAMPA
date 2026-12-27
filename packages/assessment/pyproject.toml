@@ -149,7 +149,6 @@ ignore_decorators = ["@app.command"]  # the commands, reached through the comman
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use
 # is reported too. Names reached from outside the code:
 ignore_names = [
-    "pytestmark",  # read by pytest: the marks of a test file
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
     # the autouse fixture that keeps the maps' land small
