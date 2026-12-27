@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common import parquet
 
 from pampa_assessment.pipeline import build_prompts, build_rows
 from pampa_assessment.workqueue import OUTBOX, claim, deliver, release
@@ -73,9 +74,7 @@ def process(job: WorkerJob, items: list[int], created_at: str) -> None:
         # ast-grep-ignore: one-temporary-name
         written = job.root / OUTBOX / f".item-{index:05d}.{job.job_id}.tmp"
         written.parent.mkdir(parents=True, exist_ok=True)
-        # The same file.
-        # ast-grep-ignore: whole-files
-        rows.write_parquet(written)
+        parquet.save(written, rows)
         deliver(job.root, job.job_id, index, written)
 
 

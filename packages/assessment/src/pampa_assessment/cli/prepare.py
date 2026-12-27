@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING, Annotated
 
 import polars as pl
 import typer
-from pampa_common import pinned
-from pampa_common.files import replacing, save, save_text
+from pampa_common import parquet, pinned
+from pampa_common.files import save, save_text
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, Hub
 from pampa_common.log import say
 
@@ -107,8 +107,8 @@ def _prepare_worldcover(
         size = _keep_pool(root, pool, ["id", "text", "cell", "polygon_id"])
     shapes = polygon_shapes(head["polygon_id"].unique(), settings.SOURCE_DATASET_REVISION)
     order = _worldcover_order(head, shapes.lazy(), root, workers)
-    save(root / "order.parquet", order.write_parquet)
-    save(root / "legend.parquet", worldcover_legend().write_parquet)
+    parquet.save(root / "order.parquet", order)
+    parquet.save(root / "legend.parquet", worldcover_legend())
     record = {
         "landuse": landuse,
         "round": round_,
@@ -137,14 +137,13 @@ def _corpus_pool(
         for part in range(parts):
             sentences = read_source(select_part(files, part, parts), SENTENCE_COLUMNS)
             ids = landuse_ids(pl.scan_parquet(decisions), landuse, sentences["id"])
-            save(folder / f"part-{part:05d}.parquet", build(sentences, ids).write_parquet)
+            parquet.save(folder / f"part-{part:05d}.parquet", build(sentences, ids))
     return pl.scan_parquet(folder)
 
 
 def _keep_pool(root: Path, pool: pl.LazyFrame, columns: list[str]) -> int:
     """Write the pool's ``columns`` in the run's root, and return its size."""
-    with replacing(root / "pool.parquet") as temporary:
-        pool.select(columns).sink_parquet(temporary)
+    parquet.save(root / "pool.parquet", pool.select(columns))
     return _size(pool)
 
 
@@ -227,7 +226,7 @@ def _local_pools(
         landuse = landuse_ids(decisions, "yes", sentences["id"])
         for kind in kinds:
             pool = build(select_sentences(sentences, landuse, kind))
-            save(folder / f"{kind}-{part:05d}.parquet", pool.write_parquet)
+            parquet.save(folder / f"{kind}-{part:05d}.parquet", pool)
     return {kind: pl.scan_parquet(folder / f"{kind}-*.parquet") for kind in kinds}
 
 
@@ -261,8 +260,8 @@ def _write_run(
 ) -> None:
     """Write one run's order, legend and record."""
     root.mkdir(parents=True, exist_ok=True)
-    save(root / "order.parquet", order.write_parquet)
-    save(root / "legend.parquet", legend.write_parquet)
+    parquet.save(root / "order.parquet", order)
+    parquet.save(root / "legend.parquet", legend)
     record = {
         "landuse": "yes",
         "round": run.labelling_round,
@@ -304,9 +303,9 @@ def _prepare(
             Path(folder), round_, landuse, parts, lambda rows, ids: build_pool(rows, labels, ids)
         )
         order = round_robin(pool, settings.SEED, settings.LIMIT)
-        save(root / "order.parquet", order.write_parquet)
+        parquet.save(root / "order.parquet", order)
         write_record(root, {"landuse": landuse, "round": round_})
-        save(root / "legend.parquet", eunis_legend(root).write_parquet)
+        parquet.save(root / "legend.parquet", eunis_legend(root))
         size = _keep_pool(root, pool, POOL_COLUMNS)  # last: prepare.sh takes a root with a pool as done
     say(f"pool {size:,} sentences, order {order.height:,} rows")
 
@@ -328,8 +327,7 @@ def _label_part(
         say(f"{target.name} done already")
         return
     table = label(read_source([part], SHAPE_COLUMNS, revision))
-    with replacing(target) as temporary:
-        table.write_parquet(temporary)
+    parquet.save(target, table)
     labelled = table[f"max_{task}_share_code"].is_not_null().sum()
     say(f"{target.name}: {table.height:,} polygons, {labelled:,} labelled")
 
@@ -451,8 +449,8 @@ def _prepare_photos_worldcover(
     labelled = labelled_head(head, codes, len(codes))
     pool = labelled.select("id", "cell", "polygon_id", "gold_codes", "region", "lat", "lon")
     order = with_captions(labelled.head(settings.LIMIT), *captions)
-    save(out / "pool.parquet", pool.write_parquet)
-    save(out / "order.parquet", order.write_parquet)
+    parquet.save(out / "pool.parquet", pool)
+    parquet.save(out / "order.parquet", order)
     say(f"paired {photos.height:,}, labelled {pool.height:,}, order {order.height:,}")
 
 
@@ -464,8 +462,8 @@ def _prepare_photos(compact: Folder, index: Folder, raster: Folder, out: Folder)
     pool = eligible_pool(photos)
     order = with_captions(round_robin(pool, settings.SEED, settings.LIMIT), *captions)
     out.mkdir(parents=True, exist_ok=True)
-    save(out / "pool.parquet", pool.write_parquet)
-    save(out / "order.parquet", order.write_parquet)
+    parquet.save(out / "pool.parquet", pool)
+    parquet.save(out / "order.parquet", order)
     say(f"eligible {pool.height:,} photos, order {order.height:,}")
 
 
@@ -481,11 +479,12 @@ def _photo_root(
     if task == "eunis" and legend is None:
         raise typer.BadParameter("the EUNIS task needs --legend")
     root.mkdir(parents=True, exist_ok=True)
+    parquet.reads(prepared.glob("*.parquet"))
     order = pl.read_parquet(prepared / "order.parquet")
-    save(root / "order.parquet", for_captioner(order, captioner).write_parquet)
-    save(root / "pool.parquet", pl.read_parquet(prepared / "pool.parquet").write_parquet)
+    parquet.save(root / "order.parquet", for_captioner(order, captioner))
+    parquet.save(root / "pool.parquet", pl.read_parquet(prepared / "pool.parquet"))
     if task == "worldcover" or legend is None:
-        save(root / "legend.parquet", worldcover_legend().write_parquet)
+        parquet.save(root / "legend.parquet", worldcover_legend())
     else:
         save(root / "legend.parquet", partial(shutil.copyfile, legend))
     record = {

@@ -11,6 +11,7 @@ from typing import Annotated
 
 import polars as pl
 import typer
+from pampa_common import parquet
 from pampa_common.files import save_text
 from pampa_common.log import say
 
@@ -51,6 +52,7 @@ def _work(
 
     started = time.monotonic()
     record = RunRecord.read(root)
+    parquet.reads(root.glob("*.parquet"))
     engine = VllmEngine(model_dir, memory_mib)
     worker = WorkerJob(
         order=pl.read_parquet(root / "order.parquet"),
