@@ -55,8 +55,8 @@ file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojs
 file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson,1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416,,10157965,public domain,,packages/photos/src/pampa_photos/location.py
 file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_minor_islands.geojson,8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f,,1320514,public domain,,packages/photos/src/pampa_photos/location.py
 folder,https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/,7fd7489222ab8815b2d2885dbc79149aeaa3b08def2b09afef46ad86c185b202,,124027923380,cc-by-4.0,,packages/assessment/src/pampa_assessment/worldcover.py
-script,https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css,sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V,,65534,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
-script,https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js,sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj,,803086,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
+script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css,sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK,,70024,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
+script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js,sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF,,1060736,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js,sha384-nKUDlg+fT0U/eEt4KWP9n034kLe/eVj6k7CVjbu6qfRhJdEyinlGajS9+9AU+UZ5,,168825,Apache-2.0,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/deck.gl@9.0.38/dist.min.js,sha384-tEG529toczQRv/bqd2PyHy5vTO49FMjQri0c1oB44gSkYiNouZz8L9yNTVx0YGl+,,1245838,MIT,,packages/common/shared/explorer_base/page.py
 service,https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json,,,,CARTO basemap terms,,packages/common/shared/explorer_base/assets/base.js

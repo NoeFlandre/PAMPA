@@ -23,11 +23,11 @@ TOGETHER = 10  # visitors whose searches (or clicks, or filters) run at the same
 PRIVATE = "private"  # an event the page uses that is not part of its API
 # The browser refuses a library whose content is not the one hashed here.
 LIBRARIES = (
-    '<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"'
-    ' integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V"'
+    '<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"'
+    ' integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK"'
     ' crossorigin="anonymous">'
-    '<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"'
-    ' integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj"'
+    '<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"'
+    ' integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF"'
     ' crossorigin="anonymous"></script>'
     '<script src="https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js"'
     ' integrity="sha384-nKUDlg+fT0U/eEt4KWP9n034kLe/eVj6k7CVjbu6qfRhJdEyinlGajS9+9AU+UZ5"'
