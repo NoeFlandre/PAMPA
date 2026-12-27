@@ -19,6 +19,7 @@ from pampa_assessment.location import (
     kilometres,
     location_inputs,
     nearest_km,
+    paired_bootstrap,
     read_located,
     run_located,
     sphere_vectors,
@@ -282,3 +283,14 @@ def test_run_located_can_run_again_and_makes_missing_folders(tmp_path: Path, leg
     first = run_located(sets, legend, root, places=True, ks=(1,))
     assert run_located(sets, legend, root, places=True, ks=(1,)) == first
     assert json.loads((root / "location_places" / "summary.json").read_text())["test_places"] == 2
+
+
+def test_the_interval_of_a_difference_holds_95_percent_of_the_resamples() -> None:
+    """60 right answers of 100 against none: the share right varies as a binomial, 1.96 deviations a side."""
+    right = np.arange(100) < 60
+    ours = np.stack([right, ~right, ~right], axis=1)[:, :, None].astype(np.float32)
+    theirs = np.broadcast_to(np.array([[0], [1], [1]], np.float32), ours.shape)
+    point, low, high = paired_bootstrap(ours, theirs)
+    np.testing.assert_allclose(point, [[0.6, 0.6], [0, 0]], atol=1e-6)
+    side = 1.96 * math.sqrt(0.6 * 0.4 / 100)
+    np.testing.assert_allclose([low, high], [[0.6 - side] * 2, [0.6 + side] * 2], atol=0.015)
