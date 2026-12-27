@@ -167,6 +167,56 @@ def test_a_wrong_table_breaks_its_promise(release: Path, legend: Legend, promise
     assert _found(release, legend, promise).height
 
 
+def test_the_report_says_which_rows_break_a_promise(release: Path, legend: Legend) -> None:
+    said = {}
+    for promise, (file, spoil) in BREAKS.items():
+        whole = pl.read_parquet(release / YES / file)
+        spoil(whole).write_parquet(release / YES / file)
+        said[promise] = _found(release, legend, promise)
+        whole.write_parquet(release / YES / file)
+    contract, classes, truth, split, neighbours, _, balanced, table = said.values()
+    assert contract.rows() == [(f"{YES}/llm/predictions.parquet", "id: 1 repeated")]
+    assert classes.to_dicts() == [
+        {"folder": YES, "id": "s0", "column": "predicted", "published": "['MA22']", "again": "['URBAN']"}
+    ]
+    assert truth.select("folder", "id", "gold_identifiers", "method").rows() == [
+        (YES, "way/101", "MA22", GEO_PLACES_DIR)
+    ]
+    assert split.rows() == [(YES, "s2", 1, "there", "knn")]
+    assert neighbours.rows() == [(YES, "s2", "s2")]
+    assert balanced.select("level", "score", "table").rows() == [("1", "micro_f1", f"{YES}/{BALANCED}")]
+    assert table["found"].sort().to_list() == ["pools"] * 3 + ["table"] * 3
+
+
+def test_a_sound_release_reports_no_row_in_the_same_columns(release: Path, legend: Legend) -> None:
+    columns = {
+        "every table keeps its data contract": ["file", "problem"],
+        "true and predicted classes follow from the map codes and the raw answer": [
+            "folder", "id", "column", "published", "again",
+        ],
+        "each summary.json counts the model's answers": ["folder", "count", "published", "again"],
+    }  # fmt: skip
+    for promise, names in columns.items():
+        assert _found(release, legend, promise).schema == dict.fromkeys(names, pl.String)
+
+
+@pytest.mark.parametrize(
+    ("column", "value", "again"),
+    [
+        ("gold_identifiers", LISTS, "['MA211']"),
+        ("invalid", LISTS, "[]"),
+        ("parse_error", pl.lit("unsure"), ""),
+    ],
+)
+def test_every_class_column_is_read_again(
+    release: Path, legend: Legend, column: str, value: pl.Expr, again: str
+) -> None:
+    file = release / NO / "llm/predictions.parquet"
+    pl.read_parquet(file).with_columns(_first(column, value)).write_parquet(file)
+    [row] = _found(release, legend, list(BREAKS)[1]).to_dicts()
+    assert (row["folder"], row["id"], row["column"], row["again"]) == (NO, "s0", column, again)
+
+
 def test_a_score_that_differs_by_a_rounding_is_the_same(release: Path, legend: Legend) -> None:
     file = release / YES / "knn/metrics.parquet"
     pl.read_parquet(file).with_columns(pl.col("micro_f1") + 1e-9).write_parquet(file)

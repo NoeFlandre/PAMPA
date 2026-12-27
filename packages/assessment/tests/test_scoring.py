@@ -169,6 +169,18 @@ def test_finalize_scores_a_translated_run_per_source_language(tmp_path: Path, le
     assert "llm/languages.parquet" in [op.path_in_repo for op in operations(final)]
 
 
+def test_a_run_finalized_again_keeps_the_order_of_its_answers(tmp_path: Path, legend: Legend) -> None:
+    results, final = tmp_path / "results", tmp_path / "final"
+    results.mkdir()
+    rows = make_results(legend)
+    rows.write_parquet(results / "item-00000.parquet")
+    finalize(results, final, RunInputs(legend, 10, landuse="yes"), prefixes=(3,))
+    sources = rows.select("id", language=pl.lit("fra_Latn")).reverse()
+    finalize(results, final, RunInputs(legend, 10, landuse="yes", sources=sources), prefixes=(3,))
+    kept = pl.read_parquet(final / "llm" / "predictions.parquet")
+    assert kept.select("id", "language").rows() == [(name, "fra_Latn") for name in ("s0", "s1", "s2")]
+
+
 def test_model_and_baseline_scores_have_intervals(legend: Legend) -> None:
     metrics = score_prefixes(make_results(legend), legend, prefixes=(3,))
 
