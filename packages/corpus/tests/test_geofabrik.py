@@ -11,6 +11,7 @@ import numpy as np
 import polars as pl
 import pytest
 import shapely
+from pampa_common import worldmap
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, geofabrik, hub
@@ -185,7 +186,7 @@ def test_the_map_takes_another_label_under_its_key(tmp_path, monkeypatch):
     cells.mkdir()
     _cells_file(cells / "a.parquet", ("way", 1, PARIS))
     drawn = []
-    monkeypatch.setattr(geofabrik.worldmap, "save", lambda fig, path: drawn.append(fig) or path)
+    monkeypatch.setattr(worldmap, "save", lambda fig, path: drawn.append(fig) or path)
     assert geofabrik.draw(cells, tmp_path / "map.pdf", label="") == 1
     assert drawn[0].axes[1].get_xlabel() == ""
 
@@ -205,11 +206,9 @@ def test_draw_and_the_commands(tmp_path, monkeypatch):
     assert counted == [(["3/40"], cells)]
     png = tmp_path / "map.png"
     labels = []
-    counts_map = geofabrik.worldmap.counts_map
-    monkeypatch.setattr(geofabrik.worldmap, "_land_rings", lambda resolution: [])
-    monkeypatch.setattr(
-        geofabrik.worldmap, "counts_map", lambda *a, **k: labels.append(a[3]) or counts_map(*a, **k)
-    )
+    counts_map = worldmap.counts_map
+    monkeypatch.setattr(worldmap, "_land_rings", lambda resolution: [])
+    monkeypatch.setattr(worldmap, "counts_map", lambda *a, **k: labels.append(a[3]) or counts_map(*a, **k))
     sent = []
     monkeypatch.setattr(hub, "publish_file", lambda *args: sent.append(args) or "url")
     drawing = ["geofabrik-map", "--cells", str(cells), "--out", str(png)]

@@ -158,11 +158,12 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 # Gradio hands an event's inputs to its handler positionally.
 "space/corpus_explorer/ui.py" = ["PLR0917", "FBT001"]
 # Typer reads the options from the signature; the scratch folders are node-local /tmp on Grid'5000.
-"src/pampa_corpus/cli.py" = ["FBT001", "FBT002", "PLR0917", "S108"]
+# Each command imports its step when it runs.
+"src/pampa_corpus/cli.py" = ["FBT001", "FBT002", "PLR0917", "S108", "PLC0415"]
 # Grid'5000 jobs: progress goes to the job's output.
 "src/pampa_corpus/{translate/jobs,workqueue}.py" = ["T201"]
-# Optional extras (GPU libraries, FAISS) are imported where they are used, so the base install runs.
-"src/pampa_corpus/{embedding,explorer,leftovers,label/engine,label/tokenizer,translate/models,translate/worker,translation_benchmark/generate,translation_benchmark/jobs}.py" = ["PLC0415"]
+# Optional extras (figures, sacrebleu, GPU libraries, FAISS) are imported where they are used, so the base install runs.
+"src/pampa_corpus/{embedding,explorer,geofabrik,leftovers,label/engine,label/tokenizer,publish/report,publish/themes,translate/models,translate/worker,translation_benchmark/card,translation_benchmark/generate,translation_benchmark/jobs,translation_benchmark/score}.py" = ["PLC0415"]
 # Wrappers of untyped GPU libraries (transformers, CTranslate2, fastText): their objects are Any.
 "src/pampa_corpus/label/tokenizer.py" = ["ANN401"]
 "src/pampa_corpus/translate/models.py" = ["ANN401"]
@@ -275,6 +276,7 @@ layers = [
     "pampa_corpus.normalize",
     "pampa_corpus.bucket | pampa_corpus.hub",
     "pampa_corpus.contracts",
+    "pampa_corpus.defaults",
 ]
 
 [[tool.importlinter.contracts]]

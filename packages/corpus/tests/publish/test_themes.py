@@ -8,6 +8,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from pampa_common import worldmap
 from pampa_common.layout import shard_file
 from pampa_common.world import cell_rings
 
@@ -121,7 +122,7 @@ def _few_land_cells(monkeypatch):
     land = np.array(
         sorted(h3_int.latlng_to_cell(lat, lon, geo.CELL_RESOLUTION) for lat, lon in PLACES), np.uint64
     )
-    monkeypatch.setattr(themes.worldmap, "_land_rings", lambda resolution: cell_rings(land)[0])
+    monkeypatch.setattr(worldmap, "_land_rings", lambda resolution: cell_rings(land)[0])
 
 
 def test_render(computed, monkeypatch):
@@ -244,8 +245,8 @@ def test_locate_counts_only_the_rows_in_the_language_asked_for(tmp_path):
 def test_render_says_what_was_embedded_and_labels_each_axis(computed, monkeypatch):
     n, _, tmp_path = computed
     labels = []
-    monkeypatch.setattr(themes.worldmap, "rgb_map", lambda index, rgb, path, label: labels.append(label))
-    monkeypatch.setattr(themes.worldmap, "diverging_map", lambda i, v, m, label, path: labels.append(label))
+    monkeypatch.setattr(worldmap, "rgb_map", lambda index, rgb, path, label: labels.append(label))
+    monkeypatch.setattr(worldmap, "diverging_map", lambda i, v, m, label, path: labels.append(label))
     facts = themes.render(tmp_path / "work", tmp_path / "assets", replace(themes.LANDUSE, min_texts=10))
     assert (facts.model, facts.prompt, facts.texts) == (themes.MODEL, themes.PROMPT, n)
     grey = "grey: land with fewer than 10 sentences per resolution-5 cell"

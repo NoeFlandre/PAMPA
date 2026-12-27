@@ -1,40 +1,26 @@
-"""``pampa-corpus`` command line: one step of the corpus pipeline per command, each resumable."""
+"""``pampa-corpus`` command line: one step of the corpus pipeline per command, each resumable.
+
+Each command imports its step when it runs, so ``--help`` is fast and a job needs only the libraries of its
+own step. ``pampa_corpus.defaults`` holds what the help shows.
+"""
 
 import enum
 import json
-from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
-from pampa_common import crosscheck as common_crosscheck
 from pampa_common import failures
 from pampa_common.files import save
 
-from pampa_corpus import (
-    crosscheck,
-    embedding,
-    explorer,
-    extract,
-    geofabrik,
-    hub,
-    leftovers,
-    lengths,
-    pca,
-    rebuild,
-    rebuild_check,
-    workqueue,
-)
-from pampa_corpus.bucket import Bucket
-from pampa_corpus.build.release import REPO
-from pampa_corpus.label import attach, repair
+from pampa_corpus import defaults
 from pampa_corpus.label import config as label_config
-from pampa_corpus.label import jobs as labelling
-from pampa_corpus.publish import figures, pareto
-from pampa_corpus.relevance_benchmark import card as relevance_card
-from pampa_corpus.translate import fill, recheck
-from pampa_corpus.translate import jobs as translation
-from pampa_corpus.translation_benchmark import jobs as benchmark
+from pampa_corpus.label.text import KEY_COLUMN
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from pampa_corpus.bucket import Bucket
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -66,7 +52,9 @@ Release = Annotated[
 TryAgain = Annotated[bool, typer.Option("--try-again", help="First forget the shards given up.")]
 
 
-def _pending(bucket: Bucket, items: Callable[[Bucket], str], *, try_again: bool) -> None:
+def _pending(bucket: "Bucket", items: "Callable[[Bucket], str]", *, try_again: bool) -> None:
+    from pampa_corpus import workqueue
+
     if try_again:
         workqueue.try_again(bucket)
     typer.echo(items(bucket))
@@ -81,6 +69,10 @@ def translate_plan(
     pr: Release,
 ) -> None:
     """Route the untranslated rows of a pull request, upload the texts to translate (CPU job)."""
+    from pampa_corpus import hub
+    from pampa_corpus.build.release import REPO
+    from pampa_corpus.translate import jobs as translation
+
     translation.plan_all(scratch, workers, unit, hub.pull_request_revision(REPO, pr))
 
 
@@ -91,18 +83,26 @@ def translate_fill(
     scratch: Scratch = Path("/tmp/pampa-assemble"),
 ) -> None:
     """Fill the translations of the pull request's untranslated rows and commit their files (CPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.translate import fill
+
     typer.echo(f"{fill.fill_all(pr, Bucket(), out, scratch)} files filled")
 
 
 @app.command("translate-recheck")
 def translate_recheck(scratch: Scratch = Path("/tmp/pampa-recheck"), workers: Workers = 8) -> None:
     """Check every NLLB translation's language again with GlotLID v3 and commit changes to a PR (CPU job)."""
+    from pampa_corpus.translate import recheck
+
     typer.echo(recheck.recheck_all(scratch, workers))
 
 
 @app.command("translate-pending")
 def translate_pending(*, try_again: TryAgain = False) -> None:
     """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.translate import jobs as translation
+
     _pending(Bucket(), translation.pending, try_again=try_again)
 
 
@@ -113,16 +113,21 @@ def translate_work(
     minutes: Annotated[float, typer.Option(help="Time budget: no shard starts that may not end in it.")] = 50,
 ) -> None:
     """Translate work shards on this node's GPU until the time budget runs out (GPU job)."""
+    from pampa_corpus.translate import jobs as translation
+
     typer.echo(f"{translation.translate(scratch, offset, minutes * 60)} shards translated")
 
 
 @app.command("translate-upload-model")
 def translate_upload_model(folder: Path) -> None:
     """Upload NLLB converted for CTranslate2 to the bucket (``scripts/g5k/convert_model.sh``)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.translate import jobs as translation
+
     translation.upload_model(folder, Bucket())
 
 
-VectorFolder = enum.StrEnum("VectorFolder", {folder: folder for folder in embedding.FOLDERS})
+VectorFolder = enum.StrEnum("VectorFolder", {folder: folder for folder in KEY_COLUMN})
 VectorFolders = Annotated[
     list[VectorFolder] | None,
     typer.Option("--folder", help="A vector folder to work on (repeat for several, default: both)."),
@@ -131,7 +136,7 @@ VectorFolders = Annotated[
 
 def _folders(folders: list[VectorFolder] | None) -> tuple[str, ...]:
     """The vector folders named, as strings; all of them when none is."""
-    return tuple(map(str, folders)) if folders else embedding.FOLDERS
+    return tuple(map(str, folders or KEY_COLUMN))
 
 
 @app.command("embed-plan")
@@ -139,6 +144,9 @@ def embed_plan(
     pr: Release, scratch: Scratch = Path("/tmp/pampa-embed-plan"), folders: VectorFolders = None
 ) -> None:
     """Queue the relevant texts with no vector and record the vectors no text needs (CPU job)."""
+    from pampa_corpus import embedding
+    from pampa_corpus.bucket import Bucket
+
     plan = embedding.plan(pr, scratch, Bucket(embedding.BUCKET), _folders(folders))
     typer.echo(json.dumps(plan, indent=2))
 
@@ -146,6 +154,9 @@ def embed_plan(
 @app.command("embed-pending")
 def embed_pending(*, try_again: TryAgain = False) -> None:
     """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""
+    from pampa_corpus import embedding
+    from pampa_corpus.bucket import Bucket
+
     _pending(Bucket(embedding.BUCKET), embedding.pending, try_again=try_again)
 
 
@@ -156,6 +167,8 @@ def embed_work(
     minutes: Annotated[float, typer.Option(help="Time budget: no shard starts that may not end in it.")] = 50,
 ) -> None:
     """Embed work shards on this node's GPU until the time budget runs out (GPU job)."""
+    from pampa_corpus import embedding
+
     typer.echo(f"{embedding.work(scratch, offset, minutes * 60)} shards embedded")
 
 
@@ -164,6 +177,9 @@ def embed_fill(
     pr: Release, scratch: Scratch = Path("/tmp/pampa-embed-fill"), folders: VectorFolders = None
 ) -> None:
     """Commit each vector folder of the pull request with its new vectors in, its orphans out (CPU job)."""
+    from pampa_corpus import embedding
+    from pampa_corpus.bucket import Bucket
+
     embedding.fill(pr, scratch, Bucket(embedding.BUCKET), _folders(folders))
 
 
@@ -177,6 +193,9 @@ def pca_compute(
 
     English covers the original and the translated sentences. The outputs go to the bucket.
     """
+    from pampa_corpus import pca
+    from pampa_corpus.bucket import Bucket
+
     pca.compute(pr, scratch, work, Bucket(pca.BUCKET))
 
 
@@ -187,6 +206,9 @@ def pca_propose(
     work: Work = Path("/tmp/pampa-pca-work"),
 ) -> None:
     """The card with the two maps, and a pull request with only the figures and the card (CPU job)."""
+    from pampa_corpus import pca
+    from pampa_corpus.bucket import Bucket
+
     typer.echo(pca.propose(release, out, work, Bucket(pca.BUCKET)))
 
 
@@ -197,14 +219,21 @@ def card_render(
     work: Work = Path("/tmp/pampa-card-work"),
 ) -> None:
     """Render the card of a release's pull request, with the two maps, and commit it there (CPU job)."""
+    from pampa_corpus import pca
+    from pampa_corpus.bucket import Bucket
+
     pca.render(pr, out, work, Bucket(pca.BUCKET))
 
 
 @app.command("relevance-pareto")
 def relevance_pareto(
-    out: Annotated[Path, typer.Option(help="The PNG to write.")] = Path(pareto.FIGURE),
+    out: Annotated[Path, typer.Option(help="The PNG to write.")] = Path(defaults.PARETO_FIGURE),
 ) -> None:
     """Draw the relevance benchmark's Pareto frontier from its results on the Hub (laptop-size job)."""
+    from pampa_corpus import hub
+    from pampa_corpus.build.release import REPO
+    from pampa_corpus.publish import figures, pareto
+
     points = pareto.read_points(hub.download(REPO, pareto.RUNS, hub.revision(REPO)))
     typer.echo(figures.pareto_frontier(points, pareto.frontier(points), out))
 
@@ -214,6 +243,8 @@ def relevance_card_render(
     folder: Annotated[Path, typer.Argument(help="The benchmark folder, with its runs.parquet.")],
 ) -> None:
     """Write the relevance benchmark's README from its runs.parquet."""
+    from pampa_corpus.relevance_benchmark import card as relevance_card
+
     typer.echo(relevance_card.write(folder))
 
 
@@ -223,6 +254,8 @@ Model = Annotated[str, typer.Option(help="A model of the translation benchmark (
 @app.command("benchmark-plan")
 def benchmark_plan(scratch: Scratch = Path("/tmp/pampa-benchmark")) -> None:
     """Check the test sets against the published segments and plan every model's reruns (CPU job)."""
+    from pampa_corpus.translation_benchmark import jobs as benchmark
+
     for model, segments in benchmark.plan(scratch).items():
         typer.echo(f"{model}: {segments}")
 
@@ -236,6 +269,8 @@ def benchmark_translate(
     nllb: Annotated[Path | None, typer.Option(help="NLLB converted for CTranslate2.")] = None,
 ) -> None:
     """Translate one model's work shards on the GPU until none is left or time runs out."""
+    from pampa_corpus.translation_benchmark import jobs as benchmark
+
     typer.echo(f"{benchmark.translate(model, scratch, offset, minutes * 60, nllb)} shards translated")
 
 
@@ -248,6 +283,8 @@ def benchmark_fetch(
     ] = None,
 ) -> None:
     """Download shards of the benchmark's bucket into DEST, one path per line."""
+    from pampa_corpus.translation_benchmark import jobs as benchmark
+
     for path in benchmark.fetch(prefix, model or [], dest):
         typer.echo(path)
 
@@ -255,6 +292,8 @@ def benchmark_fetch(
 @app.command("benchmark-put")
 def benchmark_put(folder: Path, prefix: Annotated[str, typer.Argument(help="Where in the bucket.")]) -> None:
     """Upload the shards under FOLDER to the benchmark's bucket, at the same relative paths."""
+    from pampa_corpus.translation_benchmark import jobs as benchmark
+
     benchmark.put(folder, prefix)
 
 
@@ -264,6 +303,8 @@ def benchmark_assemble(
     out: Out = Path("/tmp/pampa-benchmark-out"),
 ) -> None:
     """Join kept and new rows, write the card and figure, and propose them to the PAMPA Corpus (CPU job)."""
+    from pampa_corpus.translation_benchmark import jobs as benchmark
+
     typer.echo(benchmark.assemble(scratch, out))
 
 
@@ -278,24 +319,36 @@ def label_plan(
     seed: Annotated[int, typer.Option(help="Sampling seed.")] = 0,
 ) -> None:
     """Sample corpus rows and upload their tokenized prompts to the bucket (CPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import jobs as labelling
+
     labelling.plan_corpus(Bucket(bucket), scratch, sample, seed)
 
 
 @app.command("label-work")
 def label_work(bucket: LabelBucket, scratch: Scratch = Path("/tmp/pampa-label")) -> None:
     """Label the sampled texts on this node's GPU and upload the generations (GPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import jobs as labelling
+
     labelling.work_on_gpu(Bucket(bucket), scratch)
 
 
 @app.command("label-report")
 def label_report(bucket: LabelBucket, scratch: Scratch = Path("/tmp/pampa-label")) -> None:
     """Compare the sampled rows' decisions with their existing labels."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import jobs as labelling
+
     typer.echo(json.dumps(labelling.report(Bucket(bucket), scratch), indent=2))
 
 
 @app.command("label-remove")
 def label_remove(bucket: LabelBucket) -> None:
     """Delete the labelling check's bucket."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.label import jobs as labelling
+
     labelling.remove(Bucket(bucket))
 
 
@@ -305,6 +358,9 @@ RepairRound = Annotated[str, typer.Option("--round", help="The round to run: gem
 @app.command("repair-open")
 def repair_open() -> None:
     """Open the pull request the repair shards stage their results in, and print its number."""
+    from pampa_corpus import hub
+    from pampa_corpus.build.release import REPO
+
     typer.echo(hub.open_pull_request(REPO, "Label repair: staging, not to be merged"))
 
 
@@ -317,6 +373,8 @@ def repair_shard(
     scratch: Scratch = Path("/tmp/pampa-repair"),
 ) -> None:
     """Label one shard of LFM2.5's failed texts in one round on this node's GPU, and stage it (GPU job)."""
+    from pampa_corpus.label import repair
+
     repair.shard(round_, index, count, pr, scratch)
 
 
@@ -332,6 +390,8 @@ def repair_benchmark(
     scratch: Scratch = Path("/tmp/pampa-repair-benchmark"),
 ) -> None:
     """Score each mode on the benchmark's labels before any repair run, and time it (GPU job)."""
+    from pampa_corpus.label import repair
+
     running = max_running_requests or None
     report = repair.benchmark(modes, scratch, cut_only=cut_only, limit=limit, running=running, draft=draft)
     typer.echo(json.dumps(report, indent=2))
@@ -343,6 +403,8 @@ def leftovers_plan(
     scratch: Scratch = Path("/tmp/pampa-leftovers"),
 ) -> None:
     """Make v4.0's new rows, edits and texts to label from the release, and stage them (GPU job)."""
+    from pampa_corpus import leftovers
+
     leftovers.plan(pr, scratch)
 
 
@@ -355,6 +417,8 @@ def leftovers_shard(
     scratch: Scratch = Path("/tmp/pampa-leftovers"),
 ) -> None:
     """Label one shard of the staged texts in one round on this node's GPU, and stage it (GPU job)."""
+    from pampa_corpus import leftovers
+
     leftovers.shard(round_, index, count, pr, scratch)
 
 
@@ -367,6 +431,8 @@ def repair_residual(
     scratch: Scratch = Path("/tmp/pampa-repair-residual"),
 ) -> None:
     """Label again what no shard decided, in each round given, and stage it (GPU job after the shards)."""
+    from pampa_corpus.label import repair
+
     repair.residual(pr, rounds, index, count, scratch)
 
 
@@ -375,9 +441,13 @@ def explorer_build(
     release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")],
     scratch: Scratch = Path("/tmp/pampa-explorer"),
     out: Out = Path("space/data"),
-    target: Annotated[int, typer.Option(help="Sentences in the sample.")] = explorer.SAMPLE,
+    target: Annotated[int, typer.Option(help="Sentences in the sample.")] = defaults.EXPLORER_SAMPLE,
 ) -> None:
     """Download a release and write the explorer Space's data: cells, sample, index, manifest (CPU job)."""
+    from pampa_corpus import explorer, hub
+    from pampa_corpus.build.release import REPO
+    from pampa_corpus.label import attach
+
     revision = hub.revision_of(REPO, release)
     patterns = [
         "data/*",
@@ -400,6 +470,8 @@ def explorer_publish(
 
     Prints their URLs. Merge the data first: the app reads it from the dataset.
     """
+    from pampa_corpus import explorer
+
     if data is not None:
         typer.echo(explorer.publish_data(data))
     typer.echo(explorer.publish_app(app_dir))
@@ -411,6 +483,8 @@ def geofabrik_fetch(
     region: Regions = None,
 ) -> None:
     """Download the Geofabrik extracts the Corpus was built from, each checked against its SHA-256."""
+    from pampa_corpus import geofabrik
+
     for path in geofabrik.fetch(out, region or ()):
         typer.echo(path)
 
@@ -421,9 +495,11 @@ def geofabrik_index(
     manifests: Annotated[
         Path, typer.Option(help="The Corpus's sources/description/manifests/ directory, at tag v4.0.2.")
     ],
-    out: Annotated[Path, typer.Option(help="The CSV to write.")] = Path(geofabrik.INDEX),
+    out: Annotated[Path, typer.Option(help="The CSV to write.")] = Path(defaults.EXTRACTS_INDEX),
 ) -> None:
     """Write the extracts dataset's index: each extract's header, size, SHA-256, polygons (needs osmium)."""
+    from pampa_corpus import geofabrik
+
     index = geofabrik.index(pbf.glob("*.osm.pbf"), manifests)
     save(out, index.write_csv)
     typer.echo(f"{index.height} extracts")
@@ -437,6 +513,8 @@ def geofabrik_count(
     work: Work = Path("/tmp/pampa-geofabrik"),
 ) -> None:
     """Write the H3 cell of every polygon of a share of the Geofabrik extracts (CPU job, needs osmium)."""
+    from pampa_corpus import geofabrik
+
     geofabrik.count_regions(geofabrik.stems(shard, shards), out, work)
 
 
@@ -447,6 +525,8 @@ def geofabrik_map(
     publish: Annotated[bool, typer.Option(help="Open a pull request with the map on the extracts.")] = False,
 ) -> None:
     """Draw the polygons of every Geofabrik extract per H3 cell, each OSM object once."""
+    from pampa_corpus import geofabrik, hub
+
     typer.echo(f"{geofabrik.draw(cells, out):,} polygons")
     if publish:
         typer.echo(
@@ -456,11 +536,13 @@ def geofabrik_map(
 
 @app.command("extract")
 def extract_polygons(
-    source: Annotated[extract.Source, typer.Option(help="The upstream dataset whose selection to apply.")],
+    source: Annotated[defaults.Source, typer.Option(help="The upstream dataset whose selection to apply.")],
     pbf: Annotated[Path, typer.Argument(help="A Geofabrik extract (.osm.pbf).")],
     out: Annotated[Path, typer.Argument(help="The Parquet file of the kept polygons.")],
 ) -> None:
     """Write the polygons of an extract that one upstream dataset kept (needs osmium)."""
+    from pampa_corpus import extract
+
     typer.echo(f"{extract.extract(pbf, source, out):,} {source} polygons")
 
 
@@ -473,6 +555,8 @@ def text_lengths(
     work: Work = Path("/tmp/pampa-text-lengths"),
 ) -> None:
     """Length of each source's text at the language-identification stage, from texts/."""
+    from pampa_corpus import lengths
+
     typer.echo(f"wrote {lengths.main(revision, out, work)}")
 
 
@@ -483,6 +567,8 @@ def rebuild_cmd(
     workers: Workers = 8,
 ) -> None:
     """Build v5.0's data/ and polygons/shapes/ from the Geofabrik extracts and texts/, in the pull request."""
+    from pampa_corpus import rebuild
+
     report = rebuild.run(pr, work, workers)
     typer.echo(json.dumps(report, indent=2, default=str))
 
@@ -503,6 +589,8 @@ def rebuild_check_cmd(
     workers: Workers = 4,
 ) -> None:
     """Rebuild a region, or the whole Corpus, from its raw inputs and compare it with a release. No upload."""
+    from pampa_corpus import rebuild_check
+
     failed = rebuild_check.check(
         revision, work, workers, regions=region or [], neighbours=neighbour or [], carried=carried
     )
@@ -517,6 +605,11 @@ def crosscheck_release(
     embeddings: Annotated[bool, typer.Option("--embeddings", help="Check the vectors too (44 GB).")] = False,
 ) -> None:
     """Check that a release's tables agree with each other and with its card (16 GB of memory)."""
+    from pampa_common import crosscheck as common_crosscheck
+
+    from pampa_corpus import crosscheck, hub
+    from pampa_corpus.build.release import REPO
+
     commit = hub.revision_of(REPO, revision)
     common_crosscheck.crosscheck(
         folder,

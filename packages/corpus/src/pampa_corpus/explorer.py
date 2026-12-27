@@ -54,6 +54,7 @@ from pampa_common.vectors import Sums, prefetched
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import EXPLORER_SPACE, REPO
+from pampa_corpus.defaults import EXPLORER_SAMPLE
 from pampa_corpus.hub import Revision
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
@@ -62,7 +63,6 @@ from pampa_corpus.publish import geo, stats, themes
 RESOLUTION = EXPLORER_RESOLUTION  # the map opens at cells of about 1,770 km²: coarser than the card maps
 RESOLUTIONS = EXPLORER_RESOLUTIONS  # the cells the map can show: its own, and coarser and finer ones
 MIN_PLACES = 2  # a PCA of the places needs at least two
-SAMPLE = 1_500_000  # sentences in the sample
 FACTORY = "OPQ128,IVF4096,PQ128"  # 128 bytes per vector, rotated for PQ; about 3M vectors in 4096 lists
 TRAIN = 262_144  # vectors the index is trained on
 MIN_CHARS = 40  # shorter texts are mostly names and fragments ("Rice paddies."): counted, not sampled
@@ -138,7 +138,9 @@ def cap(sizes: np.ndarray, target: int) -> int:
 
 
 @stage("sample of the sentences")
-def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SAMPLE) -> pl.DataFrame:
+def sample(
+    rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = EXPLORER_SAMPLE
+) -> pl.DataFrame:
     """At most ``cap`` texts with a vector per (cell, source), the smallest ``id``s; sorted by ``id``.
 
     A text written more than once counts once, at the row with its smallest ``id``; texts shorter than
@@ -488,7 +490,7 @@ class Manifest(TypedDict):
 
 
 def build(
-    release: Path, out: Path, revision: Revision, target: int = SAMPLE, factory: str = FACTORY
+    release: Path, out: Path, revision: Revision, target: int = EXPLORER_SAMPLE, factory: str = FACTORY
 ) -> Manifest:
     """Every file of the explorer's data into ``out``, from the release downloaded in ``release``.
 

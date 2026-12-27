@@ -4,6 +4,7 @@ from pathlib import Path
 
 import polars as pl
 
+from pampa_corpus.publish import figures
 from pampa_corpus.translation_benchmark import card, config, results
 from pampa_corpus.translation_benchmark.score import FLAGS
 
@@ -28,7 +29,7 @@ SNAPSHOT = Path(__file__).parents[1] / "data" / "translation_card_snapshot.md"
 
 def test_the_card_fills_every_placeholder_as_the_snapshot(tmp_path, monkeypatch):
     """Every table and number of the card. Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change."""
-    monkeypatch.setattr(card.figures, "translation_pareto", lambda points, frontiers, higher, path: path)
+    monkeypatch.setattr(figures, "translation_pareto", lambda points, frontiers, higher, path: path)
     scores, models = _scores()
     text = card.write(scores, models, tmp_path).read_text()
     if os.environ.get("UPDATE_SNAPSHOTS"):
@@ -50,7 +51,7 @@ def test_numbers_quote_nllbs_place_and_gap():
 
 def test_the_card_draws_its_figure_with_nllb_ringed(tmp_path, monkeypatch):
     drawn = []
-    monkeypatch.setattr(card.figures, "translation_pareto", lambda *given: drawn.append(given) or given[-1])
+    monkeypatch.setattr(figures, "translation_pareto", lambda *given: drawn.append(given) or given[-1])
     scores, models = _scores()
     assert card.write(scores, models, tmp_path) == tmp_path / "README.md"
     ((points, frontiers, metrics, path),) = drawn
