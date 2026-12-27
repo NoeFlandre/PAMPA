@@ -48,4 +48,6 @@ uv pip install --quiet --python "$VENV" -r pyproject.toml "${OPTIONS[@]}" --reso
 
 cd "$ROOT/engines"
 # The kernels vLLM compiles fit the processor that compiled them, so they are not kept.
-ENGINE="$NAME" PYTHONPATH="$ROOT/packages/$PACKAGE/src" TRITON_CACHE_DIR="$WORK/triton" "$VENV/bin/python" -m pytest "${TESTS[@]}"
+# A worker sometimes dies on GitHub: the log then names the processor, and the line it died on.
+grep -m 1 "model name" /proc/cpuinfo || true
+ENGINE="$NAME" PYTHONFAULTHANDLER=1 PYTHONPATH="$ROOT/packages/$PACKAGE/src" TRITON_CACHE_DIR="$WORK/triton" "$VENV/bin/python" -m pytest "${TESTS[@]}"
