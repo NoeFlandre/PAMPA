@@ -1,0 +1,11 @@
+id: reasons-for-exceptions
+valid:
+  - |
+    # The header is enough.
+    # ast-grep-ignore: one-photo-reader
+    Image.open(file)
+invalid:
+  - |
+    x = 1
+    # ast-grep-ignore: one-photo-reader
+    Image.open(file)

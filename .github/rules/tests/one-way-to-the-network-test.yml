@@ -1,0 +1,13 @@
+id: one-way-to-the-network
+valid:
+  - |
+    pinned.fetch(url, checksum, folder)
+invalid:
+  - |
+    # 91b19d01: one server error stopped the EUNIS legend
+    with urllib.request.urlopen(url, timeout=60) as answer:
+        answer.read()
+  - |
+    import requests
+  - |
+    from httpx import Client

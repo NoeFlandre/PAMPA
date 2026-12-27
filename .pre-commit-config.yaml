@@ -25,6 +25,11 @@ repos:
         entry: uv run --project packages/common shellcheck
         language: system
         types: [shell]
+      - id: rules
+        name: the project's own lint rules
+        entry: uv run --project packages/common ast-grep scan --error
+        language: system
+        types_or: [python, shell]
       - id: workflows
         name: zizmor
         entry: make workflows

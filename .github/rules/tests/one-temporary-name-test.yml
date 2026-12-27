@@ -1,0 +1,11 @@
+id: one-temporary-name
+valid:
+  - |
+    with replacing(path) as part:
+        write(part)
+invalid:
+  - |
+    # b4ce4d6a: two jobs of one machine wrote in the same file
+    part = path.with_suffix(".part")
+  - |
+    temporary = path.with_name(f".{path.name}.tmp")

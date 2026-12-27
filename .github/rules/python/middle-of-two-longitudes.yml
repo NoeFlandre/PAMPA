@@ -1,0 +1,14 @@
+id: middle-of-two-longitudes
+language: python
+severity: error
+message: This is wrong across the 180th meridian.
+note: |
+  The mean of 179 and -179 is 0, on the other side of the Earth: polygons of Fiji and Chukotka landed in
+  Africa. Unwrap the longitudes first (pampa_corpus.rebuild.place) or average unit vectors.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  any:
+    - {kind: call, regex: '\b(lon|lng|longitude)s?["'']?\)?\.(mean|median)\(\)$'}
+    - {kind: call, regex: '^(np\.mean|np\.median|mean|fmean)\((lon|lng|longitude)s?\)$'}
+    - {kind: binary_operator, regex: '^\((west \+ east|east \+ west|min_?lon \+ max_?lon|\w*lon\w* \+ \w*lon\w*)\) / 2'}

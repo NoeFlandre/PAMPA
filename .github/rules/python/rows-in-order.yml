@@ -1,0 +1,18 @@
+id: rows-in-order
+language: python
+severity: error
+message: Polars gives these rows in another order at each run.
+note: |
+  group_by and unique run in parallel and keep no order, so a file or a table written from them changes
+  without a reason. Pass maintain_order=True, or sort.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  any:
+    - {kind: call, has: {field: function, regex: '\.group_by$'}, inside: {kind: for_statement, field: right}}
+    - {kind: call, has: {field: function, regex: '\.group_by$'}, inside: {kind: for_in_clause, field: right}}
+    - {kind: call, all: [{has: {field: function, regex: '\.unique$'}}, {inside: {kind: attribute, regex: '\.(to_list|iter_rows|rows)$'}}]}
+  not:
+    any:
+      - {has: {field: arguments, has: {kind: keyword_argument, regex: '^maintain_order=True'}}}
+      - {inside: {kind: call, stopBy: end, has: {field: function, regex: '^(sorted|set|frozenset|len)$'}}}

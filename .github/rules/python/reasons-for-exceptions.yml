@@ -1,0 +1,12 @@
+id: reasons-for-exceptions
+language: python
+severity: error
+message: An exception to a rule without its reason.
+note: |
+  Write the reason in a comment just above `ast-grep-ignore`, so that the next reader can judge it.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  kind: comment
+  regex: 'ast-grep-ignore'
+  not: {follows: {kind: comment}}

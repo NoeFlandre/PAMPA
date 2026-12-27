@@ -113,6 +113,8 @@ def place(geometry: shapely.Geometry) -> tuple[float, float, float]:
     if extract.across_antimeridian(whole):  # its corners alone are too far apart to draw it on the plane
         whole = shapely.segmentize(whole, 1.0)
     west, south, east, north = shapely.bounds(whole)
+    # The polygon is whole here (_unwrapped), so west is west of east.
+    # ast-grep-ignore: middle-of-two-longitudes
     lon0, lat0 = (west + east) / 2, (south + north) / 2
     plane = shapely.transform(whole, lambda xy: np.column_stack(_laea(xy[:, 0], xy[:, 1], lon0, lat0)))
     area = float(shapely.area(plane))

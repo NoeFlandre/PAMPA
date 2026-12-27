@@ -1,0 +1,16 @@
+id: clean-workers
+valid:
+  - |
+    ProcessPoolExecutor(4, mp_context=get_context("spawn"))
+  - |
+    ThreadPoolExecutor(4)
+invalid:
+  - |
+    # fe010c17: the workers of the explorer waited for a lock of Polars
+    ProcessPoolExecutor(workers, initializer=start)
+  - |
+    multiprocessing.Pool(4)
+  - |
+    ProcessPoolExecutor(4, mp_context=get_context("fork"))
+  - |
+    multiprocessing.get_context()

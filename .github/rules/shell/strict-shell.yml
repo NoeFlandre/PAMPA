@@ -1,0 +1,12 @@
+id: strict-shell
+language: bash
+severity: error
+message: This script goes on after an error.
+note: |
+  A failed copy or download was followed by the rest of the job, which then trusted what was missing.
+  Start with `set -euo pipefail`. A file that other scripts source is listed in this rule.
+files: ["**/*.sh"]
+ignores: ["**/tests/**", "**/test_*", "**/{common,env,image,sites,stage,dispatch,dispatch_job,when_done,kill_at,packages-of}.sh"]
+rule:
+  kind: program
+  not: {has: {kind: command, regex: '^set -euo pipefail$'}}

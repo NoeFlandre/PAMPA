@@ -1,0 +1,12 @@
+id: timeouts
+language: python
+severity: error
+message: This call can wait forever.
+note: |
+  A frontend or a server that stops answering must not hold a job until its walltime. Pass timeout=.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**"]
+rule:
+  kind: call
+  has: {field: function, regex: '^(subprocess\.(run|check_output|check_call|call)|((urllib\.)?request\.)?urlopen|(requests|httpx)\.\w+)$'}
+  not: {has: {field: arguments, has: {kind: keyword_argument, regex: '^timeout='}}}

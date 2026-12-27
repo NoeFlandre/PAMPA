@@ -1,0 +1,15 @@
+id: one-way-to-the-network
+language: python
+severity: error
+message: A download outside the modules that know how to retry.
+note: |
+  Rate limits and short failures were fixed again and again where each script had its own download.
+  Use pampa_common.pinned.fetch for a file, pampa_common.hub for Hugging Face, or wrap the call in
+  pampa_common.retry in one of the modules listed in this rule.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**", "packages/common/src/pampa_common/{pinned,links,inputs}.py", "packages/photos/src/pampa_photos/mapillary_fetch.py"]
+rule:
+  any:
+    - {kind: call, has: {field: function, regex: '^((urllib\.)?request\.)?urlopen$'}}
+    - {kind: import_statement, regex: '^import (requests|httpx|aiohttp|urllib3)\b'}
+    - {kind: import_from_statement, regex: '^from (requests|httpx|aiohttp|urllib3)\b'}

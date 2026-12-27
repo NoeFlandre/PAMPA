@@ -1,0 +1,15 @@
+id: pinned-models
+valid:
+  - |
+    AutoModel.from_pretrained(name, revision=COMMIT)
+  - |
+    AutoTokenizer.from_pretrained(folder, local_files_only=True)
+  - |
+    snapshot_download(repo, **pinned)
+invalid:
+  - |
+    # e8f2d212: the scores followed the newest model
+    AutoModel.from_pretrained(name)
+  - |
+    # 09647622: the explorer read the data of another release
+    snapshot_download(repo, repo_type="dataset")
