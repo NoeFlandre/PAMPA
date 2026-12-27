@@ -6,5 +6,4 @@ assessment/src/pampa_assessment/engine.py 1 the language model, on a GPU
 assessment/src/pampa_assessment/search.py 1 the nearest-neighbour search, on a GPU
 corpus/src/pampa_corpus/label/engine.py all the language models, on a GPU
 corpus/src/pampa_corpus/label/tokenizer.py all the tokenizers of the language models
-corpus/src/pampa_corpus/rebuild.py 1 the pool of processes that runs the stages
 photos/space/photos_explorer/search.py 1 the embedding model of the Space
