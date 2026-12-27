@@ -142,3 +142,11 @@ def test_a_wrong_row_count_is_refused_and_keeps_the_earlier_shards(tmp_path, tot
     with pytest.raises(ValueError, match=f"expected {total} rows, got 3"):
         write_stream([pl.DataFrame({"x": [1, 2, 3]})], total, out, rows_per_shard=4)
     assert pl.read_parquet(out)["x"].to_list() == [0]
+
+
+def test_the_row_groups_of_a_shard_do_not_depend_on_the_frames_the_rows_come_in(tmp_path):
+    rows = pl.DataFrame({"x": list(range(11))})
+    pieces = [rows.head(1), rows.slice(1, 1), rows.slice(2, 6), rows.slice(8, 0), rows.slice(8)]
+    whole = write_shards(rows, tmp_path / "whole", rows_per_shard=6, row_group_size=2)
+    parts = write_stream(iter(pieces), 11, tmp_path / "parts", rows_per_shard=6, row_group_size=2)
+    assert [path.read_bytes() for path in parts] == [path.read_bytes() for path in whole]

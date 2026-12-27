@@ -11,7 +11,7 @@ from pathlib import Path
 import h3
 import numpy as np
 import polars as pl
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from pampa_common.digest import sha256_text
 
@@ -180,6 +180,7 @@ def test_a_text_is_keyed_by_the_sha256_of_its_exact_bytes(text):
 
 @SLOW
 @given(st.lists(st.integers(0, 40), min_size=1, max_size=6), st.integers(1, 25))
+@example(frame_sizes=[0, 1], per_shard=1)
 def test_written_shards_hold_every_row_in_order_and_keep_the_contracts(frame_sizes, per_shard):
     frames, start = [], 0
     for size in frame_sizes:

@@ -49,7 +49,9 @@ def test_pick_polygons_best_region_then_best_source():
     assert out["region"].to_list() == ["centro", "italy"]
     assert out["osm_type"].to_list() == ["way", "way"]
     assert out["osm_id"].to_list() == [1, 2]
-    assert out.columns == [c for c in POLYGON_COLUMNS if c not in {"country", "continent"}]
+    later = {"country", "continent", "geometry"}
+    assert out.columns == [*(c for c in POLYGON_COLUMNS if c not in later), "source"]
+    assert out["source"].to_list() == ["website", "website"]
 
 
 def test_doc_meta_uses_first_sorted_polygon():
