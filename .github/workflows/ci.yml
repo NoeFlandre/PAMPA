@@ -6,6 +6,9 @@
 # have not passed yet on the same files (.github/scripts/not-yet-passed.sh). On main, everything runs after each
 # merge, so a wrong rule cannot hide a failure for long.
 #
+# The `engines` jobs run the GPU code on tiny models (engines/README.md), one job per package at most. A pull request
+# runs only the environments whose code or lock changes (.github/scripts/changed-engines.sh), main runs them all.
+#
 # The `check` job at the end passes only if every other job passed or had nothing to check: it is the one required
 # status check. Heavy jobs (labelling, embedding, publishing) run on Grid'5000, never here.
 name: CI
@@ -32,6 +35,7 @@ jobs:
       actions: read  # not-yet-passed.sh lists the caches
     outputs:
       packages: ${{ steps.packages.outputs.packages }}
+      engines: ${{ steps.packages.outputs.engines }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,16 +48,21 @@ jobs:
         run: |
           bash .github/scripts/test-changed-packages.sh
           bash .github/scripts/test-not-yet-passed.sh
+          bash .github/scripts/test-changed-engines.sh
           if [ "$EVENT" = pull_request ]; then
             changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"  # alone, so that a failure stops the job
             mapfile -t files <<< "$changed"
             packages="$(bash .github/scripts/changed-packages.sh "${files[@]}")"
             packages="$(bash .github/scripts/not-yet-passed.sh "$packages")"
+            engines="$(bash .github/scripts/changed-engines.sh "${files[@]}")"
           else
             packages='["assessment","common","corpus","photos"]'
+            engines="$(bash .github/scripts/changed-engines.sh --all)"
           fi
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "engines=$engines" >> "$GITHUB_OUTPUT"
           echo "Packages to check: $packages" >> "$GITHUB_STEP_SUMMARY"
+          echo "GPU code to check: $engines" >> "$GITHUB_STEP_SUMMARY"
 
   package:
     name: package (${{ matrix.package }})
@@ -130,6 +139,28 @@ jobs:
           path: ${{ runner.temp }}/passed
           key: ${{ steps.key.outputs.key }}
 
+  engines:
+    name: engines without a GPU (${{ matrix.package }})
+    needs: changes
+    if: needs.changes.outputs.engines != '[]'
+    runs-on: ubuntu-24.04  # vLLM's build for processors needs its glibc
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.engines) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false  # gigabytes, downloaded faster than restored
+      - env:
+          ENGINES: ${{ matrix.engines }}
+        run: make engines
+
   repository:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -160,7 +191,7 @@ jobs:
 
   check:
     if: always()
-    needs: [changes, package, repository]
+    needs: [changes, package, engines, repository]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed or had nothing to check

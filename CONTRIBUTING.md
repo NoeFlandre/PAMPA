@@ -74,6 +74,11 @@ data. A new script needs a rehearsal: `packages/common/docs/development.md` says
 Heavy jobs (GPU inference, large downloads, publishing to the Hub) run on Grid'5000, never in CI
 and never on a laptop.
 
+The code that captions, embeds, translates and labels runs in CI on tiny models with random weights,
+without a GPU and in the locked versions of the job environments. This shows that a library update did
+not break it, not that its results are good. [engines/README.md](engines/README.md) says what is
+checked and what still needs a GPU.
+
 ## Releases
 
 Versions follow [Semantic Versioning](https://semver.org): a major version for a change that breaks the
