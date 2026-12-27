@@ -2,6 +2,7 @@ import json
 import runpy
 from pathlib import Path
 
+import faiss
 import h3
 import numpy as np
 import polars as pl
@@ -328,6 +329,14 @@ def _lyon(key: str) -> tuple[object, ...]:
     return (key, *LYON, "website", "fra_Latn", True)
 
 
+def _means(
+    texts: pl.DataFrame, embeddings: Path, projection: tuple[np.ndarray, np.ndarray]
+) -> explorer.PlaceMeans:
+    """The means of ``texts`` at the map's own resolution."""
+    groups = explorer.breakdown(texts.lazy()).filter(resolution=explorer.RESOLUTION)
+    return explorer.place_means(texts, embeddings, projection, groups)
+
+
 def test_texts_count_once_unfiltered_and_in_every_place_source_and_language_they_are_written_in():
     rows = pl.LazyFrame(
         [
@@ -351,7 +360,7 @@ def test_place_means_average_every_text_of_each_place_across_shards(tmp_path):
     emb = tmp_path / "embeddings"
     _shard(emb, "train-00000.parquet", [("p0", e[0]), ("p1", e[1]), ("p2", e[2]), ("l0", e[5]), ("l1", e[5])])
     _shard(emb, "train-00001.parquet", [("p3", e[3]), ("p4", e[4]), ("l2", e[6]), ("l3", e[7]), ("l4", e[0])])
-    means = explorer.place_means(texts, emb, IDENTITY, (explorer.RESOLUTION,))
+    means = _means(texts, emb, IDENTITY)
     cells, vectors = means.places[explorer.RESOLUTION]
     assert sorted(cells) == sorted([_cell(PARIS), _cell(LYON)])
     paris = vectors[cells.index(_cell(PARIS))]
@@ -371,7 +380,7 @@ def test_place_means_also_average_each_place_source_and_language_on_the_main_axe
     emb = tmp_path / "embeddings"
     _shard(emb, "train-00000.parquet", [(f"p{i}", e[i]) for i in range(5)])
     centre = np.full(8, 0.5, np.float32)
-    means = explorer.place_means(texts, emb, (centre, IDENTITY[1]), (explorer.RESOLUTION,))
+    means = _means(texts, emb, (centre, IDENTITY[1]))
     _, places = means.places[explorer.RESOLUTION]
     assert np.allclose(places[0], e[:5].mean(axis=0), atol=1e-3)  # p0 counts once in the place
     groups = means.groups.with_row_index("at").sort("source")
@@ -391,7 +400,7 @@ def test_one_place_has_no_pca_and_an_unmatched_shard_is_skipped(tmp_path):
     emb = tmp_path / "embeddings"
     _shard(emb, "train-00000.parquet", [(f"p{i}", e[i]) for i in range(5)])
     _shard(emb, "train-00001.parquet", [("unknown", e[0])])  # no relevant text has this key
-    places = explorer.place_means(texts, emb, IDENTITY, (explorer.RESOLUTION,)).places
+    places = _means(texts, emb, IDENTITY).places
     colours, alike = explorer.full_places(places)[explorer.RESOLUTION]
     assert colours.height == 0
     assert alike.shape == (0, explorer.PLACE_DIMS)
@@ -402,7 +411,7 @@ def test_places_with_too_few_texts_are_left_out(tmp_path):
     texts = _texts([_paris("a"), _paris("b")])
     emb = tmp_path / "embeddings"
     _shard(emb, "train-00000.parquet", [("a", e[0]), ("b", e[1])])
-    means = explorer.place_means(texts, emb, IDENTITY, (explorer.RESOLUTION,))
+    means = _means(texts, emb, IDENTITY)
     cells, vectors = means.places[explorer.RESOLUTION]
     assert cells == []
     assert vectors.shape == (0, 8)
@@ -564,20 +573,25 @@ def test_the_axes_of_the_places_are_those_of_all_their_vectors(places):
     assert same.astype(np.float32).tolist() == axes.tolist()
 
 
-def test_means_have_the_type_asked_for_and_need_enough_vectors(monkeypatch):
-    monkeypatch.setattr(explorer, "SUMS_AT_A_TIME", 2)
-    sums = explorer._Sums(1)
-    explorer._add(
-        [explorer._Addition(sums, np.array(["b", "a", "a", "c"]))],
-        [np.array([[1.0], [2.0]]), np.array([[4.0], [5.0]])],
-    )
-    explorer._add([explorer._Addition(sums, np.array(["d", "b", "c"]))], [np.array([[7.0], [3.0], [6.0]])])
-    kept, means = sums.means(2, np.float32)
-    assert kept == ["a", "b", "c"]  # d has one vector
-    assert means.dtype == np.float32
-    assert means.tolist() == [[3.0], [2.0], [5.5]]
-    assert sums.counts == [2, 2, 2, 1]
-    assert explorer._Sums(1).means(1, np.float32)[1].dtype == np.float32
+def test_a_place_short_of_vectors_is_left_out_though_it_has_enough_texts(tmp_path):
+    texts = _texts([_paris(f"p{i}") for i in range(5)])
+    emb = tmp_path / "embeddings"
+    _shard(emb, "train-00000.parquet", [(f"p{i}", np.eye(8)[i]) for i in range(4)])
+    assert _means(texts, emb, IDENTITY).places[explorer.RESOLUTION][0] == []
+
+
+def test_the_size_of_the_pieces_never_changes_the_means(tmp_path, monkeypatch):
+    texts = _texts([_paris(f"p{i}") for i in range(7)] + [_lyon(f"l{i}") for i in range(6)])
+    emb = tmp_path / "embeddings"
+    vectors = np.random.default_rng(0).normal(size=(13, 8))
+    _shard(emb, "train-00000.parquet", list(zip([f"p{i}" for i in range(7)], vectors, strict=False)))
+    _shard(emb, "train-00001.parquet", [(f"l{i}", vectors[7 + i]) for i in range(6)])
+    whole = _means(texts, emb, IDENTITY)
+    monkeypatch.setattr(explorer, "TEXTS_AT_A_TIME", 2)
+    pieces = _means(texts, emb, IDENTITY)
+    (cells, means), (same, again) = (m.places[explorer.RESOLUTION] for m in (whole, pieces))
+    assert cells == same == sorted([_cell(PARIS), _cell(LYON)])
+    assert np.array_equal(means, again)
 
 
 def test_publish_data_writes_its_readme_and_names_the_revision(tmp_path, monkeypatch):
