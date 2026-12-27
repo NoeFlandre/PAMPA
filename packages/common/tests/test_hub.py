@@ -421,7 +421,8 @@ def test_a_revision_is_the_commit_a_reference_points_to(fake):
     assert hub.Hub().revision(DATA, pull) == fake.repos["datasets/me/data"].refs[pull] != main
 
 
-def test_a_hub_that_stays_down_is_asked_for_minutes_then_the_read_fails(fake, waits):
+def test_a_hub_that_stays_down_is_asked_for_minutes_then_the_read_fails(fake, waits, monkeypatch):
+    monkeypatch.setenv("CI", "1")  # nobody watches: it asks more often
     fake.fail("info", *[503] * 100)
     with pytest.raises(HfHubHTTPError, match="503"):
         hub.Hub().revision(DATA)
