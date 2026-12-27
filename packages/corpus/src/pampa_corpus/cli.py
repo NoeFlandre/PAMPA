@@ -8,6 +8,7 @@ from typing import Annotated
 
 import typer
 from pampa_common import crosscheck as common_crosscheck
+from pampa_common import marks
 from pampa_common.files import save
 
 from pampa_corpus import (
@@ -16,6 +17,7 @@ from pampa_corpus import (
     explorer,
     extract,
     geofabrik,
+    gpu_check,
     hub,
     leftovers,
     lengths,
@@ -275,15 +277,56 @@ def label_work(bucket: LabelBucket, scratch: Scratch = Path("/tmp/pampa-label"))
 
 
 @app.command("label-report")
-def label_report(bucket: LabelBucket, scratch: Scratch = Path("/tmp/pampa-label")) -> None:
+def label_report(
+    bucket: LabelBucket,
+    scratch: Scratch = Path("/tmp/pampa-label"),
+    at_least: Annotated[
+        float | None,
+        typer.Option(help="The share of rows that must keep their label, or exit with status 1."),
+    ] = None,
+) -> None:
     """Compare the sampled rows' decisions with their existing labels."""
-    typer.echo(json.dumps(labelling.report(Bucket(bucket), scratch), indent=2))
+    found = labelling.report(Bucket(bucket), scratch)
+    typer.echo(json.dumps(found, indent=2))
+    if at_least is not None:
+        same = marks.share(found["matches"], found["rows"])
+        marks.settle([marks.Mark("labels the same as published", same, at_least)])
 
 
 @app.command("label-remove")
 def label_remove(bucket: LabelBucket) -> None:
     """Delete the labelling check's bucket."""
     labelling.remove(Bucket(bucket))
+
+
+def _checked() -> tuple[Bucket, Bucket]:
+    """The buckets of the translation and of the embedding."""
+    return Bucket(), Bucket(embedding.BUCKET)
+
+
+@app.command("gpu-check-plan")
+def gpu_check_plan(
+    release: Annotated[str, typer.Option(help="The published version to compare with, a tag or a commit.")],
+    scratch: Scratch = Path("/tmp/pampa-gpu-check"),
+    sentences: Annotated[int, typer.Option(help="Sentences to translate, and texts to embed.")] = 2000,
+    seed: Annotated[int, typer.Option(help="Sampling seed.")] = 0,
+    *,
+    broken: Annotated[bool, typer.Option("--broken", help="Add a shard that crashes its jobs.")] = False,
+) -> None:
+    """Queue published sentences to translate and embed again, in the buckets of both jobs (CPU job)."""
+    gpu_check.plan(_checked(), release, scratch, sentences, seed, broken=broken)
+
+
+@app.command("gpu-check-report")
+def gpu_check_report(scratch: Scratch = Path("/tmp/pampa-gpu-check")) -> None:
+    """Compare the new translations and vectors with the published ones; exit 1 if they differ too much."""
+    marks.settle(gpu_check.report(_checked(), scratch))
+
+
+@app.command("gpu-check-clear")
+def gpu_check_clear() -> None:
+    """Delete what the check put in the buckets of both jobs, and only that."""
+    gpu_check.clear(_checked())
 
 
 RepairRound = Annotated[str, typer.Option("--round", help="The round to run: gemma4 or lfm25.")]
