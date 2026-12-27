@@ -7,7 +7,7 @@
 #       -E pampa-logs/PAMPA-Photos/%jobid%.err "bash pampa/scripts/g5k/cpu_job.sh card"
 # The repository it runs is the git checkout this script sits in (pampa/ or any other clone).
 # Commands run this way: card, verify, landscape-score, landscape-mosaic preview|publish, mapillary-fetch,
-# maps, origin, shape (python -m pampa_photos lists them all).
+# maps, shape (python -m pampa_photos lists them all).
 set -euo pipefail
 [ $# -ge 1 ] || { echo "usage: cpu_job.sh COMMAND [OPTIONS]" >&2; exit 2; }
 CODE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

@@ -8,7 +8,7 @@ by the [dispatcher](https://noeflandre.github.io/PAMPA/common/dispatch/) (`pampa
 
 Jobs do not build environments: each repo's job scripts run its commands from the container image that
 its CI builds from the repo's `Dockerfile` and pushes to the Hugging Face registry on every merge to
-main, tagged with the commit SHA. `scripts/g5k/image.sh`, a shell helper kept once in `packages/common/shared/` and linked from each package, does the
+main that changes the package or `packages/common`, tagged with the commit SHA. `scripts/g5k/image.sh`, a shell helper kept once in `packages/common/shared/` and linked from each package, does the
 rest in the job:
 
 - **Pin:** it finds the tag of the commit checked out on the frontend (`IMAGE_FLAVOUR`, when set,
@@ -27,7 +27,7 @@ rest in the job:
 
 | Repo | Image | Flavours |
 | --- | --- | --- |
-| PAMPA-Corpus | [`cr.hf.co/noeflandre/pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, tokenize, explorer), `label-<sha>` (SGLang on the CUDA toolkit), `vllm-<sha>` (vLLM on the same toolkit) |
+| PAMPA-Corpus | [`cr.hf.co/noeflandre/pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, split, tokenize, explorer), `label-<sha>` (SGLang on the CUDA toolkit), `vllm-<sha>` (vLLM on the same toolkit, for the translation benchmark) |
 | PAMPA-Assessment | [`cr.hf.co/noeflandre/pampa-assessment`](https://huggingface.co/containers/NoeFlandre/pampa-assessment) | `<sha>` (vLLM, labelling) |
 | PAMPA-Photos | [`cr.hf.co/noeflandre/pampa-photos`](https://huggingface.co/containers/NoeFlandre/pampa-photos) | `<sha>` (SigLIP2 on CPU torch, maps, card, explorer) |
 

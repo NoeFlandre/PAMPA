@@ -35,7 +35,7 @@ caption-pca           PCA maps of the caption embeddings, per platform          
 # Publication
 maps                  two maps (counts, PCA) of each subset, landscape and platforms -> assets/maps/
 card                  dataset card, statistics computed from the index            -> README.md and stac/collection.json of the dataset
-explorer              the sample of the explorer Space (plan, thumbs, assemble, publish) -> the Space and its data repository
+explorer              the sample of the explorer Space, step by step or `all`    -> the Space and its data repository
 verify                every file under 50 MB, one file per shard number, each photo once -> report, exit status 1 on failure
 crosscheck            the tables, card and STAC file of a version agree with each other -> report, exit status 1 on failure
 private               the images whose license does not allow sharing them, to the private repo -> the private dataset

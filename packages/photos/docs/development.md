@@ -10,7 +10,7 @@ make card      # the dataset card on the Hub against the Hub files
 |---|---|---|
 | Format and lint | ruff, every rule (`select = ["ALL"]`) | one style; Google docstrings; complexity at most 5 per function; Hub downloads only through `hub.py` |
 | Types | ty, every rule an error | every signature typed, `Any` only for raw JSON and Hub rows |
-| Architecture | import-linter (`make imports`) | layers (command line, Hub client, shared basics), no import cycle, `huggingface_hub` only in `hub.py` (and the Space and caption publishers), torch, transformers and vLLM only in the GPU steps |
+| Architecture | import-linter (`make imports`) | layers (command line, Hub client, shared basics), no import cycle, `huggingface_hub` only in `hub.py` (and in `explorer.py`, which publishes the Space), torch, transformers and vLLM only in the GPU steps |
 | Dependencies | deptry (`make deps`) | every import declared, every declared dependency used |
 | Dead code | vulture, twice | unused code, then code that only the tests use |
 | Duplicates | pylint duplicate-code | no copied blocks of 4 lines or more |
@@ -49,15 +49,22 @@ How to report a problem, set up and send a pull request: [CONTRIBUTING.md](https
 | `src/pampa_photos/mapillary_fetch.py` | the mapillary:// photos through the Graph API |
 | `src/pampa_photos/embed.py`, `landscape_embeddings.py` | SigLIP2 embeddings |
 | `src/pampa_photos/landscape_score.py`, `landscape_mosaic.py` | landscape score and its mosaics |
-| `src/pampa_photos/caption.py`, `model.txt`, `prompts/` | the caption worker, the model revision, the prompts |
+| `src/pampa_photos/caption.py`, `prompts/` | the caption worker and its prompts |
+| `src/pampa_photos/caption_embed.py` | Harrier embeddings of the captions |
+| `src/pampa_photos/model.txt`, `lfm.txt`, `harrier.txt` | the revisions of the two captioners and of the caption embedder |
+| `src/pampa_photos/caption_similarity.py`, `caption_agreement.py`, `caption_counts.py`, `caption_pca.py` | how alike a photo's two captions are, and the card's figures of the captions |
 | `src/pampa_photos/g5k/` | Grid'5000: pools and policy, OAR, site work folders, planning, the dispatcher, progress |
 | `src/pampa_photos/maps.py`, `card.py`, `stac.py`, `verify.py` | maps, dataset card, its STAC Collection, checks on the Hub |
 | `src/pampa_photos/crosscheck.py` | the checks across the tables of a version, run before it is published |
 | `src/pampa_photos/explorer.py`, `attribution.py` | the sample of the explorer Space; licenses and credits of the photos shown |
 | `space/` | the [explorer Space](https://huggingface.co/spaces/NoeFlandre/PAMPA-Photos-Explorer): map, search, caption comparison (its own README). `space/explorer_base/` holds links to what it shares with the Corpus Explorer, in `packages/common/shared/explorer_base/` |
 | `src/pampa_photos/shape.py` | the 360° check: `is_360` and its edge score in `flags/` |
-| `src/pampa_photos/cap.py` | density cap |
-| `scripts/g5k/` | job scripts: dispatcher, worker, site preparation, CPU steps; `caption-env/` (vLLM) |
+| `src/pampa_photos/location.py` | the location and timestamp checks in `flags/` |
+| `src/pampa_photos/index.py`, `links.py` | the status and the public link of every photo of the source table |
+| `src/pampa_photos/cap.py`, `rewrite.py` | density cap, and the removal of photos from every table |
+| `src/pampa_photos/private.py` | the images whose license does not allow sharing them, moved to the private repo |
+| `src/pampa_photos/layout.py`, `packs.py`, `shards.py` | where each file sits on the Hub, files that pack several shards, the shards a job works on |
+| `scripts/g5k/` | job scripts: dispatcher, worker, site preparation, CPU steps, and the captioners' environments, `caption-env/` and `lfm-env/` |
 | `dataset/TEMPLATE.md` | prose of the dataset card |
 | `../common/tools/hero/`, `dataset/assets/pipeline.svg` | the pipeline drawing at the top of the card (Node, SVG, `make hero`) |
 | `tests/` | tests, no network (an in-memory hub in `tests/fakes.py`) |
