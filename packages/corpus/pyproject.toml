@@ -50,10 +50,15 @@ translate = [
     "nvidia-cublas-cu12; sys_platform == 'linux'",
     "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",
 ]
-# Grid'5000 job environments only: the sentence embedder.
-embed = ["sentence-transformers>=5.4", "torch>=2.8"]
-# New texts: the sentence splitter (SaT) and GlotLID. They run on a processor, so PyTorch comes without CUDA.
-grow = ["wtpsplit==2.2.3", "torch>=2.8", "fasttext-turbo==0.1.1"]
+# Grid'5000 job environments only: the sentence embedder. PyTorch has a limit because uv moves it whenever another
+# extra changes, and only a run on a GPU can check a new version.
+embed = ["sentence-transformers>=5.4", "torch>=2.8,<2.16"]
+# New texts: the reader of web pages, the sentence splitter (SaT) and GlotLID. The models run on a processor, so
+# PyTorch comes without CUDA. Its limit keeps uv from moving the version of the `embed` jobs too.
+grow = [
+    "protego>=0.4", "trafilatura>=2.1,<3", "pysocks>=1.7", "w3lib>=2.6",
+    "wtpsplit==2.2.3", "torch>=2.8", "fasttext-turbo==0.1.1",
+]
 # Grid'5000 CPU jobs only: the explorer Space's search index.
 explorer = ["faiss-cpu>=1.12"]
 # Grid'5000 GPU jobs only: the benchmark's runtime, SGLang with the DSpark draft (pins as in the benchmark).
@@ -117,6 +122,10 @@ dev = [
     "pampa-common[tools]",
     "pampa-corpus[benchmark,figures]",
     "faiss-cpu>=1.12",
+    "protego>=0.4",
+    "pysocks>=1.7",
+    "trafilatura>=2.1,<3",
+    "w3lib>=2.6",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",
     "mkdocs-material>=9.8.1",
@@ -214,6 +223,10 @@ ignore_names = [
     "generated_tokens", "accepted_drafts", "proposed_drafts", "finish_reason", "verify_steps", "latency_s",
     # settings of library objects (sentence-transformers, the NLLB tokenizer) and enum values parsed from text
     "max_seq_length", "src_lang", "YES", "NO",
+    # a column of pages.parquet, written from a named tuple
+    "text_status",
+    # what the standard library calls when a site answers, or when a server of the tests does
+    "redirect_request", "do_GET", "log_message",
     # settings of FAISS's rotation, which it reads itself
     "max_points_per_centroid", "train_type", "is_orthonormal", "is_trained",
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
@@ -324,10 +337,11 @@ pystac-core = "pystac"
 [tool.deptry.per_rule_ignores]
 # Needed at run time by a library we call, never imported by our code: language-data (langcodes' names),
 # torch (sentence-transformers), sentencepiece (NLLB's tokenizer), the CUDA libraries (CTranslate2), cuda-tile
-# and flash-attn-4 (SGLang's kernels) and jinja2 (the chat template of transformers).
+# and flash-attn-4 (SGLang's kernels), jinja2 (the chat template of transformers) and pysocks (Trafilatura, which
+# warns at each start without it).
 DEP002 = [
     "language-data", "torch", "sentencepiece", "nvidia-cublas-cu12", "nvidia-cudnn-cu12", "cuda-tile",
-    "flash-attn-4", "jinja2",
+    "flash-attn-4", "jinja2", "pysocks",
 ]
 
 # --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---

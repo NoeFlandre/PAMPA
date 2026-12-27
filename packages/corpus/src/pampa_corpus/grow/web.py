@@ -1,0 +1,264 @@
+"""Read web pages as a polite visitor.
+
+- ``robots.txt`` decides. A page it refuses is not read, nor one whose ``robots.txt`` cannot be read. A site
+  without that file accepts every visitor.
+- One request at a time to a host, ``gap_s`` apart, or the ``Crawl-delay`` of the site when it is longer. A
+  site that asks for more than ``longest_wait_s`` is left out.
+- A busy site (429, 503) that says when to come back is asked again, up to three times, each time twice as
+  late, as long as the wait is within ``longest_wait_s``.
+- Only public addresses, at each redirect too: anyone can write an address in OpenStreetMap, also one inside
+  the network where this runs.
+- HTML and plain text only, up to ``MAX_BYTES``.
+
+A page that cannot be read raises nothing: its ``Page`` says why, in the words of ``texts/website/pages``.
+"""
+
+import ipaddress
+import socket
+import threading
+import time
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from functools import partial
+from http import HTTPStatus
+from http.client import HTTPException, HTTPResponse
+from typing import NamedTuple, override
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from pampa_common.log import counted
+from protego import Protego
+from w3lib.url import safe_url_string
+
+from pampa_corpus.grow.page import main_text
+
+AGENT = "research-text-reader"  # the name that a robots.txt can give rules for
+MAX_BYTES, MAX_ROBOTS_BYTES = 20_000_000, 500_000
+MAX_REDIRECTS = 3
+TIMEOUT_S = 30.0  # without a byte
+DEADLINE_S = 120.0  # for the whole answer
+TYPES = ("text/html", "application/xhtml+xml", "text/plain")
+READERS = 16  # hosts read at once
+_BUSY = (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE)
+_NO_ROBOTS = (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
+_CHUNK = 65_536
+
+
+class Page(NamedTuple):
+    """What reading one address gave: its text, or why there is none."""
+
+    url: str
+    text_status: str  # success, empty, invalid_url, unsafe_url, robots_disallowed or fetch_error
+    text: str | None = None
+    reason: str | None = None
+
+
+class Answer(NamedTuple):
+    """The answer of a site. The names of the ``headers`` are in lower case."""
+
+    status: int
+    headers: Mapping[str, str]
+    content: bytes = b""
+
+
+class LeftOutError(Exception):
+    """A page that is not read: its ``text_status``, and the reason."""
+
+    def __init__(self, status: str, reason: str) -> None:
+        super().__init__(reason)
+        self.status, self.reason = status, reason
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """Gives a redirect back as it is, so that ``Web`` checks its target first."""
+
+    @override
+    def redirect_request(self, *_: object, **__: object) -> None:
+        return None
+
+
+def _content(answer: HTTPResponse | HTTPError) -> bytes:
+    """The content of ``answer``, up to just over ``MAX_BYTES``."""
+    end, content = time.monotonic() + DEADLINE_S, bytearray()
+    while len(content) <= MAX_BYTES and (chunk := answer.read(_CHUNK)):
+        content += chunk
+        if time.monotonic() > end:
+            raise TimeoutError
+    return bytes(content)
+
+
+def ask(url: str) -> Answer:
+    """One request, without following a redirect. The content stops just over ``MAX_BYTES``."""
+    request = Request(url, headers={"User-Agent": AGENT, "Accept": ", ".join(TYPES)})  # noqa: S310 (`address`)
+    try:
+        answer = build_opener(_NoRedirect).open(request, timeout=TIMEOUT_S)
+    except HTTPError as error:
+        answer = error
+    with answer:
+        headers = {name.lower(): value for name, value in answer.headers.items()}
+        return Answer(int(answer.status or 0), headers, _content(answer))
+
+
+def _of_a_page(url: str) -> bool:
+    """Whether a page can be at ``url``: not when it holds a password, for one."""
+    parts = urlsplit(url)
+    return (
+        parts.scheme in {"http", "https"} and bool(parts.hostname) and not parts.username and parts.port != 0
+    )
+
+
+def address(raw: str) -> str:
+    """The address to ask for a ``website`` tag, which often has no ``https://``."""
+    url = raw.strip()
+    try:
+        safe = safe_url_string(url if "://" in url else f"https://{url.removeprefix('//')}").partition("#")[0]
+        right = _of_a_page(safe)
+    except ValueError:
+        raise LeftOutError("invalid_url", "not an address") from None
+    if not right:
+        raise LeftOutError("invalid_url", "not the address of a web page")
+    return safe
+
+
+def hosts(name: str) -> list[str]:
+    """The network addresses of a host."""
+    return [str(found[4][0]) for found in socket.getaddrinfo(name, None)]
+
+
+@dataclass
+class _Host:
+    """When a host can be asked again. One thread asks it at a time."""
+
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    free_at: float = 0.0
+    gap_s: float = 0.0
+
+
+class Web:
+    """A visitor of web sites, which remembers their rules and when it last asked them."""
+
+    def __init__(
+        self,
+        *,
+        gap_s: float = 1.0,
+        longest_wait_s: float = 30.0,
+        ask: Callable[[str], Answer] = ask,
+        hosts: Callable[[str], Sequence[str]] = hosts,
+    ) -> None:
+        self.gap_s, self.longest_wait_s = gap_s, longest_wait_s
+        self._ask, self._hosts = ask, hosts
+        self._visited: defaultdict[str, _Host] = defaultdict(partial(_Host, gap_s=gap_s))
+        self._rules: dict[str, Protego | LeftOutError] = {}
+
+    def pages(self, urls: Sequence[str]) -> list[Page]:
+        """Read each of ``urls``, several hosts at once."""
+        with ThreadPoolExecutor(READERS) as pool:
+            return list(counted(pool.map(self.page, urls), "web pages read", total=len(urls)))
+
+    def page(self, url: str) -> Page:
+        """Read the page of a ``website`` tag."""
+        try:
+            final, answer = self._follow(address(url), self._refuse_robots)
+            kind = _readable(answer)
+        except LeftOutError as left:
+            return Page(url, left.status, reason=left.reason)
+        text = main_text(answer.content, url=final, content_type=kind)
+        return Page(url, "success", text) if text else Page(url, "empty", "")
+
+    def _follow(self, url: str, check: Callable[[str], None]) -> tuple[str, Answer]:
+        """The answer at the end of the redirects of ``url``, each address first given to ``check``."""
+        for _ in range(MAX_REDIRECTS + 1):
+            self._refuse_private(url)
+            check(url)
+            answer = self._politely(url)
+            if not 300 <= answer.status < 400:  # noqa: PLR2004 (the redirects of HTTP)
+                return url, _good(answer)
+            url = address(urljoin(url, answer.headers.get("location", "")))
+        raise LeftOutError("fetch_error", "redirect_limit")
+
+    def _refuse_private(self, url: str) -> None:
+        try:
+            found = self._hosts(str(urlsplit(url).hostname))
+        except (OSError, UnicodeError):
+            raise LeftOutError("fetch_error", "dns_resolution_failed") from None
+        if not all(ipaddress.ip_address(ip.partition("%")[0]).is_global for ip in found):
+            raise LeftOutError("unsafe_url", "not a public address")
+
+    def _refuse_robots(self, url: str) -> None:
+        """Refuse what the ``robots.txt`` of ``url`` does, and take over its ``Crawl-delay``."""
+        parts = urlsplit(url)
+        origin, host = f"{parts.scheme}://{parts.netloc}", self._visited[parts.netloc]
+        with host.lock:
+            if origin not in self._rules:
+                self._rules[origin] = self._robots(f"{origin}/robots.txt")
+            rules = self._rules[origin]
+            if isinstance(rules, LeftOutError):
+                raise LeftOutError(rules.status, rules.reason)
+            host.gap_s = max(self.gap_s, _delay(rules, url))
+            if host.gap_s > self.longest_wait_s:
+                raise LeftOutError("robots_disallowed", "crawl_delay_too_long")
+
+    def _robots(self, url: str) -> Protego | LeftOutError:
+        """The rules at ``url``: those of an empty file when there is none."""
+        try:
+            _, answer = self._follow(url, lambda _: None)
+        except LeftOutError as left:
+            if left.reason in {f"http_{status}" for status in _NO_ROBOTS}:
+                return Protego.parse("")
+            return LeftOutError(left.status, "robots_unavailable")
+        return Protego.parse(answer.content[:MAX_ROBOTS_BYTES].decode("utf-8", "replace"))
+
+    def _politely(self, url: str) -> Answer:
+        """Ask ``url`` once its host is free, and again while it says to come back soon: each time later."""
+        host = self._visited[urlsplit(url).netloc]
+        with host.lock:
+            answer = self._ask_when_free(url, host)
+            for longer in (1, 2, 4):
+                wait = _wait(answer) * longer
+                if not 0 < wait <= self.longest_wait_s:
+                    break
+                host.free_at = time.monotonic() + wait
+                answer = self._ask_when_free(url, host)
+            return answer
+
+    def _ask_when_free(self, url: str, host: _Host) -> Answer:
+        time.sleep(max(host.free_at - time.monotonic(), 0.0))
+        try:
+            return self._ask(url)
+        except (OSError, HTTPException, ValueError) as error:
+            raise LeftOutError("fetch_error", type(error).__name__) from error
+        finally:
+            host.free_at = time.monotonic() + host.gap_s
+
+
+def _wait(answer: Answer) -> int:
+    """The seconds after which a busy site wants to be asked again: 0 when it is not busy, or does not say."""
+    wait = answer.headers.get("retry-after", "")
+    return max(int(wait), 1) if answer.status in _BUSY and wait.isdecimal() else 0
+
+
+def _good(answer: Answer) -> Answer:
+    """``answer``, refused when it is an error or too large."""
+    if answer.status != HTTPStatus.OK:
+        raise LeftOutError("fetch_error", f"http_{answer.status}")
+    if len(answer.content) > MAX_BYTES:
+        raise LeftOutError("fetch_error", "response_too_large")
+    return answer
+
+
+def _readable(answer: Answer) -> str:
+    """The ``Content-Type`` of a page, refused when it is not text."""
+    kind = answer.headers.get("content-type", "")
+    if kind.partition(";")[0].strip().lower() not in TYPES:
+        raise LeftOutError("fetch_error", "unsupported_content_type")
+    return kind
+
+
+def _delay(rules: Protego, url: str) -> float:
+    """The seconds that a site wants between two requests, when its ``rules`` allow ``url``."""
+    if not rules.can_fetch(url, AGENT):
+        raise LeftOutError("robots_disallowed", "robots_disallowed")
+    return rules.crawl_delay(AGENT) or 0.0
