@@ -6,19 +6,19 @@ The context is what only the release's card keeps: the translation summary.
 import json
 import re
 from pathlib import Path
-from typing import Any
 
 from pampa_common.files import save_text
 
 from pampa_corpus import hub
 from pampa_corpus.build import release as published
 from pampa_corpus.build.release import REPO
+from pampa_corpus.publish.report import TranslationSummary
 from pampa_corpus.translate import models, route
 
 _DISTINCT = re.compile(r"\(([\d,]+) distinct texts from")
 
 
-def translation_summary(card: str) -> dict[str, Any]:
+def translation_summary(card: str) -> TranslationSummary:
     """``work/translation.json`` of a translated release: count from its card, settings from the code."""
     (distinct,) = _DISTINCT.findall(card)
     return {
@@ -29,7 +29,7 @@ def translation_summary(card: str) -> dict[str, Any]:
     }
 
 
-def _write(path: Path, value: dict[str, Any]) -> None:
+def _write(path: Path, value: TranslationSummary) -> None:
     save_text(path, json.dumps(value, indent=2))
 
 

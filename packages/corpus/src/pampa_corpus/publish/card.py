@@ -7,11 +7,12 @@ from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import PurePosixPath
 from string import Template
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 import polars as pl
 from pampa_common import card, front_matter
 from pampa_common.layout import glossary
+from pampa_common.rows import rows as typed_rows
 from pampa_common.skeleton import missing_legends
 from pampa_common.tables import WITH_TYPE, card_table
 
@@ -78,7 +79,22 @@ def table(df: pl.DataFrame, columns: dict[str, Column]) -> str:
     return card.table(headings, rows, left=int(formatters[0] is str))
 
 
-def _config(name: str, path: str | list[str]) -> dict[str, Any]:
+class Split(TypedDict):
+    """The files of one split of a config."""
+
+    split: str
+    path: str | list[str]
+
+
+class Config(TypedDict):
+    """One config of the card's header: a table that the Hub shows and ``load_dataset`` reads by its name."""
+
+    config_name: str
+    data_files: list[Split]
+    default: NotRequired[bool]
+
+
+def _config(name: str, path: str | list[str]) -> Config:
     return {"config_name": name, "data_files": [{"split": "train", "path": path}]}
 
 
@@ -87,7 +103,7 @@ POLYGONS_DIR = "polygons/shapes"
 SOURCES = ("wikipedia", "wikivoyage", "website", "osm_description")
 
 
-def configs(rounds: tuple[str, ...]) -> list[dict[str, Any]]:
+def configs(rounds: tuple[str, ...]) -> list[Config]:
     """One config per kind of table: ``sentences`` (default), one per round, ``shapes``.
 
     A round's config is ``labels_`` and its folder's alias (``lfm25-dspark-p2fb4856`` is ``labels_lfm25``).
@@ -100,7 +116,7 @@ def configs(rounds: tuple[str, ...]) -> list[dict[str, Any]]:
     ]
 
 
-def folder_configs(paths: tuple[str, ...]) -> list[dict[str, Any]]:
+def folder_configs(paths: tuple[str, ...]) -> list[Config]:
     """One config per folder, named by its last segment (``labels/<round>/embeddings`` is ``embeddings``)."""
     return [_config(PurePosixPath(path).name, f"{path}/*.parquet") for path in paths]
 
@@ -234,8 +250,16 @@ def _bold_total(df: pl.DataFrame, column: str) -> pl.DataFrame:
     )
 
 
-def _total(ctx: Context) -> dict[str, Any]:
-    return ctx.by_source.filter(pl.col("source") == "total").row(0, named=True)  # pragma: no mutate (one row)
+class Total(TypedDict):
+    """The counts of the whole release: the last row of ``stats.by_source``."""
+
+    sentences: int
+    polygons: int
+
+
+def _total(ctx: Context) -> Total:
+    (total,) = typed_rows(ctx.by_source.filter(pl.col("source") == "total"), Total)
+    return total
 
 
 TITLE = "PAMPA Corpus"
@@ -295,7 +319,7 @@ def continent_table(continents: pl.DataFrame) -> str:
     return table(continents, columns)
 
 
-def _configs(ctx: Context) -> list[dict[str, Any]]:
+def _configs(ctx: Context) -> list[Config]:
     """The card's configs: the corpus' own tables, then the folders beyond them."""
     return configs(_rounds(ctx)) + folder_configs(_folders(ctx))
 

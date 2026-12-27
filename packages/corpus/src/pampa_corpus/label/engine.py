@@ -8,9 +8,9 @@ import multiprocessing
 import re
 import time
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 
-from pampa_corpus.label.records import MAX_RECORDED_TOKEN_COUNT
+from pampa_corpus.label.records import MAX_RECORDED_TOKEN_COUNT, Answer
 
 SHUTDOWN_TIMEOUT = 120.0
 _CONTEXT_LENGTH_OVERFLOW = re.compile(
@@ -72,10 +72,11 @@ class SGLangEngine:
         self._engine: Any = sglang.Engine(**engine_kwargs)
         self._sampling = dict(sampling)
 
-    async def generate(self, input_ids: list[int]) -> dict[str, Any]:
+    async def generate(self, input_ids: list[int]) -> Answer:
         """Generate from token ids. A context-length overflow becomes a failed generation, not an error."""
         try:
-            return await self._engine.async_generate(input_ids=input_ids, sampling_params=self._sampling)
+            answer = await self._engine.async_generate(input_ids=input_ids, sampling_params=self._sampling)
+            return cast("Answer", answer)
         except ValueError as exc:
             overflow = context_length_overflow(str(exc))
             if overflow is None:

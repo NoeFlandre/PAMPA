@@ -208,6 +208,10 @@ ignore_names = [
     "_little_land",
     # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
     "_offline_borders",
+    # keys of the TypedDict classes: vulture does not see `row["comet22"]`, the type check does
+    "max_tokens", "matches", "completion_tokens", "e2e_latency", "spec_verify_ct", "spec_num_correct_drafts",
+    "spec_num_proposed_drafts", "meta_info", "config_name", "default", "chrf_pp", "comet22", "metricx24",
+    "best_languages", "failures", "id",
 ]
 
 [tool.pylint.similarities]
@@ -317,9 +321,8 @@ datasets = ["pampa_corpus.tables"]
 # The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
 [tool.columns.others]
 "the counts of the release, per source, theme and cell" = [
-    "cell", "distinct", "embeddings", "english_pool", "gemma", "hexagon", "landuse", "languages", "lfm",
-    "lfm_failed", "lower_m2", "n", "p25", "p50", "p75", "polygons", "regions", "sentences", "threshold",
-    "thresholds", "upper_m2", "words",
+    "cell", "embeddings", "english_pool", "gemma", "hexagon", "languages", "lfm", "lfm_failed",
+    "lower_m2", "n", "p25", "p50", "p75", "regions", "thresholds", "upper_m2", "words",
 ]
 "the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
 "the texts of a rebuild" = [
@@ -346,15 +349,13 @@ datasets = ["pampa_corpus.tables"]
     "empty", "length_ratio_outlier", "repetition_loop", "untranslated_copy", "wrong_language",
 ]
 "the relevance benchmark" = [
-    "balanced_accuracy", "generative", "item_id", "label", "language_count", "model_id", "parameters",
-    "predicted", "roc_auc_macro", "run", "sentence", "unparsed_rate_macro",
+    "balanced_accuracy", "generative", "item_id", "language_count", "model_id", "predicted", "roc_auc_macro", "run",
+    "sentence", "unparsed_rate_macro",
 ]
 "the translation benchmark" = [
-    "backend", "benchmark", "best_languages", "chosen", "chrf_pp", "comet22", "corpus_lang", "failures",
-    "finish_reason", "hypothesis", "metricx24", "neural", "prompt", "prompt_code", "prompt_template",
+    "backend", "benchmark", "chosen", "corpus_lang", "hypothesis", "neural", "prompt_code", "prompt_template",
     "reference", "segment_id",
 ]
 "the FLORES+ test set" = ["sourceLang", "sourceString", "targetString"]
 "a tokenised text" = ["input_ids"]
-"a model's id and commit" = ["model", "revision"]
 "the sides of a chart" = ["bottom", "left", "right", "top"]

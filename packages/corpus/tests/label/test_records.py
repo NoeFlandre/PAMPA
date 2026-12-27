@@ -3,6 +3,7 @@ import pytest
 from pampa_corpus.label.records import (
     MAX_RECORDED_TOKEN_COUNT,
     RULE_NO_LETTERS,
+    Answer,
     Generation,
     from_sglang,
     input_too_long_failure,
@@ -11,7 +12,7 @@ from pampa_corpus.label.records import (
 
 
 def test_from_sglang_reads_every_field():
-    output = {
+    output: Answer = {
         "text": "yes",
         "meta_info": {
             "finish_reason": {"type": "length"},
