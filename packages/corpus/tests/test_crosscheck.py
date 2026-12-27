@@ -108,8 +108,12 @@ def _habitat(name: str) -> pl.DataFrame:
 def _texts(root: Path) -> None:
     """The pages, articles and descriptions of the sentences, and the links of the articles."""
     for n, wiki in enumerate(crosscheck.WIKIS):
-        document = {"document_id": [wiki], "language": ["fr"], "project": [wiki], "revision_id": [7 + n]}
-        _write(root, f"texts/{wiki}/documents/{ONE}", pl.DataFrame(document))
+        document = pl.DataFrame(
+            {"document_id": [wiki], "language": ["fr"], "project": [wiki], "revision_id": [7 + n]}
+        )
+        if wiki == "wikipedia":  # the two tables of articles do not have the same columns
+            document = document.with_columns(thumbnail_url=None, license=pl.lit("CC BY-SA 4.0"))
+        _write(root, f"texts/{wiki}/documents/{ONE}", document)
         _write(
             root, f"texts/{wiki}/sections/{ONE}", pl.DataFrame({"section_id": [wiki], "document_id": [wiki]})
         )

@@ -9,7 +9,7 @@ part of the ids at a time.
 
 import json
 import tempfile
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -44,8 +44,10 @@ BENCHMARK = "benchmarks/relevance"
 SINGLE_FILES = ("benchmarks", "explorer")  # each of their files is a table of its own
 
 
-def _scan(root: Path, *patterns: str) -> pl.LazyFrame:
-    return pl.concat([pl.scan_parquet(root / pattern) for pattern in patterns])
+def _scan(root: Path, *patterns: str, columns: Sequence[str] = ()) -> pl.LazyFrame:
+    """The rows of the files of ``patterns``: their ``columns``, or all if the tables have the same."""
+    tables = (pl.scan_parquet(root / pattern) for pattern in patterns)
+    return pl.concat([table.select(columns or pl.all()) for table in tables])
 
 
 def _collect(rows: pl.LazyFrame) -> pl.DataFrame:
@@ -198,7 +200,7 @@ def translations_broken(root: Path) -> pl.DataFrame:
 
 def texts_broken(root: Path) -> pl.DataFrame:
     """The keys that point to no row: of a sentence's text, a section's article, or a link's two ends."""
-    documents = _scan(root, *DOCUMENTS)
+    documents = _scan(root, *DOCUMENTS, columns=("document_id", "language", "project", "revision_id"))
     sentences = _scan(root, DATA).select("id", "source", "url")
     urls = sentences.filter(pl.col("source") != "osm_description").select("source", "url").unique().collect()
     articles = rebuild.permalinks(documents.collect())
@@ -215,7 +217,7 @@ def texts_broken(root: Path) -> pl.DataFrame:
             descriptions.lazy(),
             "id",
         ),
-        "article of a section": (_scan(root, *SECTIONS), documents, "document_id"),
+        "article of a section": (_scan(root, *SECTIONS, columns=["document_id"]), documents, "document_id"),
         "article of a link": (links, documents, "document_id"),
         "polygon of a link": (links, _scan(root, SHAPES), "polygon_id"),
     }
