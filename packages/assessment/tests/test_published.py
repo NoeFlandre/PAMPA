@@ -11,17 +11,22 @@ from pampa_assessment.cli.files import published_record, run_pool
 from pampa_assessment.publish.record import RunRecord
 
 
-def test_published_record_reads_the_summary_with_its_defaults(tmp_path: Path) -> None:
-    (tmp_path / "summary.json").write_text('{"landuse": "no"}', encoding="utf-8")
+@pytest.mark.parametrize(
+    ("summary", "record"),
+    [
+        ({"landuse": "no"}, RunRecord(landuse="no", task="eunis", unit="sentence")),
+        (
+            {"landuse": "yes", "task": "worldcover", "unit": "photo"},
+            RunRecord(landuse="yes", task="worldcover", unit="photo"),
+        ),
+    ],
+)
+def test_published_record_reads_the_summary_with_its_defaults(
+    tmp_path: Path, summary: dict[str, str], record: RunRecord
+) -> None:
+    (tmp_path / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
 
-    assert published_record(tmp_path) == RunRecord(landuse="no", task="eunis", unit="sentence")
-
-
-def test_published_record_keeps_the_task_and_unit_the_summary_names(tmp_path: Path) -> None:
-    summary = '{"landuse": "yes", "task": "worldcover", "unit": "photo"}'
-    (tmp_path / "summary.json").write_text(summary, encoding="utf-8")
-
-    assert published_record(tmp_path) == RunRecord(landuse="yes", task="worldcover", unit="photo")
+    assert published_record(tmp_path) == record
 
 
 def test_the_run_pool_is_the_pool_file_else_the_sample(tmp_path: Path) -> None:

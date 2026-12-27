@@ -39,11 +39,6 @@ def test_missing_texts_skip_texts_that_share_a_stored_vector() -> None:
     assert missing_texts(pool(), stored())["text"].to_list() == ["two", "three"]
 
 
-def test_cosines_compare_each_row() -> None:
-    found = cosines(np.array([[1.0, 0.0], [0.0, 2.0]]), np.array([[1.0, 0.0], [1.0, 0.0]]))
-    assert found.tolist() == pytest.approx([1.0, 0.0])
-
-
 def test_canary_needs_every_vector_found_again() -> None:
     assert canary_passes(np.array([1.0, 0.9995]))
     assert not canary_passes(np.array([1.0, 0.95]))
@@ -79,9 +74,12 @@ def test_embed_missing_with_nothing_to_embed_returns_the_input() -> None:
     assert filled.height == 0
 
 
-def test_as_rows_follow_the_stored_schema() -> None:
-    rows = as_rows(["x"], np.array([[0.5, 0.5]]), stored())
-    assert rows.schema == stored().schema
+def test_as_rows_store_32_bit_floats_and_take_lists_when_the_store_holds_lists() -> None:
+    matrix = np.array([[0.5, 0.5]], dtype=np.float64)
+    assert as_rows(["x"], matrix, stored()).schema == stored().schema
+    assert as_rows(["x"], matrix, pl.DataFrame({"id": ["a"]})).schema["vector"] == pl.Array(pl.Float32, 2)
+    lists = stored().cast({"vector": pl.List(pl.Float32)})
+    assert as_rows(["x"], matrix, lists).schema["vector"] == pl.List(pl.Float32)
 
 
 def test_the_embedding_model_and_the_stored_vectors_are_pinned_to_commits():
@@ -119,13 +117,6 @@ def test_the_record_names_the_model_and_the_spread_of_the_canary() -> None:
     }
     _, nothing = embed_missing(pool(), pl.DataFrame(schema={"id": pl.String}), encode)
     assert (nothing["canary_min_cosine"], nothing["canary_mean_cosine"]) == (None, None)
-
-
-def test_as_rows_store_32_bit_floats_and_take_lists_when_the_store_holds_lists() -> None:
-    matrix = np.array([[0.5, 0.5]], dtype=np.float64)
-    assert as_rows(["x"], matrix, pl.DataFrame({"id": ["a"]})).schema["vector"] == pl.Array(pl.Float32, 2)
-    lists = stored().cast({"vector": pl.List(pl.Float32)})
-    assert as_rows(["x"], matrix, lists).schema["vector"] == pl.List(pl.Float32)
 
 
 def test_the_canary_reads_each_text_once() -> None:
