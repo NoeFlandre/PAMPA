@@ -1,0 +1,21 @@
+id: one-clock
+valid:
+  - |
+    moment = clock.now()
+  - |
+    deadline = time.monotonic() + 60
+  - |
+    from time import monotonic
+invalid:
+  - |
+    # the rehearsal of the dispatcher failed for one hour, twice a day (PR 637)
+    noon = datetime.now(PARIS).replace(hour=12)
+  - |
+    today = date.today()
+  - |
+    # an hour too long on the night of the autumn change
+    clock = lambda: datetime.now(PARIS)
+  - |
+    cutoff = time.time() - days * 86_400
+  - |
+    from time import time

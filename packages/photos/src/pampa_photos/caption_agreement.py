@@ -17,14 +17,13 @@ Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-agreement
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, TypedDict
 
 import numpy as np
 import polars as pl
 from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
-from pampa_common import worldmap
+from pampa_common import clock, worldmap
 from pampa_common.files import save_text
 from pampa_common.log import counted, say, stage
 from pampa_common.rows import rows
@@ -222,7 +221,7 @@ def main() -> None:
     points = pl.scan_parquet(local / "index" / "*.parquet").select(*KEYS, "lat", "lon").collect()
     data: DatedAgreement = {
         "revision": revision,
-        "measured": datetime.now(UTC).date().isoformat(),
+        "measured": clock.now().date().isoformat(),
         **summary(scores),
     }
     card_dir = maps.ASSETS.parent
