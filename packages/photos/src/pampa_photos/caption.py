@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 
     from pampa_photos.hub import HubFs
 
-MODEL, MODEL_REVISION = (Path(__file__).parent / "model.txt").read_text().strip().split("@")
+MODEL, MODEL_REVISION = (Path(__file__).parent / "model.txt").read_text(encoding="utf-8").strip().split("@")
 PROMPT_DIR = Path(__file__).parent / "prompts"
 TEMPERATURE = 1.0
 TOP_P = 0.95
@@ -92,7 +92,7 @@ SCHEMA = pa.schema(
 )
 
 
-LFM_MODEL, LFM_REVISION = (Path(__file__).parent / "lfm.txt").read_text().strip().split("@")
+LFM_MODEL, LFM_REVISION = (Path(__file__).parent / "lfm.txt").read_text(encoding="utf-8").strip().split("@")
 MODEL_SOURCES = {"gemma": (MODEL, MODEL_REVISION), "lfm": (LFM_MODEL, LFM_REVISION)}
 PIXELS_PER_VISUAL_TOKEN = 32  # LFM3-VL: 16-pixel patches, a 2 x 2 block of them per visual token
 LFM_SAMPLING = {"temperature": 0.1, "top_k": 50, "top_p": 1.0, "repetition_penalty": 1.1}  # its model card

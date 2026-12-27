@@ -171,7 +171,7 @@ class WorkSite:
 
     def _ready(self) -> str | None:
         ready = self.root / "READY"
-        return ready.read_text().strip() if ready.exists() else None
+        return ready.read_text(encoding="utf-8").strip() if ready.exists() else None
 
     def snapshot(self) -> dict[str, Any]:
         """The queue, the claims, the outbox and the worker statistics, as JSON-ready data."""

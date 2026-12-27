@@ -54,7 +54,7 @@ def write(folder: Path) -> Path:
     runs = pl.read_parquet(folder / "runs.parquet")
     text = (
         ASSETS.joinpath("README.md")
-        .read_text()
+        .read_text(encoding="utf-8")
         .format(
             runs=runs.height,
             sweep=f"{runs['thresholds'].list.len().sum():,}",

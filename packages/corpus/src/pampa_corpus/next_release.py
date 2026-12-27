@@ -38,7 +38,7 @@ def restore_context(work: Path) -> None:
 
     Read from ``work/corpus/README.md``: the translation summary.
     """
-    card = (work / "corpus" / "README.md").read_text()
+    card = (work / "corpus" / "README.md").read_text(encoding="utf-8")
     _write(work / "translation.json", translation_summary(card))
 
 

@@ -202,7 +202,7 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
     """A corpus: maps of its cells (RGB, then one per axis) in ``assets``; its PCA's facts for the card."""
     out = work / "themes" / corpus.name
     hexagons = pl.read_parquet(out / "hexagons.parquet")
-    summary = json.loads((out / "summary.json").read_text())
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
     scores = hexagons.select(PCS).to_numpy()
     index = hexagons["hexagon"].to_numpy()
     axes = card.Themes(

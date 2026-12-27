@@ -153,7 +153,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if not path.exists():
         print(f"no status yet: {path} (the dispatcher writes it after its first cycle)")
         return
-    print(render(json.loads(path.read_text()), now=datetime.now(PARIS)))
+    print(render(json.loads(path.read_text(encoding="utf-8")), now=datetime.now(PARIS)))
 
 
 if __name__ == "__main__":
