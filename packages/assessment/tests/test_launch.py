@@ -8,6 +8,7 @@ from pampa_common.dispatch.feed import Feeder
 from pampa_common.dispatch.grid import Grid, GridError
 
 from pampa_assessment import launch, settings
+from support import make_order
 
 ITEMS = ["item-00000.parquet", "item-00001.parquet"]
 
@@ -63,13 +64,11 @@ def test_the_answers_of_a_site_that_fails_are_copied_later(
     assert store.finished == {ITEMS[0]}
 
 
-def test_the_next_launcher_starts_from_the_answers_collected(
-    grid: FakeGrid, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "LIMIT", 2 * settings.ITEM_SIZE)
+def test_the_next_launcher_starts_from_the_answers_collected(grid: FakeGrid, tmp_path: Path) -> None:
     root = tmp_path / "gr-eval-no"
     (root / "results").mkdir(parents=True)
     (root / "results" / ITEMS[1]).touch()
+    make_order(settings.ITEM_SIZE + 1).write_parquet(root / "order.parquet")  # the last item may be short
     made = launch.launcher("run", root, grid, tmp_path)
     assert isinstance(made.planner, Feeder)
     assert (made.planner.items, made.planner.store.finished) == (ITEMS, {ITEMS[1]})
