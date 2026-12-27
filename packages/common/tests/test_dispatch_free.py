@@ -66,6 +66,7 @@ def test_free_gpus_are_filled_best_fit_first_and_besteffort_last(make, grid):
     assert requests[3].command == "DTYPE=float16 bash job.sh"
     assert requests[0].argv()[9:11] == ["-O", "logs/%jobid%.out"]
     assert requests[0].walltime == timedelta(hours=1)
+    assert (requests[0].resources, requests[0].where) == ("gpu=1", "cluster='gres'")
 
 
 def test_only_besteffort_gpus_are_used_when_the_job_would_cross_a_boundary(make, grid):
@@ -302,3 +303,91 @@ def test_crashes_are_not_forgotten_while_work_is_left(make):
     launcher.cycle(NIGHT)
     launcher.planner.close()  # `Work` refuses any other command
     assert launcher.given_up == ["fra/1"]
+
+
+def test_the_list_of_the_work_may_take_half_an_hour(monkeypatch):
+    asked = []
+
+    def run(command, **options):
+        asked.append((command, options))
+        return subprocess.CompletedProcess(command, 0, stdout="[]")
+
+    monkeypatch.setattr(free.subprocess, "run", run)
+    assert free.pending("list") == []
+    options = {"shell": True, "capture_output": True, "text": True, "check": True, "timeout": 1800}
+    assert asked == [("list", options)]
+
+
+def test_a_site_is_asked_its_policy_and_the_check_of_the_project(make, grid, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(grid, "usage", lambda site: asked.append(site) or f"{site} is fine")
+    monkeypatch.setattr(grid, "passes", lambda site, check: asked.append((site, check)) or False)
+    launcher = make(Work())
+    assert (launcher.planner.items, launcher.planner._over) == ([], False)
+    assert launcher.planner.look(grid, "nancy") == Counter()
+    assert asked == ["nancy", ("nancy", "test -d src")]
+    assert "policy nancy: nancy is fine" in capsys.readouterr().out
+
+
+def test_a_job_remembers_the_progress_of_its_item(make):
+    launcher = make(Work(item(remaining=1, done=7)))
+    launcher.cycle(NIGHT)
+    assert [job.progress for job in launcher.state.jobs] == [7]
+
+
+def test_an_item_without_work_is_not_among_those_given_up(make):
+    launcher = make(Work(item(remaining=0)))
+    launcher.state.health.fail("item:w", NIGHT.timestamp(), strikes=1, pause_s=free.FOREVER)
+    assert launcher.cycle(NIGHT)
+    assert launcher.given_up == []
+
+
+def test_an_item_given_up_stays_so(make, grid):
+    launcher = make(Work(item(remaining=1)))
+    for _ in range(free.MAX_NO_PROGRESS):
+        _end_one_job(launcher, grid)
+    launcher.cycle(NIGHT)
+    assert launcher.cycle(NIGHT + timedelta(days=30))
+
+
+@pytest.mark.parametrize(("room_gb", "jobs"), [(0.9, 0), (1.0, 2), (1.5, 2)])
+def test_a_home_is_full_when_it_has_less_than_its_reserve(make, grid, monkeypatch, room_gb, jobs):
+    grid.gpus["sophia"].clear()
+    grid.room = {"nancy": room_gb}
+    launcher = make(Work(item()))
+    plans = []
+    plan = launcher.planner.plan
+    monkeypatch.setattr(launcher.planner, "plan", lambda *args: plans.append(plan(*args)) or plans[-1])
+    launcher.cycle(NIGHT)
+    assert grid.clusters().count("nancy/gres") == jobs
+    assert plans[0].full == ([] if jobs else ["nancy"])
+
+
+def test_jobs_that_wait_for_a_gpu_take_it_from_the_new_ones(make, grid):
+    grid.gpus["nancy"] = Counter({"gres|L40S": 3})
+    launcher = make(Work(item()), Limits(per_item=2, items_per_job=1, besteffort=0))
+    launcher.cycle(NIGHT)
+    assert grid.clusters() == ["nancy/gres"] * 2
+    launcher.planner._read = Work(item(key="b"), item(key="c"))
+    launcher.cycle(NIGHT)
+    assert grid.clusters() == ["nancy/gres"] * 3
+
+
+def test_two_items_share_the_free_gpus_of_a_cluster(make, grid):
+    grid.gpus["nancy"] = Counter({"gres|L40S": 3})
+    work = Work(*(item(key=key, remaining=1) for key in "abcde"))
+    make(work, Limits(besteffort=0)).cycle(NIGHT)
+    assert grid.clusters() == ["nancy/gres"] * 3
+
+
+def test_only_besteffort_jobs_fill_the_besteffort_cap(make, grid):
+    grid.gpus["nancy"].clear()
+    for number in range(3):
+        grid.add("nancy", Job(number, "by hand", "Running", "default"))
+    make(Work(item()), Limits(per_item=20, items_per_job=1, besteffort=3)).cycle(NIGHT)
+    assert grid.clusters() == ["sophia/esterel"] * 3
+
+
+def test_an_item_with_many_units_per_job_gets_few_jobs(make, grid):
+    make(Work(item(remaining=8, claimed=2)), Limits(per_item=20, items_per_job=3)).cycle(NIGHT)
+    assert len(grid.submitted) == 2

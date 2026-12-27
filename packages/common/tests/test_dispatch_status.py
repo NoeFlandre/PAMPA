@@ -90,3 +90,10 @@ def test_an_empty_report_and_a_stuck_one_are_printed_too():
 def test_a_launcher_that_has_not_reported_yet_is_said_so(tmp_path, capsys):
     status.main([str(tmp_path / "status.json")])
     assert capsys.readouterr().out.startswith("no status yet")
+
+
+def test_the_jobs_of_a_cluster_are_added_up():
+    jobs = [job(number, "gres", started=number > 2) for number in range(5)]
+    report = status.summary("p", {}, State(jobs), NIGHT, silent=[])
+    assert report["jobs"] == {"nancy/gres": [2, 3]}
+    assert status.render(report).splitlines()[-1] == "speed: measuring..."

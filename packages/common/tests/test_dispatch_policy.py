@@ -93,3 +93,9 @@ def test_a_waiting_default_job_that_could_cross_nine_is_cancelled(queue, now, ex
 
 def test_the_clock_is_the_one_of_paris():
     assert policy.paris_now().tzinfo is PARIS
+
+
+def test_the_walltime_before_nine_is_the_same_from_another_time_zone():
+    paris = at(13, 6, 15, 40)
+    assert policy.slot("default", paris.astimezone(UTC), FOUR) == policy.slot("default", paris, FOUR)
+    assert policy.slot("default", paris, FOUR) == ("default", timedelta(hours=2, minutes=14))
