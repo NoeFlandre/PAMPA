@@ -32,10 +32,16 @@ def language_name(code: str) -> str:
     return code if name.startswith("Unknown") else name
 
 
+def language_tag(code: str) -> str:
+    """``fra_Latn`` → ``fr``, as a web page names a language: screen readers then pronounce the text in it."""
+    return langcodes.standardize_tag(code)
+
+
 def card(row: dict) -> str:
     """One sentence: the original, its English translation when it was translated, and where it comes from."""
     return (
-        f'<article class="gx-card">{score(row)}<p class="gx-text">{escape(row["text"])}</p>'
+        f'<article class="gx-card">{score(row)}<p class="gx-text" lang="{language_tag(row["language"])}">'
+        f"{escape(row['text'])}</p>"
         f"{_translation(row)}"
         f'<footer><span class="gx-badge gx-{row["source"]}">{SOURCES[row["source"]]}</span> '
         f"{escape(language_name(row['language']))}{_place(row)}{_source(row)}"
