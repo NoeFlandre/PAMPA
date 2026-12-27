@@ -197,6 +197,8 @@ def work_queue(
         table = embed_table(
             hub.read_columns(fs, f"captions/{model}/{item}", ["platform", "photo_id", "caption"]), encoder
         )
+        # `complete` renames it. The pinned `pampa_common` of these jobs has no `parquet` yet.
+        # ast-grep-ignore: one-way-to-write-parquet
         site.complete(job, item, lambda path, table=table: pq.write_table(table, path, compression="zstd"))
         done += 1
     return done

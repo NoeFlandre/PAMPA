@@ -13,8 +13,7 @@ PHOTOS_WORK/manifest.parquet. Then run `python -m pampa_photos fetch --source in
 from __future__ import annotations
 
 import polars as pl
-from pampa_common import countries
-from pampa_common.files import save
+from pampa_common import countries, parquet
 from pampa_common.log import say
 
 from pampa_photos import hub
@@ -74,7 +73,8 @@ def main() -> None:
     path = hub.download_file(SUBSET_REPO, SUBSET_FILE, work / "landscape")
     subset = pl.read_parquet(path, columns=SUBSET_COLUMNS)
     manifest_path = work / "manifest.parquet"
+    parquet.reads([manifest_path])
     rows = countries.place(landscape_rows(subset))
     manifest = replace_landscape_rows(pl.read_parquet(manifest_path), rows)
-    save(manifest_path, manifest.write_parquet, compression="zstd")
+    parquet.save(manifest_path, manifest, compression="zstd")
     say(f"{unique_photos(subset).height:,} photos in the landscape subset")

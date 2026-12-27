@@ -8,6 +8,7 @@ import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
 from fakes import FakeHub
+from pampa_common import parquet
 from pampa_common.hub import EntryNotFoundError
 
 from pampa_photos import hub
@@ -416,18 +417,19 @@ def _new_file(tmp_path, content=b"new"):
 
 
 def test_the_commits_of_a_step_share_one_pull_request_and_its_reads_follow(tmp_path, monkeypatch):
+    small, large = (parquet.to_bytes(pl.DataFrame({"x": range(rows)})) for rows in (1, 1000))
     with serve(monkeypatch) as fake:
         main = fake.publish(REPO, {"data/a.parquet": b"old"})
         api, fs = hub.connect()
         assert hub.file_size(fs, "data/a.parquet") == 3
-        hub.commit(api, [(_new_file(tmp_path, b"newer"), "data/a.parquet")], [], "one step")
-        hub.commit(api, [(_new_file(tmp_path), "data/b.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path, large), "data/a.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path, small), "data/b.parquet")], [], "one step")
         assert len(fake.pulls(REPO)) == 1
         assert fake.files(REPO) == {"data/a.parquet": b"old"}  # never main
         assert hub.list_files(api, "data/") == ["data/a.parquet", "data/b.parquet"]
-        assert hub.file_size(fs, "data/a.parquet") == 5
+        assert hub.file_size(fs, "data/a.parquet") == len(large)
         with hub.open_file(fs, "data/a.parquet") as handle:
-            assert handle.read() == b"newer"
+            assert handle.read() == large
         with hub.open_file(fs, "data/a.parquet", revision=hub.Revision(main)) as handle:
             assert handle.read() == b"old"
 

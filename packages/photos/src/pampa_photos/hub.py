@@ -214,17 +214,19 @@ def next_shard_number(paths: list[str]) -> int:
     return max((shard_number(p) for p in paths), default=-1) + 1
 
 
-def write_parquet(table: pa.Table, path: Path) -> Path:
-    """Write `table` as a zstd Parquet file at `path`, creating its folder first. Returns `path`."""
+def stage(table: pa.Table, work: Path, folder: str, name: str) -> Path:
+    """Write `table` as a zstd Parquet file under work/folder, ready to commit. Returns the file.
+
+    Only for the embedding steps, whose table names its code already (`schema.stamped`). Any other table goes
+    through `pampa_common.parquet`, which the pinned `pampa_common` of the caption jobs does not have.
+    """
+    path = work / folder / name
     path.parent.mkdir(parents=True, exist_ok=True)
     with replacing(path) as part:
+        # See above.
+        # ast-grep-ignore: one-way-to-write-parquet
         pq.write_table(table, part, compression="zstd")
     return path
-
-
-def stage(table: pa.Table, work: Path, folder: str, name: str) -> Path:
-    """Write `table` as a zstd Parquet file under work/folder, ready to commit. Returns the file."""
-    return write_parquet(table, work / folder / name)
 
 
 def read_columns(

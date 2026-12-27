@@ -310,7 +310,12 @@ def _release(site: WorkSite, job: str, batch: Batch) -> None:
 
 def _finish(site: WorkSite, job: str, captioner: Captioner, batch: Batch, settings: Settings) -> int:
     start = time.monotonic()
-    for (item, _), table in zip(batch, caption_batch(captioner, batch, settings), strict=True):
+    # As in every row: a published file says it in its footer too.
+    code = {"code_commit": settings.code_commit}
+    for (item, _), made in zip(batch, caption_batch(captioner, batch, settings), strict=True):
+        table = made.replace_schema_metadata(code)
+        # `complete` renames it. The pinned `pampa_common` of these jobs has no `parquet` yet.
+        # ast-grep-ignore: one-way-to-write-parquet
         site.complete(job, item, lambda path, table=table: pq.write_table(table, path, compression="zstd"))
     photos, seconds = _photos(batch), time.monotonic() - start
     rate = photos / max(seconds, 1e-9)

@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 import polars as pl
+from pampa_common import parquet
 from pampa_common.log import say
 from PIL import Image
 
@@ -161,7 +162,7 @@ def pack(flags: pl.DataFrame, work: Path) -> list[tuple[Path, str]]:
     Returns (local file, repo path) per pack: flags/<source>/shards-AAAAA-BBBBB.parquet.
     """
     return [
-        (hub.write_parquet(rows, work / FLAGS_DIR / name), f"{FLAGS_DIR}/{name}")
+        (parquet.save(work / FLAGS_DIR / name, rows, compression="zstd"), f"{FLAGS_DIR}/{name}")
         for name, rows in packs.pack(flags.to_arrow(), PACK_ROWS)
     ]
 
