@@ -780,6 +780,7 @@ $ pampa-corpus grow [OPTIONS]
 * `--region <str>`: The region whose new texts are added, such as andorra.  [required]
 * `--revision <str>`: Tag, commit or refs/pr/N of the dataset to add to.  [default: main]
 * `--pbf <path>`: A newer extract of the region. Default: the one of the releases.
+* `--lost`: Also read the pages that the release could not, or an archive&#x27;s copy.
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow]
 * `--help`: Show this message and exit.
 

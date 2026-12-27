@@ -13,11 +13,12 @@ from rehearsal.in_process import gpu_libraries
 from pampa_corpus import geofabrik
 from pampa_corpus.build.assemble import hashed
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import split, web, wiki
+from pampa_corpus.grow import archive, split, web, wiki
+from pampa_corpus.grow import run as grow_run
 from pampa_corpus.translate import models
 
 RELEASE = "v9.0"
-PAGE, OLD_PAGE = release.page(0), release.page(1)
+PAGE, OLD_PAGE, LOST_PAGE = release.page(0), release.page(1), release.page(3)
 SENTENCES = pl.List(pl.String)
 
 
@@ -65,6 +66,7 @@ def stored(sat):
             "field": ["contact_website", "website", "website"],
             "url": [PAGE, PAGE, OLD_PAGE],
             "text": ["Un bois. 42\nUn lac.", "Un bois. 42\nUn lac.", "Autre règle."],
+            "text_status": "success",
             "sentences": pl.Series([["Un bois."], ["Un bois."], None], dtype=SENTENCES),
         }
     )
@@ -232,3 +234,50 @@ def test_the_new_articles_of_a_region_join_the_file_of_their_region(stored, grow
     assert [text.strip() for text in new["text"]] == ["Un lac profond.", "Il est froid."]
     assert new["polygon_ids"].to_list() == [["way/4"], ["way/4"]]
     assert set(new["license"]) == {"CC-BY-SA-4.0"}
+
+
+def test_the_pages_that_the_release_could_not_read_are_read_again_only_when_asked(
+    stored, growing, run, tmp_path, monkeypatch
+):
+    pages = release.shard("texts/website/pages")
+    files = {name: stored.read(REPO, name, "v9.1") for name in stored.files(REPO, "v9.1")}
+    failed = pl.DataFrame({"field": "website", "url": [release.page(2), LOST_PAGE]}).with_columns(
+        text_status=pl.Series(["fetch_error", "unsafe_url"])
+    )
+    known = pl.concat([pl.read_parquet(files[pages]), failed], how="diagonal")
+    commit = stored.publish(REPO, {**files, pages: release.parquet(known)})
+    pbf = tmp_path / "older.osm.pbf"
+    pbf.write_bytes(release.extract_files({"x": [2, 3]})["x.osm.pbf"])
+    options = ("--region", "testland", "--revision", commit, "--pbf", pbf)
+    run("grow", *options, "--work", tmp_path / "new")
+    assert growing == []
+
+    def answers(url: str) -> web.Answer:
+        found = web.Answer(200, {"content-type": "text/html"}, NEW.encode())
+        return found if url == release.page(2) else web.Answer(404, {})
+
+    monkeypatch.setattr(web, "Web", partial(web.Web, ask=answers))
+
+    class Archive:
+        def __init__(self, folder):
+            assert folder == tmp_path / "lost" / "crawls"
+
+        def page(self, url):
+            assert url == LOST_PAGE
+            return archive.Copy(url, "success", "Une page perdue.", None, "20210101000000", "CC-MAIN-2021-31")
+
+    monkeypatch.setattr(grow_run, "CommonCrawl", Archive)
+    printed = str(run("grow", *options, "--work", tmp_path / "lost", "--lost"))
+    assert "copies: 1 success" in printed
+    new = pl.concat(pl.read_parquet(file) for file in (tmp_path / "lost" / "out").rglob("*.parquet"))
+    assert "Une page perdue." in set(new.filter(url=LOST_PAGE)["text"])
+    assert new.filter(url=release.page(2)).height
+    captured = pl.read_parquet(tmp_path / "lost" / "copies.parquet")["captured"]
+    assert captured.to_list() == ["20210101000000"]
+
+    def never(_folder):
+        raise AssertionError
+
+    monkeypatch.setattr(grow_run, "CommonCrawl", never)  # no page is lost
+    pbf.write_bytes(release.extract_files({"x": [2]})["x.osm.pbf"])
+    assert "pages: 1 success" in str(run("grow", *options, "--work", tmp_path / "none", "--lost"))
