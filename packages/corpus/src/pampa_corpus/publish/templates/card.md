@@ -85,33 +85,61 @@ $continents
 
 ## How to use it
 
-Load the sentences and their labels with `datasets`:
+Read the first sentences, or load all the files of a language or a source, with `datasets`:
 
 ```python
 from datasets import load_dataset
 
-# Every sentence
-ds = load_dataset("$repo_id", split="train")
+# The first sentences, without downloading the rest
+first = load_dataset("$repo_id", split="train", streaming=True).take(10)
 
 # One language
 fra = load_dataset("$repo_id", data_files="data/*/$example_language/*.parquet", split="train")
 
 # One source
 wiki = load_dataset("$repo_id", data_files="data/wikipedia/*/*.parquet", split="train")
-
-# The LFM2.5 label of each sentence. Join on id.
-labels = load_dataset("$repo_id", "labels_lfm25", split="train")
 ```
 
-Or join the relevant sentences to their polygon shapes with DuckDB:
+`load_dataset` downloads whole files, even for a few rows or columns. To read less, use [Polars](https://pola.rs). It
+downloads only the columns you name, and skips the parts of the files that cannot hold your rows. The rows are sorted by
+`region`, so a filter on `region` is much faster than one on `country`.
 
-```sql
-SELECT s.text, p.osm_tag, p.geometry
-FROM 'hf://datasets/$repo_id/data/wikipedia/*/*.parquet' s
-JOIN 'hf://datasets/$repo_id/$labels_dir/decisions.parquet' l USING (id)
-JOIN 'hf://datasets/$repo_id/$polygons_dir/*.parquet' p ON p.polygon_id = s.polygon_ids[1]
-WHERE s.region = 'afghanistan' AND l.decision = 'yes'
+```python
+import polars as pl
+
+# The sentences of one region
+sentences = (
+    pl.scan_parquet("hf://datasets/$repo_id/data/*/*/*.parquet")
+    .filter(pl.col("region") == "portugal")
+    .select("text", "language", "lat", "lon")
+    .collect()
+)
 ```
+
+Join the relevant sentences of a region to their labels and polygon shapes:
+
+```python
+here = pl.col("region") == "afghanistan"
+sentences = (
+    pl.scan_parquet("hf://datasets/$repo_id/data/wikipedia/*/*.parquet")
+    .filter(here)
+    .select("id", "text", polygon_id=pl.col("polygon_ids").list.first())
+)
+relevant = (
+    pl.scan_parquet("hf://datasets/$repo_id/$labels_dir/decisions.parquet")
+    .filter(pl.col("decision") == "yes")
+    .select("id")
+)
+shapes = (
+    pl.scan_parquet("hf://datasets/$repo_id/$polygons_dir/*.parquet")
+    .filter(here)
+    .select("polygon_id", "osm_tag", "geometry")
+)
+places = sentences.join(relevant, on="id").join(shapes, on="polygon_id").collect()
+```
+
+The labels are not sorted by region, so this reads the `id` and `decision` of every sentence. To ask many questions,
+download the tables once with `hf download`, and give Polars the local paths.
 $translation_quickstart
 ## Data fields
 

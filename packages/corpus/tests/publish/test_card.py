@@ -117,7 +117,7 @@ def test_render_is_a_valid_card():
     assert "| wikipedia | 10 | 50 | 3 | 1 | 2 | 40.0% |" in text
     assert "**total**" in text
     assert 'load_dataset("me/data", data_files="data/*/fra_Latn/*.parquet", split="train")' in text
-    assert 'load_dataset("me/data", "labels_lfm25", split="train")' in text
+    assert 'scan_parquet("hf://datasets/me/data/labels/lfm25/decisions.parquet")' in text
     configs = "`sentences` (default), `labels_lfm25`, `shapes`"
     assert f"The configs are {configs}." in text
     assert "$" not in text.replace("$ ", "")
