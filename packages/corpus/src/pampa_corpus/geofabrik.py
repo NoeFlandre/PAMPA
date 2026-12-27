@@ -7,13 +7,14 @@ geometries, ``area_tags`` and ``linear_tags`` on, see ``OSMIUM_CONFIG``):
 
 1. ``count`` (one Grid'5000 job per batch of extracts): each polygon's centroid, as its H3 cell of
    ``geo.CELL_RESOLUTION``, with its OSM type and id, in one Parquet file per extract;
-2. ``cell_counts``: polygons per cell over all those files, each OSM object counted once (an object that
-   crosses an extract's border is in several extracts), drawn with the Corpus map code.
+2. ``write_counts``: polygons per cell over all those files, each OSM object counted once (an object that
+   crosses an extract's border is in several extracts), in one small file. ``draw`` draws it with the Corpus
+   map code.
 
     pampa-corpus geofabrik-fetch --out pbf/ --region andorra-latest  # the inputs, checked (all by default)
     pampa-corpus geofabrik-index --pbf pbf/ --manifests manifests/ --out extracts.csv  # the dataset's index
     pampa-corpus geofabrik-count --out cells/ --shard 0 --shards 40
-    pampa-corpus geofabrik-map --cells cells/ --out polygons_map.png
+    pampa-corpus geofabrik-map --cells cells/ --counts polygons_per_cell.parquet --out polygons_map.png
 """
 
 import io
@@ -42,6 +43,7 @@ CHUNK_BYTES = 1 << 26  # osmium's output is parsed 64 MiB at a time
 OSM_TYPE = pl.Enum(["way", "relation"])  # an area is a closed way or a multipolygon relation
 SCHEMA = {"osm_type": OSM_TYPE, "osm_id": pl.Int64, "cell": pl.UInt64}
 MAP = "assets/polygons_map.png"  # the map of the extracts' card, as draw writes it
+COUNTS = "assets/polygons_per_cell.parquet"  # the counts it is drawn from: cell and polygons
 INDEX = "extracts.csv"  # one row per extract, as INDEX_SCHEMA
 INDEX_SCHEMA = {
     "file": pl.String, "geofabrik_region": pl.String, "continent": pl.String, "size_bytes": pl.Int64,
@@ -227,11 +229,14 @@ def cell_counts(paths: Iterable[Path], parts: int = PARTS) -> tuple[np.ndarray, 
 MAP_LABEL = f"Polygons per H3 cell (resolution {geo.CELL_RESOLUTION}). Light grey: land with no polygon."
 
 
-def draw(cells_dir: Path, path: Path, *, label: str = MAP_LABEL) -> int:
-    """The map of every polygon counted in ``cells_dir``, with ``label`` under its key.
-
-    Returns the number of distinct polygons.
-    """
+def write_counts(cells_dir: Path, path: Path) -> int:
+    """Write the polygons per H3 cell counted in ``cells_dir`` to ``path``; return the number of polygons."""
     cells, values = cell_counts(sorted(cells_dir.glob("*.parquet")))
-    worldmap.counts_map(cells, values, path, label)
+    pl.DataFrame({"cell": cells, "polygons": values}).write_parquet(path, compression="zstd")
     return int(values.sum())
+
+
+def draw(counts: Path, path: Path, *, label: str = MAP_LABEL) -> None:
+    """The map of the polygons per H3 cell in ``counts``, with ``label`` under its key."""
+    table = pl.read_parquet(counts)
+    worldmap.counts_map(table["cell"].to_numpy(), table["polygons"].to_numpy(), path, label)

@@ -219,8 +219,8 @@ def test_a_snapshot_makes_the_dataset_if_it_is_missing(fake, tmp_path):
     assert fake.files("me/new", "refs/pr/1") == {"new.txt": b"new"}
 
 
-def test_one_file_goes_to_a_pull_request_of_its_own(fake, tmp_path):
+def test_some_files_go_to_a_pull_request_of_their_own(fake, tmp_path):
     (tmp_path / "map.png").write_bytes(b"map")
-    url = hub.publish_file(REPO, "assets/map.png", tmp_path / "map.png", "Map")
+    url = hub.publish_files(REPO, {"assets/map.png": tmp_path / "map.png"}, "Map")
     assert url == "https://huggingface.co/datasets/me/d/discussions/1"
     assert fake.files(REPO, "refs/pr/1")["assets/map.png"] == b"map"
