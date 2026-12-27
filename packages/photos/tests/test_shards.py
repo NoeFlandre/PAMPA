@@ -38,9 +38,9 @@ def test_run_shards_builds_each_pending_shard_of_the_part_and_commits_it(tmp_pat
     fake = FakeHub(hub_root)
     built = []
 
-    def build(paths):
-        built.extend(paths)
-        return [pa.table({"photo_id": [Path(p).stem]}) for p in paths]
+    def build(path):
+        built.append(path)
+        return pa.table({"photo_id": [Path(path).stem]})
 
     count = shards.run_shards(
         fake,
@@ -60,33 +60,6 @@ def test_run_shards_builds_each_pending_shard_of_the_part_and_commits_it(tmp_pat
     ]
 
 
-def test_run_shards_builds_the_shards_in_batches(tmp_path, hub_root, write_table):
-
-    for n in (1, 2, 3):
-        write_table(hub_root / f"data/flickr/shard-{n:05d}.parquet", {"photo_id": [str(n)]})
-    fake = FakeHub(hub_root)
-    calls = []
-
-    def build(paths):
-        calls.append(len(paths))
-        return [pa.table({"photo_id": [Path(p).stem]}) for p in paths]
-
-    count = shards.run_shards(
-        fake,
-        "flickr",
-        build=build,
-        batch=2,
-        listing="data/flickr/",
-        out_folder="out",
-        work=tmp_path / "w",
-        label="test",
-        verb="built",
-        commit_bytes=10**9,
-    )
-    assert count == 3
-    assert calls == [2, 1]
-
-
 def test_number_reads_the_number_of_a_shard_or_part_file_name():
     assert shards.number("data/x/shard-00042.parquet") == 42
     assert shards.number("part-01000.parquet") == 1000
@@ -100,9 +73,9 @@ def test_run_shards_counts_a_pack_as_done_and_never_builds_from_one(tmp_path, hu
     write_table(hub_root / "out/flickr/shards-00001-00002.parquet", {"photo_id": ["1", "2"]})
     built = []
 
-    def build(paths):
-        built.extend(paths)
-        return [pa.table({"photo_id": [Path(p).stem]}) for p in paths]
+    def build(path):
+        built.append(path)
+        return pa.table({"photo_id": [Path(path).stem]})
 
     shards.run_shards(
         FakeHub(hub_root),

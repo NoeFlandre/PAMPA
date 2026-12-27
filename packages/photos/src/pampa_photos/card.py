@@ -3,17 +3,15 @@
 Run:  HF_TOKEN=... python -m pampa_photos card [--no-upload]
       (writes dataset/README.md and dataset/stac/collection.json, then uploads them)
 
-The inputs are read straight from the Hub, many files at once and only the columns the card uses, with no
-copy of the dataset kept on disk. The same readers work on local files (write_card), which the tests use.
+The folders the card reads are downloaded first. Then each file is read alone, with only the columns it uses.
 """
 
 from __future__ import annotations
 
-import io
 import json
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import polars as pl
 from pampa_common import countries
@@ -34,9 +32,6 @@ from pampa_photos.config import work_root
 from pampa_photos.landscape_score import SCORE, load_thresholds
 from pampa_photos.schema import FLAGS_DIR, LANDSCAPE
 from pampa_photos.shape import wrap_max
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 CARD_DIR = Path("dataset")
 CODE_URL = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
@@ -480,35 +475,23 @@ def render(
     )
 
 
-def _each(paths: list[str], parse: Callable[[bytes], Any]) -> list[Any]:
-    """`parse` of each local file, in the order of `paths`."""
-    return [parse(Path(path).read_bytes()) for path in paths]
-
-
 def read_index(paths: list[str]) -> pl.DataFrame:
     """The index parts, with the columns of INDEX_COLUMNS; INDEX_TEXT as categories."""
-    frames = _each(
-        paths,
-        lambda data: pl.read_parquet(io.BytesIO(data), columns=INDEX_COLUMNS).with_columns(
-            pl.col(INDEX_TEXT).cast(pl.Categorical)
-        ),
-    )
-    return pl.concat(frames, rechunk=False)
+    as_categories = pl.col(INDEX_TEXT).cast(pl.Categorical)
+    parts = (pl.read_parquet(path, columns=INDEX_COLUMNS).with_columns(as_categories) for path in paths)
+    return pl.concat(parts, rechunk=False)
 
 
 def read_shape(paths: list[str]) -> pl.DataFrame:
     """The shape flags of the paths, or none when there is no path."""
-    if not paths:
-        return NO_SHAPE
-    return pl.concat(_each(paths, lambda data: pl.read_parquet(io.BytesIO(data))), rechunk=False)
+    return pl.concat(map(pl.read_parquet, paths), rechunk=False) if paths else NO_SHAPE
 
 
 def read_scores(paths: list[str]) -> pl.DataFrame:
     """The landscape scores of the paths (scores/<source>/*.parquet), with SCORE_COLUMNS, or none."""
     if not paths:
         return NO_SCORES
-    frames = _each(paths, lambda data: pl.read_parquet(io.BytesIO(data), columns=SCORE_COLUMNS))
-    return pl.concat(frames, rechunk=False)
+    return pl.concat((pl.read_parquet(path, columns=SCORE_COLUMNS) for path in paths), rechunk=False)
 
 
 def read_lengths(paths: list[str]) -> pl.DataFrame:
@@ -518,13 +501,8 @@ def read_lengths(paths: list[str]) -> pl.DataFrame:
     """
     if not paths:
         return NO_LENGTHS
-    return pl.concat(_each(paths, _measure_bytes), rechunk=False)
-
-
-def _measure_bytes(data: bytes) -> pl.DataFrame:
-    """The lengths of the captions in the bytes of one caption file."""
-    captions = pl.read_parquet(io.BytesIO(data), columns=CAPTION_COLUMNS)
-    return caption_lengths(captions.lazy()).collect()
+    captions = (pl.read_parquet(path, columns=CAPTION_COLUMNS).lazy() for path in paths)
+    return pl.concat((caption_lengths(file).collect() for file in captions), rechunk=False)
 
 
 def _json(path: Path) -> dict[str, Any] | None:
