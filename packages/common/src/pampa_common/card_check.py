@@ -177,7 +177,10 @@ def _loaded(call: ast.Call, configs: list[Config], files: list[str]) -> list[str
 
 
 def _read(data_files: object, files: list[str]) -> list[str]:
-    return [] if data_files is None else _unread(patterns(cast("DataFiles", data_files)), files)
+    if data_files is None:
+        return []
+    named = cast("DataFiles", data_files)  # pragma: no mutate (types only)
+    return _unread(patterns(named), files)
 
 
 def _default(configs: list[Config]) -> list[str]:
@@ -212,7 +215,8 @@ def _unread(read: list[str], files: list[str]) -> list[str]:
 
 
 def _configs(card: str) -> list[Config]:
-    return cast("list[Config]", DatasetCard(card).data.to_dict().get("configs", []))
+    found = DatasetCard(card).data.to_dict().get("configs", [])
+    return cast("list[Config]", found)  # pragma: no mutate (types only)
 
 
 def undescribed(configs: list[Config], files: list[str], dataset: Dataset) -> list[str]:
