@@ -59,3 +59,16 @@ def test_final_may_follow_other_text_on_its_line() -> None:
 def test_a_draft_in_the_reasoning_is_not_an_answer() -> None:
     prediction = parse_prediction("FINAL: URBAN</think>I cannot tell.", VALID)
     assert prediction.error == "no_final_line"
+
+
+def test_only_the_text_after_the_last_end_of_thinking_is_the_answer() -> None:
+    text = "FINAL: URBAN</think>\nFINAL: MA22\n</think>I cannot tell."
+    assert parse_prediction(text, VALID).error == "no_final_line"
+
+
+def test_quotes_and_brackets_around_an_answer_are_not_part_of_it() -> None:
+    for text in ("FINAL: None", "FINAL: [none]", "FINAL: `NONE`"):
+        prediction = parse_prediction(text, VALID)
+        assert (prediction.identifiers, prediction.invalid, prediction.error) == ((), (), None)
+    prediction = parse_prediction("FINAL: `MA211`, `forest`, `MA22`", VALID)
+    assert (prediction.identifiers, prediction.invalid) == (("MA211", "MA22"), ("forest",))

@@ -13,6 +13,7 @@ from pampa_assessment.neighbours import embedding
 from pampa_assessment.neighbours.embedding import (
     as_rows,
     canary_passes,
+    canary_rows,
     cosines,
     embed_missing,
     missing_texts,
@@ -125,3 +126,9 @@ def test_as_rows_store_32_bit_floats_and_take_lists_when_the_store_holds_lists()
     assert as_rows(["x"], matrix, pl.DataFrame({"id": ["a"]})).schema["vector"] == pl.Array(pl.Float32, 2)
     lists = stored().cast({"vector": pl.List(pl.Float32)})
     assert as_rows(["x"], matrix, lists).schema["vector"] == pl.List(pl.Float32)
+
+
+def test_the_canary_reads_each_text_once() -> None:
+    sample = pl.DataFrame({"id": ["a", "b", "c"], "text": ["one", "one", "two"]})
+    vectors = pl.DataFrame({"id": ["a", "b", "c"], "vector": [[1.0], [1.0], [2.0]]})
+    assert canary_rows(sample, vectors)["text"].sort().to_list() == ["one", "two"]

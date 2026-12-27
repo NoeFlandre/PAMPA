@@ -25,6 +25,7 @@ from pampa_assessment.neighbours.location import (
     sphere_vectors,
 )
 from pampa_assessment.neighbours.places import run_places
+from pampa_assessment.score.metrics import bootstrap_draws, weighted_f1
 from support import cell
 
 PARIS = (48.86, 2.35)
@@ -294,3 +295,15 @@ def test_the_interval_of_a_difference_holds_95_percent_of_the_resamples() -> Non
     np.testing.assert_allclose(point, [[0.6, 0.6], [0, 0]], atol=1e-6)
     side = 1.96 * math.sqrt(0.6 * 0.4 / 100)
     np.testing.assert_allclose([low, high], [[0.6 - side] * 2, [0.6 + side] * 2], atol=0.015)
+
+
+def test_the_interval_of_a_difference_holds_95_percent_of_the_shared_resamples() -> None:
+    random = np.random.default_rng(5)
+    ours, theirs = random.integers(0, 2, size=(2, 30, 3, 4)).astype(np.float32)
+
+    _, low, high = paired_bootstrap(ours, theirs)
+
+    gaps = np.concatenate(
+        [weighted_f1(ours, draw) - weighted_f1(theirs, draw) for draw in bootstrap_draws(30)]
+    )
+    np.testing.assert_allclose([low, high], np.quantile(gaps, [0.025, 0.975], axis=0))
