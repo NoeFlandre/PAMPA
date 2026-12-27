@@ -30,8 +30,6 @@ start({
   },
 });
 
-overlay.setProps({ onClick: ({ object }) => object && trigger("pick", { cell: object[0] }) });
-
 // The detail follows the zoom: each band of zoom asks Python for its resolution when the map shows another. A
 // comparison has one size of its own, so it stays as it is.
 function resolutionFor(zoom) {

@@ -97,8 +97,8 @@ class Visitor:
         else:
             locator.click()
 
-    def press_on(self, place: tuple[float, float]) -> None:
-        """Click the map at ``place``, once it has stopped moving."""
+    def press_on(self, place: tuple[float, float], seconds: float = 0) -> None:
+        """Click the map at ``place``, once it has stopped moving. ``seconds`` holds the button down."""
         self.still()
         world = self.page.locator(".gx-map")
         world.scroll_into_view_if_needed()
@@ -106,10 +106,10 @@ class Visitor:
         assert box
         at = self.page.evaluate("([lat, lon]) => theMap.project([lon, lat])", list(place))
         x, y = box["x"] + at["x"], box["y"] + at["y"]
-        if self.page.evaluate("navigator.maxTouchPoints > 0"):
+        if self.page.evaluate("navigator.maxTouchPoints > 0") and not seconds:
             self.page.touchscreen.tap(x, y)
         else:
-            self.page.mouse.click(x, y)
+            self.page.mouse.click(x, y, delay=1_000 * seconds)
 
     def still(self) -> None:
         """Wait for the end of the map's flight."""
@@ -165,7 +165,7 @@ def test_every_button_of_the_map_is_in_reach_and_nothing_is_wider_than_the_scree
     expect(visitor.alike).to_be_visible()
     visitor.search("a park")
     visitor.search("a mine", box=1)
-    expect(visitor.panel).to_contain_text("matched either")
+    expect(visitor.legend).to_contain_text("second query")
     visitor.press_on(PARIS)
     expect(visitor.alike).to_be_visible()
     assert visitor.page.evaluate(OUT_OF_REACH) == []
@@ -182,6 +182,12 @@ def test_a_click_shows_the_place_then_the_places_like_it(visitor):
     visitor.press(visitor.alike)
     expect(visitor.panel).to_contain_text("that read alike")
     expect(visitor.legend).to_contain_text("places alike")
+
+
+def test_a_slow_press_opens_the_place_too(visitor):
+    """A slow device makes any press slow: the click must count however long it takes."""
+    visitor.press_on(PARIS, seconds=0.6)
+    expect(visitor.panel).to_contain_text("in this cell")
 
 
 def test_a_search_shows_its_matches_even_from_far_away(visitor):
