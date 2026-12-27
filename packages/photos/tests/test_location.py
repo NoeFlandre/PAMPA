@@ -104,6 +104,15 @@ def test_photos_with_a_date_alone_get_no_track_check():
     assert not any(row["bad_location"] for row in _flags(rows).values())
 
 
+def test_photos_with_an_impossible_date_get_no_track_check():
+    """Flickr writes the year 0 for a photo without a date: such photos were not taken in the same second."""
+    rows = [
+        ("flickr", "a", 33.8943, 39.6121, "0000-01-01T00:00:00"),
+        ("flickr", "b", 33.9486, 39.6121, "0000-01-01T00:00:00"),
+    ]
+    assert not any(row["bad_location"] for row in _flags(rows).values())
+
+
 def test_a_small_shift_along_a_road_is_not_a_jump():
     rows = [
         ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),

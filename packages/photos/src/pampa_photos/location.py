@@ -7,7 +7,8 @@ photo is dropped: each check is a boolean column of the `flags` table (see `shap
   exactly 0 (the other axis was dropped), or a broken GPS track: two photos of one platform taken within
   JUMP_SECONDS of each other that share one coordinate (within SAME_DEGREES) while the other moves more than
   JUMP_DEGREES. No camera moves 5 km in 5 s; the Mapillary tracks of Yemen smeared over the Sahel are such.
-  iNaturalist dates carry no time of day, so its photos get no track check.
+  iNaturalist dates carry no time of day, so its photos get no track check, nor do those dated before the
+  first photograph.
 - `coarse_location`: both coordinates have at most COARSE_DECIMALS decimals (600 m or worse), or both are
   whole arcminutes (1.8 km), or one is a whole degree.
 - `stacked_location`: at least STACK_MIN photos of the platform sit on exactly the same point (`pile`).
@@ -125,9 +126,10 @@ def null_or_zero(lat: pl.Expr, lon: pl.Expr) -> pl.Expr:
 
 
 def seconds(captured_at: pl.Expr) -> pl.Expr:
-    """Epoch seconds of a UTC timestamp with a time of day; null for a date alone or an unreadable one."""
+    """Epoch seconds of a UTC timestamp with a time of day. Null without one, or before `FIRST_PHOTOGRAPH`."""
     written = captured_at.str.replace(_UTC, "$1 $2")
-    return written.str.to_datetime("%Y-%m-%d %H:%M:%S", strict=False, time_zone="UTC").dt.epoch("s")
+    read = written.str.to_datetime("%Y-%m-%d %H:%M:%S", strict=False, time_zone="UTC")
+    return pl.when(read.dt.date() >= FIRST_PHOTOGRAPH).then(read.dt.epoch("s"))
 
 
 def jumps(seconds: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
