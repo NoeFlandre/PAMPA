@@ -42,6 +42,7 @@ QUICK = {
     "embed-pending",
     "explorer-publish",
     "gpu-check-clear",
+    "label-new-pending",
     "label-remove",
     "label-report",
     "translate-pending",

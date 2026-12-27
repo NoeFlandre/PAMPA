@@ -39,6 +39,10 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `label-work`: Label the sampled texts on this node&#x27;s GPU...
 * `label-report`: Compare the sampled rows&#x27; decisions with...
 * `label-remove`: Delete the labelling check&#x27;s bucket.
+* `label-new-plan`: Queue the texts of a pull request that a...
+* `label-new-pending`: Work items for the launcher...
+* `label-new-work`: Label work shards on this node&#x27;s GPU until...
+* `label-new-fill`: Commit the labels of the new sentences to...
 * `gpu-check-plan`: Queue published sentences to translate and...
 * `gpu-check-report`: Compare the new translations and vectors...
 * `gpu-check-clear`: Delete what the check put in the buckets...
@@ -448,6 +452,70 @@ $ pampa-corpus label-remove [OPTIONS]
 **Options**:
 
 * `--bucket <str>`: Private bucket of one labelling check.  [required]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus label-new-plan`
+
+Queue the texts of a pull request that a model has not labelled yet (CPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus label-new-plan [OPTIONS]
+```
+
+**Options**:
+
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label-new]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus label-new-pending`
+
+Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket.
+
+**Usage**:
+
+```console
+$ pampa-corpus label-new-pending [OPTIONS]
+```
+
+**Options**:
+
+* `--try-again`: First forget the shards given up.
+* `--help`: Show this message and exit.
+
+## `pampa-corpus label-new-work`
+
+Label work shards on this node&#x27;s GPU until the time budget runs out (GPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus label-new-work [OPTIONS]
+```
+
+**Options**:
+
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label-new]
+* `--offset <int>`: Which model comes first, and where in its shards this job starts.  [default: 0]
+* `--budget-minutes <float>`: Time budget: no shard starts that may not end within these minutes.  [default: 50]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus label-new-fill`
+
+Commit the labels of the new sentences to the pull request (CPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus label-new-fill [OPTIONS]
+```
+
+**Options**:
+
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label-new-fill]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus gpu-check-plan`

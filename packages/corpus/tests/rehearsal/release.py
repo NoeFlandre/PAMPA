@@ -270,6 +270,28 @@ def publish(hub) -> None:
     )
 
 
+def raw_answers(alias: str) -> dict[str, bytes]:
+    """The published outputs of a model, in two files."""
+    folder = f"labels/{alias}/raw"
+    return {shard(folder, i, 2): parquet(pl.DataFrame({"raw_output": [f"{alias} {i}"]})) for i in range(2)}
+
+
+def propose_unlabelled(hub) -> None:
+    """A pull request with main's sentences, three new ones, and one whose text already has its labels."""
+    data = published_sentences()
+    known = data["data/website/eng_Latn"][0]["text"]
+    texts = ("A forest nobody labelled.", "A menu nobody labelled.", "Another forest, not labelled.", known)
+    data["data/website/eng_Latn"] += [
+        {**sentence("website", "eng_Latn", text, 3), "label_lfm25": None, "label_gemma4": None}
+        for text in texts
+    ]
+    path = "data/website/eng_Latn"
+    added = {shard(path): parquet(rows(data[path])), **raw_answers("lfm25"), **raw_answers("gemma4")}
+    pull = hub.open_pull_request(REPO)
+    operations = [CommitOperationAdd(name, content) for name, content in added.items()]
+    hub.commit(REPO, "dataset", f"refs/pr/{pull}", operations, "New sentences")
+
+
 def publish_benchmark(hub) -> None:
     """The relevance benchmark, at the revision that the labelling rounds are scored on."""
     main = hub.sha(REPO)
