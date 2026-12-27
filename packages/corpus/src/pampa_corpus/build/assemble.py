@@ -42,7 +42,9 @@ def region_priority(counts: pl.LazyFrame) -> pl.LazyFrame:
 def pick_polygons(candidates: pl.LazyFrame, priority: pl.LazyFrame) -> pl.LazyFrame:
     """One row per polygon: best region first, then the source with the best attributes.
 
-    ``normalize.regions.located`` then adds its country and continent.
+    Its ``source`` stays, which finds its geometry in the candidates (``rebuild.shapes``): the geometry itself
+    is left out, as it takes most of the memory. ``normalize.regions.located`` then adds its country and
+    continent.
     """
     rank = pl.col("source").replace_strict(SOURCE_RANK)
     region = pl.col("stem").str.strip_suffix(SUFFIX)
@@ -58,7 +60,7 @@ def pick_polygons(candidates: pl.LazyFrame, priority: pl.LazyFrame) -> pl.LazyFr
             osm_type=osm.struct.field("field_0"),
             osm_id=osm.struct.field("field_1").cast(pl.Int64),
         )
-        .select(c for c in POLYGON_COLUMNS if c not in PLACED)
+        .select(*(c for c in POLYGON_COLUMNS if c not in {*PLACED, "geometry"}), "source")
     )
 
 

@@ -269,18 +269,28 @@ ROWS = pl.DataFrame(
 )
 
 
+NO_DESCRIPTION = pl.DataFrame(schema={"id": pl.String, "doc_key": pl.String})
+
+
+def _keyed(rows: pl.DataFrame, wiki: pl.DataFrame, descriptions: pl.DataFrame) -> pl.DataFrame:
+    """``rows`` with their ``doc_key``, from the permalinks and the descriptions' ids."""
+    keys = rebuild.Keys.of(wiki, descriptions)
+    return rebuild.doc_keys(rows, keys, keys.owned(rows.lazy()))
+
+
 def test_doc_keys_find_each_rows_text():
     wiki = pl.DataFrame(
         {"url": ["https://it.wikipedia.org/w/index.php?oldid=42"], "doc_key": ["Q1:wikipedia:it:Roma:42"]}
     )
     descriptions = pl.DataFrame({"id": ["d1"], "doc_key": ["a"]})
-    keyed = rebuild.doc_keys(ROWS, wiki, descriptions).sort("id")
-    assert keyed.select("id", "doc_key").rows() == [
-        ("d1", "a"),
-        ("d2", None),
+    keyed = _keyed(ROWS, wiki, descriptions)
+    assert keyed.columns == [*ROWS.columns, "doc_key"]
+    assert keyed.select("id", "doc_key").rows() == [  # in the order of the rows
+        ("w1", "https://a.org"),
         ("p1", "Q1:wikipedia:it:Roma:42"),
         ("v1", None),
-        ("w1", "https://a.org"),
+        ("d1", "a"),
+        ("d2", None),
     ]
 
 
@@ -324,10 +334,22 @@ def test_measured_replaces_the_centre_and_area_by_those_of_the_geometry():
 
 
 def test_carried_rows_bring_their_release_polygons_the_extracts_lack():
+    box = shapely.box(1.995, 0.995, 2.005, 1.005)
     kept = pl.DataFrame({"polygon_id": ["way/1"], "region": ["x"]})
-    release = pl.DataFrame({"region": ["x", "y", "z"], "polygon_id": ["way/1", "relation/2", "way/3"]})
+    release = pl.LazyFrame(
+        {
+            "region": ["x", "y", "z"],
+            "lat": [1.0] * 3,
+            "lon": [2.0] * 3,
+            "area_m2": [3.0] * 3,
+            "polygon_id": ["way/1", "relation/2", "way/3"],
+            "geometry": [box.wkb] * 3,
+        }
+    )
     carried = pl.DataFrame({"polygon_ids": [["way/1", "relation/2"], ["relation/2"]]})
-    assert rebuild.carried_polygons(carried, kept, release).rows() == [("relation/2", "y")]
+    extra = rebuild.carried_polygons(carried, kept, release)
+    assert extra.select("polygon_id", "region", "country").rows() == [("relation/2", "y", "Testland")]
+    assert extra.select("lat", "lon", "area_m2").row(0) == rebuild.place(box)
 
 
 # --- staging an extract, and the polygons and documents of all of them --------------------------------------
@@ -357,7 +379,7 @@ def test_places_keep_one_row_per_polygon_from_the_smallest_extract():
         ("relation/9", "italy"),
         ("way/7", "centro"),
     ]
-    assert kept.columns == assemble.POLYGON_COLUMNS
+    assert set(kept.columns) == {*assemble.POLYGON_COLUMNS, "source"} - {"geometry"}  # left on disk
     assert set(kept["country"]) == {"Testland"}  # from the coordinates
     assert docs.sort("doc_key").select("doc_key", "polygon_ids", "region").rows() == [
         ("Q1:doc", ["relation/9"], "italy"),
@@ -402,14 +424,24 @@ AFTER = BEFORE.with_columns(
 )
 
 
-def test_unchanged_compares_every_column_but_the_places():
-    assert rebuild.unchanged(BEFORE, AFTER.reverse())
-    assert not rebuild.unchanged(BEFORE, AFTER.with_columns(text=pl.lit("x")))
-    assert not rebuild.unchanged(BEFORE, AFTER.head(2))
+def test_the_fingerprint_covers_every_column_but_the_places_in_any_order():
+    whole = rebuild.fingerprint(BEFORE)
+    assert rebuild.fingerprint(AFTER.reverse()) == whole
+    assert rebuild.fingerprint(AFTER.select(sorted(AFTER.columns))) == whole
+    assert rebuild.fingerprint(AFTER.with_columns(text=pl.lit("x"))) != whole
+    assert rebuild.fingerprint(AFTER.head(2)) != whole
+    swapped = AFTER.with_columns(text=pl.Series(["B", "A", "C"]))
+    assert rebuild.fingerprint(swapped) != whole
+
+
+def test_the_fingerprints_of_the_parts_add_up_to_the_tables():
+    parts = [BEFORE.slice(2, 1), BEFORE.head(2), BEFORE.head(0)]
+    assert rebuild.added(map(rebuild.fingerprint, parts)) == rebuild.fingerprint(BEFORE)
+    assert rebuild.added([(1, 2**64 - 1), (2, 3)]) == (3, 2)
 
 
 def test_row_changes_count_per_source():
-    changes = rebuild.row_changes(BEFORE, AFTER)
+    changes = rebuild.row_changes(rebuild.row_moves(BEFORE, AFTER))
     assert changes.rows() == [("website", 1, 0, 0, 0.5, 0.5), ("wikipedia", 2, 2, 1, None, None)]
 
 
@@ -429,7 +461,9 @@ def test_polygon_changes_explain_the_area_ids():
 
 
 def test_a_move_in_longitude_alone_counts():
-    moved = rebuild.row_changes(BEFORE, BEFORE.with_columns(lon=pl.Series([1.0, 2.25, 2.0])))
+    moved = rebuild.row_changes(
+        rebuild.row_moves(BEFORE, BEFORE.with_columns(lon=pl.Series([1.0, 2.25, 2.0])))
+    )
     assert moved.filter(source="wikipedia")["moved_max"].to_list() == [0.25]
 
 
@@ -516,11 +550,7 @@ def test_a_permalink_two_documents_share_goes_to_the_one_whose_row_it_is():
     wiki = pl.DataFrame({"url": [url, url], "doc_key": ["Q1:doc", "Q2:doc"]})
     mine, first = _row_id("wikipedia", "Q2:doc", 3), _row_id("wikipedia", "Q1:doc", 0)
     rows = pl.DataFrame({"id": [mine, first, "lost"], "source": ["wikipedia"] * 3, "url": [url] * 3})
-    keyed = rebuild.doc_keys(
-        rows,
-        wiki,
-        pl.DataFrame({"id": [], "doc_key": []}, schema={"id": pl.String, "doc_key": pl.String}),
-    )
+    keyed = _keyed(rows, wiki, NO_DESCRIPTION)
     assert keyed.sort("id").select("id", "doc_key").rows() == sorted(
         [("lost", None), (mine, "Q2:doc"), (first, "Q1:doc")]
     )
@@ -539,9 +569,283 @@ def test_a_shared_permalink_row_no_document_holds_has_none():
             "url": [url, url, "https://w"],
         }
     )
-    empty = pl.DataFrame(schema={"id": pl.String, "doc_key": pl.String})
-    keyed = rebuild.doc_keys(rows, wiki, empty)
+    keyed = _keyed(rows, wiki, NO_DESCRIPTION)
     assert keyed.columns == [*rows.columns, "doc_key"]
     assert keyed.sort("id").select("id", "doc_key").rows() == sorted(
         [(far, None), (near, "Q1:doc"), ("w", "https://w")]
     )
+
+
+# --- the whole build, from files to files -------------------------------------------------------------------
+
+
+def _fake_stage(monkeypatch, tmp_path: Path) -> list[str]:
+    """``_stage_extract`` without the Hub or osmium; returns the extracts it asks for."""
+    asked: list[str] = []
+
+    def download(_repo, name, _revision, dest):
+        asked.append(name)
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / name).write_bytes(b"pbf")
+        return dest / name
+
+    monkeypatch.setattr(rebuild.hub, "download", download)
+    monkeypatch.setattr(rebuild.geofabrik, "check", lambda paths, index: None)
+    kept = dict.fromkeys(rebuild.extract.Source, EXTRACTED)
+    monkeypatch.setattr(rebuild.extract, "extract_all", lambda pbf: kept)
+    return asked
+
+
+def test_an_extract_already_staged_is_not_staged_again(tmp_path, monkeypatch):
+    asked = _fake_stage(monkeypatch, tmp_path)
+    for _ in range(2):
+        rebuild._stage_extract("x-latest", tmp_path, tmp_path / "extracts.csv")
+    assert asked == ["x-latest.osm.pbf"]
+    assert pl.read_parquet(tmp_path / "stage" / "x-latest.parquet").height == 6
+    assert pl.read_parquet(tmp_path / "links" / "x-latest.parquet").height == 3
+    assert not list(tmp_path.rglob("*.pbf"))
+
+
+@pytest.mark.parametrize("killed_at", [1, 2])
+def test_a_run_killed_while_writing_stages_the_extract_again(tmp_path, monkeypatch, killed_at):
+    asked = _fake_stage(monkeypatch, tmp_path)
+    write, written = pl.DataFrame.write_parquet, []
+
+    def killed(frame, path, **options):
+        written.append(path)
+        if len(written) == killed_at:
+            path.write_bytes(b"half a file")
+            raise KeyboardInterrupt
+        write(frame, path, **options)
+
+    monkeypatch.setattr(pl.DataFrame, "write_parquet", killed)
+    with pytest.raises(KeyboardInterrupt):
+        rebuild._stage_extract("x-latest", tmp_path, tmp_path / "extracts.csv")
+    rebuild._stage_extract("x-latest", tmp_path, tmp_path / "extracts.csv")
+    assert len(asked) == 2
+    assert pl.read_parquet(tmp_path / "links" / "x-latest.parquet").height == 3
+
+
+SHARED = "https://en.wikipedia.org/w/index.php?oldid=7"
+ALONE = "https://en.wikipedia.org/w/index.php?oldid=8"
+
+
+def _places(name: str, at: float) -> pl.DataFrame:
+    """One row of ``META_COLUMNS``."""
+    return pl.DataFrame(
+        {
+            "polygon_ids": [[f"way/{name}"]],
+            **{c: [name] for c in ("region", "country", "continent")},
+            "lat": [at],
+            "lon": [at],
+            "name": [name],
+            "osm_tag": [name],
+            "area_m2": [at],
+        }
+    )
+
+
+def _release_rows(rows: list[tuple[str, str, str]]) -> pl.DataFrame:
+    """Release rows from (id, source, url), at places the build must replace."""
+    ids, sources, urls = zip(*rows, strict=True)
+    texts = pl.DataFrame({"id": ids, "source": sources, "url": urls, "text": [f"text of {i}" for i in ids]})
+    old = _places("old", 1.0).with_columns(polygon_ids=pl.lit(["way/99"]))
+    return texts.join(old.drop("country"), how="cross")  # as v4.0.2, which had no country
+
+
+@pytest.fixture
+def inputs(tmp_path):
+    """The staged extracts, ``texts/`` and the release of a small build: (work, texts, release)."""
+    work, texts, release = tmp_path / "work", tmp_path / "texts", tmp_path / "release"
+
+    def put(frame: pl.DataFrame, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        frame.write_parquet(path)
+
+    for stem, ids in {"b-latest": [7], "a-latest": [9, 11]}.items():
+        rows = EXTRACTED.head(1).select(pl.exclude("osm_id")).join(pl.DataFrame({"osm_id": ids}), how="cross")
+        rows = rows.select(EXTRACTED.columns)
+        staged, links = rebuild.stage(
+            {source: rows if source == "website" else rows.head(0) for source in rebuild.extract.Source}, stem
+        )
+        put(staged, work / "stage" / f"{stem}.parquet")
+        put(links.with_columns(doc_key=pl.lit(f"https://{stem[0]}.org")), work / "links" / f"{stem}.parquet")
+    documents = {"document_id": ["Q1", "Q2", "Q3"], "revision_id": [7, 7, 8]}
+    article = pl.DataFrame(documents).with_columns(language=pl.lit("en"), project=pl.lit("wikipedia"))
+    put(article, texts / "texts/wikipedia/documents/0.parquet")
+    put(article.head(0), texts / "texts/wikivoyage/documents/0.parquet")
+    area_ids = [14, 18, 14]  # twice the ids of ways 7, 9 and 7
+    put(
+        pl.DataFrame({"document_id": ["Q1", "Q2", "Q3"], "osm_id": area_ids}),
+        texts / "texts/osm/wiki_links/0.parquet",
+    )
+    tags = {"description_identity": ["d"], "osm_type": ["way"], "osm_id": [11], "sentences": [["One."]]}
+    put(pl.DataFrame(tags), texts / "texts/osm/descriptions/0.parquet")
+    # Two files: the shared permalink's rows are in both, and position 1001 is only tried if both count.
+    first = [("p1", "wikipedia", ALONE), (_row_id("wikipedia", "Q1", 0), "wikipedia", SHARED)]
+    second = [
+        (_row_id("wikipedia", "Q2", 1 + rebuild.SLACK), "wikipedia", SHARED),
+        ("p2", "wikipedia", ALONE),
+    ]
+    for i, rows in enumerate([first, second]):
+        put(_release_rows(rows), release / f"data/wikipedia/eng_Latn/{i}.parquet")
+    websites = [
+        ("w1", "website", "https://b.org"),
+        ("w2", "website", "https://gone.org"),
+        ("w3", "website", "https://a.org"),
+    ]
+    put(_release_rows(websites), release / "data/website/eng_Latn/0.parquet")
+    put(
+        _release_rows([(_row_id("osm_description", "d", 0), "osm_description", "u")]),
+        release / "data/osm_description/eng_Latn/0.parquet",
+    )
+    square = shapely.to_wkb(shapely.multipolygons([shapely.box(0, 0, 1, 1)]))
+    published = (
+        _places("old", 1.0)
+        .drop("polygon_ids")
+        .with_columns(
+            polygon_id=pl.lit("way/99"),
+            osm_type=pl.lit("way"),
+            osm_id=pl.lit(99, pl.Int64),
+            geometry=pl.lit(square),
+        )
+    )
+    put(published, release / "polygons/shapes/0.parquet")
+    return work, texts, release
+
+
+def test_the_build_gives_every_row_its_places_in_order_of_region(inputs):
+    work, texts, release = inputs
+    report = rebuild.build(5, work, texts, release)
+    assert report["problems"] == []
+    assert not (work / "spilled").exists()
+    read = lambda table: pl.read_parquet(work / "out" / table)  # noqa: E731
+    articles = read("data/wikipedia/eng_Latn")
+    first, second = _row_id("wikipedia", "Q1", 0), _row_id("wikipedia", "Q2", 1 + rebuild.SLACK)
+    # Within a region: the order of the release, then the rows whose permalink several documents share.
+    assert articles.select("id", "region", "polygon_ids").rows() == [
+        (second, "a", ["way/9"]),
+        ("p1", "b", ["way/7"]),
+        ("p2", "b", ["way/7"]),
+        (first, "b", ["way/7"]),
+    ]
+    assert articles["text"].to_list() == [f"text of {i}" for i in articles["id"]]
+    assert read("data/website/eng_Latn").select("id", "region", "polygon_ids").rows() == [
+        ("w3", "a", ["way/11", "way/9"]),
+        ("w1", "b", ["way/7"]),
+        ("w2", "old", ["way/99"]),
+    ]
+    square = shapely.multipolygons([shapely.box(0, 0, 1, 1)])
+    kept = read("data/website/eng_Latn").filter(id="w2")
+    assert kept.select("lat", "lon", "area_m2").row(0) == rebuild.place(square)  # not the place it had
+    assert read("data/osm_description/eng_Latn")["polygon_ids"].to_list() == [["way/11"]]
+    assert json.loads((work / "out/provenance/v5/rebuild.json").read_text()) == report
+
+
+def test_the_build_writes_every_polygon_with_its_geometry(inputs):
+    work, texts, release = inputs
+    report = rebuild.build(5, work, texts, release)
+    polygons = pl.read_parquet(work / "out/polygons/shapes")
+    assert polygons.columns == assemble.POLYGON_COLUMNS
+    assert polygons.select("region", "polygon_id").rows() == [
+        ("a", "way/11"),
+        ("a", "way/9"),
+        ("b", "way/7"),
+        ("old", "way/99"),  # the page w2 is on it, and no extract holds it
+    ]
+    geometries = shapely.from_wkb(polygons["geometry"].to_numpy())
+    assert shapely.area(geometries).tolist() == pytest.approx([1e-4, 1e-4, 1e-4, 1.0])
+    assert report["polygons"] == {
+        "before": 1, "after": 4, "gone": 0, "gone_were_area_ids": 0, "added": 3, "added_were_area_ids": 0,
+    }  # fmt: skip
+    assert report["carried"] == {"rows": 1, "documents": 1, "polygons": 1, "by_source": {"website": 1}}
+
+
+def test_the_build_reports_an_article_without_places_an_unknown_source_and_a_changed_column(
+    inputs, monkeypatch
+):
+    work, texts, release = inputs
+    (work / "spilled").mkdir()
+    (work / "spilled" / "left.parquet").write_bytes(b"half a file")  # by a killed job
+    odd = _release_rows([("g1", "geograph", "https://g"), ("lost", "wikipedia", "https://lost")])
+    odd.write_parquet(release / "data/wikipedia/eng_Latn/2.parquet")
+    by_region = rebuild._by_region
+    monkeypatch.setattr(
+        rebuild, "_by_region", lambda spilled: (f.with_columns(text=pl.lit("x")) for f in by_region(spilled))
+    )
+    problems = rebuild.build(5, work, texts, release)["problems"]
+    assert "data/wikipedia/eng_Latn: unknown sources ['geograph']" in problems
+    assert any(
+        p.startswith("data/wikipedia/eng_Latn: 2 rows without places, in 2 documents") for p in problems
+    )
+    assert sum(p.endswith(": columns other than the places changed") for p in problems) == 3
+
+
+def test_rows_come_back_by_whole_regions_a_few_at_a_time(tmp_path):
+    rows = pl.DataFrame(
+        {"region": ["b", "a", "c", "a", "d", "b"], "_shared": [False, True, False, False, False, False]}
+    )
+    rows = rows.with_row_index("_row")
+    rows.head(3).write_parquet(tmp_path / "0.parquet")
+    rows.tail(3).write_parquet(tmp_path / "1.parquet")
+    frames = list(rebuild._by_region(tmp_path, size=3))
+    assert [frame["region"].to_list() for frame in frames] == [["a", "a", "b", "b"], ["c", "d"]]
+    assert all(frame.columns == ["region"] for frame in frames)
+
+
+Download = tuple[str, str, Path, list[str]]
+Commit = tuple[int, list[str], list[str]]
+
+
+def _fake_hub(monkeypatch, inputs) -> tuple[list[Download], list[Commit]]:
+    """The Hub of ``rebuild.run``: ``inputs`` for its downloads; returns the downloads and the commits."""
+    _, texts, release = inputs
+    downloads: list[Download] = []
+    commits: list[Commit] = []
+
+    def snapshot(repo, rev, dest, patterns):
+        downloads.append((repo, rev, dest, patterns))
+        return texts if rev == "head of 5" else release
+
+    monkeypatch.setattr(rebuild, "_stage_all", lambda work, workers: None)
+    monkeypatch.setattr(rebuild.hub, "pull_request_revision", lambda repo, pr: f"head of {pr}")
+    monkeypatch.setattr(rebuild.hub, "revision_of", lambda repo, ref: f"commit of {ref}")
+    monkeypatch.setattr(rebuild.hub, "snapshot", snapshot)
+    monkeypatch.setattr(
+        rebuild.hub, "list_files", lambda repo, rev: frozenset({"data/old.parquet", "README.md"})
+    )
+    monkeypatch.setattr(rebuild.hub, "operations", lambda adds, stale: (sorted(adds), stale))
+    monkeypatch.setattr(
+        rebuild.hub, "commit_to_pr", lambda repo, pr, operations, message: commits.append((pr, *operations))
+    )
+    return downloads, commits
+
+
+def test_run_builds_from_the_pull_request_and_the_release_then_commits_to_it(inputs, monkeypatch):
+    work = inputs[0]
+    downloads, commits = _fake_hub(monkeypatch, inputs)
+    report = rebuild.run(5, work, 2)
+    assert report["problems"] == []
+    assert downloads == [
+        (rebuild.REPO, "head of 5", work / "texts", list(rebuild.TEXTS)),
+        (rebuild.REPO, "commit of v4.0.2", work / "release", ["data/*", "polygons/shapes/*"]),
+    ]
+    one = "train-00000-of-00001.parquet"
+    folders = [
+        "data/osm_description/eng_Latn",
+        "data/website/eng_Latn",
+        "data/wikipedia/eng_Latn",
+        "polygons/shapes",
+    ]
+    added = [*(f"{folder}/{one}" for folder in folders), "provenance/v5/rebuild.json"]
+    assert commits == [(5, added, ["data/old.parquet"])]
+
+
+def test_run_commits_nothing_when_a_row_lost_its_places(inputs, monkeypatch):
+    work, _, release = inputs
+    _, commits = _fake_hub(monkeypatch, inputs)
+    lost = _release_rows([("lost", "wikipedia", "https://lost")])
+    lost.write_parquet(release / "data/wikipedia/eng_Latn/2.parquet")
+    with pytest.raises(SystemExit, match=r"^v5.0 rebuild: data/wikipedia/eng_Latn: 1 rows without places"):
+        rebuild.run(5, work, 2)
+    assert commits == []

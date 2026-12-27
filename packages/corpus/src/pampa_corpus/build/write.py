@@ -3,7 +3,7 @@
 import json
 import math
 import shutil
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -64,6 +64,22 @@ def _described(
 def _table(df: pl.DataFrame, footer: Mapping[bytes, bytes]) -> pa.Table:
     table = df.to_arrow()
     return table.replace_schema_metadata(footer) if footer else table
+
+
+def _full_groups(frames: Iterable[pl.DataFrame], size: int) -> Iterator[pl.DataFrame]:
+    """The rows of ``frames`` in frames of a multiple of ``size`` rows, but the last.
+
+    So a shard has the same row groups however its rows come: one frame or many small ones.
+    """
+    rest: list[pl.DataFrame] = []
+    for frame in frames:
+        if frame.is_empty():
+            continue
+        rows = pl.concat([*rest, frame], rechunk=True)
+        whole = rows.height - rows.height % size
+        yield rows.head(whole)
+        rest = [rows.slice(whole)]
+    yield from rest
 
 
 class _Shards:
@@ -138,7 +154,7 @@ def write_stream(
     frames, geo = _described(frames, geometry)
     footer = {**geo, **(metadata or {})}
     shards = _Shards(tmp, math.ceil(total / rows_per_shard), rows_per_shard, row_group_size, footer)
-    for frame in frames:
+    for frame in _full_groups(frames, row_group_size):
         shards.write(frame)
     shards.close()
     if shards.rows != total:

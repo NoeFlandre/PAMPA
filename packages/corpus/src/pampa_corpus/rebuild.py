@@ -16,11 +16,17 @@ each with its own polygon table, id scheme and centroid. From v5.0 they come fro
 
 The sentences are kept as the release has them because they are not a function of ``texts/`` alone: v4.0
 split the pages SaT had left whole and stripped Wikipedia's edit links (``pampa_corpus.leftovers``).
+
+It fits a computer with 16 GB of memory: only the polygons' attributes and the links are held whole. The
+geometries are read one region at a time (``shapes``), and the sentences one file at a time, then put in order
+through files on disk (``rewrite``).
 """
 
 import json
-from collections.abc import Iterable, Mapping
+import shutil
+from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
@@ -29,16 +35,23 @@ from typing import Any
 import numpy as np
 import polars as pl
 import shapely
+from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_corpus import extract, geofabrik, hub
-from pampa_corpus.build.assemble import META_COLUMNS, doc_meta, pick_polygons, region_priority
+from pampa_corpus.build.assemble import (
+    META_COLUMNS,
+    doc_meta,
+    pick_polygons,
+    region_priority,
+)
+from pampa_corpus.build.assemble import POLYGON_COLUMNS as SHAPE_COLUMNS
 from pampa_corpus.build.assemble import row_id as build_row_id
 from pampa_corpus.build.pipeline import POLYGONS_PER_SHARD, ROWS_PER_SHARD
 from pampa_corpus.build.release import REPO
-from pampa_corpus.build.write import SHAPE_ROW_GROUP, write_stream
+from pampa_corpus.build.write import ROW_GROUP_SIZE, SHAPE_ROW_GROUP, write_stream
 from pampa_corpus.normalize.osm import polygon_id, primary_tag
-from pampa_corpus.normalize.regions import located
+from pampa_corpus.normalize.regions import SUFFIX, located
 
 FULL_TURN = 360  # degrees of longitude
 RADIUS = 6_371_007.181  # metres: the authalic sphere, whose areas equal the WGS84 ellipsoid's
@@ -203,32 +216,59 @@ def owners(shared: pl.DataFrame) -> pl.DataFrame:
     return made.join(shared.select("id").unique(), on="id", how="semi").select("id", "doc_key").unique("id")
 
 
-def _articles(rows: pl.DataFrame, wiki: pl.DataFrame) -> pl.DataFrame:
-    """Article rows with their document; a permalink two documents share is settled by ``owners``."""
-    joined = rows.join(wiki, on="url", how="left", maintain_order="left")  # pragma: no mutate (order)
-    shared = pl.col("id").is_duplicated()
-    ambiguous = joined.filter(shared)
-    # Which of the rows of one id is kept does not matter: they differ only in doc_key, set just below.
-    picked = ambiguous.drop("doc_key").unique("id", keep="first", maintain_order=True)  # pragma: no mutate
-    picked = picked.join(owners(ambiguous), on="id", how="left", maintain_order="left")  # pragma: no mutate
-    return pl.concat([joined.filter(~shared), picked.select(joined.columns)])
+ARTICLES = ("wikipedia", "wikivoyage")
 
 
-def doc_keys(rows: pl.DataFrame, wiki: pl.DataFrame, descriptions: pl.DataFrame) -> pl.DataFrame:
-    """``rows`` of ``data/`` with the ``doc_key`` of their text; a row whose text is not found has none.
+@dataclass(frozen=True)
+class Keys:
+    """How a row finds its text again: the permalinks of the articles, and the ids of the descriptions."""
 
-    A website row's text is its ``url``; an article's, the document of its permalink (``permalinks``); a
-    description's, the one whose sentence has its ``id`` (``description_ids``).
+    single: pl.DataFrame  # (url, doc_key) of the permalinks of one document
+    shared: pl.DataFrame  # (url, doc_key) of the permalinks that several documents share
+    descriptions: pl.DataFrame  # (id, doc_key), as ``description_ids``
+
+    @classmethod
+    def of(cls, wiki: pl.DataFrame, descriptions: pl.DataFrame) -> "Keys":
+        """The keys of ``permalinks`` and ``description_ids``."""
+        shared = pl.col("url").is_duplicated()
+        return cls(wiki.filter(~shared), wiki.filter(shared), descriptions)
+
+    def owned(self, rows: pl.LazyFrame) -> pl.DataFrame:
+        """``owners`` of the articles of ``rows`` with a shared permalink: every file of a partition at once.
+
+        A document's rows can be in two files, and ``owners`` counts them all.
+        """
+        articles = rows.filter(pl.col("source").is_in(ARTICLES)).select("id", "source", "url")
+        return owners(articles.join(self.shared.lazy(), on="url").collect(engine="streaming"))
+
+
+def doc_keys(rows: pl.DataFrame, keys: Keys, owned: pl.DataFrame) -> pl.DataFrame:
+    """``rows`` of ``data/``, in order, with the ``doc_key`` of their text: none when it is not found.
+
+    A website row's text is its ``url``. An article's is the document of its permalink, or the one in
+    ``owned`` (``Keys.owned``) when several share it. A description's is the one
+    whose sentence has its ``id``.
     """
-    website = rows.filter(pl.col("source") == "website").with_columns(doc_key="url")
-    articles = _articles(rows.filter(pl.col("source").is_in(["wikipedia", "wikivoyage"])), wiki)
-    tags = rows.filter(pl.col("source") == "osm_description").join(descriptions, on="id", how="left")
-    return pl.concat([website, articles, tags])
+    source = pl.col("source")
+    found = (
+        rows.join(keys.single.rename({"doc_key": "_single"}), on="url", how="left", maintain_order="left")
+        .join(owned.rename({"doc_key": "_owned"}), on="id", how="left", maintain_order="left")
+        .join(keys.descriptions.rename({"doc_key": "_tag"}), on="id", how="left", maintain_order="left")
+    )
+    key = (
+        pl.when(source == "website")
+        .then("url")
+        .when(source.is_in(ARTICLES))
+        .then(pl.coalesce("_single", "_owned"))
+        .when(source == "osm_description")
+        .then("_tag")
+    )
+    return found.select(*rows.columns, doc_key=key)
 
 
 def unknown_sources(rows: pl.DataFrame) -> list[str]:
     """Sources of ``rows`` that ``doc_keys`` does not know: must be none."""
-    known = {"website", "wikipedia", "wikivoyage", "osm_description"}
+    known = {"website", *ARTICLES, "osm_description"}
     return sorted(set(rows["source"].unique()) - known)
 
 
@@ -245,16 +285,16 @@ def reattach(
     website upstream kept a few polygons no rule can reproduce. It takes its place from the first of them in
     ``shapes``, like any other row, because the place it had was measured another way.
     """
-    columns = [c for c in rows.columns if c != "doc_key"]
     indexed = rows.with_row_index("_row")
-    placed = indexed.drop(META_COLUMNS).join(docs, on="doc_key")
+    columns = located(indexed.clear()).drop("doc_key").columns  # with ``country``, new since the release
+    placed = indexed.drop(META_COLUMNS, strict=False).join(docs, on="doc_key").select(columns)
     first = indexed.join(docs.select("doc_key"), on="doc_key", how="anti").with_columns(
         polygon_id=pl.col("polygon_ids").list.first()
     )
     places = [c for c in META_COLUMNS if c != "polygon_ids"]
-    carried = first.drop(places).join(shapes.select("polygon_id", *places), on="polygon_id")
-    every = pl.concat([placed.select("_row", *columns), carried.select("_row", *columns)]).sort("_row")
-    return every.select(columns), carried.sort("_row").select(columns)
+    carried = first.drop(places, strict=False).join(shapes.select("polygon_id", *places), on="polygon_id")
+    carried = carried.select(columns)
+    return pl.concat([placed, carried]).sort("_row").drop("_row"), carried.sort("_row").drop("_row")
 
 
 # --- staging an extract, and the polygons and documents of all of them --------------------------------------
@@ -270,28 +310,56 @@ def stage(extracted: Mapping[extract.Source, pl.DataFrame], stem: str) -> tuple[
 
 
 def places(candidates: pl.LazyFrame, links: pl.LazyFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """(one row per polygon, as ``build.assemble.POLYGON_COLUMNS``; each document's places).
+    """(one row per polygon, as ``build.assemble.pick_polygons``; each document's places).
 
-    The smallest extract holding a polygon gives its region, as in every release (``assemble``).
+    The smallest extract holding a polygon gives its region, as in every release (``assemble``). The
+    geometries stay on disk: ``shapes`` reads them.
     """
     priority = region_priority(candidates.group_by("stem").agg(n=pl.len())).collect().lazy()
     kept = located(pick_polygons(candidates, priority).sort("region", "polygon_id").collect())
     return kept, doc_meta(links, kept.lazy()).collect()
 
 
+def shapes(kept: pl.DataFrame, extra: pl.DataFrame, staged: Path) -> Iterator[pl.DataFrame]:
+    """``polygons/shapes``, one region at a time: ``kept`` (``places``) with its geometry, and ``extra``.
+
+    A polygon's region is the extract it was taken from, so its geometry is in that extract's file of
+    ``staged``. ``extra`` rows (``carried_polygons``) bring their own.
+    """
+    for region in sorted({*kept["region"].unique(), *extra["region"].unique()}):
+        parts = [extra.filter(region=region).select(SHAPE_COLUMNS)]
+        if (rows := kept.filter(region=region)).height:
+            on = ["polygon_id", "source"]
+            geometries = pl.scan_parquet(staged / f"{region}{SUFFIX}.parquet").select(*on, "geometry")
+            with_geometry = geometries.join(rows.lazy(), on=on).select(SHAPE_COLUMNS).collect()
+            parts.insert(0, with_geometry)
+        yield pl.concat(parts, how="vertical_relaxed").sort("polygon_id")
+
+
 # --- what changed against the release -----------------------------------------------------------------------
 
 
-def unchanged(before: pl.DataFrame, after: pl.DataFrame) -> bool:
-    """Whether every column but the places is the same, row for row by ``id``."""
-    columns = sorted(c for c in before.columns if c not in META_COLUMNS)
-    old = before.select(columns).sort("id")
-    new = after.select(columns).sort("id")
-    return old.height == new.height and bool((old.hash_rows() == new.hash_rows()).all())
+def fingerprint(rows: pl.DataFrame) -> tuple[int, int]:
+    """The number of rows and the sum of their hashes, over every column but the places.
+
+    Two tables with the same rows, in any order, have the same one. The fingerprints of the parts of a table
+    add up to the table's (``added``).
+    """
+    hashes = rows.select(sorted(c for c in rows.columns if c not in META_COLUMNS)).hash_rows()
+    return rows.height, int(hashes.to_numpy().sum())
 
 
-def row_changes(before: pl.DataFrame, after: pl.DataFrame) -> pl.DataFrame:
-    """Per source: rows, and how many changed polygons, region, and how far their centroid moved (degrees)."""
+def added(prints: Iterable[tuple[int, int]]) -> tuple[int, int]:
+    """The fingerprint of a table, from those of its parts."""
+    prints = list(prints)
+    return sum(rows for rows, _ in prints), sum(hashes for _, hashes in prints) % 2**64
+
+
+def row_moves(before: pl.DataFrame, after: pl.DataFrame) -> pl.DataFrame:
+    """Each row's source, whether its polygons and region changed, and how far its centroid moved (degrees).
+
+    ``moved`` is null when its polygons changed.
+    """
     old = before.select(
         "id", "source", *(pl.col(c).alias(f"old_{c}") for c in ["polygon_ids", "region", "lat", "lon"])
     )
@@ -300,14 +368,24 @@ def row_changes(before: pl.DataFrame, after: pl.DataFrame) -> pl.DataFrame:
     moved = pl.max_horizontal(
         (pl.col("lat") - pl.col("old_lat")).abs(), (pl.col("lon") - pl.col("old_lon")).abs()
     )
+    return joined.select(
+        pl.col("source").cast(pl.Categorical),
+        polygons_changed=~same,
+        region_changed=pl.col("region") != pl.col("old_region"),
+        moved=pl.when(same).then(moved),
+    )
+
+
+def row_changes(moves: pl.DataFrame) -> pl.DataFrame:
+    """``row_moves`` per source: rows, how many changed polygons and region, how far the others moved."""
     return (
-        joined.group_by("source")
+        moves.group_by(pl.col("source").cast(pl.String))
         .agg(
             rows=pl.len(),
-            polygons_changed=(~same).sum(),
-            region_changed=(pl.col("region") != pl.col("old_region")).sum(),
-            moved_p99=moved.filter(same).quantile(0.99),
-            moved_max=moved.filter(same).max(),
+            polygons_changed=pl.col("polygons_changed").sum(),
+            region_changed=pl.col("region_changed").sum(),
+            moved_p99=pl.col("moved").quantile(0.99),
+            moved_max=pl.col("moved").max(),
         )
         .sort("source")
     )
@@ -346,8 +424,12 @@ TEXTS = (  # what the build reads of texts/: the links and the keys of the docum
 )
 
 
-def _stage_extract(stem: str, work: Path, index: Path) -> None:  # pragma: no cover
-    """Extract, check and stage one Geofabrik extract into ``work/stage``; skip it if already staged."""
+def _stage_extract(stem: str, work: Path, index: Path) -> None:
+    """Extract, check and stage one Geofabrik extract into ``work/stage``; skip it if already staged.
+
+    Each file is written beside its final name and renamed once whole, the links last: a job killed at any
+    point leaves nothing that the next one takes as done.
+    """
     polygons_out, links_out = work / "stage" / f"{stem}.parquet", work / "links" / f"{stem}.parquet"
     if links_out.exists():
         return
@@ -356,25 +438,24 @@ def _stage_extract(stem: str, work: Path, index: Path) -> None:  # pragma: no co
     )
     geofabrik.check([pbf], index)
     candidates, links = stage(extract.extract_all(pbf), stem)
-    polygons_out.parent.mkdir(parents=True, exist_ok=True)
-    links_out.parent.mkdir(parents=True, exist_ok=True)
-    candidates.write_parquet(polygons_out)
-    links.write_parquet(links_out)
+    for frame, path in ((candidates, polygons_out), (links, links_out)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with replacing(path) as temporary:
+            frame.write_parquet(temporary)
     pbf.unlink()
     say(f"{stem}: {candidates.height:,} candidate polygons, {links.height:,} website links")
 
 
-def _texts_links(texts: Path) -> tuple[pl.LazyFrame, pl.DataFrame, pl.DataFrame]:  # pragma: no cover
-    """(wiki and description links, permalink keys, description ids) from ``texts/``."""
+def _texts_links(texts: Path) -> tuple[pl.LazyFrame, Keys]:
+    """(wiki and description links, the keys of the rows) from ``texts/``."""
     read = lambda table, columns: pl.read_parquet(texts / "texts" / table / "*.parquet", columns=columns)  # noqa: E731
     tags = read("osm/descriptions", ["description_identity", "osm_type", "osm_id", "sentences"])
     links = pl.concat(
         [wiki_links(read("osm/wiki_links", ["document_id", "osm_id"])), description_links(tags)]
     )
     columns = ["document_id", "language", "project", "revision_id"]
-    documents = pl.concat([read(f"{p}/documents", columns) for p in ("wikipedia", "wikivoyage")])
-    ids = description_ids(tags)
-    return links.lazy(), permalinks(documents), ids
+    documents = pl.concat([read(f"{p}/documents", columns) for p in ARTICLES])
+    return links.lazy(), Keys.of(permalinks(documents), description_ids(tags))
 
 
 EXAMPLES = 5  # unplaced documents named per partition in the report
@@ -391,11 +472,28 @@ def unplaced_problem(name: str, unplaced: pl.DataFrame) -> str:
     return f"{name}: {unplaced.height:,} rows without places, in {docs.height:,} documents, e.g. {examples}"
 
 
-def carried_polygons(carried: pl.DataFrame, kept: pl.DataFrame, release: pl.DataFrame) -> pl.DataFrame:
+def carried_polygons(carried: pl.DataFrame, kept: pl.DataFrame, release: pl.LazyFrame) -> pl.DataFrame:
     """The polygons of the ``release`` that ``carried`` rows name and the extracts did not give (``kept``)."""
     named = carried.select(polygon_id=pl.col("polygon_ids")).explode("polygon_id").unique()
     missing = named.join(kept.select("polygon_id"), on="polygon_id", how="anti")
-    return release.join(missing, on="polygon_id", how="semi").select(kept.columns)
+    rows = release.join(missing.lazy(), on="polygon_id", how="semi").collect(engine="streaming")
+    return located(measured(rows))
+
+
+def polygon_places(files: Iterable[Path], kept: pl.DataFrame) -> pl.DataFrame:
+    """The place of every polygon of ``kept``, and of those only the release has, in its shape ``files``.
+
+    The latter are measured again from their geometry, one file in memory at a time.
+    """
+    ids = kept.lazy().select("polygon_id")
+    parts = []
+    for file in files:
+        rows = pl.scan_parquet(file).join(ids, on="polygon_id", how="anti").collect(engine="streaming")
+        parts.append(measured(rows).drop("geometry"))
+    columns = ["polygon_id", *(c for c in META_COLUMNS if c != "polygon_ids")]
+    return pl.concat(
+        [kept.select(columns), located(pl.concat(parts)).select(columns)], how="vertical_relaxed"
+    )
 
 
 def replaced(files: Iterable[str], adds: Mapping[str, object]) -> list[str]:
@@ -430,27 +528,81 @@ def _stage_all(work: Path, workers: int) -> None:  # pragma: no cover
         list(pool.map(partial(_stage_extract, work=work, index=index), stems))
 
 
-def _partition(
-    folder: Path,
-    release: Path,
-    keys: tuple[pl.DataFrame, pl.DataFrame],
-    places: tuple[pl.DataFrame, pl.DataFrame],
-    out: Path,
-) -> tuple[list[str], pl.DataFrame, pl.DataFrame]:  # pragma: no cover
-    """Write one ``data/<source>/<language>/`` with its new places; return its problems, changes, carried."""
-    name = folder.relative_to(release)
-    before = located(pl.read_parquet(folder / "*.parquet"))
-    placed, carried = reattach(doc_keys(before, *keys), *places)
-    stray = carried.filter(pl.col("source") != "website")
-    problems = [f"{name}: unknown sources {unknown_sources(before)}"] * bool(unknown_sources(before))
-    problems += [unplaced_problem(str(name), stray)] * bool(stray.height)
-    problems += [f"{name}: columns other than the places changed"] * (not unchanged(before, placed))
-    write_stream([placed.sort("region", maintain_order=True)], placed.height, out / name, ROWS_PER_SHARD)
-    say(f"{name}: {before.height:,} rows, {carried.height:,} carried with their release polygons")
-    return problems, row_changes(before, placed), carried.select("source", "url", "region", "polygon_ids")
+MERGED_ROWS = 500_000  # rows put in order at a time, whole regions: bounds the memory of ``_by_region``
 
 
-def _upload(pr: int, out: Path) -> None:  # pragma: no cover
+def _by_region(spilled: Path, size: int = MERGED_ROWS) -> Iterator[pl.DataFrame]:
+    """The rows of the files of ``spilled`` sorted by region, in frames of whole regions of ``size`` or so.
+
+    Within a region, rows keep the order of the release, those with a shared permalink last.
+    """
+    rows = pl.scan_parquet(spilled / "*.parquet")
+    regions = rows.group_by("region").len().sort("region").collect(engine="streaming")
+    frame = (pl.col("len").cum_sum() - pl.col("len")) // size
+    spans = regions.group_by(frame.alias("frame"), maintain_order=True).agg(
+        first=pl.col("region").first(), last=pl.col("region").last()
+    )
+    for first, last in spans.select("first", "last").iter_rows():
+        span = rows.filter(pl.col("region").is_between(pl.lit(first), pl.lit(last))).collect(
+            engine="streaming"
+        )
+        yield span.sort("region", "_shared", "_row").drop("_shared", "_row")
+
+
+@dataclass(frozen=True)
+class Rewritten:
+    """What rewriting a partition found: its problems, ``row_changes``, and the carried rows' places."""
+
+    problems: list[str]
+    changes: pl.DataFrame
+    carried: pl.DataFrame
+
+
+def rewrite(folder: Path, work: Path, keys: Keys, docs: pl.DataFrame, known: pl.DataFrame) -> Rewritten:
+    """Write the release's partition ``folder`` (``data/<source>/<language>``) at its new places.
+
+    ``docs`` and ``known`` give the places, of the documents and of the polygons (``reattach``).
+
+    One file is in memory at a time. Its rows get their places and go to ``work/spilled``, then come back in
+    order of region (``_by_region``) into the shards of ``work/out``.
+    """
+    name, files = str(Path("data", *folder.parts[-2:])), sorted(folder.glob("*.parquet"))
+    spilled = work / "spilled"
+    shutil.rmtree(spilled, ignore_errors=True)  # what a killed job left
+    owned = keys.owned(pl.scan_parquet(files))
+    shared = pl.col("url").is_in(keys.shared["url"].unique().implode()) & pl.col("source").is_in(ARTICLES)
+    spilled.mkdir(parents=True)
+    unknown, before, moves, carried, start, total = set(), [], [], [], 0, 0
+    for file in files:
+        rows = pl.read_parquet(file)
+        placed, kept = reattach(doc_keys(rows, keys, owned), docs, known)
+        unknown |= set(unknown_sources(rows))
+        before.append(fingerprint(rows))
+        moves.append(row_moves(rows, placed))
+        carried.append(kept.select("source", "url", "region", "polygon_ids"))
+        ordered = placed.with_row_index("_row", offset=start).with_columns(_shared=shared)
+        ordered.sort("region").write_parquet(spilled / file.name, row_group_size=ROW_GROUP_SIZE)
+        start += rows.height
+        total += placed.height
+    after = []
+
+    def frames() -> Iterator[pl.DataFrame]:
+        for frame in _by_region(spilled):
+            after.append(fingerprint(frame))
+            yield frame
+
+    write_stream(frames(), total, work / "out" / name, ROWS_PER_SHARD)
+    shutil.rmtree(spilled)
+    places = pl.concat(carried)
+    stray = places.filter(pl.col("source") != "website")
+    problems = [f"{name}: unknown sources {sorted(unknown)}"] * bool(unknown)
+    problems += [unplaced_problem(name, stray)] * bool(stray.height)
+    problems += [f"{name}: columns other than the places changed"] * (added(before) != added(after))
+    say(f"{name}: {start:,} rows, {places.height:,} carried with their release polygons")
+    return Rewritten(problems, row_changes(pl.concat(moves)), places)
+
+
+def _upload(pr: int, out: Path) -> None:
     """Stage ``out`` in pull request ``pr``, deleting there the shards of the release it replaces."""
     adds = {str(p.relative_to(out)): p for p in sorted(out.rglob("*")) if p.is_file()}
     stale = replaced(hub.list_files(REPO, hub.pull_request_revision(REPO, pr)), adds)
@@ -459,7 +611,40 @@ def _upload(pr: int, out: Path) -> None:  # pragma: no cover
     )
 
 
-def run(pr: int, work: Path, workers: int) -> dict[str, Any]:  # pragma: no cover
+def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
+    """Write v5.0's ``data/`` and ``polygons/shapes/`` to ``work/out``, with the report it returns.
+
+    ``work`` holds the staged extracts (``_stage_extract``), ``texts`` and ``release`` the downloaded files.
+    """
+    out = work / "out"
+    text_links, keys = _texts_links(texts)
+    links = pl.concat([pl.scan_parquet(work / "links" / "*.parquet"), text_links])
+    kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
+    say(f"{kept.height:,} polygons, {docs.height:,} documents placed; rewriting data/")
+    files = sorted((release / "polygons" / "shapes").glob("*.parquet"))
+    known = polygon_places(files, kept)
+    folders = sorted((release / "data").glob("*/*"))
+    done = [rewrite(folder, work, keys, docs, known) for folder in folders]
+    carried = pl.concat(part.carried for part in done)
+    published = pl.scan_parquet(files)
+    extra = carried_polygons(carried, kept, published)
+    ids = pl.concat([kept["polygon_id"], extra["polygon_id"]])
+    write_stream(
+        shapes(kept, extra, work / "stage"),
+        len(ids),
+        out / "polygons" / "shapes",
+        POLYGONS_PER_SHARD,
+        row_group_size=SHAPE_ROW_GROUP,
+        geometry="geometry",
+    )
+    old = published.select("polygon_id").collect().to_series()
+    report = rebuild_report(pr, [(part.problems, part.changes) for part in done], old, ids, carried)
+    (out / "provenance" / "v5").mkdir(parents=True, exist_ok=True)
+    (out / "provenance" / "v5" / "rebuild.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    return report
+
+
+def run(pr: int, work: Path, workers: int) -> dict[str, Any]:
     """Build v5.0's ``data/`` and ``polygons/shapes/`` from the extracts and ``texts/`` of PR ``pr``.
 
     Nothing is uploaded unless every row of the release finds its text and its places, and every column but
@@ -473,34 +658,8 @@ def run(pr: int, work: Path, workers: int) -> dict[str, Any]:  # pragma: no cove
         REPO, hub.revision_of(REPO, RELEASE), work / "release", ["data/*", "polygons/shapes/*"]
     )
     say("texts/ and the release downloaded; reading links")
-    text_links, wiki, descriptions = _texts_links(texts)
-    links = pl.concat([pl.scan_parquet(work / "links" / "*.parquet"), text_links])
-    kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
-    say(f"{kept.height:,} polygons, {docs.height:,} documents placed; rewriting data/")
-    out = work / "out"
-    shapes = located(measured(pl.read_parquet(release / "polygons" / "shapes" / "*.parquet")))
-    gone = shapes.join(kept, on="polygon_id", how="anti").select(kept.columns)
-    known = pl.concat([kept, gone], how="vertical_relaxed").drop("geometry")
-    parts = [
-        _partition(f, release, (wiki, descriptions), (docs, known), out)
-        for f in sorted((release / "data").glob("*/*"))
-    ]
-    done = [(problems, changes) for problems, changes, _ in parts]
-    carried = pl.concat(c for _, _, c in parts)
-    extra = carried_polygons(carried, kept, shapes)
-    kept = pl.concat([kept, extra], how="vertical_relaxed").sort("region", "polygon_id")
-    write_stream(
-        [kept],
-        kept.height,
-        out / "polygons" / "shapes",
-        POLYGONS_PER_SHARD,
-        row_group_size=SHAPE_ROW_GROUP,
-        geometry="geometry",
-    )
-    report = rebuild_report(pr, done, shapes["polygon_id"], kept["polygon_id"], carried)
-    (out / "provenance" / "v5").mkdir(parents=True, exist_ok=True)
-    (out / "provenance" / "v5" / "rebuild.json").write_text(json.dumps(report, indent=2, default=str) + "\n")
+    report = build(pr, work, texts, release)
     if report["problems"]:
         raise SystemExit("v5.0 rebuild: " + "; ".join(report["problems"]))
-    _upload(pr, out)
+    _upload(pr, work / "out")
     return report
