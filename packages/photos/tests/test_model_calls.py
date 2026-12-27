@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from pampa_common import harrier
 from PIL import Image
 
 from pampa_photos import caption, caption_embed, embed
@@ -185,8 +186,8 @@ def test_harrier_reads_the_last_token_of_each_caption(monkeypatch, cuda, bf16, d
     models = types.SimpleNamespace(AutoModel=TextModel, AutoTokenizer=Tokenizer)
     monkeypatch.setitem(sys.modules, "transformers", models)
     encoder: Any = caption_embed.HarrierEncoder()
-    pinned = {"revision": caption_embed.REVISION}
-    assert encoder.tokenizer.args == encoder.model.args == (caption_embed.MODEL,)
+    pinned = {"revision": harrier.REVISION}
+    assert encoder.tokenizer.args == encoder.model.args == (harrier.MODEL,)
     assert encoder.tokenizer.settings == {**pinned, "padding_side": "left"}
     assert encoder.model.settings == {**pinned, "dtype": dtype}
     assert encoder.model.places == [(device,)]

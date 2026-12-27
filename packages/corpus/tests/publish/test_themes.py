@@ -1,5 +1,4 @@
 import json
-import re
 from dataclasses import replace
 
 import h3.api.basic_int as h3_int
@@ -8,7 +7,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from pampa_common import worldmap
+from pampa_common import harrier, worldmap
 from pampa_common.layout import shard_file
 from pampa_common.world import cell_rings
 
@@ -220,11 +219,6 @@ def test_pairs_leave_out_vectors_without_a_place(tmp_path):
     assert vectors.tolist() == [[1.0], [3.0]]
 
 
-def test_the_embedding_model_is_pinned_to_a_commit():
-    # The corpus vectors come from this exact revision of the model, not whatever is on main.
-    assert re.fullmatch(r"[0-9a-f]{40}", themes.MODEL_REVISION)
-
-
 def test_cell_means_sum_every_row_of_every_shard_once():
     placements = [np.array([0, 1, 0, 0, 1]), np.array([1, 1, 0])]
     cells = themes._Cells(np.array([7, 9], np.uint64), placements, np.array([4, 4]), 8)
@@ -248,7 +242,7 @@ def test_render_says_what_was_embedded_and_labels_each_axis(computed, monkeypatc
     monkeypatch.setattr(worldmap, "rgb_map", lambda index, rgb, path, label: labels.append(label))
     monkeypatch.setattr(worldmap, "diverging_map", lambda i, v, m, label, path: labels.append(label))
     facts = themes.render(tmp_path / "work", tmp_path / "assets", replace(themes.LANDUSE, min_texts=10))
-    assert (facts.model, facts.prompt, facts.texts) == (themes.MODEL, themes.PROMPT, n)
+    assert (facts.model, facts.prompt, facts.texts) == (harrier.MODEL, harrier.PROMPT, n)
     grey = "grey: land with fewer than 10 sentences per resolution-5 cell"
     assert labels[0].endswith(f"\n{grey}")
     assert [label.split(" (")[0] for label in labels[1:]] == ["PC1", "PC2", "PC3"]

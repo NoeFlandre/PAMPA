@@ -11,11 +11,12 @@ import numpy as np
 import polars as pl
 import rasterio
 import shapely
+from pampa_common import harrier
 from rasterio.transform import from_origin
 from rasterio.windows import Window
 from rehearsal.inside import standins
 
-from pampa_assessment import embedding, settings
+from pampa_assessment import settings
 from tests.conftest import LEGEND_ROWS
 
 if TYPE_CHECKING:
@@ -65,7 +66,7 @@ def vectors() -> pl.DataFrame:
     """The stored vector of every second sentence about land use: `knn-embed` makes the others."""
     texts = sentences()["text"].to_list()[::4]
     keys = [hashlib.sha256(text.encode()).hexdigest() for text in texts]
-    made = np.stack([standins.vector(embedding.PROMPT + text, 1024) for text in texts])
+    made = np.stack([standins.vector(harrier.PROMPT + text, 1024) for text in texts])
     return pl.DataFrame({"text_sha256": keys}).with_columns(vector=pl.Series(made))
 
 
@@ -85,9 +86,7 @@ def publish(hub: FakeHub) -> None:
     hub.publish(settings.SOURCE_DATASET, files, tags=(settings.EMBEDDINGS_REVISION,))
     hub.publish(settings.RESULTS_DATASET, {"README.md": b"# PAMPA Assessment\n"})
     hub.publish(settings.MODEL_ID, {"model.safetensors": b"Qwen"}, "model", tags=(settings.MODEL_REVISION,))
-    hub.publish(
-        embedding.MODEL_ID, {"model.safetensors": b"Harrier"}, "model", tags=(embedding.MODEL_REVISION,)
-    )
+    hub.publish(harrier.MODEL, {"model.safetensors": b"Harrier"}, "model", tags=(harrier.REVISION,))
 
 
 def legend_csv() -> str:

@@ -4,7 +4,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
-from pampa_common import parquet
+from pampa_common import harrier, parquet
 
 from pampa_assessment import settings
 from pampa_assessment.configs import (
@@ -15,8 +15,6 @@ from pampa_assessment.configs import (
     tagged,
     tagged_operations,
 )
-from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
-from pampa_assessment.embedding import MODEL_REVISION as EMBEDDING_REVISION
 
 
 @pytest.mark.parametrize(
@@ -97,7 +95,7 @@ def test_tagged_tables_name_the_model_that_answers_by_method() -> None:
         return row["model"], row["model_revision"]
 
     assert model("llm/predictions.parquet") == (SUMMARY["model"], SUMMARY["model_revision"])
-    assert model("knn_places/metrics.parquet") == (EMBEDDING_MODEL, EMBEDDING_REVISION)
+    assert model("knn_places/metrics.parquet") == (harrier.MODEL, harrier.REVISION)
 
 
 def test_tagged_keeps_a_table_no_config_lists() -> None:

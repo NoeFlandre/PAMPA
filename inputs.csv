@@ -18,7 +18,7 @@ model,google/translategemma-4b-it,10042cb0e6e7fdce748996a71dc3dc432a4e0c89,,8639
 model,LiquidAI/LFM2.5-2.6B,654f9463ce32b05d0429d76fe1f580b27d4c1ac0,,5412392560,lfm1.0,,packages/corpus/src/pampa_corpus/label/config.py
 model,LiquidAI/LFM2.5-2.6B-DSpark,458cedab07d0f7b2b05700c77e1aa463d43d6f04,,655439887,lfm1.0,,packages/corpus/src/pampa_corpus/label/config.py
 model,LiquidAI/LFM3-VL-2B,23387beda43c60310348e83e25f78f33c3140d3a,,3854654660,lfm1.0,,packages/photos/src/pampa_photos/lfm.txt
-model,microsoft/harrier-oss-v1-0.6b,f9b9dc8d367d443f2479d27aa5d8d2850c0774ee,,1208039868,mit,,packages/assessment/src/pampa_assessment/embedding.py packages/corpus/space/app.py packages/corpus/src/pampa_corpus/publish/themes.py packages/photos/space/photos_explorer/search.py packages/photos/src/pampa_photos/harrier.txt
+model,microsoft/harrier-oss-v1-0.6b,f9b9dc8d367d443f2479d27aa5d8d2850c0774ee,,1208039868,mit,,packages/common/src/pampa_common/harrier.py packages/corpus/space/app.py packages/photos/space/photos_explorer/search.py packages/photos/src/pampa_photos/harrier.txt
 model,pfnet/plamo-3-translate-2b,cf66d22fbe6202c56b8e5d283691aa1da53d05af,,5762112128,plamo-community-license,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,pfnet/plamo-3-translate-8b,cc265d585980c39436db5b9c136cd6644f446807,,17068439353,plamo-community-license,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
 model,Qwen/Qwen3.5-4B,851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a,,9342907469,apache-2.0,,packages/corpus/src/pampa_corpus/translation_benchmark/assets/models.csv
