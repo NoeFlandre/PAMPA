@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
 import polars as pl
@@ -15,8 +14,6 @@ from pampa_assessment.card import KnnResults
 from pampa_assessment.cli.files import read_shapes, run_pool
 from pampa_assessment.cli.hub_io import commit_to_hub
 from pampa_assessment.cli.options import PullRequest, Root
-from pampa_assessment.comparison import Variant
-from pampa_assessment.comparison.pools import scored_run
 from pampa_assessment.layout import (
     KNN_DIR,
     LLM_PREDICTIONS,
@@ -80,19 +77,6 @@ def _knn(root: Path) -> KnnResults | None:
     if not (folder / METRICS).exists():
         return None
     return KnnResults(pl.read_parquet(folder / METRICS), pl.read_parquet(folder / "regions.parquet"))
-
-
-def variant_of(root: Path) -> Variant:
-    """Return what the root card reads from a finalized run root."""
-    run = RunRecord.read(root)
-    places = root / PLACES_DIR / METRICS
-    return replace(
-        scored_run(root / "final"),
-        knn=_knn(root),
-        places=pl.read_parquet(places) if places.exists() else None,
-        # A pool in a land-use folder has no folder of its own on the root card.
-        folder=run.prefix if run.folder else "",
-    )
 
 
 @app.command("publish", help="Upload one pool to the Hub, in one pull request")

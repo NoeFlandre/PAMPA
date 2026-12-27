@@ -13,8 +13,7 @@ from typer.testing import CliRunner
 from pampa_assessment import cli, crosscheck, settings
 from pampa_assessment.balanced import BALANCED, balanced_scores, write_balanced
 from pampa_assessment.cli import published
-from pampa_assessment.comparison.headline import text_takeaways
-from pampa_assessment.comparison.readme import held_out_texts, sample_sizes
+from pampa_assessment.comparison.headline import held_out_texts, sample_sizes, text_takeaways
 from pampa_assessment.held_out import held_out_scores, write_held_out
 from pampa_assessment.knn import build_sets, parent_cell, run_knn
 from pampa_assessment.layout import GEO_DIR, GEO_PLACES_DIR
@@ -93,7 +92,7 @@ def published_release(tmp_path_factory: pytest.TempPathFactory, legend: Legend) 
     table = root / crosscheck.RESULTS
     table.parent.mkdir(parents=True, exist_ok=True)
     results(root, POOLS).write_parquet(table)
-    pools = [hub_variant(root / name, name) for name in POOLS]
+    pools = [hub_variant(root / name) for name in POOLS]
     lines = [held_out_texts(pools), sample_sizes(pools), text_takeaways(pools)]
     (root / "README.md").write_text("\n".join(lines), encoding="utf-8")
     return root

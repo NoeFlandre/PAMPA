@@ -54,7 +54,6 @@ def pool(**changes: object) -> Variant:
         pool=2_228_299,
         knn=KnnResults(knn, pl.DataFrame()),
         labelling_round="gemma4-e4b-p2fb4856",
-        folder="eunis/sentences/yes/gemma4/",
         held_out=held_out,
         location=LOCATION,
         balanced=balanced,

@@ -1,12 +1,4 @@
-"""The dataset configs of the root card, and the tags that lead every folder table.
-
-The card lists three configs, the tables a reader needs: ``results`` (every
-pool's scores in one table, see ``results``), the language model's answers
-(``predictions``) and the nearest neighbours' answers (``knn_predictions``). Each
-of the last two lists that file of every pool folder
-(``<task>/<unit>/[<pool>/]<labeller or captioner>/``), so its files share one
-schema; the predictions of translated sentences carry two more columns, so they
-stay files. Every other table of a folder (``KINDS``) stays a file too.
+"""The tags that lead every folder table, so that its rows say what they come from.
 
 Before a folder table goes to the Hub, ``tagged`` puts ``TAGS`` first: the
 folder's eval, its texts and their exact source (dataset and revision, labelling
@@ -19,7 +11,6 @@ from __future__ import annotations
 
 import io
 import re
-from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,7 +32,6 @@ from pampa_assessment.layout import (
     PLACES_DIR,
     PREDICTIONS,
 )
-from pampa_assessment.publish import RESULTS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -79,8 +69,6 @@ KINDS = (
     ("languages", LLM_LANGUAGES),
     ("languages_knn", f"{KNN_DIR}/{LANGUAGES}"),
 )
-RESULTS_CONFIG = "results"  # the card's first config: ``RESULTS``, every pool's scores
-CONFIGS = ("llm_predictions", "knn_predictions")  # the kinds of folder table the card lists after it
 _KIND_OF_FILE = {file: name for name, file in reversed(KINDS)}
 
 
@@ -186,30 +174,3 @@ def _loadable(revision: str) -> str:
     """Return a source revision that still exists: the photo results' squashed one maps to its tag."""
     gone = revision.startswith(settings.PHOTO_RESULTS_REVISION)
     return settings.PHOTO_DATASET_REVISION if gone else revision
-
-
-def listing(paths: Collection[str]) -> str:
-    """Return the card's config entries: ``results``, then each of ``CONFIGS`` that has files in ``paths``.
-
-    The first entry is the default config, the one the Hub viewer opens on.
-    """
-    files = _listed(paths)
-    names = [name for name in (RESULTS_CONFIG, *CONFIGS) if name in files]
-    return "".join(_entry(name, files[name], default=name == names[0]) for name in names)
-
-
-def _listed(paths: Collection[str]) -> dict[str, list[str]]:
-    """Return the files of each config among ``paths``."""
-    files: defaultdict[str, list[str]] = defaultdict(list)
-    if RESULTS in paths:
-        files[RESULTS_CONFIG].append(RESULTS)
-    for path in sorted(paths):
-        if (name := kind(path)) in CONFIGS:
-            files[name].append(path)
-    return files
-
-
-def _entry(name: str, paths: list[str], *, default: bool) -> str:
-    listed = "".join(f"  - {path}\n" for path in paths)
-    marked = "  default: true\n" if default else ""
-    return f"- config_name: {name}\n  data_files:\n{listed}{marked}"

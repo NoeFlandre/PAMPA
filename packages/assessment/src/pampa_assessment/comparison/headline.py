@@ -1,4 +1,4 @@
-"""The root card's headline: the best pool of each eval, and the findings drawn from the scores."""
+"""The best pool of each eval, and the findings and sizes the root card quotes, drawn from the scores."""
 
 from __future__ import annotations
 
@@ -54,60 +54,25 @@ def location_row(pool: Variant, metric: str) -> dict[str, Any] | None:
     return rows[0] if rows else None
 
 
-def takeaways(pools: list[Variant]) -> str:
-    """Return the findings in a few bullets, each computed from the scores."""
-    best = [pool for _, pool in best_pools(pools)]
-    lines = [_signal_takeaway(best), _words_takeaway(pools), _predictors_takeaway(best)]
-    return "\n".join(f"- {line}" for line in lines if line)
-
-
 def text_takeaways(pools: list[Variant]) -> str:
     """Return what the land-use label and machine translation change, each computed from the scores."""
     lines = [_label_takeaway(pools), _translation_takeaway(pools)]
     return "\n".join(f"- {line}" for line in lines if line)
 
 
-def _signal_takeaway(best: list[Variant]) -> str:
-    rows = [compared_row(pool) for pool in best]
-    knn = [row for pool in best if (row := knn_level_one(pool)) is not None]
-    neighbours = f", nearest neighbours in {_above_majority(knn)} of {len(knn)}" if knn else ""
-    return (
-        "**The texts carry signal about the land.** On macro F1, which weighs every class alike, the "
-        f"language model beats the majority class in {_above_majority(rows)} of {len(rows)} evals{neighbours}."
-    )
-
-
-def _above_majority(rows: list[dict[str, Any]]) -> int:
-    """Return how many rows score above their majority class on macro F1."""
-    return sum(row["macro_f1"] > row["baseline_macro_f1"] for row in rows)
-
-
-def _location_gaps(pools: list[Variant], metric: str) -> list[float]:
-    """Return each pool's level-1 text-minus-location gap on ``metric``, for the pools that have one."""
-    return [row["gap"] for pool in pools if (row := location_row(pool, metric)) is not None]
-
-
-def _words_takeaway(pools: list[Variant]) -> str:
-    gaps, macro = _location_gaps(pools, "micro_f1"), _location_gaps(pools, "macro_f1")
-    if not gaps:
+def sample_sizes(pools: list[Variant]) -> str:
+    """Return how many texts each group of the texts chart is scored on, as ``57,477 to 100,000 texts``."""
+    counts = sorted({paired_row(pool)["sentences"] for pool in pools if pool.unit == "sentence"})
+    if not counts:
         return ""
-    return (
-        "**The words add to the place.** Nearest neighbours by text beat nearest neighbours by location "
-        f"alone on micro F1 in {sum(gap > 0 for gap in gaps)} of {len(gaps)} pools, by {min(gaps):+.3f} to "
-        f"{max(gaps):+.3f}, so the score is not only geography; on macro F1 by {min(macro):+.3f} to "
-        f"{max(macro):+.3f}."
-    )
+    sizes = f"{counts[0]:,}" if len(counts) == 1 else f"{counts[0]:,} to {counts[-1]:,}"
+    return f"{sizes} texts per group"
 
 
-def _predictors_takeaway(best: list[Variant]) -> str:
-    pairs = [(compared_row(pool), knn) for pool in best if (knn := knn_level_one(pool)) is not None]
-    if not pairs:
-        return ""
-    wins = sum(knn["micro_f1"] > model["micro_f1"] for model, knn in pairs)
-    return (
-        "**Two ways to read a text.** Nearest neighbours, which learn from texts of other regions, score "
-        f"above the zero-shot language model, which learns nothing, on micro F1 in {wins} of {len(pairs)} evals."
-    )
+def held_out_texts(pools: list[Variant]) -> str:
+    """Return the range of held-out texts the card's comparison scores per eval, or nothing."""
+    counts = [compared_row(pool)["sentences"] for _, pool in best_pools(pools) if pool.held_out is not None]
+    return f"{min(counts):,} to {max(counts):,} texts per eval" if counts else ""
 
 
 def _label_gaps(pools: list[Variant]) -> list[float]:

@@ -5,13 +5,7 @@ from __future__ import annotations
 from pampa_assessment.identifiers import Revision
 
 SOURCE_DATASET = "NoeFlandre/PAMPA-Corpus"
-SOURCE_DATASET_REVISION = Revision("2d89d7c40c3fc7f87b4d34f94eeb172a7182a49e")
-SOURCE_DATASET_TAG = "v2.2"  # the corpus tag on SOURCE_DATASET_REVISION
-# The published pools scored on an earlier corpus: folder, tag and revision.
-EARLIER_POOLS = (
-    ("eunis/sentences/yes/lfm25/", "v1.3", Revision("a631910c0642911c64f43c0107df260a9ba75ee9")),
-    ("eunis/sentences/no/lfm25/", "v2.1", Revision("890a7cc83296ee59e09e9a7e289e5811796b23cf")),
-)
+SOURCE_DATASET_REVISION = Revision("2d89d7c40c3fc7f87b4d34f94eeb172a7182a49e")  # tag v2.2
 # The corpus vectors keyed by text (``embeddings/``: text_sha256, vector), from v2.3 on.
 EMBEDDINGS_REVISION = Revision("b9975a6eb6a386a55b4d23cf504160e68201c968")  # tag v2.3
 # Labelling rounds: one land-use decision per sentence (`yes`, `no` or `failed`).
@@ -40,7 +34,6 @@ PHOTO_DATASET = "NoeFlandre/PAMPA-Photos"
 # and index are the same as at 67fb36d and 4e691a2, the revisions the published results were first
 # computed at, which no longer exist. Photos are joined by platform and id, which do not change.
 PHOTO_DATASET_REVISION = Revision("f5e6790298c97426c132489d1e5489139421cbc9")
-PHOTO_DATASET_TAG = "v2.0"  # the photo dataset tag on PHOTO_DATASET_REVISION
 # The short revision the published photo results were computed at (gone, same captions).
 PHOTO_RESULTS_REVISION = "67fb36d"
 

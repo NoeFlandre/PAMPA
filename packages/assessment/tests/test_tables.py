@@ -30,7 +30,3 @@ def test_the_card_names_every_column_of_the_answers() -> None:
 
 def test_the_results_are_written_with_the_described_columns() -> None:
     assert [column.name for column in TABLES["results"].columns] == list(results.COLUMNS)
-
-
-def test_every_config_of_the_card_is_described() -> None:
-    assert list(TABLES) == [configs.RESULTS_CONFIG, *configs.CONFIGS]

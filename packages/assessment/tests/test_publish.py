@@ -1,23 +1,18 @@
 """Commits name every file under its variant folder, and clear the old root files."""
 
 import json
-from importlib.resources import files
 from pathlib import Path
 
 import h3
 import polars as pl
 import pytest
-from huggingface_hub import CommitOperationAdd, CommitOperationDelete
-from pampa_common.skeleton import CardStructureError
 
 from pampa_assessment import publish
 from pampa_assessment.contracts import ContractError
 from pampa_assessment.publish import (
     HERO,
-    SKELETON,
-    comparison_operations,
+    drawing_operation,
     legacy_deletions,
-    locked,
     operations,
     photo_folder,
     redraw_operations,
@@ -88,12 +83,11 @@ def test_legacy_deletions_clear_the_root_except_the_card_its_result_figures_cita
     ]
 
 
-def test_comparison_operations_write_the_root_readme_and_its_image() -> None:
-    card, hero = comparison_operations("# card")
-    assert (card.path_in_repo, card.path_or_fileobj) == ("README.md", b"# card")
-    assert hero.path_in_repo == HERO
-    assert isinstance(hero.path_or_fileobj, bytes)
-    assert hero.path_or_fileobj.startswith(b"<svg ")
+def test_the_drawing_of_the_root_card_is_sent_as_the_package_holds_it() -> None:
+    drawing = drawing_operation()
+    assert drawing.path_in_repo == HERO
+    assert isinstance(drawing.path_or_fileobj, bytes)
+    assert drawing.path_or_fileobj.startswith(b"<svg ")
 
 
 def _published_folder(snapshot: Path, name: str, unit: str) -> Path:
@@ -136,39 +130,6 @@ def test_redraw_operations_redraw_every_published_map(tmp_path: Path) -> None:
 def test_photo_folder_is_under_eunis_or_worldcover() -> None:
     assert photo_folder("gemma4", "eunis") == "eunis/photos/gemma4"
     assert photo_folder("lfm3_vl", "worldcover") == "worldcover/photos/lfm3_vl"
-
-
-def _card_of_the_skeleton() -> str:
-    """A card with exactly the frozen structure: each heading, and each table header with its rule."""
-    lines = files("pampa_assessment").joinpath(SKELETON).read_text(encoding="utf-8").splitlines()
-    return "".join(
-        f"Intro:\n\n{line}\n|---|\n\n*Table: caption.*\n\n"
-        if line.startswith("|")
-        else f"{line}\n\nProse.\n\n"
-        for line in lines
-    )
-
-
-def test_a_root_card_with_the_frozen_structure_goes_through() -> None:
-    commit = [*comparison_operations(_card_of_the_skeleton()), CommitOperationDelete("old.parquet")]
-    assert locked(commit) == commit
-
-
-def test_a_root_card_with_a_new_section_is_refused() -> None:
-    card = _card_of_the_skeleton().replace("## Limitations\n", "## Limitations\n## Roadmap\n")
-    with pytest.raises(CardStructureError, match=r"\+## Roadmap"):
-        locked(comparison_operations(card))
-
-
-def test_a_root_card_with_a_table_without_a_legend_is_refused() -> None:
-    card = _card_of_the_skeleton().replace("\n\n*Table: caption.*", "", 1)
-    with pytest.raises(CardStructureError, match=r"no legend: \| Column \| Meaning"):
-        locked(comparison_operations(card))
-
-
-def test_only_the_root_card_is_held_to_the_skeleton() -> None:
-    commit = [CommitOperationAdd("eunis/photos/gemma4/README.md", b"# Any folder card\n")]
-    assert locked(commit) == commit
 
 
 def test_sample_places_are_the_polygons_of_each_sentence_sample(tmp_path: Path) -> None:
@@ -218,12 +179,6 @@ def test_a_redrawn_map_speaks_of_the_unit_of_its_folder(
 
     assert redraw_operations(tmp_path, {}) == []
     assert maps == {"gemma4": publish.Maps("photo"), "lfm25": publish.Maps("sentence")}
-
-
-def test_every_broken_rule_of_the_root_card_is_on_its_own_line() -> None:
-    card = _card_of_the_skeleton().replace("## Limitations\n", "## Limitations\n## Roadmap\n## Later\n")
-    with pytest.raises(CardStructureError, match=r"(?m)^\+## Roadmap\n\+## Later$"):
-        locked(comparison_operations(card))
 
 
 def test_a_round_without_a_folder_name_keeps_its_own() -> None:

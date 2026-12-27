@@ -1,4 +1,4 @@
-"""``publish-comparison``: every pool and the root card in one pull request."""
+"""``publish-comparison``: every pool in one pull request."""
 
 from __future__ import annotations
 
@@ -12,36 +12,28 @@ from pampa_common.log import say
 from pampa_assessment import settings
 from pampa_assessment.cli.hub_io import commit_to_hub
 from pampa_assessment.cli.options import PullRequest
-from pampa_assessment.cli.runs import experiment_folders, variant_of
-from pampa_assessment.comparison import render_comparison
-from pampa_assessment.publish import (
-    comparison_operations,
-    legacy_deletions,
-    operations,
-)
+from pampa_assessment.cli.runs import experiment_folders
+from pampa_assessment.publish import drawing_operation, legacy_deletions, operations
+from pampa_assessment.record import RunRecord
 
 app = typer.Typer()
 
 
-@app.command("publish-comparison", help="Upload both pools and the comparison, one pull request")
+@app.command("publish-comparison", help="Upload several pools and the card's drawing, one pull request")
 def _publish_comparison(
-    roots: Annotated[
-        list[Path], typer.Option("--root", help="A run root (repeat for each, the first one leads)")
-    ],
+    roots: Annotated[list[Path], typer.Option("--root", help="A run root (repeat for each)")],
     pr: PullRequest = None,
 ) -> None:
-    # The root card lists the pools in the order given; the first one leads.
-    variants = [variant_of(root) for root in roots]
+    # The root card's text is written by hand on the Hub: it is never sent from here.
     uploads = [
         op
-        for root, variant in zip(roots, variants, strict=True)
-        for op in operations(root / "final", experiment_folders(root), prefix=variant.prefix)
+        for root in roots
+        for op in operations(root / "final", experiment_folders(root), prefix=RunRecord.read(root).prefix)
     ]
-    readme = render_comparison(variants)
     existing = Hub().list_repo_files(settings.RESULTS_DATASET, revision=pr)
     url = commit_to_hub(
-        [*uploads, *comparison_operations(readme), *legacy_deletions(existing)],
-        "Publish every pool and the root card",
+        [*uploads, drawing_operation(), *legacy_deletions(existing)],
+        "Publish every pool",
         pr=pr,
     )
     say(url)

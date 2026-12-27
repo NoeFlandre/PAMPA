@@ -11,31 +11,6 @@ from pampa_assessment.photos import CAPTIONERS
 if TYPE_CHECKING:
     import polars as pl
 
-# The predictions quote corpus texts, which keep their licenses: ODbL (OpenStreetMap), CC BY-SA 4.0
-# (Wikipedia, Wikivoyage) and other (websites, photos); the truth comes from the EUNIS habitat maps and
-# ESA WorldCover, both CC BY 4.0. The MIT code license does not apply.
-META = """---
-license:
-- odbl
-- cc-by-sa-4.0
-- cc-by-4.0
-- other
-pretty_name: PAMPA Assessment
-size_categories:
-- 1M<n<10M
-task_categories:
-- text-classification
-language:
-- eng
-tags:
-- eunis
-- habitat
-- land-cover
-- worldcover
-- openstreetmap
-- geospatial
-"""
-
 # Where a run's English comes from: the suffix of the pool's name.
 SENTENCES = {
     "original": "",
@@ -100,22 +75,3 @@ class KnnResults:
 
 LEGEND_RECORD = settings.LEGEND_URL.split("/files/")[0]
 WORLDCOVER_RECORD = "https://esa-worldcover.org/en/data-access"
-
-
-def exhibit(intro: str, body: str, caption: str) -> str:
-    """Return a table with its legend, as ``pampa_common.skeleton`` checks it: ``intro``, then a caption."""
-    return f"{intro}\n\n{body}\n\n*Table: {caption}*"
-
-
-def folded(summary: str, body: str) -> str:
-    """Return ``body`` folded under a ``summary`` line the reader clicks to open."""
-    return f"<details>\n<summary>{summary}</summary>\n\n{body.strip()}\n\n</details>\n"
-
-
-def front_matter(configs: str = "") -> str:
-    """Return the YAML header of a card, with the dataset configs of the root card.
-
-    The Hub reads configs only from the root README, so folder cards list none.
-    """
-    listed = f"configs:\n{configs}" if configs else ""
-    return f"{META}{listed}---\n"

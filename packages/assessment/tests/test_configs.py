@@ -10,7 +10,6 @@ from pampa_assessment.configs import (
     TAGS,
     folder,
     kind,
-    listing,
     method_tables,
     tagged,
     tagged_operations,
@@ -116,40 +115,6 @@ def test_tagged_keeps_a_table_no_config_lists() -> None:
 )
 def test_folder_of_a_listed_table(path: str, expected: str | None) -> None:
     assert folder(path) == expected
-
-
-def test_listing_gives_results_then_the_answers_and_results_is_the_default() -> None:
-    paths = [
-        "eunis/sentences/yes/lfm25/llm/metrics.parquet",
-        "eunis/sentences/yes/lfm25/knn/predictions.parquet",
-        "eunis/photos/gemma4/llm/predictions.parquet",
-        "eunis/sentences/yes/lfm25/llm/predictions.parquet",
-        "eunis/sentences/translated/lfm25/llm/predictions.parquet",
-        "eunis/sentences/yes/lfm25/location/gap.parquet",
-        "results/metrics.parquet",
-        "README.md",
-    ]
-    assert listing(paths) == (
-        "- config_name: results\n"
-        "  data_files:\n"
-        "  - results/metrics.parquet\n"
-        "  default: true\n"
-        "- config_name: llm_predictions\n"
-        "  data_files:\n"
-        "  - eunis/photos/gemma4/llm/predictions.parquet\n"
-        "  - eunis/sentences/yes/lfm25/llm/predictions.parquet\n"
-        "- config_name: knn_predictions\n"
-        "  data_files:\n"
-        "  - eunis/sentences/yes/lfm25/knn/predictions.parquet\n"
-    )
-
-
-def test_listing_without_results_makes_the_answers_the_default() -> None:
-    assert listing(["eunis/photos/gemma4/llm/predictions.parquet"]).endswith("  default: true\n")
-
-
-def test_listing_without_listed_tables_is_empty() -> None:
-    assert listing(["README.md", "eunis/sentences/translated/lfm25/llm/predictions.parquet"]) == ""
 
 
 def test_tagged_operations_tag_the_uploads_of_listed_tables_only(tmp_path: Path) -> None:

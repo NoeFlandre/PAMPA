@@ -39,7 +39,7 @@ def main(out: Path) -> None:
             revision=revision("assessment"),
             dest=Path(tmp),
         )
-        pools = [hub_variant(snap / name, name) for name in ROOT_POOLS if (snap / name).is_dir()]
+        pools = [hub_variant(snap / name) for name in ROOT_POOLS if (snap / name).is_dir()]
         for chart, name in ((texts_chart, "evals_landuse_translation"), (by_k_chart, "evals_knn_llm")):
             chart(pools).savefig(out / f"{name}.pdf", format="pdf", facecolor=WHITE, bbox_inches="tight")
         worldmap.save(split_panels(held_out_panels(pools)), out / "evals_heldout_regions.pdf")

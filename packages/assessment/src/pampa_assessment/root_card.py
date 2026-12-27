@@ -1,10 +1,9 @@
 """Refresh what the live root card shows from the pool folders already on the Hub.
 
-``publish-comparison`` writes the card from local run roots. Once the runs are
-published, this module works from the Hub alone: it reads each pool's small files
+This module works from the Hub alone: it reads each pool's small files
 (summary, metrics, nearest-neighbour scores) and redraws
 the card's figures, the results table and every folder card. The root card's text is
-edited by hand on the Hub since its review, so it is kept as it is: it is only checked
+edited by hand on the Hub, so it is kept as it is: it is only checked
 against the files, and the root figures it no longer shows are deleted.
 """
 
@@ -90,7 +89,7 @@ _LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 _FIGURE = (".png", ".jpg", ".svg")
 
 
-def hub_variant(folder: Path, name: str | None = None) -> Variant:
+def hub_variant(folder: Path) -> Variant:
     """Return the pool whose files the Hub keeps in ``folder``."""
     knn = folder / KNN_DIR
     return replace(
@@ -98,8 +97,6 @@ def hub_variant(folder: Path, name: str | None = None) -> Variant:
         knn=KnnResults(pl.read_parquet(knn / METRICS), pl.read_parquet(knn / REGIONS))
         if (knn / METRICS).exists()
         else None,
-        places=_table(folder / PLACES_DIR / METRICS),
-        folder=f"{name or folder.name}/",
         location=_table(folder / GEO_DIR / GAP),
         location_metrics=_table(folder / GEO_DIR / METRICS),
         held_out=read_held_out(folder),
@@ -109,7 +106,7 @@ def hub_variant(folder: Path, name: str | None = None) -> Variant:
 
 def _pools(root: Path) -> dict[str, Variant]:
     """Return the pools of the root card that ``root`` holds, by folder."""
-    return {name: hub_variant(root / name, name) for name in ROOT_POOLS if (root / name).is_dir()}
+    return {name: hub_variant(root / name) for name in ROOT_POOLS if (root / name).is_dir()}
 
 
 def _table(path: Path) -> pl.DataFrame | None:

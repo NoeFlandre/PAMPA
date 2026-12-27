@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 import world
-from pools import root_of
+from pools import root_of, roots
 
 from pampa_assessment import settings
 from pampa_assessment.cli.published import HELD_OUT_INPUTS
 from pampa_assessment.comparison.figures import TEXTS_FIGURE
-from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP
+from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP, SUMMARY
+from pampa_assessment.publish import HERO
 from pampa_assessment.root_card import RESULTS as RESULTS_TABLE
 from pampa_assessment.root_card import ROOT_POOLS
 
@@ -56,11 +57,17 @@ def changed(results, run):
     return call
 
 
-def test_publish_comparison_publishes_every_pool_and_the_root_card(results):
+def test_publish_comparison_publishes_every_pool_and_the_drawing(results):
     held = results.files(RESULTS)
     for name in (MAP, *HELD_OUT_INPUTS):
         assert tables(name) <= set(held)
-    assert "## Results" in results.read(RESULTS, "README.md").decode()
+    assert HERO in held
+
+
+def test_publish_comparison_leaves_the_card_written_by_hand(changed, every_pool, results):
+    lost = f"{FEW[0]}/{SUMMARY}"
+    spoil(results, {lost: SPOILT, "README.md": b"# Reviewed by hand"})
+    assert changed("publish-comparison", *roots(every_pool)) == {lost}
 
 
 def test_held_out_scores_go_to_every_pool(changed, tmp_path):

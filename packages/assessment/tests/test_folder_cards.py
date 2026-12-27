@@ -11,7 +11,7 @@ from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import settings
 from pampa_assessment.card import card_title
-from pampa_assessment.comparison import Variant, render_comparison
+from pampa_assessment.comparison import Variant
 from pampa_assessment.comparison.figures import BY_K_FIGURE, TEXTS_FIGURE
 from pampa_assessment.comparison.headline import text_takeaways
 from pampa_assessment.legend import Legend
@@ -51,39 +51,8 @@ def test_label_comparison_uses_the_pools_as_written(legend: Legend) -> None:
         yes,
         metrics=better,
         sentences="matched",
-        folder="eunis/sentences/matched/lfm25/",
     )
     assert "micro F1 +0.000 to +0.000" in text_takeaways([yes, no, matched])
-
-
-def test_takeaways_are_computed_from_the_scores(legend: Legend) -> None:
-    rows = make_results(legend)
-    yes = Variant("yes", score_prefixes(rows, legend, (1, 3)), summarize(rows), 10)
-    no = replace(yes, landuse="no", pool=20)
-    text = render_comparison([yes, no])
-    assert "the language model beats the majority class in " in text
-    assert "micro F1 +0.000 to +0.000 against the other sentences" in text
-
-
-def test_card_names_the_corpus_tag(legend: Legend) -> None:
-    rows = make_results(legend)
-    yes = Variant("yes", score_prefixes(rows, legend, (1, 3)), summarize(rows), 10)
-    text = render_comparison([yes])
-    assert (
-        f"at tag `{settings.SOURCE_DATASET_TAG}` (revision `{settings.SOURCE_DATASET_REVISION[:7]}`)"
-    ) in text
-
-
-def test_card_names_the_photo_tag_and_the_revision_the_photo_results_were_computed_at(
-    legend: Legend,
-) -> None:
-    rows = make_results(legend)
-    yes = Variant("yes", score_prefixes(rows, legend, (1, 3)), summarize(rows), 10)
-    text = render_comparison([yes])
-    assert (
-        f"at tag `{settings.PHOTO_DATASET_TAG}` (revision `{settings.PHOTO_DATASET_REVISION[:7]}`). "
-        f"The photo results were computed at revision `{settings.PHOTO_RESULTS_REVISION}`"
-    ) in text
 
 
 def one_level(frame: pl.DataFrame) -> pl.DataFrame:
@@ -216,9 +185,9 @@ def test_translated_runs_are_compared_with_their_matched_english(
 ) -> None:
     rows = make_results(legend)
     yes = Variant("yes", score_prefixes(rows, legend, (1, 3)), summarize(rows), 10)
-    translated = replace(yes, sentences="translated", folder="t/")
-    matched = replace(yes, sentences="matched", folder="m/")
-    text = render_comparison([yes, translated, matched])
+    translated = replace(yes, sentences="translated")
+    matched = replace(yes, sentences="matched")
+    text = text_takeaways([yes, translated, matched])
     assert "**Non-English sentences, machine-translated**, against English sentences" in text
 
 
