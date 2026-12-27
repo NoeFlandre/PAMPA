@@ -26,9 +26,10 @@ import polars as pl
 from pampa_common.log import counted, say
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from pampa_photos import attribution, embed, hub, layout, reads
+from pampa_photos import attribution, hub, layout, reads
 from pampa_photos.config import work_root
-from pampa_photos.landscape_score import SCORE, SCORES_DIR, load_thresholds
+from pampa_photos.embed import images
+from pampa_photos.embed.landscape_score import SCORE, SCORES_DIR, load_thresholds
 from pampa_photos.layout import ALL_SOURCES
 
 if TYPE_CHECKING:
@@ -133,7 +134,7 @@ def sample(members: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 def _tile(data: bytes) -> Image.Image | None:
     """The photo cut to a square of TILE px, or None when its bytes are not an image."""
-    image = embed.readable(data)
+    image = images.readable(data)
     return None if image is None else ImageOps.fit(image, (TILE, TILE))
 
 

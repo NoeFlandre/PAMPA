@@ -11,7 +11,9 @@ import shapely
 from pampa_common import countries
 from typer.testing import CliRunner
 
-from pampa_photos import card, cli, crosscheck, explorer, hub, layout, location, shape, stac
+from pampa_photos import cli, hub, layout
+from pampa_photos.curate import location, shape
+from pampa_photos.publish import card, crosscheck, explorer, stac
 
 if TYPE_CHECKING:
     from collections.abc import Callable

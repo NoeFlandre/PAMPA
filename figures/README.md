@@ -144,7 +144,7 @@ which the PAMPA-Photos dataset stores with the photo (`license`). It is publishe
 ## The captioning appendix
 
 `caption-example/build.py` writes `caption-example/appendix.tex`, the LaTeX of the report's captioning appendix:
-the caption prompt (read from `packages/photos/src/pampa_photos/prompts/caption-v2.md`) and the teaser photo with
+the caption prompt (read from `packages/photos/src/pampa_photos/caption/prompts/caption-v2.md`) and the teaser photo with
 its Gemma and LFM captions in full (read from PAMPA-Photos). It needs the `promptbox`
 tcolorbox of the report, and the teaser photo as `assets/caption_example_photo.jpg`.
 

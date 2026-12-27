@@ -63,7 +63,7 @@ from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
 from pampa_photos import attribution, contracts, hub, layout, reads, shards
 from pampa_photos.config import work_root
-from pampa_photos.embed import readable
+from pampa_photos.embed.images import readable
 from pampa_photos.schema import VECTOR
 
 if TYPE_CHECKING:

@@ -20,17 +20,15 @@ from pampa_common.retry import Pacer
 from rehearsal.cluster import TOKEN
 from rehearsal.in_process import gpu_libraries, runner, serve, stand_in
 
-from pampa_photos import (
-    cap,
-    caption,
-    caption_embed,
-    explorer,
-    layout,
-    mapillary_fetch,
-)
+from pampa_photos import layout
+from pampa_photos.caption import caption_embed
+from pampa_photos.caption import worker as caption
 from pampa_photos.cli import app
+from pampa_photos.curate import cap
+from pampa_photos.fetch import mapillary_fetch
 from pampa_photos.hub import PRIVATE_REPO, REPO
 from pampa_photos.layout import EXTRA_SOURCES, LANDSCAPE
+from pampa_photos.publish import explorer
 
 PACKAGE = Path(__file__).resolve().parents[2]
 PULL = "refs/pr/1"

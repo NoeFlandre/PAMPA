@@ -3,7 +3,9 @@ import polars as pl
 import pytest
 from tables import caption_embeddings
 
-from pampa_photos import caption_similarity, layout, shape
+from pampa_photos import layout
+from pampa_photos.caption import caption_similarity
+from pampa_photos.curate import shape
 
 
 def test_similarity_is_the_cosine_of_the_two_embeddings_of_each_photo():

@@ -5,7 +5,7 @@ import pytest
 
 from pampa_photos import __file__ as package_init
 
-MODULES = sorted(Path(package_init).parent.glob("*.py"))
+MODULES = sorted(Path(package_init).parent.rglob("*.py"))
 
 
 def _is_script_guard(node: ast.stmt) -> bool:

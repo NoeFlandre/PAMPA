@@ -32,8 +32,9 @@ from pampa_common.log import counted, say, stage
 from pampa_common.retry import Pacer
 from pampa_common.rows import rows as typed_rows
 
-from pampa_photos import hub, links
+from pampa_photos import hub
 from pampa_photos.config import work_root
+from pampa_photos.fetch import links
 from pampa_photos.hub import CommitBuffer, HubApi, HubFs
 from pampa_photos.schema import SCHEMA
 

@@ -36,8 +36,9 @@ from pampa_common.layout import shard_file
 from pampa_common.log import say
 from pampa_common.vectors import unit_rows
 
-from pampa_photos import embed, hub
+from pampa_photos import hub
 from pampa_photos.config import work_root
+from pampa_photos.embed import images
 from pampa_photos.layout import ALL_SOURCES
 from pampa_photos.schema import VECTOR, stamped
 
@@ -95,7 +96,7 @@ SCHEMA = pa.schema(
         b"version": VERSION.encode(),
         b"prompts": json.dumps(list(PROMPTS)).encode(),
         b"combination": COMBINATION.encode(),
-        b"model": embed.MODEL.encode(),
+        b"model": images.MODEL.encode(),
     },
 )
 
@@ -168,14 +169,14 @@ def score_shard(
 
     Also the strongest negative of each row (its index into NEGATIVES).
     """
-    embeddings = table[VECTOR].combine_chunks().flatten().to_numpy().reshape(-1, embed.DIM)
+    embeddings = table[VECTOR].combine_chunks().flatten().to_numpy().reshape(-1, images.DIM)
     probs = probabilities(embeddings, prompts, calibration)
     columns = {
         "platform": table["platform"],
         "photo_id": table["photo_id"],
         SCORE: combined(probs),
     }
-    table = stamped(pa.table(columns, schema=SCHEMA), model=embed.MODEL, model_revision=embed.REVISION)
+    table = stamped(pa.table(columns, schema=SCHEMA), model=images.MODEL, model_revision=images.REVISION)
     return table, negative_maxima(probs)
 
 
@@ -184,8 +185,8 @@ def load_prompts() -> Prompts:
     import torch
     from transformers import AutoModel, AutoProcessor
 
-    processor = AutoProcessor.from_pretrained(embed.MODEL, revision=embed.REVISION)
-    model = AutoModel.from_pretrained(embed.MODEL, revision=embed.REVISION).eval()
+    processor = AutoProcessor.from_pretrained(images.MODEL, revision=images.REVISION)
+    model = AutoModel.from_pretrained(images.MODEL, revision=images.REVISION).eval()
     inputs = processor(text=list(PROMPTS), padding="max_length", max_length=TEXT_LENGTH, return_tensors="pt")
     with torch.inference_mode():
         outputs = model.get_text_features(**inputs)
@@ -307,7 +308,7 @@ def calibrate(api: HubApi, fs: HubFs, prompts: Prompts) -> tuple[Calibration, li
     say(f"calibration: started, {len(sample):,} embedding files to read")
     tables = hub.read_each(fs, sample, [VECTOR], workers=hub.READ_WORKERS)
     embeddings = np.concatenate(
-        [t[VECTOR].combine_chunks().flatten().to_numpy().reshape(-1, embed.DIM) for t in tables]
+        [t[VECTOR].combine_chunks().flatten().to_numpy().reshape(-1, images.DIM) for t in tables]
     )
     calibration = fit_calibration(logits(embeddings, prompts))
     strongest = negative_maxima(probabilities(embeddings, prompts, calibration))

@@ -35,8 +35,11 @@ from pampa_common import clock, parquet
 from pampa_common.log import counted, say
 from PIL import Image
 
-from pampa_photos import caption_similarity, embed, hub, location, packs, reads
+from pampa_photos import hub, packs, reads
+from pampa_photos.caption import caption_similarity
 from pampa_photos.config import work_root
+from pampa_photos.curate import location
+from pampa_photos.embed import images
 from pampa_photos.schema import FLAGS_DIR
 
 if TYPE_CHECKING:
@@ -76,7 +79,7 @@ def dimensions(image: bytes) -> tuple[int, int] | None:
         # The header is enough, and quicker than embed.decode on millions of photos.
         # ast-grep-ignore: one-photo-reader
         return Image.open(io.BytesIO(image)).size
-    except embed.UNREADABLE:
+    except images.UNREADABLE:
         return None
 
 
@@ -90,7 +93,7 @@ def edge_score(image: bytes) -> float | None:
 
     None when the pixels cannot be decoded: such a photo is not a 360.
     """
-    picture = embed.readable(image)
+    picture = images.readable(image)
     if picture is None:
         return None
     picture = picture.resize((SCORE_WIDTH, SCORE_WIDTH // 2), Image.Resampling.BILINEAR)

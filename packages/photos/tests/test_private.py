@@ -5,7 +5,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import private
+from pampa_photos.curate import private
 from pampa_photos.hub import PRIVATE_REPO
 
 ARR = "All Rights Reserved"

@@ -2,7 +2,8 @@ import h3.api.basic_int as h3_int
 import numpy as np
 import pyarrow as pa
 
-from pampa_photos import caption_pca, layout, maps
+from pampa_photos import layout
+from pampa_photos.publish import caption_pca, maps
 
 
 def test_thin_cells_weigh_less_in_the_axes_and_are_drawn_fainter():

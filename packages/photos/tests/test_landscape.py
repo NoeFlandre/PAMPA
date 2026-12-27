@@ -1,7 +1,7 @@
 import polars as pl
 
-from pampa_photos import landscape
-from pampa_photos.manifest import PHOTO_COLUMNS
+from pampa_photos.fetch import landscape
+from pampa_photos.fetch.manifest import PHOTO_COLUMNS
 
 SUBSET = pl.DataFrame(
     {

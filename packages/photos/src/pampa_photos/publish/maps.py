@@ -6,7 +6,7 @@ Two maps per subset, uploaded to layout.PHOTO_COUNTS and layout.PHOTO_PCA (asset
           components of all cells, weighted by their photos (up to FULL_COUNT), as red, green, blue; cells
           with fewer photos are drawn fainter
 
-The landscape subset comes from pampa_photos.landscape and pampa_photos.landscape_embeddings; a
+The landscape subset comes from pampa_photos.fetch.landscape and pampa_photos.embed.landscape_embeddings; a
 platform's photos come from its data shards (lat, lon) and its embeddings.
 
 Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos maps  (option: --source S)
@@ -26,9 +26,9 @@ from pampa_common.world import MAP_RESOLUTION
 from pampa_photos import hub, layout, reads
 from pampa_photos.config import work_root
 from pampa_photos.contracts import STORED
-from pampa_photos.embed import DIM
-from pampa_photos.landscape import SUBSET_COLUMNS, SUBSET_FILE, SUBSET_REPO, unique_photos
-from pampa_photos.landscape_embeddings import OUT_PREFIX, float_rows
+from pampa_photos.embed.images import DIM
+from pampa_photos.embed.landscape_embeddings import OUT_PREFIX, float_rows
+from pampa_photos.fetch.landscape import SUBSET_COLUMNS, SUBSET_FILE, SUBSET_REPO, unique_photos
 from pampa_photos.layout import ALL_SOURCES, LANDSCAPE
 from pampa_photos.schema import VECTOR
 

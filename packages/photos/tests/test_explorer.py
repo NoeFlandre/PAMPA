@@ -19,8 +19,9 @@ from photos_explorer.catalog import Catalog
 from PIL import Image
 from typer.testing import CliRunner
 
-from pampa_photos import cli, explorer
+from pampa_photos import cli
 from pampa_photos.hub import REPO, Revision
+from pampa_photos.publish import explorer
 
 SPACE_APP = Path(__file__).parents[1] / "space"
 

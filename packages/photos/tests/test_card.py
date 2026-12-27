@@ -11,8 +11,10 @@ from pampa_common.skeleton import CardStructureError, changes, missing_legends, 
 from tables import card_index
 from test_card_landscape import SCORES, THRESHOLDS
 
-from pampa_photos import caption, card, layout, stac
 from pampa_photos import hub as hub_module
+from pampa_photos import layout
+from pampa_photos.caption import worker
+from pampa_photos.publish import card, stac
 
 INDEX = pl.DataFrame(
     {
@@ -540,10 +542,10 @@ def test_the_inaturalist_subset_says_how_it_was_preselected_and_embedded():
 
 def test_the_caption_settings_table_names_the_revisions_and_budgets_the_captioner_pins():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert f"revision `{caption.MODEL_REVISION}`" in template
-    assert f"revision `{caption.LFM_REVISION}`" in template
-    assert f"{caption.IMAGE_BUDGET} visual tokens per photo |" in template
-    assert f"| new tokens | {caption.MAX_NEW_TOKENS:,} |" in template
+    assert f"revision `{worker.MODEL_REVISION}`" in template
+    assert f"revision `{worker.LFM_REVISION}`" in template
+    assert f"{worker.IMAGE_BUDGET} visual tokens per photo |" in template
+    assert f"| new tokens | {worker.MAX_NEW_TOKENS:,} |" in template
     assert "4,096-token budget" not in template
 
 

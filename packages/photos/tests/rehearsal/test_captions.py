@@ -9,7 +9,8 @@ import pytest
 from pampa_common.dispatch.launcher import GAPS
 from pampa_common.dispatch.worksite import MAX_CRASHES, WorkSite
 
-from pampa_photos import caption, layout
+from pampa_photos import layout
+from pampa_photos.caption import worker as caption
 from pampa_photos.g5k import models
 from pampa_photos.hub import REPO
 

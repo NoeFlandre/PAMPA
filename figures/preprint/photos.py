@@ -19,8 +19,10 @@ import tempfile
 from pathlib import Path
 
 import polars as pl
-from pampa_photos import caption_agreement, caption_counts, caption_similarity, hub, layout
-from pampa_photos.caption_similarity import KEYS
+from pampa_photos import hub, layout
+from pampa_photos.caption import caption_similarity
+from pampa_photos.caption.caption_similarity import KEYS
+from pampa_photos.publish import caption_agreement, caption_counts
 from PIL import Image
 from release import record, revision
 from style import DEJAVU, INTER, style

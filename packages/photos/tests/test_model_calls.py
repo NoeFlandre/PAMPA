@@ -14,9 +14,10 @@ import pytest
 from pampa_common import harrier
 from PIL import Image
 
-from pampa_photos import caption, caption_embed, embed
+from pampa_photos.caption import caption_embed, worker
+from pampa_photos.embed import images as embed
 
-SIZES = caption.tuning(24)
+SIZES = worker.tuning(24)
 FILES = Path("models/one")
 CHAT = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": "Say what you see."}]}]
 
@@ -100,13 +101,13 @@ TEMPLATE = (CHAT, {"tokenize": False, "add_generation_prompt": True, "enable_thi
 
 def test_the_engine_is_sized_to_the_gpu_and_takes_one_photo_a_prompt(monkeypatch):
     _put_vllm(monkeypatch)
-    engine: Any = caption.load_engine(FILES, SIZES)
+    engine: Any = worker.load_engine(FILES, SIZES)
     assert engine.settings == {
         "model": "models/one",
         "dtype": "bfloat16",
-        "max_model_len": caption.MAX_MODEL_LEN,
+        "max_model_len": worker.MAX_MODEL_LEN,
         "limit_mm_per_prompt": {"image": 1},
-        "gpu_memory_utilization": caption.GPU_MEMORY_UTILIZATION,
+        "gpu_memory_utilization": worker.GPU_MEMORY_UTILIZATION,
         "max_num_seqs": SIZES.max_num_seqs,
         "max_num_batched_tokens": SIZES.max_num_batched_tokens,
         "seed": 0,
@@ -115,26 +116,26 @@ def test_the_engine_is_sized_to_the_gpu_and_takes_one_photo_a_prompt(monkeypatch
 
 def test_gemma_gets_the_prompt_after_the_photo_with_thinking_off(monkeypatch):
     _put_vllm(monkeypatch)
-    gemma: Any = caption.VllmCaptioner("Say what you see.", FILES, SIZES)
+    gemma: Any = worker.VllmCaptioner("Say what you see.", FILES, SIZES)
     assert (gemma._processor.args, gemma._processor.settings) == (("models/one",), {"local_files_only": True})
     assert gemma._llm.settings["model"] == "models/one"
     photos = [Image.new("RGB", (8, 6)), Image.new("RGB", (6, 8))]
-    assert gemma(photos, [7, 8], 64) == [caption.Completion("a hill", 2, "stop")] * 2
+    assert gemma(photos, [7, 8], 64) == [worker.Completion("a hill", 2, "stop")] * 2
     [(inputs, asked)] = gemma._llm.asked
     assert inputs == tuple(
         {
             "prompt_token_ids": (TEMPLATE, {"add_special_tokens": False}),
             "multi_modal_data": {"image": photo},
-            "mm_processor_kwargs": {"max_soft_tokens": caption.IMAGE_BUDGET},
+            "mm_processor_kwargs": {"max_soft_tokens": worker.IMAGE_BUDGET},
         }
         for photo in photos
     )
-    assert asked["params"] == [{**caption.GEMMA_SAMPLING, "max_tokens": 64, "seed": seed} for seed in (7, 8)]
+    assert asked["params"] == [{**worker.GEMMA_SAMPLING, "max_tokens": 64, "seed": seed} for seed in (7, 8)]
 
 
 def test_lfm_gets_a_photo_within_the_budget_and_its_own_sampling(monkeypatch):
     _put_vllm(monkeypatch)
-    lfm: Any = caption.LfmCaptioner("Say what you see.", FILES, SIZES)
+    lfm: Any = worker.LfmCaptioner("Say what you see.", FILES, SIZES)
     assert lfm._processor.args == ("models/one",)
     assert lfm._processor.settings == {"trust_remote_code": True, "local_files_only": True}
     assert lfm._llm.settings["model"] == "models/one"
@@ -144,8 +145,8 @@ def test_lfm_gets_a_photo_within_the_budget_and_its_own_sampling(monkeypatch):
     assert sent["prompt"] == TEMPLATE
     assert sent["multi_modal_data"].keys() == {"image"}
     width, height = sent["multi_modal_data"]["image"].size
-    assert width * height <= caption.IMAGE_BUDGET * caption.PIXELS_PER_VISUAL_TOKEN**2
-    assert asked["params"] == [{**caption.LFM_SAMPLING, "max_tokens": 64, "seed": 7}]
+    assert width * height <= worker.IMAGE_BUDGET * worker.PIXELS_PER_VISUAL_TOKEN**2
+    assert asked["params"] == [{**worker.LFM_SAMPLING, "max_tokens": 64, "seed": 7}]
 
 
 # --- The text encoder --------------------------------------------------------------------------------------

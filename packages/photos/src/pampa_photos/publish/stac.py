@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 from pampa_common import stac
 
-from pampa_photos import location
+from pampa_photos.curate import location
 
 if TYPE_CHECKING:
     from pathlib import Path

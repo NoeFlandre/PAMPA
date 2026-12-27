@@ -12,9 +12,10 @@ import pyarrow as pa
 from pampa_common import parquet
 from pampa_common.log import counted, say
 
-from pampa_photos import cap, hub, layout, packs, shards
+from pampa_photos import hub, layout, packs, shards
 from pampa_photos.config import job_work
-from pampa_photos.index import INDEX_PREFIX
+from pampa_photos.curate import cap
+from pampa_photos.fetch.index import INDEX_PREFIX
 from pampa_photos.schema import FLAGS_DIR
 
 if TYPE_CHECKING:

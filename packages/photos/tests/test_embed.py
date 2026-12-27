@@ -13,7 +13,11 @@ from pampa_common.layout import read_provenance
 from PIL import Image, ImageFile
 from tables import photo_table, put
 
-from pampa_photos import caption, embed, landscape_mosaic, shape, shards
+from pampa_photos import shards
+from pampa_photos.caption import worker
+from pampa_photos.curate import shape
+from pampa_photos.embed import images as embed
+from pampa_photos.publish import landscape_mosaic
 
 
 def _jpeg(color=(10, 20, 30)) -> bytes:
@@ -231,7 +235,7 @@ def _undecodable() -> bytes:
 def test_one_broken_photo_does_not_stop_its_shard(data):
     table = photo_table([("flickr", "1", "ok", data), ("flickr", "2", "ok", _jpeg())])
     assert embed.embed_table(FakeEncoder(), table)["photo_id"].to_pylist() == ["2"]
-    assert [(p, i) for p, i, _ in caption.prepare(table)] == [("flickr", "2")]
+    assert [(p, i) for p, i, _ in worker.prepare(table)] == [("flickr", "2")]
     assert landscape_mosaic._tile(data) is None
     assert shape.edge_score(data) is None
 

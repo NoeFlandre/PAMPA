@@ -6,7 +6,8 @@ import pytest
 from fakes import FakeHub
 from pampa_common.hub import Revision
 
-from pampa_photos import caption_check, layout
+from pampa_photos import layout
+from pampa_photos.caption import caption_check
 from pampa_photos.g5k.models import PROFILES
 
 ITEM = "flickr/shard-00001.parquet"

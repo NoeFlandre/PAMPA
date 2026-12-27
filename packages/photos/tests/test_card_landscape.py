@@ -3,7 +3,9 @@ from datetime import date
 import polars as pl
 from tables import card_index
 
-from pampa_photos import card, landscape_mosaic, landscape_score, layout
+from pampa_photos import layout
+from pampa_photos.embed import landscape_score
+from pampa_photos.publish import card, landscape_mosaic
 
 SCORES = pl.DataFrame(
     {

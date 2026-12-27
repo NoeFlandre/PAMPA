@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 import shapely
 
-from pampa_photos import location, shape
+from pampa_photos.curate import location, shape
 
 NOW = datetime(2026, 12, 8, tzinfo=UTC)
 # One square island, 0 to 10 degrees on both axes.

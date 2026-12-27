@@ -17,11 +17,14 @@ import pyarrow as pa
 from photos import parquet
 from PIL import Image
 
-from pampa_photos import explorer, landscape, landscape_embeddings, links, location, mapillary_fetch
-from pampa_photos.embed import DIM
+from pampa_photos.curate import location
+from pampa_photos.embed import landscape_embeddings
+from pampa_photos.embed.images import DIM
+from pampa_photos.fetch import landscape, links, mapillary_fetch
+from pampa_photos.fetch.manifest import RAW_RENAME
 from pampa_photos.hub import REPO
 from pampa_photos.layout import EXTRA_SOURCES
-from pampa_photos.manifest import RAW_RENAME
+from pampa_photos.publish import explorer
 from pampa_photos.schema import SCHEMA
 
 if TYPE_CHECKING:

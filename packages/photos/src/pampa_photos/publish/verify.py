@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from pampa_common.log import counted, say
 
 from pampa_photos import hub, packs
-from pampa_photos.landscape import SUBSET_FILE
+from pampa_photos.fetch.landscape import SUBSET_FILE
 from pampa_photos.schema import MAX_FILE_BYTES
 
 if TYPE_CHECKING:

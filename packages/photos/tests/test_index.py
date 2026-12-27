@@ -3,7 +3,7 @@ import pyarrow as pa
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import index, manifest
+from pampa_photos.fetch import index, manifest
 
 NO_EMBEDDINGS = pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String, "embedded": pl.Boolean})
 

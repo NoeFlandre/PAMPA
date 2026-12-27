@@ -18,7 +18,7 @@ from pampa_common import parquet
 from pampa_common.log import counted, say
 
 from pampa_photos import hub
-from pampa_photos.index import INDEX_PREFIX
+from pampa_photos.fetch.index import INDEX_PREFIX
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

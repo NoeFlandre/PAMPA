@@ -55,7 +55,7 @@ def options(
 
 
 # The explorer's steps and Hub repositories, named here so that `--help` needs none of its libraries; a test
-# keeps them equal to pampa_photos.explorer's.
+# keeps them equal to pampa_photos.publish.explorer's.
 EXPLORER_STEPS = ("counts", "means", "plan", "thumbs", "captions", "assemble", "publish", "all")
 EXPLORER_SPACE = "NoeFlandre/PAMPA-Photos-Explorer"
 EXPLORER_SAMPLE_REPO = REPO
@@ -101,7 +101,7 @@ def open_pr(title: Annotated[str, typer.Argument(help="what the pull request bri
 @app.command()
 def manifest() -> None:
     """Every photo with a public https link."""
-    from pampa_photos import manifest as step
+    from pampa_photos.fetch import manifest as step
 
     step.main()
 
@@ -109,7 +109,7 @@ def manifest() -> None:
 @app.command()
 def landscape() -> None:
     """The iNaturalist landscape subset."""
-    from pampa_photos import landscape as step
+    from pampa_photos.fetch import landscape as step
 
     step.main()
 
@@ -120,7 +120,7 @@ def fetch(
     workers: Annotated[int, typer.Option(help="downloads at once")] = 8,
 ) -> None:
     """Download the photos of one source as Parquet shards."""
-    from pampa_photos import fetch as step
+    from pampa_photos.fetch import photos as step
 
     step.main(source=source, workers=workers)
 
@@ -128,7 +128,7 @@ def fetch(
 @app.command("mapillary-fetch")
 def mapillary_fetch(limit: Annotated[int, typer.Option(help="photos to ask for in this run")] = 2000) -> None:
     """Capped fetch of the mapillary:// photos (Graph API)."""
-    from pampa_photos import mapillary_fetch as step
+    from pampa_photos.fetch import mapillary_fetch as step
 
     step.main(limit=limit)
 
@@ -136,7 +136,7 @@ def mapillary_fetch(limit: Annotated[int, typer.Option(help="photos to ask for i
 @app.command()
 def cap(out: Annotated[Path | None, typer.Option(help="default: cap/ in PHOTOS_WORK")] = None) -> None:
     """Photos above the cap of 1,000 per H3 cell, selected with a fixed seed (no change on the Hub)."""
-    from pampa_photos import cap as step
+    from pampa_photos.curate import cap as step
 
     step.main(out=out or work_root() / "cap")
 
@@ -147,7 +147,7 @@ def rewrite_cap(
     only_index: Annotated[bool, typer.Option(help="rewrite the index parts and the flags only")] = False,
 ) -> None:
     """Remove the photos above the cap from the shards, the index and the flags."""
-    from pampa_photos import rewrite as step
+    from pampa_photos.curate import rewrite as step
 
     step.main(part=part, only_index=only_index)
 
@@ -160,7 +160,7 @@ def private(
     ] = False,
 ) -> None:
     """Move the images whose license does not allow sharing them to the private repo."""
-    from pampa_photos import private as step
+    from pampa_photos.curate import private as step
 
     step.main(part=part, check_only=check)
 
@@ -168,7 +168,7 @@ def private(
 @app.command()
 def shape() -> None:
     """The 360° check of the stored images: writes `is_360` to the flags table."""
-    from pampa_photos import shape as step
+    from pampa_photos.curate import shape as step
 
     step.main()
 
@@ -176,7 +176,7 @@ def shape() -> None:
 @app.command()
 def location() -> None:
     """Location artifacts of the stored photos (index and captions): writes them to the flags table."""
-    from pampa_photos import shape as step
+    from pampa_photos.curate import shape as step
 
     step.locate()
 
@@ -192,7 +192,7 @@ def embed(
     reverse: Annotated[bool, typer.Option(help="take the shards from the last one back")] = False,
 ) -> None:
     """SigLIP2 embeddings of the stored photos (GPU if any)."""
-    from pampa_photos import embed as step
+    from pampa_photos.embed import images as step
 
     step.main(source=source, part=part, budget_minutes=budget_minutes, reverse=reverse)
 
@@ -200,7 +200,7 @@ def embed(
 @app.command("landscape-embeddings")
 def landscape_embeddings() -> None:
     """Copy the embeddings of the landscape subset."""
-    from pampa_photos import landscape_embeddings as step
+    from pampa_photos.embed import landscape_embeddings as step
 
     step.main()
 
@@ -212,7 +212,7 @@ def landscape_score(
     calibrate: Annotated[bool, typer.Option(help="fit the calibration of the negatives")] = False,
 ) -> None:
     """Landscape score of the embedded photos: one score file per platform."""
-    from pampa_photos import landscape_score as step
+    from pampa_photos.embed import landscape_score as step
 
     step.main(source=source, thresholds=thresholds, calibrate=calibrate)
 
@@ -222,7 +222,7 @@ def mosaic_preview(
     out: Annotated[Path | None, typer.Option(help="default: preview/ in PHOTOS_WORK")] = None,
 ) -> None:
     """Quantile rows of the mosaic, written to --out."""
-    from pampa_photos import landscape_mosaic as step
+    from pampa_photos.publish import landscape_mosaic as step
 
     step.preview_main(out=out or work_root() / "preview")
 
@@ -230,7 +230,7 @@ def mosaic_preview(
 @mosaic.command("publish")
 def mosaic_publish(source: OneSource = None) -> None:
     """The mosaics of the thresholds, uploaded to the dataset."""
-    from pampa_photos import landscape_mosaic as step
+    from pampa_photos.publish import landscape_mosaic as step
 
     step.publish_main(source=source)
 
@@ -251,7 +251,7 @@ def caption(
     code_commit: Annotated[str, typer.Option(help="commit of the code, recorded per row")] = "unknown",
 ) -> None:
     """Caption worker: the shards of the site queue (GPU, vLLM)."""
-    from pampa_photos import caption as step
+    from pampa_photos.caption import worker as step
 
     with ends_at_once():
         step.main(
@@ -307,7 +307,7 @@ def caption_embed(
     budget_minutes: BudgetOption = None,
 ) -> None:
     """Harrier embeddings of the captions (GPU if any)."""
-    from pampa_photos import caption_embed as step
+    from pampa_photos.caption import caption_embed as step
 
     step.main(source=source, model=model, part=part, budget_minutes=budget_minutes)
 
@@ -321,7 +321,7 @@ def caption_embed_queue(
     budget_minutes: Annotated[float, typer.Option(help="claim no shard after this")],
 ) -> None:
     """Harrier embeddings of the caption shards of a site queue (GPU)."""
-    from pampa_photos import caption_embed as step
+    from pampa_photos.caption import caption_embed as step
 
     with ends_at_once():
         step.queue_main(
@@ -337,7 +337,7 @@ def caption_check(
     revision: Annotated[str, typer.Option(help="tag or commit of the dataset to compare with")] = "main",
 ) -> None:
     """A worker's captions or embeddings against the published ones (exit 1 when they are too far)."""
-    from pampa_photos import caption_check as step
+    from pampa_photos.caption import caption_check as step
     from pampa_photos.hub import Revision
 
     step.main(results=results, model=model, item=item, revision=Revision(revision))
@@ -346,7 +346,7 @@ def caption_check(
 @app.command("caption-similarity")
 def caption_similarity() -> None:
     """Cosine of each photo's Gemma and LFM caption embeddings: writes it to the flags table."""
-    from pampa_photos import shape as step
+    from pampa_photos.curate import shape as step
 
     step.compare_captions()
 
@@ -354,7 +354,7 @@ def caption_similarity() -> None:
 @app.command("caption-agreement")
 def caption_agreement() -> None:
     """Caption similarity against random pairs: the card's numbers and figures, written into dataset/."""
-    from pampa_photos import caption_agreement as step
+    from pampa_photos.publish import caption_agreement as step
 
     step.main()
 
@@ -362,7 +362,7 @@ def caption_agreement() -> None:
 @app.command("caption-counts")
 def caption_counts() -> None:
     """The captioned photos per H3 cell, all platforms pooled: the card's density map, into dataset/."""
-    from pampa_photos import caption_counts as step
+    from pampa_photos.publish import caption_counts as step
 
     step.main()
 
@@ -370,7 +370,7 @@ def caption_counts() -> None:
 @app.command("caption-pca")
 def caption_pca(source: SourceOption, model: CaptionModel = layout.GEMMA) -> None:
     """PCA maps of the caption embeddings, per platform."""
-    from pampa_photos import caption_pca as step
+    from pampa_photos.publish import caption_pca as step
 
     step.main(source=source, model=model)
 
@@ -381,7 +381,7 @@ def caption_pca(source: SourceOption, model: CaptionModel = layout.GEMMA) -> Non
 @app.command()
 def index() -> None:
     """Status of every photo of the source table."""
-    from pampa_photos import index as step
+    from pampa_photos.fetch import index as step
 
     step.main()
 
@@ -389,7 +389,7 @@ def index() -> None:
 @app.command()
 def maps(source: OneSource = None) -> None:
     """The maps of each subset (or of one with --source)."""
-    from pampa_photos import maps as step
+    from pampa_photos.publish import maps as step
 
     step.main(source=source)
 
@@ -399,7 +399,7 @@ def card(
     no_upload: Annotated[bool, typer.Option(help="write dataset/README.md only")] = False,
 ) -> None:
     """The dataset card, with statistics from the index."""
-    from pampa_photos import card as step
+    from pampa_photos.publish import card as step
 
     step.main(no_upload=no_upload)
 
@@ -407,7 +407,7 @@ def card(
 @app.command()
 def verify() -> None:
     """File sizes and duplicate photos on the Hub (exit 1 on a problem)."""
-    from pampa_photos import verify as step
+    from pampa_photos.publish import verify as step
 
     step.main()
 
@@ -424,7 +424,7 @@ def crosscheck(
     ] = False,
 ) -> None:
     """Whether the tables, the borders and the card agree with each other (exit 1 on a problem)."""
-    from pampa_photos import crosscheck as step
+    from pampa_photos.publish import crosscheck as step
 
     step.main(folder or work_root() / "crosscheck", revision, embeddings=embeddings)
 
@@ -449,8 +449,8 @@ def explorer(
     publish: Annotated[bool, typer.Option(help="all: open the pull requests at the end")] = True,
 ) -> None:
     """The sample of the explorer Space: one STEP, or all of them."""
-    from pampa_photos import explorer as step
     from pampa_photos.hub import Revision
+    from pampa_photos.publish import explorer as step
 
     options = step.Options(
         revision=Revision(revision),

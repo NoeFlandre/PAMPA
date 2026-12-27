@@ -2,7 +2,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import rewrite
+from pampa_photos.curate import rewrite
 
 
 def _table(rows, metadata=None):

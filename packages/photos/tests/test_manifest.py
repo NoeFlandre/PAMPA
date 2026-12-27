@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-from pampa_photos import manifest
+from pampa_photos.fetch import manifest
 
 JS = (
     'var CLUSTER_DATA = [{"id": 7, "samples": ['

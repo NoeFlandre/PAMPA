@@ -28,9 +28,11 @@ from pampa_common.files import save_text
 from pampa_common.log import counted, say, stage
 from pampa_common.rows import rows
 
-from pampa_photos import caption_similarity, hub, layout, maps
-from pampa_photos.caption_similarity import KEYS, cosine, joined
+from pampa_photos import hub, layout
+from pampa_photos.caption import caption_similarity
+from pampa_photos.caption.caption_similarity import KEYS, cosine, joined
 from pampa_photos.config import work_root
+from pampa_photos.publish import maps
 
 if TYPE_CHECKING:
     from pathlib import Path

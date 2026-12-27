@@ -25,9 +25,9 @@ from pampa_common.vectors import unit_rows, vector_column
 
 from pampa_photos import hub, packs
 from pampa_photos.config import work_root
-from pampa_photos.embed import DIM, SCHEMA
-from pampa_photos.index import INDEX_PREFIX
-from pampa_photos.landscape import UPSTREAM, UPSTREAM_REVISION, upstream_file
+from pampa_photos.embed.images import DIM, SCHEMA
+from pampa_photos.fetch.index import INDEX_PREFIX
+from pampa_photos.fetch.landscape import UPSTREAM, UPSTREAM_REVISION, upstream_file
 from pampa_photos.layout import LANDSCAPE
 from pampa_photos.schema import VECTOR
 

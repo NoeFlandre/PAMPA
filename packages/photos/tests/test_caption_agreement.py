@@ -7,7 +7,8 @@ import pytest
 from matplotlib.colors import to_hex, to_rgb
 from tables import caption_embeddings
 
-from pampa_photos import caption_agreement, card, layout
+from pampa_photos import layout
+from pampa_photos.publish import caption_agreement, card
 
 
 def _write(root, model: str, platform: str, name: str, frame: pl.DataFrame) -> None:

@@ -23,7 +23,8 @@ from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.log import say
 from pampa_common.vectors import unit_rows, vector_column
 
-from pampa_photos import caption, hub, layout, shards
+from pampa_photos import hub, layout, shards
+from pampa_photos.caption import worker
 from pampa_photos.config import work_root
 from pampa_photos.schema import VECTOR, stamped
 
@@ -177,8 +178,8 @@ def work_queue(
     *,
     model: str = layout.GEMMA,
     deadline: float | None = None,
-    idle_s: float = caption.IDLE_S,
-    poll_s: float = caption.POLL_S,
+    idle_s: float = worker.IDLE_S,
+    poll_s: float = worker.POLL_S,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
     """Embed the caption shards claimed from a site's queue, as the caption workers do with photo shards.
