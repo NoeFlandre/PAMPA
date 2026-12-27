@@ -1,5 +1,7 @@
 import hashlib
 import io
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -30,6 +32,38 @@ def test_a_file_with_another_hash_is_refused_and_removed(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="checksum"):
         pinned.fetch("https://example.org/file.csv", "0" * 64, tmp_path)
     assert not (tmp_path / "file.csv").exists()
+
+
+def test_two_jobs_that_download_the_same_file_at_once_both_get_it(tmp_path, monkeypatch):
+    both_started = threading.Barrier(2)
+
+    def get(_url, path):
+        path.write_bytes(b"da")
+        both_started.wait(10)
+        with path.open("ab") as file:
+            file.write(b"ta")
+        both_started.wait(10)
+
+    monkeypatch.setattr(pinned, "_get", get)
+    digest = hashlib.sha256(b"data").hexdigest()
+    with ThreadPoolExecutor(2) as jobs:
+        found = [jobs.submit(pinned.fetch, "https://example.org/file.csv", digest, tmp_path) for _ in "ab"]
+        assert [job.result().read_bytes() for job in found] == [b"data", b"data"]
+    assert [path.name for path in tmp_path.iterdir()] == ["file.csv"]
+
+
+def test_a_file_already_there_with_another_hash_is_refused_and_removed(tmp_path):
+    (tmp_path / "file.csv").write_bytes(b"changed")
+    with pytest.raises(ValueError, match=r"https://example.org/file.csv: checksum .*, expected 000"):
+        pinned.fetch("https://example.org/file.csv", "0" * 64, tmp_path)
+    assert not (tmp_path / "file.csv").exists()
+
+
+def test_a_download_that_is_refused_leaves_nothing_behind(tmp_path, monkeypatch):
+    monkeypatch.setattr(pinned, "_get", _serve(b"changed", []))
+    with pytest.raises(ValueError, match="checksum"):
+        pinned.fetch("https://example.org/file.csv", "0" * 64, tmp_path)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_the_folder_is_made_when_missing(tmp_path, monkeypatch):
