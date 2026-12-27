@@ -5,13 +5,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pampa_common.cli import Part
 from typer.main import get_command
 from typer.testing import CliRunner
 
 from pampa_photos import cli, hub
 from pampa_photos.caption import worker
 from pampa_photos.g5k import dispatch
-from pampa_photos.parts import Part
 from pampa_photos.publish import explorer
 from pampa_photos.shards import Share
 
@@ -153,7 +153,7 @@ WITH_OPTIONS = [
     (
         [
             "caption-embed-queue",
-            "--work-dir",
+            "--work",
             "w",
             "--job",
             "7",
@@ -177,7 +177,7 @@ WITH_OPTIONS = [
     (
         [
             "caption",
-            "--work-dir",
+            "--work",
             "w",
             "--job",
             "7",
@@ -234,8 +234,8 @@ WITH_OPTIONS = [
     ),
     (["maps"], "publish.maps", "main", {"source": None}),
     (["maps", "--source", "inaturalist"], "publish.maps", "main", {"source": "inaturalist"}),
-    (["card", "--no-upload"], "publish.card", "main", {"no_upload": True}),
-    (["card"], "publish.card", "main", {"no_upload": False}),
+    (["card", "--no-publish"], "publish.card", "main", {"publish": False}),
+    (["card"], "publish.card", "main", {"publish": True}),
 ]
 
 
@@ -266,7 +266,7 @@ def test_dispatch_passes_its_options_and_exits_with_the_launchers_status(monkeyp
     calls = []
     monkeypatch.setattr("pampa_photos.g5k.dispatch.main", lambda **options: calls.append(options) or 3)
     monkeypatch.setenv("CODE_COMMIT", "abc")
-    result = invoke("dispatch", "--site", "nancy", "--budget-minutes", "700", "--stage", "s")
+    result = invoke("dispatch", "--site", "nancy", "--budget-minutes", "700", "--work", "s")
     assert result.exit_code == 3, result.output
     assert calls == [
         {

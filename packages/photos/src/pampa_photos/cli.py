@@ -1,7 +1,8 @@
 """The command line of the pipeline: `pampa-photos <command> [options]`.
 
-A step that writes to the Hub opens a pull request on the dataset, or adds to the one PHOTOS_PR names
-(``refs/pr/N``), which it then reads instead of main.
+A step that writes to the Hub opens a pull request on the dataset, or adds to the one that `--pr` names, which
+it then reads instead of main. The options that many commands share (`--pr`, `--work`, `--inputs`) can also be
+given once for all by an environment variable, which `--help` names.
 
 `pampa-photos --help` lists the commands in the order of the pipeline (docs/pipeline.md), and
 `pampa-photos <command> --help` shows the options of one. `python -m pampa_photos` is the same
@@ -27,14 +28,14 @@ from typing import Annotated, cast
 
 import typer
 from pampa_common import failures
-from pampa_common.cli import one_of
+from pampa_common.cli import Part, one_of, parse_part
 from pampa_common.dispatch.guard import ends_at_once
 
 from pampa_photos import layout
+from pampa_photos.cli_options import INPUTS, PULL_REQUEST, REQUESTS_PER_SECOND, TOKEN_FILE, WORK, reads
 from pampa_photos.config import work_root
 from pampa_photos.g5k.models import CAPTIONERS, MAX_NEW_TOKENS, PROFILES, PROMPT_VERSION, PROMPT_VERSIONS
 from pampa_photos.layout import ALL_SOURCES, LANDSCAPE, READ_WORKERS, REPO, SOURCES
-from pampa_photos.parts import Part, parse_part
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -66,30 +67,21 @@ def _choice(choices: tuple[str, ...], help_text: str | None = None) -> typer.mod
     return cast("typer.models.OptionInfo", option)  # pragma: no mutate (types only)
 
 
-def _part(text: str | Part) -> Part:
-    if isinstance(text, Part):  # the default, passed through the parser as it is
-        return text
-    try:
-        return parse_part(text)
-    except ValueError as error:
-        raise typer.BadParameter(str(error)) from error
-
-
 SourceOption = Annotated[str, _choice(ALL_SOURCES, "the platform")]
 OneSource = Annotated[str | None, _choice(ALL_SOURCES, "the platform")]
 PartOption = Annotated[
-    Part, typer.Option(parser=_part, metavar="K/N", help="only the shards whose number is K mod N")
+    Part, typer.Option(parser=parse_part, metavar="K/N", help="only the shards whose number is K mod N")
 ]
 BudgetOption = Annotated[float | None, typer.Option(help="no new shard after this many minutes")]
 CaptionModel = Annotated[str, _choice(layout.CAPTION_MODELS, "the captions")]
-WorkDir = Annotated[Path, typer.Option(help="the work folder of the site")]
+SiteWork = Annotated[Path, typer.Option("--work", help="the work folder of the site")]
 Job = Annotated[str, typer.Option(help="the OAR job id of this worker")]
 NO_PART = Part(0, 1)
 
 
 @app.command("open-pr")
 def open_pr(title: Annotated[str, typer.Argument(help="what the pull request brings")]) -> None:
-    """Open an empty pull request on the dataset and print its name, for jobs to share as PHOTOS_PR."""
+    """Open an empty pull request on the dataset and print its name, for jobs to share with `--pr`."""
     from pampa_photos import hub
 
     typer.echo(hub.open_pull_request(title))
@@ -99,6 +91,7 @@ def open_pr(title: Annotated[str, typer.Argument(help="what the pull request bri
 
 
 @app.command()
+@reads(INPUTS, WORK)
 def manifest() -> None:
     """Every photo with a public https link."""
     from pampa_photos.fetch import manifest as step
@@ -107,6 +100,7 @@ def manifest() -> None:
 
 
 @app.command()
+@reads(WORK)
 def landscape() -> None:
     """The iNaturalist landscape subset."""
     from pampa_photos.fetch import landscape as step
@@ -115,6 +109,7 @@ def landscape() -> None:
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def fetch(
     source: Annotated[str, _choice(SOURCES, "the platform")],
     workers: Annotated[int, typer.Option(help="downloads at once")] = 8,
@@ -126,6 +121,7 @@ def fetch(
 
 
 @app.command("mapillary-fetch")
+@reads(WORK, PULL_REQUEST, TOKEN_FILE)
 def mapillary_fetch(limit: Annotated[int, typer.Option(help="photos to ask for in this run")] = 2000) -> None:
     """Capped fetch of the mapillary:// photos (Graph API)."""
     from pampa_photos.fetch import mapillary_fetch as step
@@ -134,7 +130,8 @@ def mapillary_fetch(limit: Annotated[int, typer.Option(help="photos to ask for i
 
 
 @app.command()
-def cap(out: Annotated[Path | None, typer.Option(help="default: cap/ in PHOTOS_WORK")] = None) -> None:
+@reads(WORK, PULL_REQUEST)
+def cap(out: Annotated[Path | None, typer.Option(help="default: cap/ in the work folder")] = None) -> None:
     """Photos above the cap of 1,000 per H3 cell, selected with a fixed seed (no change on the Hub)."""
     from pampa_photos.curate import cap as step
 
@@ -142,6 +139,7 @@ def cap(out: Annotated[Path | None, typer.Option(help="default: cap/ in PHOTOS_W
 
 
 @app.command("rewrite-cap")
+@reads(WORK, PULL_REQUEST)
 def rewrite_cap(
     part: PartOption = NO_PART,
     only_index: Annotated[bool, typer.Option(help="rewrite the index parts and the flags only")] = False,
@@ -153,6 +151,7 @@ def rewrite_cap(
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def private(
     part: PartOption = NO_PART,
     check: Annotated[
@@ -166,6 +165,7 @@ def private(
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def shape() -> None:
     """The 360° check of the stored images: writes `is_360` to the flags table."""
     from pampa_photos.curate import shape as step
@@ -174,6 +174,7 @@ def shape() -> None:
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def location() -> None:
     """Location artifacts of the stored photos (index and captions): writes them to the flags table."""
     from pampa_photos.curate import shape as step
@@ -185,6 +186,7 @@ def location() -> None:
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def embed(
     source: Annotated[str, _choice(tuple(s for s in ALL_SOURCES if s != LANDSCAPE), "the platform")],
     part: PartOption = NO_PART,
@@ -199,6 +201,7 @@ def embed(
 
 
 @app.command("landscape-embeddings")
+@reads(WORK, PULL_REQUEST)
 def landscape_embeddings() -> None:
     """Copy the embeddings of the landscape subset."""
     from pampa_photos.embed import landscape_embeddings as step
@@ -207,6 +210,7 @@ def landscape_embeddings() -> None:
 
 
 @app.command("landscape-score")
+@reads(WORK, PULL_REQUEST)
 def landscape_score(
     source: OneSource = None,
     thresholds: Annotated[bool, typer.Option(help="give every source its quantile thresholds")] = False,
@@ -219,8 +223,9 @@ def landscape_score(
 
 
 @mosaic.command("preview")
+@reads(WORK, PULL_REQUEST)
 def mosaic_preview(
-    out: Annotated[Path | None, typer.Option(help="default: preview/ in PHOTOS_WORK")] = None,
+    out: Annotated[Path | None, typer.Option(help="default: preview/ in the work folder")] = None,
 ) -> None:
     """Quantile rows of the mosaic, written to --out."""
     from pampa_photos.publish import landscape_mosaic as step
@@ -229,6 +234,7 @@ def mosaic_preview(
 
 
 @mosaic.command("publish")
+@reads(WORK, PULL_REQUEST)
 def mosaic_publish(source: OneSource = None) -> None:
     """The mosaics of the thresholds, uploaded to the dataset."""
     from pampa_photos.publish import landscape_mosaic as step
@@ -240,8 +246,9 @@ def mosaic_publish(source: OneSource = None) -> None:
 
 
 @app.command()
+@reads(PULL_REQUEST)
 def caption(
-    work_dir: WorkDir,
+    work: SiteWork,
     job: Job,
     model_dir: Annotated[Path, typer.Option(help="local model files (the weights are deleted once loaded)")],
     gpu_memory_gb: Annotated[float, typer.Option(help="memory of the GPU, sizes vLLM")],
@@ -256,7 +263,7 @@ def caption(
 
     with ends_at_once():
         options = step.Options(
-            work_dir=work_dir,
+            work_dir=work,
             job=job,
             model_dir=model_dir,
             gpu_memory_gb=gpu_memory_gb,
@@ -270,10 +277,11 @@ def caption(
 
 
 @app.command()
+@reads(PULL_REQUEST)
 def dispatch(
     site: Annotated[str, typer.Option(help="the site this launcher runs on")],
     budget_minutes: Annotated[float, typer.Option(help="stop after this many minutes")],
-    stage: Annotated[Path, typer.Option(help="local folder for the collected captions")],
+    work: Annotated[Path, typer.Option(help="local folder for the collected captions")],
     code_commit: Annotated[str, typer.Option(envvar="CODE_COMMIT", help="commit of the code")],
     model: Annotated[str, _choice(tuple(PROFILES), "the captioner")] = "lfm",
     poll_seconds: Annotated[float, typer.Option(help="seconds between two cycles")] = 60.0,
@@ -290,7 +298,7 @@ def dispatch(
     options = step.Options(
         site=site,
         budget_minutes=budget_minutes,
-        stage=stage,
+        stage=work,
         model=model,
         poll_seconds=poll_seconds,
         code_dir=code_dir or home / step.CODE,
@@ -302,6 +310,7 @@ def dispatch(
 
 
 @app.command("caption-embed")
+@reads(WORK, PULL_REQUEST)
 def caption_embed(
     source: SourceOption,
     model: CaptionModel = layout.GEMMA,
@@ -316,8 +325,9 @@ def caption_embed(
 
 
 @app.command("caption-embed-queue")
+@reads(PULL_REQUEST)
 def caption_embed_queue(
-    work_dir: WorkDir,
+    work: SiteWork,
     job: Job,
     model: CaptionModel,
     model_dir: Annotated[Path, typer.Option(help="local copy of the embedding model")],
@@ -328,14 +338,14 @@ def caption_embed_queue(
 
     with ends_at_once():
         step.queue_main(
-            work_dir=work_dir, job=job, model=model, model_dir=model_dir, budget_minutes=budget_minutes
+            work_dir=work, job=job, model=model, model_dir=model_dir, budget_minutes=budget_minutes
         )
 
 
 @app.command("caption-check")
 def caption_check(
     item: Annotated[str, typer.Argument(help="the item of the queue: <source>/<shard or pack>")],
-    results: Annotated[Path, typer.Option(help="the outbox of the site: ~/pampa-work/outbox")],
+    folder: Annotated[Path, typer.Option(help="the outbox of the site: ~/pampa-work/outbox")],
     model: Annotated[str, _choice(tuple(PROFILES), "the worker's model")] = "gemma",
     revision: Annotated[str, typer.Option(help="tag or commit of the dataset to compare with")] = "main",
 ) -> None:
@@ -343,10 +353,11 @@ def caption_check(
     from pampa_photos.caption import caption_check as step
     from pampa_photos.hub import Revision
 
-    step.main(results=results, model=model, item=item, revision=Revision(revision))
+    step.main(results=folder, model=model, item=item, revision=Revision(revision))
 
 
 @app.command("caption-similarity")
+@reads(WORK, PULL_REQUEST)
 def caption_similarity() -> None:
     """Cosine of each photo's Gemma and LFM caption embeddings: writes it to the flags table."""
     from pampa_photos.curate import shape as step
@@ -355,6 +366,7 @@ def caption_similarity() -> None:
 
 
 @app.command("caption-agreement")
+@reads(WORK, PULL_REQUEST)
 def caption_agreement() -> None:
     """Caption similarity against random pairs: the card's numbers and figures, written into dataset/."""
     from pampa_photos.publish import caption_agreement as step
@@ -363,6 +375,7 @@ def caption_agreement() -> None:
 
 
 @app.command("caption-counts")
+@reads(WORK, PULL_REQUEST)
 def caption_counts() -> None:
     """The captioned photos per H3 cell, all platforms pooled: the card's density map, into dataset/."""
     from pampa_photos.publish import caption_counts as step
@@ -371,6 +384,7 @@ def caption_counts() -> None:
 
 
 @app.command("caption-pca")
+@reads(WORK, PULL_REQUEST)
 def caption_pca(source: SourceOption, model: CaptionModel = layout.GEMMA) -> None:
     """PCA maps of the caption embeddings, per platform."""
     from pampa_photos.publish import caption_pca as step
@@ -382,6 +396,7 @@ def caption_pca(source: SourceOption, model: CaptionModel = layout.GEMMA) -> Non
 
 
 @app.command()
+@reads(INPUTS, WORK, PULL_REQUEST)
 def index() -> None:
     """Status of every photo of the source table."""
     from pampa_photos.fetch import index as step
@@ -390,6 +405,7 @@ def index() -> None:
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def maps(source: OneSource = None) -> None:
     """The maps of each subset (or of one with --source)."""
     from pampa_photos.publish import maps as step
@@ -398,16 +414,18 @@ def maps(source: OneSource = None) -> None:
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST)
 def card(
-    no_upload: Annotated[bool, typer.Option(help="write dataset/README.md only")] = False,
+    publish: Annotated[bool, typer.Option(help="send the card, or only write dataset/README.md")] = True,
 ) -> None:
     """The dataset card, with statistics from the index."""
     from pampa_photos.publish import card as step
 
-    step.main(no_upload=no_upload)
+    step.main(publish=publish)
 
 
 @app.command()
+@reads(PULL_REQUEST)
 def verify() -> None:
     """File sizes and duplicate photos on the Hub (exit 1 on a problem)."""
     from pampa_photos.publish import verify as step
@@ -416,6 +434,7 @@ def verify() -> None:
 
 
 @app.command()
+@reads(WORK)
 def crosscheck(
     folder: Annotated[
         Path | None,
@@ -433,17 +452,18 @@ def crosscheck(
 
 
 @app.command()
+@reads(WORK, PULL_REQUEST, REQUESTS_PER_SECOND)
 def explorer(
     step_name: Annotated[
         str, typer.Argument(parser=one_of(EXPLORER_STEPS), metavar="|".join(EXPLORER_STEPS))
     ],
     revision: Annotated[str, typer.Option(help="commit of the dataset to read")],
     out: Annotated[
-        Path | None, typer.Option(help="work folder of the steps (default: explorer/ in PHOTOS_WORK)")
+        Path | None, typer.Option(help="work folder of the steps (default: explorer/ in the work folder)")
     ] = None,
     part: PartOption = NO_PART,
     workers: Annotated[int, typer.Option(help="files read at once")] = READ_WORKERS,
-    parts: Annotated[int, typer.Option(help="all: thumbnail processes at once")] = 8,
+    processes: Annotated[int, typer.Option(help="all: thumbnail processes at once")] = 8,
     space: Annotated[str, typer.Option(help="publish: the Space to update")] = EXPLORER_SPACE,
     sample_repo: Annotated[
         str, typer.Option(help="publish: the dataset repo of the sample")
@@ -460,7 +480,7 @@ def explorer(
         out=out or work_root() / "explorer",
         part=part,
         workers=workers,
-        parts=parts,
+        parts=processes,
         space=space,
         sample_repo=sample_repo,
         code_only=code_only,

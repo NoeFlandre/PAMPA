@@ -7,7 +7,7 @@ the Hub. It commits the collected captions at most every PUBLISH_S seconds, COMM
 within the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR. A trial runs a few
 named shards, published or not, and keeps their captions in a folder: it writes nothing to the Hub.
 
-  python -m pampa_photos dispatch --site nancy --budget-minutes 700 --stage /tmp/stage --code-commit abc
+  python -m pampa_photos dispatch --site nancy --budget-minutes 700 --work /tmp/stage --code-commit abc
 """
 
 from __future__ import annotations

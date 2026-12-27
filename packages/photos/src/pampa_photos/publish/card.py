@@ -1,6 +1,6 @@
 """Dataset card: prose from TEMPLATE.md, statistics computed from the photo index.
 
-Run:  HF_TOKEN=... python -m pampa_photos card [--no-upload]
+Run:  HF_TOKEN=... python -m pampa_photos card [--no-publish]
       (writes dataset/README.md and dataset/stac/collection.json, then uploads them)
 
 The folders the card reads are downloaded first. Then each file is read alone, with only the columns it uses.
@@ -557,8 +557,8 @@ def write_card(root: Path, card_dir: Path) -> Path:
     return target
 
 
-def main(*, no_upload: bool = False) -> None:
-    """Write the dataset card and its STAC Collection, and upload them, unless `no_upload`.
+def main(*, publish: bool = True) -> None:
+    """Write the dataset card and its STAC Collection, and upload them, if `publish`.
 
     With PHOTOS_PR set, the card is made from that pull request's files and committed to it.
 
@@ -576,7 +576,7 @@ def main(*, no_upload: bool = False) -> None:
         collection = stac.write(index, CARD_DIR, hub.REPO, clock.now())
     cff = CARD_DIR / CITATION
     save_text(cff, citation(text))
-    if not no_upload:
+    if publish:
         adds = [
             (card, "README.md"),
             (cff, CITATION),

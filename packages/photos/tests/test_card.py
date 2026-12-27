@@ -174,7 +174,7 @@ def test_write_card_reads_every_index_part(tmp_path):
     assert "5 2 5 40.0%" in target.read_text(encoding="utf-8")
 
 
-def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, template=TEMPLATE):
+def _main(tmp_path, monkeypatch, hub_root, *, publish, frozen=TEMPLATE, template=TEMPLATE):
     """Run `card.main` on a fake Hub whose card folders hold one index part; returns the fake Hub.
 
     The card is rendered from `template`, and its skeleton frozen from the `frozen` one.
@@ -202,14 +202,14 @@ def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, templa
     monkeypatch.setattr(card, "CARD_DIR", dataset)
     monkeypatch.setattr(hub_module, "connect", lambda: (hub, hub))
     monkeypatch.setattr(hub_module, "download_folders", download_folders)
-    card.main(no_upload=no_upload)
+    card.main(publish=publish)
     assert downloads == [(card.CARD_FOLDERS, hub_module.head())]
     assert "5 2 5 40.0%" in (dataset / "README.md").read_text(encoding="utf-8")
     return hub
 
 
 def test_main_downloads_the_card_folders_once_and_uploads_the_card(tmp_path, monkeypatch, hub_root):
-    hub = _main(tmp_path, monkeypatch, hub_root, no_upload=False)
+    hub = _main(tmp_path, monkeypatch, hub_root, publish=True)
     message = "Update the dataset card"
     uploads = [
         ("README.md", message),
@@ -227,7 +227,7 @@ def test_main_downloads_the_card_folders_once_and_uploads_the_card(tmp_path, mon
 
 def test_main_makes_the_card_from_the_files_of_the_pull_request(tmp_path, monkeypatch, hub_root):
     monkeypatch.setenv("PHOTOS_PR", "refs/pr/3")
-    _main(tmp_path, monkeypatch, hub_root, no_upload=False)
+    _main(tmp_path, monkeypatch, hub_root, publish=True)
     assert hub_module.head() == "refs/pr/3"  # what `_main` checks the card's files are read from
 
 
@@ -250,18 +250,18 @@ def test_the_citation_is_at_the_version_of_the_real_cards_newest_row():
 
 
 def test_main_without_upload_writes_the_card_only(tmp_path, monkeypatch, hub_root):
-    assert _main(tmp_path, monkeypatch, hub_root, no_upload=True).uploads == []
+    assert _main(tmp_path, monkeypatch, hub_root, publish=False).uploads == []
 
 
 def test_main_refuses_to_upload_a_card_whose_structure_changed(tmp_path, monkeypatch, hub_root):
     with pytest.raises(CardStructureError, match=r"\+\| platform \|"):
-        _main(tmp_path, monkeypatch, hub_root, no_upload=False, frozen="{generated}\n")
+        _main(tmp_path, monkeypatch, hub_root, publish=True, frozen="{generated}\n")
 
 
 def test_main_refuses_to_upload_a_table_without_a_legend(tmp_path, monkeypatch, hub_root):
     bare = f"{TEMPLATE}\n{{status_table}}\n"
     with pytest.raises(CardStructureError, match=r"no legend: \| status \| photos \|"):
-        _main(tmp_path, monkeypatch, hub_root, no_upload=False, frozen=bare, template=bare)
+        _main(tmp_path, monkeypatch, hub_root, publish=True, frozen=bare, template=bare)
 
 
 def test_every_table_and_figure_of_the_card_has_a_legend():

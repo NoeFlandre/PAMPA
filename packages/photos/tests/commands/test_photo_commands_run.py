@@ -138,7 +138,7 @@ def work(folder: Path, items: list[str], *command: object) -> WorkSite:
     model.mkdir()
     (model / "config.json").touch()
     (model / "weights.safetensors").touch()
-    run(*command, "--work-dir", folder, "--job", 7, "--model-dir", model, "--budget-minutes", 5)
+    run(*command, "--work", folder, "--job", 7, "--model-dir", model, "--budget-minutes", 5)
     return site
 
 
@@ -267,7 +267,7 @@ def test_a_worker_makes_what_is_published_again(tmp_path, monkeypatch, worker, c
     item = "flickr/shard-00000.parquet"
     with gpu_libraries(monkeypatch):
         work(tmp_path / "site", [item], *command)
-    said = run("caption-check", item, "--results", tmp_path / "site" / "outbox", "--model", worker)
+    said = run("caption-check", item, "--folder", tmp_path / "site" / "outbox", "--model", worker)
     assert said.count("PASS") >= 3
     assert "FAIL" not in said
 
@@ -281,9 +281,9 @@ def test_the_explorer_gets_its_sample_and_its_code(dataset, monkeypatch):
     move_the_closed_images(dataset)
     revision = ("--revision", dataset.sha(REPO, "dataset"))
     before = len(dataset.pull_requests(REPO))
-    run("explorer", "all", *revision, "--parts", 2, "--no-publish")
+    run("explorer", "all", *revision, "--processes", 2, "--no-publish")
     assert len(dataset.pull_requests(REPO)) == before
-    assert "Pull requests to merge, in this order" in run("explorer", "all", *revision, "--parts", 2)
+    assert "Pull requests to merge, in this order" in run("explorer", "all", *revision, "--processes", 2)
     sample = dataset.files(REPO, dataset.pull_requests(REPO)[-1])
     assert {"explorer/photos.parquet", "explorer/means.parquet", "explorer/README.md"} <= set(sample)
     code = dataset.files(explorer.SPACE, "refs/pr/1", "space")
