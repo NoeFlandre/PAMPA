@@ -16,7 +16,6 @@ geometries, ``area_tags`` and ``linear_tags`` on, see ``OSMIUM_CONFIG``):
     pampa-corpus geofabrik-map --cells cells/ --out polygons_map.png
 """
 
-import hashlib
 import io
 import json
 import subprocess
@@ -31,6 +30,7 @@ import shapely
 from pampa_common import worldmap
 from pampa_common.files import replacing
 from pampa_common.log import say
+from pampa_common.pinned import checksum
 
 from pampa_corpus import hub
 from pampa_corpus.publish import geo
@@ -52,15 +52,6 @@ INDEX_SCHEMA = {
 GEOFABRIK = "https://download.geofabrik.de/"
 
 
-def sha256(path: Path) -> str:
-    """The SHA-256 of a file, read 64 MiB at a time."""
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while block := stream.read(CHUNK_BYTES):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def fetch(dest: Path, stems: Iterable[str] = ()) -> list[Path]:
     """Download the extracts ``<stem>.osm.pbf`` (all of them by default) of the snapshot into ``dest``.
 
@@ -76,7 +67,7 @@ def fetch(dest: Path, stems: Iterable[str] = ()) -> list[Path]:
 def check(paths: Iterable[Path], index: Path) -> None:
     """Fail unless each file's SHA-256 is the one ``index`` (``extracts.csv``) gives for its name."""
     expected = dict(pl.read_csv(index).select("file", "sha256").iter_rows())
-    if bad := [path.name for path in paths if sha256(path) != expected.get(path.name)]:
+    if bad := [path.name for path in paths if checksum(path) != expected.get(path.name)]:
         raise ValueError(f"SHA-256 differs from {INDEX}: {', '.join(bad)}")
 
 
@@ -109,7 +100,7 @@ def index(pbfs: Iterable[Path], manifests: Path) -> pl.DataFrame:
     rows, bad = [], []
     for pbf in sorted(pbfs):
         manifest = json.loads((manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text())
-        digest = sha256(pbf)
+        digest = checksum(pbf)
         if digest != manifest["source"]["sha256"]:
             bad.append(pbf.name)
         rows.append({
