@@ -90,6 +90,7 @@ extend = "../ruff.toml"
 "shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
 "tools/**/*.py" = ["INP001"]  # stand-alone scripts, not part of the package
 "tools/visitors/crowd.py" = ["T201"]  # prints its table
+"tools/visitors/visitor.py" = ["S101"]  # an assertion that fails is a failed visit
 
 [tool.ruff.lint.isort]
 known-first-party = ["explorer_base"]  # as in the Spaces, whose tests shared/ holds
