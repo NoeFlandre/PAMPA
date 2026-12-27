@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-FILE_ROWS = 100_000
+FILE_ROWS = 20_000  # rows of a file of vectors in the dataset
+SOURCE_ROWS = 120_000  # and in the iNaturalist filtering dataset
 PLATFORMS = pl.Series(["flickr", "mapillary", "wikimedia", LANDSCAPE])
 CELL_PHOTOS = 40  # photos of one platform at one place, far from the next one
 SAMPLED = 20  # the explorer shows one photo in this many
@@ -179,7 +180,7 @@ def build_index(folder: Path) -> int:
 
 def make_vectors(folder: Path, size: int) -> None:
     """The photo vectors of ``size`` iNaturalist photos, as the filtering dataset has them."""
-    for file, numbers in numbered(size, FILE_ROWS):
+    for file, numbers in numbered(size, SOURCE_ROWS):
         write_vectors(numbers.select(photo_id=N), folder / "source" / f"part-{file:05d}.parquet", DIM)
 
 
@@ -196,16 +197,16 @@ def copy_vectors(folder: Path) -> int:
 
 STEPS = {
     "explorer-means": Step(
-        "The mean caption vector of each place", make_captioned, explorer_means, 5_000_000, Limit(16, 60)
+        "The mean caption vector of each place", make_captioned, explorer_means, 5_000_000, Limit(8.5, 40)
     ),
     "explorer-captions": Step(
-        "The captions and vectors of the sample", make_captions, explorer_captions, 5_000_000, Limit(16, 60)
+        "The captions and vectors of the sample", make_captions, explorer_captions, 5_000_000, Limit(4, 10)
     ),
     "explorer-assemble": Step(
-        "The files of the Photos Explorer", make_sample, explorer_assemble, 460_000, Limit(16, 60)
+        "The files of the Photos Explorer", make_sample, explorer_assemble, 460_000, Limit(7.5, 10)
     ),
-    "index": Step("The table of all the photos", make_index, build_index, 9_000_000, Limit(16, 60)),
+    "index": Step("The table of all the photos", make_index, build_index, 9_000_000, Limit(12, 10)),
     "landscape-embeddings": Step(
-        "The vectors of the iNaturalist photos", make_vectors, copy_vectors, 2_500_000, Limit(16, 60)
+        "The vectors of the iNaturalist photos", make_vectors, copy_vectors, 2_500_000, Limit(12, 15)
     ),
 }
