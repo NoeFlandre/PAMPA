@@ -1,6 +1,6 @@
 # 0001. All Hub access goes through `pampa_common.hub`
 
-Status: Accepted (2026-12-26). It replaces record 0001 of the Corpus, the Assessment and Photos.
+Status: Accepted (2026-12-26).
 
 ## Context
 

@@ -233,7 +233,7 @@ forbidden_modules = ["torch", "transformers", "vllm"]
 allow_indirect_imports = true  # card and maps read embed's constants, beside its model code
 
 [[tool.importlinter.contracts]]
-name = "The captioner settings are read by the system Python: standard library only (docs/adr/0004)"
+name = "The captioner settings are read by the system Python: standard library only (packages/common/docs/adr/0003)"
 type = "forbidden"
 source_modules = ["pampa_photos.g5k.models"]
 forbidden_modules = [

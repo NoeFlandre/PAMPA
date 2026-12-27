@@ -15,9 +15,5 @@ nav:
       - abaca.md
   - Decisions:
       - adr/index.md
-      - adr/0001-hub-access-through-hub-py.md
-      - adr/0002-jobs-run-from-container-images.md
       - adr/0003-balanced-sampling.md
-      - adr/0004-frontend-tools-are-standard-library.md
-      - adr/0005-filters-flag-and-are-compared-with-matched-controls.md
   - Status: status.md
