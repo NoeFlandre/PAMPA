@@ -46,14 +46,14 @@ def models_table(points: pl.DataFrame) -> str:
             f"{r['failures']:.1%}",
             str(r["best_languages"]),
         ]
-        for r in points.sort("chrf_pp", descending=True).iter_rows(named=True)
+        for r in points.sort("chrf_pp", "model", descending=[True, False]).iter_rows(named=True)
     ]
     return table(header, rows)
 
 
 def testsets_table(scores: pl.DataFrame, points: pl.DataFrame) -> str:
     """chrF++ of each model on each test set, in the order of the models table."""
-    order = points.sort("chrf_pp", descending=True).select("model", "label")
+    order = points.sort("chrf_pp", "model", descending=[True, False]).select("model", "label")
     joined = order.join(scores, on="model", how="left", maintain_order="left")
     rows = [[_name(r), *(f"{r[t]:.1f}" for t in TESTSETS)] for r in joined.iter_rows(named=True)]
     return table(["Model", *(TESTSET_NAMES[t] for t in TESTSETS)], rows)
@@ -64,7 +64,7 @@ def numbers(scores: pl.LazyFrame, rows: pl.LazyFrame, points: pl.DataFrame) -> d
     counts = scores.group_by("model").len().collect()
     shared = rows.select(*results.KEY).unique().collect()
     nllb = points.filter(pl.col("model") == NLLB).row(0, named=True)
-    best = points.sort("chrf_pp", descending=True).row(0, named=True)
+    best = points.sort("chrf_pp", "model", descending=[True, False]).row(0, named=True)
     largest = points["parameters"].max()
     languages = read_languages()
     return {

@@ -55,7 +55,7 @@ def split(table: pa.Table) -> tuple[pa.Table, pa.Table] | None:
 def closed_rows(index: pa.Table) -> pl.DataFrame:
     """The stored photos of an index part whose license does not allow sharing them."""
     frame = pl.DataFrame(index).filter(pl.col("status") == "ok")
-    licenses = frame["license"].unique().to_list()
+    licenses = frame["license"].unique().sort().to_list()
     return frame.filter(pl.col("license").is_in([raw for raw in licenses if not attribution.is_open(raw)]))
 
 

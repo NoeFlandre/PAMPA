@@ -78,7 +78,7 @@ def sphere_vectors(frame: pl.DataFrame) -> pl.DataFrame:
     similar vectors are the closest places. Every pool keeps each text's resolution-5 cell
     (about 9 km across), not always its coordinates, so the cell's centre is the text's place.
     """
-    cells = frame["cell"].unique().to_list()
+    cells = frame["cell"].unique().sort().to_list()
     lat, lon = np.radians(np.array([h3.cell_to_latlng(cell) for cell in cells]).reshape(-1, 2)).T
     points = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
     centres = pl.DataFrame(

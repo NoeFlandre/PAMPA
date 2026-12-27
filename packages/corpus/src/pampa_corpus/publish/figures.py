@@ -205,7 +205,7 @@ def _name_frontier(ax: Axes, frontier: pl.DataFrame) -> None:
 
 
 def _name_crowd(ax: Axes, crowd: pl.DataFrame) -> None:
-    for row, point in enumerate(crowd.sort("parameters", descending=True).iter_rows(named=True)):
+    for row, point in enumerate(crowd.sort("parameters", "model_id", descending=True).iter_rows(named=True)):
         x, y = point["parameters"] / 1e9, DROP_TOP - row * DROP_STEP
         ax.plot([x, x], [y, point["balanced_accuracy"]], color=SCORING, linewidth=0.6, zorder=1.5)
         ax.text(x * 1.03, y, _short(point["model_id"]), ha="left", va="center", fontsize=7.5, color=TEXT)
@@ -337,7 +337,9 @@ def _place_names(
     """
     taken = [legend, *_obstacles(ax, points, frontier, metric)]
     names = [legend]  # what a name with its line must keep clear of
-    for row in named.sort("parameters", descending=True).iter_rows(named=True):  # the crowded top right first
+    for row in named.sort("parameters", "label", descending=True).iter_rows(
+        named=True
+    ):  # the crowded top right first
         xy = (row["parameters"] / 1e9, row[metric])
         if not any(_name(ax, row["label"], xy, place, taken=taken, names=names) for place in PLACES):
             raise ValueError(f"no free place to name {row['label']} on {metric}")
