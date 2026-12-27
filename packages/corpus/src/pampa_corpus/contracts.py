@@ -5,7 +5,8 @@ table must have all its ``train-XXXXX-of-YYYYY`` shards, one schema, and values 
 columns it has: identifiers present and unique, coordinates present and on the globe, texts present, licences
 known. A column without a rule is free, so the same contract checks every folder, from rows to vectors.
 
-``enforce`` runs before every upload, so a job that wrote a broken release fails loudly instead of publishing.
+``enforce`` runs before a whole folder is uploaded, so a job that wrote a broken release fails loudly instead
+of publishing.
 """
 
 import re

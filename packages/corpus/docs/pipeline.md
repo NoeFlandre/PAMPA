@@ -4,14 +4,21 @@ Code layout:
 
 ```
 pampa_corpus/
-  cli.py        command line
-  hub.py        Hugging Face Hub I/O
-  extract.py    the polygons of a Geofabrik extract (osmium export)
-  rebuild.py    the release from the extracts and texts/
-  normalize/    languages, regions, OSM helpers (pure)
-  build/        assemble (one row per polygon, row ids), write (shards), release (fetch a published release)
+  cli.py                    command line
+  hub.py, bucket.py         Hugging Face Hub I/O, and the private buckets the jobs share
+  workqueue.py              work shards that GPU jobs claim from a bucket
+  contracts.py              what every table must hold before a release is uploaded
+  geofabrik.py, extract.py  the Geofabrik extracts, and the polygons of one (osmium export)
+  rebuild.py                the release from the extracts and texts/
+  normalize/                languages, regions, OSM helpers (pure)
+  build/                    assemble (one row per polygon, row ids), write (shards), release (the dataset's names)
   label/, translate/, embedding.py, pca.py    the models' passes, each a Grid'5000 job
-  publish/      stats, geo (map maths), figures (matplotlib), card rendering, stac, report
+  leftovers.py              the texts v3.0 left unsplit, made into sentences for v4.0
+  lengths.py                text lengths at the language-identification stage
+  next_release.py           a release's pull request, read as a release for its card
+  publish/                  stats, geo (map maths), figures (matplotlib), card rendering, stac, citation, report
+  explorer.py               the data and the app of the explorer Space
+  relevance_benchmark/, translation_benchmark/    the two benchmarks of benchmarks/
 ```
 
 ```
@@ -28,7 +35,7 @@ card-render ───────────────────▶ README.
 keeps the smallest extract that holds it. A text's `polygon_ids` are sorted; the first gives the row's region,
 place, name, tag and area. The country and continent come from the place (`lat`, `lon`) and the Natural Earth
 borders, as in PAMPA Photos. Shards are sorted by region, so a region filter reads few row groups. The labels are
-not in `data/`: they live in the labelling round's folder (see Labelling rounds).
+not in `data/`: they live in the labelling round's folder (see [Labelling rounds](#labelling-rounds)).
 
 Up to v4.0.2 the corpus was built from `sources/`, copies of three upstream datasets, with `pampa-corpus run`
 (stage, meta, rows, shards, card). That code is at commit
@@ -37,30 +44,29 @@ Up to v4.0.2 the corpus was built from `sources/`, copies of three upstream data
 ## Labelling rounds
 
 A round is one labelling of the corpus: a model, a draft, a prompt and the parser that reads its output.
-Its name is the model slug and the prompt's sha256, e.g. `lfm25-dspark-p2fb4856`.
+Its name is the model slug and the prompt's sha256, e.g. `lfm25-dspark-p2fb4856`. Its folder is its model's short
+name: `lfm25` or `gemma4`.
 
 ```
 labels/rounds.json                         the registry: each round's configuration and code commits
-labels/<round>/decisions.parquet           id, text_sha256, decision (yes / no / failed), failure, answer
-labels/<round>/raw/train-*.parquet         text_sha256, raw_output, finish_reason, truncated, generated_tokens
+labels/<model>/decisions.parquet           id, text_sha256, decision (yes / no / failed), failure, answer
+labels/<model>/raw/train-*.parquet         text_sha256, raw_output, finish_reason, truncated, generated_tokens
 labels/agreement.json                      the two rounds' agreement, where both decide
-labels/<round>/embeddings/                 the relevant sentences' vectors
-labels/<round>/embeddings_en/              the English translations' vectors, one per distinct text_en
 ```
 
-Everything that depends on a round's relevant sentences lives in that round's folder, so a second round adds a
-folder without touching the first. The label-free folders stay at the top: `data/`, `unlabelled/`, `polygons/` (shapes in
-`polygons/shapes/`, EUNIS shares in `polygons/eunis/`, WorldCover shares in `polygons/worldcover/` from
-the Assessment package's `pampa-assessment label-corpus-worldcover`), `assets/`.
+A second round adds a folder without touching the first. Every other folder is at the top: `data/`, `texts/`,
+`embeddings/` and `embeddings_en/` (the relevant sentences' vectors and those of their English translations, one per
+distinct text), `polygons/` (shapes in `polygons/shapes/`, EUNIS and WorldCover shares in `polygons/eunis/` and
+`polygons/worldcover/`, from the Assessment package's `pampa-assessment label-corpus-eunis` and
+`pampa-assessment label-corpus-worldcover`), `assets/`.
 
-A row's label is its `decision` in a round, joined on `id`. The build works in 16 buckets (the first hex digit of
-`text_sha256`) and publishes decisions as one file and generations in four shards.
-Round 1 is the corpus's original labels, with their raw outputs from the three filter repositories.
+A row's label is its `decision` in a round, joined on `id`. The decisions are one file, the raw outputs many shards.
+Round 1 (LFM2.5) is the corpus's original labels.
 `label.attach.corpus` gives any pipeline the rows with their relevant flag: the release's `landuse` column before v2.0, the current
 round's `yes` decisions from v2.0 on.
 
-Round 1 was built once (v2.0); the code that joined the corpus to the generations and migrated `data/` is kept
-in git history at the tag `archive/round1-migration`.
+Round 1 was built once (v2.0); the code that joined the corpus to the generations and migrated `data/` is in
+git history, at [`df5719c`](https://github.com/NoeFlandre/PAMPA/tree/df5719cd1a8a5cfc907cfe3dd3df07a8cca6a21d/src/georeset/label).
 
 A release never removes a round already on the Hub: `labels/` is added to, and the registry keeps every round.
 
@@ -69,7 +75,7 @@ A release never removes a round already on the Hub: `labels/` is added to, and t
 `pampa_corpus.label.repair` gives every sentence of a release a decision from both rounds
 ([ADR 0004](adr/0004-repair-failed-labels.md)), each round in its benchmarked mode: Gemma as its round ran
 (thinking), LFM2.5 not at all (its retries failed the benchmark). Each GPU job is one shard of one round: it reads `unlabelled/`
-of the release, labels its share of LFM2.5's failed texts (for Gemma, also reads its share of Gemma's `raw/`
+of v3.0, labels its share of LFM2.5's failed texts (for Gemma, also reads its share of Gemma's `raw/`
 files again) and commits its result files to a staging pull request of the dataset
 (`repair/<kind>/shard-NNNNN-of-MMMMM.parquet`). A shard already staged is skipped.
 
@@ -101,7 +107,7 @@ deleted `unlabelled/`, gave each round's `decisions.parquet` a row per sentence 
 (LFM2.5's `generated_tokens` and the last output of each text it failed on, from the per-source generations it was
 first run in), parsed every output again to check the decisions (a one-off count, dropped in v5.0), recorded each round's GPU-hours in `rounds.json` (first
 to last output of each job, summed; null where unknown), and opened the release's pull request on the Hub. Since
-v4.0, `labels/<round>/raw/` holds every output, so nothing reads those per-source generations any more.
+v4.0, `labels/<model>/raw/` holds every output, so nothing reads those per-source generations any more.
 
 ### Translations and vectors of the release's new rows
 
@@ -207,7 +213,7 @@ that chose it ([`benchmarks/translation/`](https://huggingface.co/datasets/NoeFl
 [`provenance/code/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v4.0.2/provenance/code): greedy,
 float16, output budget 3× the source tokens in [32, 2048] capped at 1,020 decoder positions, its failure checks, GlotLID v3).
 The budget and the checks are kept in `translate/checks.py`, unchanged from the benchmark.
-Everything runs on Grid'5000; working files live in a private Hub bucket, deleted at the end.
+Everything runs on Grid'5000; working files live in a private Hub bucket.
 
 ```
 pull request ──translate-plan──▶ bucket work/<unit>/<n>.parquet   distinct (language, text) to translate
@@ -230,14 +236,14 @@ by `sha256(code, text)[:16]`. The fill routes rows again with the same code and 
 # on a Grid'5000 frontend, once; every job is a CPU or GPU job in the abaca queue, logging to
 # ~/pampa-logs/PAMPA-Corpus/<job id>.{out,err} (the home cleanup prunes logs older than 30 days)
 mkdir -p ~/pampa-logs/PAMPA-Corpus && cd ~
-oarsub -n pampa-convert -p "gpu_count=0 AND memnode>=98304" -l nodes=1,walltime=1:30 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err \
+oarsub -q abaca -n pampa-convert -p "gpu_count=0 AND memnode>=98304" -l nodes=1,walltime=1:30 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err \
   "bash <repo>/scripts/g5k/convert_model.sh"
-oarsub -n pampa-plan -p "gpu_count=0" -l nodes=1,walltime=6:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/plan_job.sh"
+oarsub -q abaca -n pampa-plan -p "gpu_count=0" -l nodes=1,walltime=6:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/plan_job.sh"
 # GPU jobs on every site until no work shard is left (the GPU dispatcher of packages/common)
 oarsub -q abaca -n dispatch -p "gpu_count=0" -l nodes=1,walltime=1:00 \
   "bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh <repo>/configs/translate.toml"
 # then
-oarsub -n pampa-fill -p "gpu_count=0" -l nodes=1,walltime=4:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/translate_fill_job.sh"
+oarsub -q abaca -n pampa-fill -p "gpu_count=0" -l nodes=1,walltime=4:00 -O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err "PR=<n> bash <repo>/scripts/g5k/translate_fill_job.sh"
 ```
 
 `<repo>` is the path of this package on the Grid'5000 site (`~/pampa-src`, a link into the clone
@@ -278,7 +284,6 @@ viewer's 300 MB. The CRS is left implicit: in GeoParquet that means `OGC:CRS84`,
 WGS 84. The one-off that rewrote the shapes published before that rule (issue #397) is at
 [`2a587a1`](https://github.com/NoeFlandre/PAMPA/blob/2a587a1e8cbceaaabb4ee69fdb6c78a9ff570fca/packages/corpus/src/pampa_corpus/multipolygons.py).
 
-
 ## Map the raw OpenStreetMap input
 
 The polygons come from the 386 Geofabrik extracts kept as
@@ -286,18 +291,18 @@ The polygons come from the 386 Geofabrik extracts kept as
 (tag `v1.0`). Geofabrik serves only current extracts, so `pampa-corpus geofabrik-fetch --out <dir>` is how to get
 these inputs again: it downloads the snapshot (or the `--region` extracts) and checks each file's SHA-256 against
 the dataset's `extracts.csv`. `pampa-corpus geofabrik-index` rebuilds that index from the fetched files and the
-Corpus manifests: each extract's region, OSM data timestamp, replication sequence and bounding box from its
+manifests of Corpus v4.0.2: each extract's region, OSM data timestamp, replication sequence and bounding box from its
 header (`osmium fileinfo`), its size and SHA-256 (which must match its manifest), and its polygon count (the
 manifest's `emitted_features`). On real extracts it gives the published rows byte for byte.
 
 ```bash
-hf download NoeFlandre/PAMPA-Corpus --repo-type dataset --include "provenance/sources/description/manifests/*" --local-dir corpus
-pampa-corpus geofabrik-index --pbf pbf/ --manifests corpus/provenance/sources/description/manifests/ --out extracts.csv
+hf download NoeFlandre/PAMPA-Corpus --repo-type dataset --revision v4.0.2 --include "sources/description/manifests/*" --local-dir corpus
+pampa-corpus geofabrik-index --pbf pbf/ --manifests corpus/sources/description/manifests/ --out extracts.csv
 ```
 
 `pampa-corpus geofabrik-count` runs `osmium export` on a share of them, with the polygon selection of
 the Corpus extraction (`src/pampa_corpus/osmium-export.json`), and writes each polygon's OSM type, id and H3 cell
-(resolution 5, from its centroid; the Corpus maps use 4) to one Parquet file per extract. `pampa-corpus geofabrik-map` counts each OSM
+(resolution 5, as in the Corpus maps, from its centroid) to one Parquet file per extract. `pampa-corpus geofabrik-map` counts each OSM
 object once, even when it is in several extracts, and draws polygons per cell in the style of the card's maps.
 The map is `assets/polygons_map.png` of that dataset. Spread the counting over sites (each job runs `WORKERS`
 shares side by side), gather the cells on one site, then draw:
@@ -327,7 +332,7 @@ pampa-corpus extract --source website pbf/albania-latest.osm.pbf website/albania
 `benchmarks/relevance/plots/pareto.png` plots each checkpoint's balanced accuracy, averaged over the 85
 languages of the benchmark, against its total parameters. `pampa-corpus relevance-pareto` reads `runs.parquet`
 from the Hub and writes the PNG (`src/pampa_corpus/publish/pareto.py`). A size is every parameter the
-checkpoint stores, as the Hub counts them, kept in `publish/assets/relevance_models.csv`. Runtime variants
+checkpoint stores, as the Hub counts them, kept in `src/pampa_corpus/publish/assets/relevance_models.csv`. Runtime variants
 (`@sglang`, `+DSpark`) repeat a checkpoint and have no point.
 
 ```bash
@@ -347,3 +352,15 @@ removed once the fold reached the Hub. Its README is written from `runs.parquet`
 hf download NoeFlandre/PAMPA-Corpus --repo-type dataset --include "benchmarks/relevance/runs.parquet" --local-dir hub
 pampa-corpus relevance-card hub/benchmarks/relevance  # a second, no GPU
 ```
+
+## Rerun the translation benchmark
+
+The `benchmark-*` commands (`pampa_corpus.translation_benchmark.jobs`) made `benchmarks/translation/` again for v5.2:
+plan what each model has to translate, translate (GPU), score with COMET-22 and MetricX-24 (GPU), then join the rows
+and open a pull request. Each step has its job script, `scripts/g5k/benchmark_plan_job.sh` and the ones beside it.
+
+## Check a labelling setup
+
+The `label-*` commands (`pampa_corpus.label.jobs`) label a sample of the corpus again and compare it with the published
+labels, through a private bucket. They write nothing to the dataset. Run them (`scripts/g5k/label_plan_job.sh` and the
+ones beside it) before a labelling run on a new image.
