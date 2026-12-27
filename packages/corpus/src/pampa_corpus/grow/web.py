@@ -23,11 +23,13 @@ from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
 from http.client import HTTPException, HTTPResponse
+from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from pampa_corpus.grow.foreign import foreign
 from pampa_corpus.grow.page import main_text
 
 if TYPE_CHECKING:
@@ -43,6 +45,10 @@ WIKIMEDIA = (".wikipedia.org", ".wikivoyage.org", ".wikidata.org")
 _BUSY = (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE)
 _NO_ROBOTS = (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
 _CHUNK = 65_536
+_ASKED = MappingProxyType({"Accept": ", ".join(TYPES)})
+# Why a page is lost: its site does not answer or has a new owner, or the page is no longer there. A site that
+# refuses its visitor is not lost.
+LOST = frozenset({"dns_resolution_failed", "URLError", "http_404", "http_410", "squatted"})
 
 
 class Page(NamedTuple):
@@ -88,16 +94,16 @@ def _content(answer: HTTPResponse | HTTPError) -> bytes:
     return bytes(content)
 
 
-def ask(url: str) -> Answer:
+def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
     """One request, without following a redirect. The content stops just over ``MAX_BYTES``."""
-    request = Request(url, headers={"User-Agent": AGENT, "Accept": ", ".join(TYPES)})  # noqa: S310 (`address`)
+    request = Request(url, headers={"User-Agent": AGENT, **headers})  # noqa: S310 (`address`)
     try:
         answer = build_opener(_NoRedirect).open(request, timeout=TIMEOUT_S)
     except HTTPError as error:
         answer = error
     with answer:
-        headers = {name.lower(): value for name, value in answer.headers.items()}
-        return Answer(int(answer.status or 0), headers, _content(answer))
+        given = {name.lower(): value for name, value in answer.headers.items()}
+        return Answer(int(answer.status or 0), given, _content(answer))
 
 
 def _of_a_page(url: str) -> bool:
@@ -166,6 +172,8 @@ class Web:
         except LeftOutError as left:
             return Page(url, left.status, reason=left.reason)
         text = main_text(answer.content, url=final, content_type=answer.headers["content-type"])
+        if reason := foreign(text):
+            return Page(url, "fetch_error", reason=reason)
         return Page(url, "success", text) if text else Page(url, "empty", "")
 
     def read(self, url: str, types: Collection[str]) -> tuple[str, Answer]:
@@ -218,7 +226,7 @@ class Web:
         except LeftOutError as left:
             if left.reason in {f"http_{status}" for status in _NO_ROBOTS}:
                 return Protego.parse("")
-            return LeftOutError(left.status, "robots_unavailable")
+            return left if left.reason in LOST else LeftOutError(left.status, "robots_unavailable")
         return Protego.parse(answer.content[:MAX_ROBOTS_BYTES].decode("utf-8", "replace"))
 
     def _politely(self, url: str) -> Answer:
