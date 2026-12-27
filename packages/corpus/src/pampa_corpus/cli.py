@@ -89,14 +89,6 @@ def translate_fill(
     typer.echo(f"{fill.fill_all(pr, Bucket(), out, scratch)} files filled")
 
 
-@app.command("translate-recheck")
-def translate_recheck(scratch: Scratch = Path("/tmp/pampa-recheck"), workers: Workers = 8) -> None:
-    """Check every NLLB translation's language again with GlotLID v3 and commit changes to a PR (CPU job)."""
-    from pampa_corpus.translate import recheck
-
-    typer.echo(recheck.recheck_all(scratch, workers))
-
-
 @app.command("translate-pending")
 def translate_pending(*, try_again: TryAgain = False) -> None:
     """Work items for the launcher (pampa_common.dispatch): the work shards left in the bucket."""

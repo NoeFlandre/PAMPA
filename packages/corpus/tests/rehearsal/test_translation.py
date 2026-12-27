@@ -8,7 +8,7 @@ import polars as pl
 from lines import cpu, dispatch, gpu
 from pampa_common.dispatch.launcher import GAPS
 from pampa_common.dispatch.worksite import MAX_CRASHES
-from release import REPO, parquet, shard
+from release import REPO, shard
 
 PULL = "refs/pr/1"
 TRANSLATION = "NoeFlandre/georeset-translation"
@@ -89,16 +89,3 @@ def test_a_translation_job_can_die_at_any_write(planned):
 def test_a_translation_fill_can_die_at_any_write(planned):
     planned.job(gpu("translate_job.sh"))
     planned.survives(cpu("PR=1", "translate_fill_job.sh"))
-
-
-def test_the_language_of_the_translations_is_checked_again(corpus):
-    data = corpus.hub.read(REPO, shard("data/wikipedia/fra_Latn"))
-    wrong = pl.read_parquet(io.BytesIO(data)).with_columns(text_en=pl.col("text_en").str.to_lowercase())
-    files = {path: corpus.hub.read(REPO, path) for path in corpus.hub.files(REPO)}
-    corpus.hub.publish(REPO, files | {shard("data/wikipedia/fra_Latn"): parquet(wrong)})
-    corpus.job(cpu("WORKERS=1", "translate_recheck_job.sh"))
-    checked = pl.read_parquet(
-        io.BytesIO(corpus.hub.read(REPO, shard("data/wikipedia/fra_Latn"), "refs/pr/2"))
-    )
-    flags = ["untranslated_copy", "wrong_language"]
-    assert checked["translation_flags"].to_list() == [flags] * checked.height

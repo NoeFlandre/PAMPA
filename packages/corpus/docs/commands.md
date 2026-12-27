@@ -18,7 +18,6 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 
 * `translate-plan`: Route the untranslated rows of a pull...
 * `translate-fill`: Fill the translations of the pull...
-* `translate-recheck`: Check every NLLB translation&#x27;s language...
 * `translate-pending`: Work items for the launcher...
 * `translate-work`: Translate work shards on this node&#x27;s GPU...
 * `translate-upload-model`: Upload NLLB converted for CTranslate2 to...
@@ -94,22 +93,6 @@ $ pampa-corpus translate-fill [OPTIONS]
 * `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
 * `--out <path>`: Directory holding the publishable dataset.  [default: /tmp/pampa-out]
 * `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-assemble]
-* `--help`: Show this message and exit.
-
-## `pampa-corpus translate-recheck`
-
-Check every NLLB translation&#x27;s language again with GlotLID v3 and commit changes to a PR (CPU job).
-
-**Usage**:
-
-```console
-$ pampa-corpus translate-recheck [OPTIONS]
-```
-
-**Options**:
-
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-recheck]
-* `--workers <int>`: Parallel memory-heavy jobs.  [default: 8]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus translate-pending`
