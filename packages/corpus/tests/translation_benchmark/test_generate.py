@@ -144,5 +144,6 @@ def test_provenance_records_the_run(monkeypatch):
 
 
 def test_an_unknown_model_is_refused():
-    with pytest.raises(CannotRunError, match="No model 'gpt' in the benchmark"):
+    with pytest.raises(CannotRunError, match=r"^No model 'gpt' in the benchmark\.$") as error:
         config.model("gpt")
+    assert error.value.do == f"Pick one of: {', '.join(config.read_models()['model'])}."

@@ -122,7 +122,19 @@ def _write(path: Path, table: pl.DataFrame) -> None:
 
 # --- The translation benchmark -----------------------------------------------------------------------------
 
-QWEN = config.model("qwen3.8-27b")
+QWEN = config.Model(
+    model="qwen3.8-27b",
+    hub_id="the/model",
+    revision="its commit",
+    label="Qwen",
+    parameters=27_000_000_000,
+    prompt="qwen_nothink",
+    thinking="off",
+    trust_remote_code=False,
+    max_num_seqs=None,
+    gpu_memory_utilization=None,
+    memory_gb=80,
+)
 
 
 def test_a_model_runs_with_its_own_settings_split_over_the_gpus(monkeypatch):
@@ -208,8 +220,9 @@ def test_nllb_runs_from_its_converted_folder(tmp_path, monkeypatch):
     seen = _translate(monkeypatch, tmp_path, config.NLLB, 1, Path("nllb"))
     assert seen["translator"] == "NLLB of nllb"
     assert seen["rows"]["made_by"].item().endswith("+".join(jobs.NLLB_SOFTWARE))
-    with pytest.raises(CannotRunError, match=r"^NLLB runs from its CTranslate2 conversion\.$"):
+    with pytest.raises(CannotRunError, match=r"^NLLB runs from its CTranslate2 conversion\.$") as e:
         _translate(monkeypatch, tmp_path, config.NLLB, 1)
+    assert e.value.do == "Pass its folder with --nllb."
 
 
 def test_the_benchmark_reads_its_published_scores_at_one_commit(tmp_path, hub, monkeypatch):
