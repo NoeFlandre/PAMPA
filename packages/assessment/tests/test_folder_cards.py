@@ -10,17 +10,17 @@ import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 
 from pampa_assessment import settings
-from pampa_assessment.card import card_title
-from pampa_assessment.comparison import Variant
-from pampa_assessment.comparison.figures import BY_K_FIGURE, TEXTS_FIGURE
-from pampa_assessment.comparison.headline import text_takeaways
 from pampa_assessment.legend import Legend
-from pampa_assessment.root_card import (
+from pampa_assessment.publish.card import card_title
+from pampa_assessment.publish.comparison import Variant
+from pampa_assessment.publish.comparison.figures import BY_K_FIGURE, TEXTS_FIGURE
+from pampa_assessment.publish.comparison.headline import text_takeaways
+from pampa_assessment.publish.root_card import (
     checked,
     folder_operations,
     refresh_operations,
 )
-from pampa_assessment.scoring import score_prefixes, summarize
+from pampa_assessment.score.scoring import score_prefixes, summarize
 from support import knn_results, make_results
 
 

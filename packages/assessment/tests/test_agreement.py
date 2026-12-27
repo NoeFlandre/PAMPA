@@ -3,7 +3,7 @@
 import polars as pl
 import pytest
 
-from pampa_assessment.agreement import answer_marks, neighbour_gaps, score_gaps
+from pampa_assessment.neighbours.agreement import answer_marks, neighbour_gaps, score_gaps
 from support import nearest_by_dot
 
 

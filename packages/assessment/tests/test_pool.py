@@ -1,7 +1,7 @@
 import h3
 import polars as pl
 
-from pampa_assessment.pool import (
+from pampa_assessment.prepare.pool import (
     NLLB,
     add_cells,
     attach_gold,

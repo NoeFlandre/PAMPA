@@ -8,15 +8,15 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 
-from pampa_assessment.card import EVALS
-from pampa_assessment.comparison.chart_rows import (
+from pampa_assessment.publish.card import EVALS
+from pampa_assessment.publish.comparison.chart_rows import (
     k_curves,
     landuse_rows,
     short_name,
     signal_points,
     translated_rows,
 )
-from pampa_assessment.comparison.figures import (
+from pampa_assessment.publish.comparison.figures import (
     BY_K_FIGURE,
     HELD_OUT_FIGURE,
     LANDUSE_SERIES,
@@ -33,8 +33,8 @@ from support import gap_table, make_variant, score_frame
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
-    from pampa_assessment.comparison import Variant
     from pampa_assessment.legend import Legend
+    from pampa_assessment.publish.comparison import Variant
 
 PNG = b"\x89PNG"
 LABELS = "EUNIS habitats, corpus sentences\nLFM2.5-2.6B labels"

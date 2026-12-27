@@ -9,9 +9,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from pampa_assessment.knn import CARD_K, build_sets, parent_cell, run_knn
 from pampa_assessment.legend import Legend
-from pampa_assessment.location import (
+from pampa_assessment.neighbours.knn import CARD_K, build_sets, parent_cell, run_knn
+from pampa_assessment.neighbours.location import (
     EARTH_RADIUS_KM,
     SphereNearest,
     compare_pools,
@@ -24,7 +24,7 @@ from pampa_assessment.location import (
     run_located,
     sphere_vectors,
 )
-from pampa_assessment.places import run_places
+from pampa_assessment.neighbours.places import run_places
 from support import cell
 
 PARIS = (48.86, 2.35)

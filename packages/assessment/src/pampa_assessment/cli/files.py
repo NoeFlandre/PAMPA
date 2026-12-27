@@ -8,7 +8,7 @@ from typing import Any
 
 import polars as pl
 
-from pampa_assessment.record import RunRecord
+from pampa_assessment.publish.record import RunRecord
 
 SHAPES_FILE = "shapes.parquet"
 

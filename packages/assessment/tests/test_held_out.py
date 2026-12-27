@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 
-from pampa_assessment.held_out import (
+from pampa_assessment.score.held_out import (
     LLM_HELD_OUT,
     held_out_scores,
     read_answers,

@@ -35,7 +35,7 @@ def _crosscheck(
     from pampa_common.hub import Hub
 
     from pampa_assessment.cli.hub_io import load_legends
-    from pampa_assessment.crosscheck import checks
+    from pampa_assessment.publish.crosscheck import checks
 
     with tempfile.TemporaryDirectory() as scratch:
         legends = load_legends(Path(scratch))
@@ -55,7 +55,7 @@ def _redraw_maps(
     from pampa_common.hub import Hub
 
     from pampa_assessment.cli.hub_io import commit_to_hub, polygon_shapes
-    from pampa_assessment.publish import redraw_operations, sample_places
+    from pampa_assessment.publish.pools import redraw_operations, sample_places
 
     # One download of the files the maps need, then one pull request of every map, for the owner to merge.
     Hub().snapshot(
@@ -85,7 +85,7 @@ def _refresh_card(
     from pampa_common.hub import Hub
 
     from pampa_assessment.cli.hub_io import commit_to_hub
-    from pampa_assessment.root_card import SMALL_FILES, refresh_operations
+    from pampa_assessment.publish.root_card import SMALL_FILES, refresh_operations
 
     # Refused if the dataset moved since its small files were read.
     head = Hub().revision(settings.RESULTS_DATASET, pr)
@@ -103,7 +103,7 @@ def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:
     from pampa_common.hub import Hub
 
     from pampa_assessment.cli.hub_io import commit_to_hub, snapshot_head
-    from pampa_assessment.root_card import SMALL_FILES, folder_operations
+    from pampa_assessment.publish.root_card import SMALL_FILES, folder_operations
 
     # One download of the small files at the head, one pull request that leaves the root card as it is.
     head = snapshot_head(snapshot, list(SMALL_FILES), pr)
@@ -120,7 +120,7 @@ def _root_files(
 ) -> None:
     import polars as pl
 
-    from pampa_assessment import root_files
+    from pampa_assessment.publish import root_files
 
     folders = [
         *snapshot.glob(f"*/sentences/*/*/{LLM_PREDICTIONS}"),
@@ -141,7 +141,7 @@ def _retag(
     from pampa_common.hub import CommitOperationAdd, Hub
 
     from pampa_assessment.cli.hub_io import commit_to_hub
-    from pampa_assessment.configs import method_tables
+    from pampa_assessment.publish.configs import method_tables
 
     # One download of those tables and the summaries, then one commit of the tables tagged again.
     head = Hub().revision(settings.RESULTS_DATASET, pr)
@@ -171,7 +171,7 @@ def _held_out(
 ) -> None:
     from pampa_assessment.cli.files import published_record
     from pampa_assessment.cli.hub_io import commit_to_hub, load_legends, snapshot_head, uploads_of
-    from pampa_assessment.held_out import held_out_scores, read_answers, write_held_out
+    from pampa_assessment.score.held_out import held_out_scores, read_answers, write_held_out
 
     # One download of both methods' answers, then one commit of a table per pool.
     patterns = [f"*/{path}" for path in HELD_OUT_INPUTS]
@@ -206,8 +206,8 @@ def _balanced(
     snapshot: Snapshot,
     pr: PullRequest = None,
 ) -> None:
-    from pampa_assessment.balanced import PAIRS
     from pampa_assessment.cli.hub_io import commit_to_hub, load_legends, snapshot_head, uploads_of
+    from pampa_assessment.score.balanced import PAIRS
 
     # One download of the sentence answers, then one commit of a table per pool.
     patterns = [f"*/sentences/*/*/{path}" for path in (SUMMARY, LLM_PREDICTIONS)]
@@ -232,7 +232,7 @@ def _write_balanced_pair(sentences: Path, pair: tuple[str, str], labeller: str, 
     """Score the pools ``pair`` under ``sentences`` on the cells both hold, at one mix; write each."""
     import polars as pl
 
-    from pampa_assessment.balanced import balanced_scores, write_balanced
+    from pampa_assessment.score.balanced import balanced_scores, write_balanced
 
     folders = [sentences / kind / labeller for kind in pair]
     columns = ["cell", "gold_identifiers", "predicted"]

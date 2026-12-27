@@ -8,7 +8,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from shapely.geometry import Polygon, box
 
-from pampa_assessment.labelling import (
+from pampa_assessment.prepare.labelling import (
     NODATA,
     WGS84,
     _boxes_overlap,
@@ -120,7 +120,7 @@ def test_point_codes_with_no_points_inside_returns_nones(raster_path: Path) -> N
 
 
 def test_label_table_has_the_layout_of_the_corpus_polygon_labels() -> None:
-    from pampa_assessment.labelling import Label, label_table
+    from pampa_assessment.prepare.labelling import Label, label_table
 
     labels = [
         Label(codes=(10, 30), shares=(0.25, 0.75), method="polygon"),
@@ -149,7 +149,7 @@ def test_label_table_has_the_layout_of_the_corpus_polygon_labels() -> None:
 
 
 def test_label_table_breaks_a_tie_on_the_lowest_code() -> None:
-    from pampa_assessment.labelling import Label, label_table
+    from pampa_assessment.prepare.labelling import Label, label_table
 
     table = label_table(
         ["way/1"], [Label(codes=(20, 40), shares=(0.5, 0.5), method="polygon")], "x", {20: "a", 40: "b"}
@@ -205,7 +205,7 @@ def test_a_large_polygon_is_read_at_a_coarser_scale(tmp_path: Path) -> None:
 
 
 def test_label_table_takes_the_lowest_code_of_a_tie_in_any_order() -> None:
-    from pampa_assessment.labelling import Label, label_table
+    from pampa_assessment.prepare.labelling import Label, label_table
 
     tie = Label(codes=(40, 20), shares=(0.5, 0.5), method="polygon")
     assert label_table(["way/1"], [tie], "x", {20: "a", 40: "b"})["max_x_share_code"].to_list() == [20]

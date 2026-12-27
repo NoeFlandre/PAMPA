@@ -7,7 +7,7 @@ from huggingface_hub import CommitOperationAdd, CommitOperationDelete
 from pampa_common import harrier, parquet
 
 from pampa_assessment import settings
-from pampa_assessment.configs import (
+from pampa_assessment.publish.configs import (
     TAGS,
     folder,
     kind,

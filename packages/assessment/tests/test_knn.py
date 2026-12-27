@@ -6,7 +6,8 @@ import polars as pl
 import pytest
 
 from pampa_assessment.identifiers import Cell
-from pampa_assessment.knn import (
+from pampa_assessment.legend import Legend
+from pampa_assessment.neighbours.knn import (
     build_sets,
     choose_test_area,
     fill_by_text,
@@ -20,7 +21,6 @@ from pampa_assessment.knn import (
     vectors_by_key,
     vote,
 )
-from pampa_assessment.legend import Legend
 from support import cell, nearest_by_dot
 
 
@@ -226,7 +226,7 @@ def test_score_languages_scores_each_k_per_source_language(legend: Legend) -> No
 
 
 def test_matrix_reads_variable_list_vectors_as_a_float_array() -> None:
-    from pampa_assessment.knn import matrix
+    from pampa_assessment.neighbours.knn import matrix
 
     frame = pl.DataFrame({"vector": [[1.0, 2.0], [3.0, 4.0]]})
     array = matrix(frame)

@@ -1,4 +1,5 @@
-from pampa_assessment import engine, settings
+from pampa_assessment import settings
+from pampa_assessment.answer import engine
 
 
 def test_settings_pin_the_model_dataset_and_run_size() -> None:

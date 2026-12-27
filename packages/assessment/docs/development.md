@@ -37,7 +37,7 @@ results raise `ContractError` and nothing is pushed.
 
 The contracts read one table at a time. `pampa-assessment crosscheck` compares the tables of a whole version with
 each other and with the root card: answers, true classes, test regions, scores and results
-(`pampa_assessment.crosscheck`). Run it before each new version, as [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) says.
+(`pampa_assessment.publish.crosscheck`). Run it before each new version, as [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) says.
 
 ## Tests beyond examples
 

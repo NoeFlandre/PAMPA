@@ -8,8 +8,8 @@ import polars as pl
 import pytest
 from pampa_common.contracts import ContractError
 
-from pampa_assessment import publish
-from pampa_assessment.publish import (
+from pampa_assessment.publish import pools
+from pampa_assessment.publish.pools import (
     HERO,
     drawing_operation,
     legacy_deletions,
@@ -156,11 +156,11 @@ def test_the_split_map_gets_the_neighbour_and_the_test_regions_apart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     drawn: list[object] = []
-    monkeypatch.setattr(publish, "draw", lambda _rows, path, unit: drawn.append(unit) or path)
-    monkeypatch.setattr(publish, "draw_split", lambda train, test, path: drawn.append((train, test)) or path)
+    monkeypatch.setattr(pools, "draw", lambda _rows, path, unit: drawn.append(unit) or path)
+    monkeypatch.setattr(pools, "draw_split", lambda train, test, path: drawn.append((train, test)) or path)
     regions = pl.DataFrame({"parent": ["a", "b", "c"], "test": [False, True, False]})
 
-    paths = publish.draw_maps(pl.DataFrame(), tmp_path, publish.Maps("photo", regions))
+    paths = pools.draw_maps(pl.DataFrame(), tmp_path, pools.Maps("photo", regions))
 
     assert drawn == ["photo", (["a", "c"], ["b"])]
     assert paths == [tmp_path / "assets/worldmap.png", tmp_path / "assets/knn_split.png"]
@@ -169,17 +169,17 @@ def test_the_split_map_gets_the_neighbour_and_the_test_regions_apart(
 def test_a_redrawn_map_speaks_of_the_unit_of_its_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    maps: dict[str, publish.Maps] = {}
+    maps: dict[str, pools.Maps] = {}
     monkeypatch.setattr(
-        publish, "draw_maps", lambda _rows, folder, asked: maps.update({folder.name: asked}) or []
+        pools, "draw_maps", lambda _rows, folder, asked: maps.update({folder.name: asked}) or []
     )
     _published_folder(tmp_path, "eunis/photos/gemma4", "photo")
     old = _published_folder(tmp_path, "eunis/sentences/yes/lfm25", "sentence")
     (old / "summary.json").write_text("{}", encoding="utf-8")
 
     assert redraw_operations(tmp_path, {}) == []
-    assert maps == {"gemma4": publish.Maps("photo"), "lfm25": publish.Maps("sentence")}
+    assert maps == {"gemma4": pools.Maps("photo"), "lfm25": pools.Maps("sentence")}
 
 
 def test_a_round_without_a_folder_name_keeps_its_own() -> None:
-    assert publish.variant_prefix("yes", "some-round") == "eunis/sentences/yes/some-round/"
+    assert pools.variant_prefix("yes", "some-round") == "eunis/sentences/yes/some-round/"

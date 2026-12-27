@@ -2,9 +2,9 @@ import numpy as np
 import polars as pl
 import pytest
 
-from pampa_assessment.knn import build_sets, parent_cell
 from pampa_assessment.legend import Legend
-from pampa_assessment.places import bucket, run_places, to_places
+from pampa_assessment.neighbours.knn import build_sets, parent_cell
+from pampa_assessment.neighbours.places import bucket, run_places, to_places
 from support import cell, nearest_by_dot
 
 

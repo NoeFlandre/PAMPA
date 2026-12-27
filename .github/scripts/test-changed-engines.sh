@@ -19,7 +19,7 @@ expect "photos-embed photos-gemma photos-lfm" packages/photos/uv.lock
 expect "photos-embed photos-gemma photos-lfm" packages/photos/pyproject.toml
 # the code that uses them
 expect "photos-gemma photos-lfm" packages/photos/src/pampa_photos/caption/worker.py
-expect "assessment corpus-jobs" packages/corpus/src/pampa_corpus/embedding.py packages/assessment/src/pampa_assessment/search.py
+expect "assessment corpus-jobs" packages/corpus/src/pampa_corpus/embedding.py packages/assessment/src/pampa_assessment/neighbours/search.py
 # the checks themselves
 expect "photos-embed photos-lfm" engines/test_photos_embeddings.py
 expect "$all" engines/tiny_models.py

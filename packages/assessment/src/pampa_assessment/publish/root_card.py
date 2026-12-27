@@ -1,0 +1,178 @@
+"""Refresh what the live root card shows from the pool folders already on the Hub.
+
+This module works from the Hub alone: it reads each pool's small files
+(summary, metrics, nearest-neighbour scores) and redraws
+the card's figures, the results table and every folder card. The root card's text is
+edited by hand on the Hub, so it is kept as it is: it is only checked
+against the files, and the root figures it no longer shows are deleted.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+import polars as pl
+from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.log import stage
+
+from pampa_assessment.layout import (
+    GEO_DIR,
+    KNN_DIR,
+    LLM_METRICS,
+    METRICS,
+    PLACES_DIR,
+    ROOT_POOLS,
+    SUMMARY,
+)
+from pampa_assessment.neighbours.location import GAP
+from pampa_assessment.publish.card import KnnResults
+from pampa_assessment.publish.comparison.pools import scored_run
+from pampa_assessment.publish.folder_readme import folder_readme
+from pampa_assessment.publish.pools import (
+    ASSETS_FOLDER,
+    HERO,
+    RESULTS,
+    legacy_deletions,
+)
+from pampa_assessment.publish.results import results_operation
+from pampa_assessment.score.balanced import BALANCED, read_balanced
+from pampa_assessment.score.held_out import LLM_HELD_OUT, read_held_out
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from pampa_assessment.publish.comparison import (
+        Variant,
+    )
+
+REGIONS = "regions.parquet"
+# The only files a refresh reads: no predictions are downloaded.
+SMALL_FILES = [
+    "README.md",
+    f"*/{SUMMARY}",
+    f"*/{LLM_METRICS}",
+    f"*/{KNN_DIR}/{METRICS}",
+    f"*/{KNN_DIR}/{REGIONS}",
+    f"*/{PLACES_DIR}/{METRICS}",
+    f"*/{LLM_HELD_OUT}",
+    f"*/{BALANCED}",
+    f"*/{GEO_DIR}/{GAP}",
+    f"*/{GEO_DIR}/{METRICS}",
+]
+# A Markdown link or image target, without its anchor; a bare anchor matches nothing.
+_LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
+_FIGURE = (".png", ".jpg", ".svg")
+
+
+def hub_variant(folder: Path) -> Variant:
+    """Return the pool whose files the Hub keeps in ``folder``."""
+    knn = folder / KNN_DIR
+    return replace(
+        scored_run(folder),
+        knn=KnnResults(pl.read_parquet(knn / METRICS), pl.read_parquet(knn / REGIONS))
+        if (knn / METRICS).exists()
+        else None,
+        location=_table(folder / GEO_DIR / GAP),
+        location_metrics=_table(folder / GEO_DIR / METRICS),
+        held_out=read_held_out(folder),
+        balanced=read_balanced(folder),
+    )
+
+
+def _pools(root: Path) -> dict[str, Variant]:
+    """Return the pools of the root card that ``root`` holds, by folder."""
+    return {name: hub_variant(root / name) for name in ROOT_POOLS if (root / name).is_dir()}
+
+
+def _table(path: Path) -> pl.DataFrame | None:
+    """Read the table at ``path``, or ``None`` when the folder has none."""
+    return pl.read_parquet(path) if path.exists() else None
+
+
+def broken_links(card: str, files: Sequence[str]) -> list[str]:
+    """Return the files ``card`` links to, in the order it does, that ``files`` does not hold."""
+    held = set(files)
+    return [link for link in _links(card) if link not in held]
+
+
+def orphan_figures(card: str, files: Sequence[str]) -> list[str]:
+    """Return the root card's figures in ``files`` (under ``assets/``) that ``card`` never links to."""
+    linked = set(_links(card))
+    return sorted(
+        path
+        for path in files
+        if path.startswith(ASSETS_FOLDER) and path.endswith(_FIGURE) and path not in linked
+    )
+
+
+def checked(card: str, files: Sequence[str]) -> str:
+    """Return ``card``, refused if it links to a file the repo lacks or leaves a figure unlinked."""
+    problems = [f"no such file: {path}" for path in broken_links(card, files)]
+    problems += [f"not on the card: {path}" for path in orphan_figures(card, files)]
+    if problems:
+        raise ValueError("; ".join(problems))
+    return card
+
+
+def _links(card: str) -> list[str]:
+    """Return the repository files ``card`` links to: no web addresses, no bare anchors."""
+    return [
+        target for target in _LINK.findall(card) if "://" not in target and not target.startswith("mailto:")
+    ]
+
+
+def refresh_operations(root: Path, files: Sequence[str]) -> list[CommitOperationAdd | CommitOperationDelete]:
+    """Return the root card's figures, the results table and every pool folder's card, from ``root``.
+
+    ``root`` is a download of the dataset's ``SMALL_FILES``, ``files`` its file list. The live
+    root card (``root / "README.md"``) is never rewritten: only the figures it shows are drawn,
+    root figures it no longer shows are deleted, and the refresh is refused if it links to a file
+    the repo lacks.
+    """
+    pools = _pools(root)
+    card = (root / "README.md").read_text(encoding="utf-8")
+    figures = _shown_figures(card, list(pools.values()))
+    listed = sorted({*files, RESULTS, *figures})
+    stale = orphan_figures(card, listed)
+    checked(card, sorted({*listed, HERO} - set(stale)))
+    return [
+        *(CommitOperationAdd(path, image) for path, image in figures.items()),
+        *(CommitOperationDelete(path) for path in stale),
+        results_operation(root, pools),
+        *_folder_cards(pools, files),
+    ]
+
+
+@stage("figures of the card")
+def _shown_figures(card: str, pools: list[Variant]) -> dict[str, bytes]:
+    """Return the root figures ``card`` links to, drawn from ``pools``."""
+    from pampa_assessment.publish.comparison.figures import card_figures
+
+    shown = set(_links(card))
+    return {path: image for path, image in card_figures(pools).items() if path in shown}
+
+
+def folder_operations(root: Path, files: Sequence[str]) -> list[CommitOperationAdd | CommitOperationDelete]:
+    """Return every pool folder's short card, from its files in ``root``, and the retired files' deletions.
+
+    ``root`` is a download of the dataset's ``SMALL_FILES``, ``files`` its file list. The root card
+    and its figures are left as they are.
+    """
+    return [*_folder_cards(_pools(root), files), *legacy_deletions(files)]
+
+
+def _folder_cards(pools: dict[str, Variant], files: Sequence[str]) -> list[CommitOperationAdd]:
+    """Return every pool folder's short card, from its pool and the files of its folder."""
+    return [
+        CommitOperationAdd(f"{name}/README.md", folder_readme(pool, in_folder(files, name)).encode("utf-8"))
+        for name, pool in pools.items()
+    ]
+
+
+def in_folder(files: Sequence[str], name: str) -> list[str]:
+    """Return the paths of ``files`` inside folder ``name``, relative to it."""
+    prefix = f"{name}/"
+    return [path.removeprefix(prefix) for path in files if path.startswith(prefix)]

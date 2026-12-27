@@ -45,14 +45,14 @@ dataset,NoeFlandre/PAMPA-Corpus,a631910c0642911c64f43c0107df260a9ba75ee9,,937871
 dataset,NoeFlandre/PAMPA-Photos,2103c407fc8c5d02dbd3e270d635d469a606bc4c,,814982854852,cc-by-sa-4.0,ours,figures/releases.csv
 dataset,NoeFlandre/PAMPA-Photos,f5e6790298c97426c132489d1e5489139421cbc9,,911122039516,other,ours,packages/assessment/src/pampa_assessment/settings.py
 dataset,NoeFlandre/PAMPA-Photos,29a5b1c43f018a9641f255f4307b8958bfee634b,,814982774624,cc-by-sa-4.0,ours,packages/photos/space/app.py
-file,https://zenodo.org/records/16985100/files/wall_to_wall.zip,md5:5fd268a6d0a644eaab33466598635578,,234701788,cc-by-4.0,,packages/assessment/src/pampa_assessment/eunis.py
+file,https://zenodo.org/records/16985100/files/wall_to_wall.zip,md5:5fd268a6d0a644eaab33466598635578,,234701788,cc-by-4.0,,packages/assessment/src/pampa_assessment/prepare/eunis.py
 file,https://zenodo.org/records/16985100/files/eunis_legend_detailed.csv,f23cab53e1cb7bef0cf6dcadd8219a5c1222b8da28fb7bbf6c9a1dbb78ac768f,,63157,cc-by-4.0,,packages/assessment/src/pampa_assessment/settings.py
 file,https://s3.amazonaws.com/google-landmark/metadata/train.csv,7145a591aef7a705c800f1dfdc57bc39289fed99d540dbf9a77c5520c9a82df3,,525832518,cc-by-4.0,,packages/photos/src/pampa_photos/fetch/links.py
 file,https://s3.amazonaws.com/google-landmark/metadata/train_attribution.csv,8f0ae5a36bb4123796903ba7e2defd9cae96ee3f0a183dcc3af9e7cf80712391,,1011452758,cc-by-4.0,,packages/photos/src/pampa_photos/publish/explorer.py
 file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_0_countries.geojson,239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255,,13287234,public domain,,packages/common/src/pampa_common/countries.py
 file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_land.geojson,1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416,,10157965,public domain,,packages/photos/src/pampa_photos/curate/location.py
 file,https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_minor_islands.geojson,8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f,,1320514,public domain,,packages/photos/src/pampa_photos/curate/location.py
-folder,https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/,7fd7489222ab8815b2d2885dbc79149aeaa3b08def2b09afef46ad86c185b202,,124027923380,cc-by-4.0,,packages/assessment/src/pampa_assessment/worldcover.py
+folder,https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/,7fd7489222ab8815b2d2885dbc79149aeaa3b08def2b09afef46ad86c185b202,,124027923380,cc-by-4.0,,packages/assessment/src/pampa_assessment/prepare/worldcover.py
 script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css,sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK,,70024,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js,sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF,,1060736,BSD-3-Clause,,packages/common/shared/explorer_base/page.py
 script,https://unpkg.com/h3-js@4.1.0/dist/h3-js.umd.js,sha384-nKUDlg+fT0U/eEt4KWP9n034kLe/eVj6k7CVjbu6qfRhJdEyinlGajS9+9AU+UZ5,,168825,Apache-2.0,,packages/common/shared/explorer_base/page.py

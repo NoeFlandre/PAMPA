@@ -13,8 +13,11 @@ from unittest.mock import MagicMock
 import polars as pl
 import pytest
 
-from pampa_assessment import embedding, engine, legend, pipeline, record, worker
+from pampa_assessment import legend
+from pampa_assessment.answer import engine, pipeline, worker
 from pampa_assessment.cli import answering, neighbours
+from pampa_assessment.neighbours import embedding
+from pampa_assessment.publish import record
 
 TIME = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
 

@@ -38,11 +38,11 @@ def _work(
     from pampa_common.dispatch.guard import ends_at_once
     from pampa_common.dispatch.worksite import WorkSite
 
-    from pampa_assessment.engine import VllmEngine, max_num_seqs
+    from pampa_assessment.answer.engine import VllmEngine, max_num_seqs
+    from pampa_assessment.answer.pipeline import RunConfig
+    from pampa_assessment.answer.worker import Limits, WorkerJob, claim_count, work
     from pampa_assessment.legend import load_legend
-    from pampa_assessment.pipeline import RunConfig
-    from pampa_assessment.record import RunRecord
-    from pampa_assessment.worker import Limits, WorkerJob, claim_count, work
+    from pampa_assessment.publish.record import RunRecord
 
     started = time.monotonic()
     record = RunRecord.read(root)
@@ -92,7 +92,7 @@ def _dispatch(
     from pampa_common.dispatch.grid import Grid
     from pampa_common.dispatch.launcher import DONE
 
-    from pampa_assessment import launch
+    from pampa_assessment.answer import launch
 
     launcher = launch.launcher(name, root, Grid(), Path.home())
     status = launcher.run(budget_s=budget_minutes * 60, poll_s=poll_seconds)
@@ -107,8 +107,8 @@ def _answers_check(root: Root, pool: Pool) -> None:
     from pampa_common.hub import Hub
     from pampa_common.marks import settle
 
-    from pampa_assessment.agreement import answer_marks
-    from pampa_assessment.publish import result_files
+    from pampa_assessment.neighbours.agreement import answer_marks
+    from pampa_assessment.publish.pools import result_files
 
     path = f"{pool}/{LLM_PREDICTIONS}"
     with stage("answers compared with the published ones"):

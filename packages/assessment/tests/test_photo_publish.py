@@ -1,6 +1,6 @@
 """A run's folder names, and a root cleanup that keeps photo folders."""
 
-from pampa_assessment.publish import legacy_deletions, sentences_folder
+from pampa_assessment.publish.pools import legacy_deletions, sentences_folder
 
 
 def test_legacy_cleanup_keeps_the_photo_and_landuse_folders() -> None:

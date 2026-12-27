@@ -9,9 +9,10 @@ import polars as pl
 import pytest
 from pampa_common.hub import Hub
 
-from pampa_assessment import settings, worldcover
+from pampa_assessment import settings
 from pampa_assessment.cli import hub_io, prepare
-from pampa_assessment.labelling import Label
+from pampa_assessment.prepare import worldcover
+from pampa_assessment.prepare.labelling import Label
 
 ROUND = settings.DEFAULT_ROUND
 FILES = 3
@@ -93,7 +94,7 @@ def outside(corpus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
     monkeypatch.setattr(hub_io, "source_files", source_files)
     monkeypatch.setattr(worldcover, "label_wkb", _labels)
-    monkeypatch.setattr("pampa_assessment.photos.point_codes", _codes)
+    monkeypatch.setattr("pampa_assessment.prepare.photos.point_codes", _codes)
     monkeypatch.setattr(worldcover, "label_points", _codes)
     monkeypatch.setattr(prepare, "_write_worldcover_vrt", lambda folder: folder)
     monkeypatch.setattr(hub_io, "eunis_legend", lambda _folder: pl.DataFrame({"code": [1101]}))

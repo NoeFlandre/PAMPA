@@ -6,12 +6,12 @@ from dataclasses import replace
 import polars as pl
 
 from pampa_assessment import settings
-from pampa_assessment.card import LEGEND_RECORD, WORLDCOVER_RECORD, KnnResults
-from pampa_assessment.comparison import Variant
-from pampa_assessment.folder_readme import folder_readme
-from pampa_assessment.knn import CARD_K
 from pampa_assessment.layout import FOLDERS
-from pampa_assessment.scoring import Summary
+from pampa_assessment.neighbours.knn import CARD_K
+from pampa_assessment.publish.card import LEGEND_RECORD, WORLDCOVER_RECORD, KnnResults
+from pampa_assessment.publish.comparison import Variant
+from pampa_assessment.publish.folder_readme import folder_readme
+from pampa_assessment.score.scoring import Summary
 from support import gap_table, score_frame
 
 SUMMARY = Summary(

@@ -7,7 +7,8 @@ import pytest
 from pampa_common.dispatch.feed import Feeder
 from pampa_common.dispatch.grid import Grid, GridError
 
-from pampa_assessment import launch, settings
+from pampa_assessment import settings
+from pampa_assessment.answer import launch
 from support import make_order
 
 ITEMS = ["item-00000.parquet", "item-00001.parquet"]

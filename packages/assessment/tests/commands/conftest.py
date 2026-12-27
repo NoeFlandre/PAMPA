@@ -12,10 +12,12 @@ import world
 from pampa_common import worldmap
 from rehearsal.in_process import gpu_libraries, hugging_face, runner, serve, stand_in, web
 
-from pampa_assessment import publish, settings, worldcover
+from pampa_assessment import settings
 from pampa_assessment.cli import answering, app
-from pampa_assessment.comparison.figures import BY_K_FIGURE, HELD_OUT_FIGURE, TEXTS_FIGURE
-from pampa_assessment.publish import HERO
+from pampa_assessment.prepare import worldcover
+from pampa_assessment.publish import pools as publish
+from pampa_assessment.publish.comparison.figures import BY_K_FIGURE, HELD_OUT_FIGURE, TEXTS_FIGURE
+from pampa_assessment.publish.pools import HERO
 
 __all__ = ["hugging_face", "web"]
 

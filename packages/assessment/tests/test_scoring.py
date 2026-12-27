@@ -5,14 +5,14 @@ import polars as pl
 
 from pampa_assessment import settings
 from pampa_assessment.legend import Legend
-from pampa_assessment.publish import (
+from pampa_assessment.publish.pools import (
     RunInputs,
     answers_revision,
     finalize,
     operations,
     result_files,
 )
-from pampa_assessment.scoring import (
+from pampa_assessment.score.scoring import (
     language_scores,
     most_frequent_gold,
     score_prefixes,
