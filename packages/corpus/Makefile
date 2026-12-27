@@ -28,8 +28,8 @@ audit-metrics:  ## Known security flaws in the locked libraries of the translati
 
 # Not part of `check`: it needs the network and osmium. The Rebuild workflow runs it every week. The newest release is
 # the one that the figures read (the Card workflow checks that every night).
-.PHONY: rebuild-check grow-check
-rebuild-check grow-check: RELEASE ?= $(shell sed -n 's|^corpus,[^,]*,\([^,]*\),.*|\1|p' ../../figures/releases.csv)
+.PHONY: rebuild-check grow-check grow-live
+rebuild-check grow-check grow-live: RELEASE ?= $(shell sed -n 's|^corpus,[^,]*,\([^,]*\),.*|\1|p' ../../figures/releases.csv)
 rebuild-check:  ## Rebuild Andorra from its raw inputs and compare it with the newest release (needs the network and osmium)
 	uv run pampa-corpus rebuild-check --revision $(RELEASE) \
 	  --region andorra --neighbour cataluna --neighbour midi-pyrenees
@@ -37,3 +37,12 @@ rebuild-check:  ## Rebuild Andorra from its raw inputs and compare it with the n
 # Not part of `check` either: it needs the network. The Grow workflow runs it every week.
 grow-check:  ## Split the texts of Andorra again, add documents again, and compare with the newest release (needs the network)
 	uv run --isolated --extra grow pampa-corpus grow-check --revision $(RELEASE) --region andorra
+
+# From OpenStreetMap France, because Geofabrik refuses machines in a cloud, those of GitHub included.
+GROW_WORK ?= /tmp/pampa-grow-live
+grow-live:  ## Add the web pages and articles that Andorra has today, on this computer only (needs the network and osmium)
+	mkdir -p $(GROW_WORK)
+	curl --fail --silent --show-error --location --retry 5 --output $(GROW_WORK)/andorra.osm.pbf \
+	  https://download.openstreetmap.fr/extracts/europe/andorra-latest.osm.pbf
+	uv run --isolated --extra grow pampa-corpus grow --revision $(RELEASE) --region andorra \
+	  --pbf $(GROW_WORK)/andorra.osm.pbf --work $(GROW_WORK)
