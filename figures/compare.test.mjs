@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sameDrawing } from "./compare.mjs";
 
+/** @type {(x: number, words: string, colour?: string) => string} */
 const drawing = (x, words, colour = "#4E7A2C") =>
   `<svg><text x="${x}" fill="${colour}">${words}</text><path d="M${x},2 L3,-4.5"/></svg>`;
 

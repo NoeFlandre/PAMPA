@@ -28,33 +28,36 @@ if (!folders.every((d) => all.includes(d))) {
 }
 
 // The weights and styles the drawings use.
+/** @type {(w: number, s: string) => string} */
 const fira = (w, s) =>
   fs
     .readFileSync(path.join(here, `node_modules/@fontsource/fira-sans/files/fira-sans-latin-${w}-${s}.woff2`))
     .toString("base64");
-const fonts = [
+/** @type {[number, string][]} */
+const FACES = [
   [400, "normal"],
   [400, "italic"],
   [500, "normal"],
   [600, "normal"],
-]
-  .map(
-    ([w, s]) =>
-      `@font-face{font-family:'Fira Sans';font-weight:${w};font-style:${s};src:url(data:font/woff2;base64,${fira(w, s)}) format('woff2')}`,
-  )
-  .join("");
+];
+const fonts = FACES.map(
+  ([w, s]) =>
+    `@font-face{font-family:'Fira Sans';font-weight:${w};font-style:${s};src:url(data:font/woff2;base64,${fira(w, s)}) format('woff2')}`,
+).join("");
 
 const SITE = "http://figures.test/";
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}
 html,body{margin:0;padding:0;background:#fff} svg{display:block}</style></head><body></body></html>`;
 
 // The PDF's title is the hash of the SVG drawn with it, so the check can tell a PDF left behind.
+/** @type {(svg: string) => string} */
 const titleOf = (svg) => createHash("sha256").update(svg).digest("hex");
 
 // A PDF that Chrome wrote from another SVG does not hold that SVG's hash.
+/** @type {(base: string, svg: string) => "svg" | "pdf" | null} */
 function outdated(base, svg) {
-  const [oldSvg, oldPdf] = ["svg", "pdf"].map(
-    (ext) => fs.existsSync(`${base}.${ext}`) && fs.readFileSync(`${base}.${ext}`),
+  const [oldSvg, oldPdf] = ["svg", "pdf"].map((ext) =>
+    fs.existsSync(`${base}.${ext}`) ? fs.readFileSync(`${base}.${ext}`) : null,
   );
   if (!oldSvg || !sameDrawing(oldSvg.toString(), svg)) return "svg";
   return oldPdf?.includes(titleOf(oldSvg.toString())) ? null : "pdf";

@@ -4,15 +4,19 @@
 import { C, dashed, docIcon, el, FONT, mkSvg, percent, pin, text1 } from "../lib.js";
 import DATA from "./data.json" with { type: "json" };
 
+/** @import { Point, Surface, Words } from "../lib.js" */
+
 const TW = 454;
 // The photo travels inside the drawing.
 const PHOTO = `data:image/jpeg;base64,${(await (await fetch(new URL("photo.jpg", import.meta.url))).bytes()).toBase64()}`;
 
 // word-wrap a string into lines no wider than w (measured in the page)
-function wrap(S, s, w, o = {}) {
+/** @type {(S: Surface, s: string, w: number, o: Words) => string[]} */
+function wrap(S, s, w, o) {
   const words = s.split(" "),
     lines = [];
   let cur = "";
+  /** @type {(t: string) => number} */
   const meas = (t) => {
     const n = text1(S, 0, -50, t, o);
     const L = n.getComputedTextLength();
@@ -29,7 +33,8 @@ function wrap(S, s, w, o = {}) {
   if (cur) lines.push(cur);
   return lines;
 }
-function para(S, x, y, s, w, o = {}) {
+/** @type {(S: Surface, x: number, y: number, s: string, w: number, o: Words & { lh?: number }) => number} */
+function para(S, x, y, s, w, o) {
   const lh = o.lh || (o.size || 7) * 1.25,
     ls = wrap(S, s, w, o);
   ls.forEach((l, i) => {
@@ -38,16 +43,18 @@ function para(S, x, y, s, w, o = {}) {
   return ls.length * lh;
 }
 // small filled chip with white text (model names)
-function tag(S, x, y, s, o = {}) {
-  const t = text1(S, 0, -50, s, { size: o.size || 6, weight: 600 });
+/** @type {(S: Surface, x: number, y: number, s: string) => number} */
+function tag(S, x, y, s) {
+  const t = text1(S, 0, -50, s, { size: 6, weight: 600 });
   const w = t.getComputedTextLength() + 8;
   t.remove();
-  S.add(S.draw.rectangle(x, y - 5, w, 10, { fill: o.fill || C.accent, fillStyle: "solid", stroke: "none" }));
-  text1(S, x + w / 2, y + 0.3, s, { size: o.size || 6, weight: 600, color: C.white, anchor: "middle" });
+  S.add(S.draw.rectangle(x, y - 5, w, 10, { fill: C.accent, fillStyle: "solid", stroke: "none" }));
+  text1(S, x + w / 2, y + 0.3, s, { size: 6, weight: 600, color: C.white, anchor: "middle" });
   return w;
 }
 
 // The real OSM polygon (lon/lat rings) drawn into box (x, y, w, h), with the photo pin. Returns pin position.
+/** @type {(S: Surface, x: number, y: number, w: number, h: number) => Point} */
 function placeMap(S, x, y, w, h) {
   const all = DATA.polygon.rings.flat();
   const lat0 = all.reduce((a, p) => a + p[1], 0) / all.length,
@@ -64,6 +71,7 @@ function placeMap(S, x, y, w, h) {
     cy = y + h / 2,
     mx = (x0 + x1) / 2,
     my = (y0 + y1) / 2;
+  /** @type {(lon: number, lat: number) => Point} */
   const P = (lon, lat) => [cx + (lon * k - mx) * sc, cy - (lat - my) * sc];
   // paper + faint heath tint inside the polygon
   S.add(S.draw.rectangle(x, y, w, h, { fill: C.panel, fillStyle: "solid", stroke: "none" }));
@@ -94,6 +102,7 @@ function placeMap(S, x, y, w, h) {
   return [px, py];
 }
 
+/** @type {(S: Surface, x: number, y: number, w: number) => number} */
 function photoBox(S, x, y, w) {
   const h = (w * 533) / 800;
   S.add(el("image", { href: PHOTO, x, y, width: w, height: h, preserveAspectRatio: "xMidYMid slice" }));
@@ -102,15 +111,18 @@ function photoBox(S, x, y, w) {
 }
 
 // one label row: scheme | polygon chip (share) | tick | photo chip
+/** @type {(S: Surface, x: number, y: number, scheme: string, labels: { polygon: string, share: number, photo: string }) => void} */
 function labelRow(S, x, y, scheme, { polygon, share, photo }) {
   const cw = 92,
     h = 13;
   text1(S, x, y + h / 2 + 0.3, scheme, { size: 6.8, weight: 600, color: C.muted });
   const ax = x + 44;
-  for (const [bx, lab] of [
+  /** @type {[number, string][]} */
+  const chips = [
     [ax, `${polygon}  ${percent(share)}`],
     [ax + cw + 18, photo],
-  ]) {
+  ];
+  for (const [bx, lab] of chips) {
     S.add(S.draw.rectangle(bx, y, cw, h, { fill: C.panel, fillStyle: "solid", stroke: C.ink, strokeWidth: 0.8 }));
     text1(S, bx + cw / 2, y + h / 2 + 0.3, lab, { size: 6.8, weight: 500, anchor: "middle" });
   }
@@ -130,9 +142,9 @@ function labelRow(S, x, y, scheme, { polygon, share, photo }) {
       "=",
     ),
   );
-  return h;
 }
 
+/** @type {(S: Surface, x: number, y: number, w: number) => void} */
 function sentenceCard(S, x, y, w) {
   const s = DATA.sentence;
   docIcon(S, x, y, 20, 15, { lines: 2 });
@@ -144,10 +156,10 @@ function sentenceCard(S, x, y, w) {
   let yy = y + 26;
   yy += para(S, x, yy, `"${s.text}"`, w, { size: 7.6, weight: 500 });
   yy += 1;
-  yy += para(S, x, yy, `"${s.text_en}"`, w, { size: 7, color: C.muted, italic: true });
-  return yy - y;
+  para(S, x, yy, `"${s.text_en}"`, w, { size: 7, color: C.muted, italic: true });
 }
 
+/** @type {(S: Surface, x: number, y: number, w: number) => void} */
 function captions(S, x, y, w) {
   let yy = y;
   for (const [name, ex] of [
@@ -158,7 +170,6 @@ function captions(S, x, y, w) {
     yy += 11;
     yy += para(S, x, yy, ex, w, { size: 6.8, lh: 8.2 }) + 4;
   }
-  return yy - y;
 }
 
 // Map on the left, sentence top right, photo and captions in the middle, labels at the bottom.

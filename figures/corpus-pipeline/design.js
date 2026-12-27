@@ -2,9 +2,12 @@
 import { arrow, C, docIcon, el, FONT, millions, mkSvg, percent, text } from "../lib.js";
 import NUMBERS from "../numbers.json" with { type: "json" };
 
+/** @import { Point, Surface } from "../lib.js" */
+
 const PW = 454;
 
 // ---------- icons (each centred on cx, cy, ~s wide) ----------
+/** @satisfies {Record<string, (S: Surface, cx: number, cy: number, r?: number) => void>} */
 const ic = {
   www(S, cx, cy, r = 9) {
     S.add(S.draw.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: "solid" }));
@@ -53,9 +56,10 @@ const ic = {
   },
 };
 
-function stat(S, x, y, big, small, o = {}) {
-  text(S, x, y, big, { size: o.size || 11, weight: 600, color: C.accent, anchor: o.anchor || "middle" });
-  text(S, x, y + (o.size || 11) * 0.95, small, { size: 6.8, color: C.muted, anchor: o.anchor || "middle" });
+/** @type {(S: Surface, x: number, y: number, big: string, small: string) => void} */
+function stat(S, x, y, big, small) {
+  text(S, x, y, big, { size: 10, weight: 600, color: C.accent, anchor: "middle" });
+  text(S, x, y + 9.5, small, { size: 6.8, color: C.muted, anchor: "middle" });
 }
 
 // Worked example: one polygon flows to labelled sentences. NUMBERS.corpus counts them in the release.
@@ -66,6 +70,7 @@ function pipeline() {
     cy = 66;
   // 1. a single polygon on a tiny map
   S.add(S.draw.rectangle(6, cy - 30, 70, 60, { fill: C.panel, fillStyle: "solid", stroke: C.ink, strokeWidth: 0.9 }));
+  /** @type {Point[]} */
   const pg = [
     [18, cy - 14],
     [46, cy - 22],
@@ -169,8 +174,8 @@ function pipeline() {
   text(S, vx + 12.5, hy, "vector", { size: 6.3, weight: 500, anchor: "middle", color: C.muted });
   // stats
   const by = H - 16;
-  stat(S, 41, by, millions(N.polygons, 2), "OSM polygons", { size: 10 });
-  stat(S, tx + 46, by, millions(N.sentences), "sentences", { size: 10 });
+  stat(S, 41, by, millions(N.polygons, 2), "OSM polygons");
+  stat(S, tx + 46, by, millions(N.sentences), "sentences");
   text(S, c1, by, percent(N.lfm_relevant / N.sentences, 1), {
     size: 8,
     weight: 600,

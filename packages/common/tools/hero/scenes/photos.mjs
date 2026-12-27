@@ -5,10 +5,13 @@
 // embeds the captions, and every table lands on the Hub, joined on the photo.
 import { arrow, box, caption, dot, ellipse, line, polygon, title } from "../engine.mjs";
 
+/** @import { Icon } from "../engine.mjs" */
+
 export const SIZE = { width: 1460, height: 420 };
 
 // --- Icons: (x, y) is the top-left corner of each ----------------------------
 
+/** @type {Icon} */
 const globeIcon = (x, y) => [
   ellipse(x + 70, y + 70, 130, 130, "text"),
   ellipse(x + 70, y + 70, 60, 130),
@@ -27,6 +30,7 @@ const globeIcon = (x, y) => [
   ellipse(x + 112, y + 30, 34, 34, "paper"),
 ];
 
+/** @type {Icon} */
 const photosIcon = (x, y) => [
   box(x + 30, y, 130, 100, "paper"),
   box(x + 15, y + 14, 130, 100, "paper"),
@@ -45,6 +49,7 @@ const photosIcon = (x, y) => [
   ellipse(x + 96, y + 58, 18, 18, "score", { solid: true }),
 ];
 
+/** @type {Icon} */
 const eyeIcon = (x, y) => [
   polygon(
     [
@@ -61,6 +66,7 @@ const eyeIcon = (x, y) => [
   dot(x + 75, y + 50, 22),
 ];
 
+/** @type {Icon} */
 const bubbleIcon = (x, y) => [
   polygon(
     [
@@ -74,11 +80,13 @@ const bubbleIcon = (x, y) => [
   ...[-30, 0, 30].map((dx) => dot(x + 75 + dx, y + 55)),
 ];
 
+/** @type {Icon} */
 const vectorIcon = (x, y) => [
   box(x + 20, y, 110, 100, "paper"),
   ...[30, 75, 50, 90, 20, 60].map((w, k) => box(x + 30, y + 10 + k * 14, w, 10, "predict", { solid: true })),
 ];
 
+/** @type {Icon} */
 const hubIcon = (x, y) => [
   box(x, y + 20, 150, 110, "score"),
   ellipse(x + 75, y + 130, 150, 40, "score"),

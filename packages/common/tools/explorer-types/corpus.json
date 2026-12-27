@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../tsconfig.json",
+  "compilerOptions": { "module": "esnext", "moduleDetection": "legacy", "types": [] },
+  "include": [],
+  "files": [
+    "page.d.ts",
+    "../../shared/explorer_base/assets/base.js",
+    "../../../corpus/space/corpus_explorer/assets/map.js"
+  ]
+}
