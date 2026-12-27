@@ -456,3 +456,20 @@ def test_head_is_the_pull_request_of_the_environment_else_main(monkeypatch):
     assert hub.head() == "main"
     monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
     assert hub.head() == "refs/pr/7"
+
+
+@pytest.mark.parametrize(("job", "waited"), [(None, 90), ("OAR_JOB_ID", 2550), ("CI", 2550)])
+def test_a_person_is_told_of_a_lost_hub_sooner_than_a_job(monkeypatch, job, waited):
+    for name in ("OAR_JOB_ID", "CI"):
+        monkeypatch.delenv(name, raising=False)
+    if job:
+        monkeypatch.setenv(job, "1")
+    waits = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+
+    def lost(path):
+        raise ConnectionError(path)
+
+    with pytest.raises(ConnectionError):
+        hub.each(["data/x/shard-00000.parquet"], lost)
+    assert sum(waits) == waited

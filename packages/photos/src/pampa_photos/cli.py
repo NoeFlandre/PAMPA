@@ -13,7 +13,8 @@ steps' torch, transformers and vLLM, the maps' matplotlib.
 Exit status:
 
 - 0: the step finished.
-- 1: the step failed, or `verify` found a problem.
+- 1: the step failed, for the reason it prints (`--details` before the command shows all of it), or `verify`
+  found a problem.
 - 2: a usage error: an unknown command or option, or a bad value.
 - 3: `dispatch` spent its time budget, and the next launcher job takes over.
 """
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Annotated, cast
 
 import typer
+from pampa_common import failures
 from pampa_common.cli import one_of
 from pampa_common.dispatch.guard import ends_at_once
 
@@ -35,7 +37,6 @@ from pampa_photos.schema import ALL_SOURCES, LANDSCAPE, SOURCES
 from pampa_photos.shards import Part
 
 app = typer.Typer(
-    help="Recover the PAMPA Photos and publish them on the Hub, one step per command.",
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,  # job logs keep the plain traceback
@@ -43,6 +44,15 @@ app = typer.Typer(
 )
 mosaic = typer.Typer(help="Mosaics of the landscape score bands, for the card.", no_args_is_help=True)
 app.add_typer(mosaic, name="landscape-mosaic")
+
+
+@app.callback()
+def options(
+    *, details: Annotated[bool, typer.Option("--details", help=failures.DETAILS_HELP)] = False
+) -> None:
+    """Recover the PAMPA Photos and publish them on the Hub, one step per command."""
+    failures.DETAILS.set(details)
+
 
 # The explorer's steps and Hub repositories, named here so that `--help` needs none of its libraries; a test
 # keeps them equal to pampa_photos.explorer's.
@@ -435,3 +445,8 @@ def explorer(
         code_only=code_only,
     )
     step.main(step=step_name, options=options)
+
+
+def main() -> None:
+    """Run the command line: `pampa-photos <command> [options]`."""
+    failures.run(app, "pampa-photos")

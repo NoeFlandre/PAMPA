@@ -5,6 +5,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from fakes import FakeHub
+from pampa_common.failures import CannotRunError
 from pampa_common.layout import read_provenance
 
 from pampa_photos import embed, landscape_score
@@ -287,7 +288,7 @@ def test_calibration_file_round_trips_and_refuses_other_prompts(tmp_path):
     assert text == json.dumps(data, indent=2) + "\n"
     data["prompts"] = ["other"]
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match=r"^the calibration was fitted on other prompts"):
+    with pytest.raises(CannotRunError, match=r"^The calibration was fitted on other prompts"):
         landscape_score.load_calibration(path)
 
 
