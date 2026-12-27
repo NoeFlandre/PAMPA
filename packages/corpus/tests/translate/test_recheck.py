@@ -33,7 +33,7 @@ def test_recheck_file_rewrites_wrong_language_of_the_nllb_rows_only(tmp_path):
     assert counts == {"nllb": 3, "wrong_before": 1, "wrong_after": 2, "changed": 3, "files": 1}
     new = pq.read_table(path)
     assert new.schema == _table().schema
-    assert new.schema.metadata == {b"k": b"v"}
+    assert new.schema.metadata[b"k"] == b"v"
     assert new.column("translation_flags").to_pylist() == [
         [],
         ["wrong_language"],

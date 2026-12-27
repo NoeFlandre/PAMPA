@@ -350,11 +350,11 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
     assert downloads == [old[0], old[1]]  # the first file gives the schema, then the one to rewrite
     assert written == [here / "out" / "embeddings"] * 2  # every file built in scratch, then cleaned up
     for table in added.values():
-        assert read_provenance(table.schema.metadata) == {
+        assert {
             "model": embedding.themes.MODEL,
             "model_revision": embedding.themes.MODEL_REVISION,
             "code_commit": os.environ["CODE_COMMIT"],
-        }
+        }.items() <= read_provenance(table.schema.metadata).items()
 
 
 def test_fill_skips_a_folder_an_interrupted_fill_committed(bucket, tmp_path, monkeypatch):

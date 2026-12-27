@@ -7,6 +7,7 @@ import pyarrow.dataset as ds
 import pyarrow.parquet as pq
 import pytest
 from fake_hub import CUT, serve
+from pampa_common import parquet
 
 from pampa_corpus import hub, rebuild_check
 
@@ -90,3 +91,15 @@ def test_a_table_is_read_by_columns_and_rows(path, columns, region, rows):
     table = pl.DataFrame(hub.read_table("me/d", hub.revision("me/d"), path, columns=columns, where=where))
     assert table.columns == (columns or ["region", "n", "text"])
     assert table.rows() == rows
+
+
+def test_what_made_the_files_is_not_a_difference(tmp_path, monkeypatch):
+    rows = pl.DataFrame({"polygon_id": ["way/1"], "region": ["andorra"], "geometry": [b"x"], "lat": [1.0]})
+    path = "polygons/shapes/train-00000-of-00001.parquet"
+    for side, commit in (("out", "0123abc"), ("release", "def5678")):
+        monkeypatch.setenv("CODE_COMMIT", commit)
+        parquet.save(tmp_path / side / path, rows)
+    here, there = (tmp_path / side / path for side in ("out", "release"))
+    assert here.read_bytes() != there.read_bytes()
+    assert parquet.footer(here)["code_commit"] != parquet.footer(there)["code_commit"]
+    assert rebuild_check.polygons_changed(tmp_path, ["andorra"]).is_empty()

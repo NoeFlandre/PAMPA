@@ -86,7 +86,7 @@ def test_count_writes_an_extract_without_polygons(tmp_path, monkeypatch):
 def test_count_killed_while_writing_leaves_no_file_that_looks_done(tmp_path, monkeypatch):
     _fake_osmium(monkeypatch, _rows(("way", 1, PARIS)))
 
-    def half(_frame, path):
+    def half(_frame, path, **_options):
         Path(path).write_bytes(b"PAR1")
         raise KeyboardInterrupt
 

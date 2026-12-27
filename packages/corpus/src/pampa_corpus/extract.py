@@ -37,7 +37,7 @@ from urllib.parse import ParseResult, unquote, urlparse
 
 import polars as pl
 import shapely
-from pampa_common.files import save
+from pampa_common import parquet
 
 from pampa_corpus import geofabrik
 
@@ -271,5 +271,5 @@ def extract(pbf: Path, source: Source, out: Path) -> int:
     """Write the polygons of ``pbf`` that ``source`` kept to ``out`` (Parquet); return how many."""
     polygons = extract_all(pbf)[source]
     out.parent.mkdir(parents=True, exist_ok=True)
-    save(out, polygons.write_parquet)
+    parquet.save(out, polygons)
     return polygons.height

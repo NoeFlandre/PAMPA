@@ -13,7 +13,8 @@ import json
 from pathlib import Path
 
 import polars as pl
-from pampa_common.files import save, save_text
+from pampa_common import parquet
+from pampa_common.files import save_text
 from pampa_common.text_keys import text_key
 
 from pampa_corpus import hub, next_release
@@ -50,7 +51,7 @@ def _placed_once(rows: pl.LazyFrame, scratch: Path) -> pl.DataFrame:
     hashes and places while they are made distinct.
     """
     scratch.parent.mkdir(parents=True, exist_ok=True)
-    save(scratch, rows.select("id", *PLACE, key=text_key()).sink_parquet)
+    parquet.save(scratch, rows.select("id", *PLACE, key=text_key()))
     first = stats.smallest_ids(pl.scan_parquet(scratch), "key")
     scratch.unlink()
     return first.select(pl.col("key").alias("id"), *PLACE)
@@ -80,7 +81,7 @@ def aligned(places: pl.DataFrame, vectors: list[Path], out: Path) -> list[Path]:
         keys = pl.read_parquet(path, columns=[KEY_COLUMN[path.parent.name]]).to_series().rename("id")
         shard = keys.to_frame().join(places, on="id", how="inner", maintain_order="left")
         shards.append(out / f"{i:05d}.parquet")
-        save(shards[-1], shard.write_parquet)
+        parquet.save(shards[-1], shard)
     return shards
 
 

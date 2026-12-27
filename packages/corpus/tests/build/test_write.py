@@ -105,17 +105,19 @@ def test_geo_metadata_is_exactly_geoparquet_1_1(tmp_path):
 
 
 def test_stream_puts_the_provenance_in_every_shard_footer_beside_geo(tmp_path):
-    footer = provenance(model="org/model", model_revision="abc1234", code_commit="def5678")
+    footer = provenance(model="org/model", model_revision="abc1234", code_commit="0123abc")
     frames = [pl.DataFrame({"geometry": [MULTIPOLYGON, MULTIPOLYGON, MULTIPOLYGON]})]
     paths = write_stream(frames, 3, tmp_path / "p", rows_per_shard=2, geometry="geometry", metadata=footer)
     for path in paths:
         metadata = pq.read_schema(path).metadata
         assert b"geo" in metadata
-        assert read_provenance(metadata) == {
-            "model": "org/model",
-            "model_revision": "abc1234",
-            "code_commit": "def5678",
-        }
+        said = read_provenance(metadata)
+        assert said.keys() == {"model", "model_revision", "code_commit", "command", "inputs"}
+        assert (said["model"], said["model_revision"], said["code_commit"]) == (
+            "org/model",
+            "abc1234",
+            "0123abc",
+        )
 
 
 def test_write_table_caps_row_groups_and_keeps_the_footer(tmp_path):
@@ -125,7 +127,8 @@ def test_write_table_caps_row_groups_and_keeps_the_footer(tmp_path):
     assert [meta.row_group(i).num_rows for i in range(meta.num_row_groups)] == [2, 2, 1]
     assert meta.row_group(0).column(0).compression == "ZSTD"
     assert meta.row_group(0).column(0).has_offset_index
-    assert pq.read_table(path).equals(table, check_metadata=True)
+    assert pq.read_table(path).equals(table)
+    assert pq.read_schema(path).metadata[b"model"] == b"m"
 
 
 def test_no_rows_leaves_no_shards_of_an_earlier_run(tmp_path):
