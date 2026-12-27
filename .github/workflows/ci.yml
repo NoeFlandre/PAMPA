@@ -184,6 +184,12 @@ jobs:
             figures/package-lock.json
             packages/common/tools/hero/package-lock.json
       - run: make workflows
+      - name: The project's own lint rules
+        if: ${{ !cancelled() }}
+        run: make rules
+      - name: The mutation check counts what it should
+        if: ${{ !cancelled() }}
+        run: make mutation-gate
       - name: The docs name only what exists
         if: ${{ !cancelled() }}
         run: make doc-names
