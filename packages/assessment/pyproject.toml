@@ -106,6 +106,7 @@ src = ["src", "tests", "."]
 # Golden files are rendered output: formatting them would break the comparison.
 extend-exclude = [
     "tests/golden",
+    "tests/killed.py",  # the same
     "tests/fake_hub.py",  # a link to a file of packages/common, which checks it
 ]
 

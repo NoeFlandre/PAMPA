@@ -146,7 +146,7 @@ nd = "nd"  # a way's node reference in OSM XML (tests/data/extract.osm)
 
 [tool.ruff]
 extend = "../ruff.toml"
-extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, which checks it
+extend-exclude = ["tests/fake_hub.py", "tests/killed.py"]  # links to files of packages/common, which checks them
 
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true  # **kwargs passed through to matplotlib

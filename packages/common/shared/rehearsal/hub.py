@@ -22,6 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, BinaryIO
 
+import polars as pl
 from cluster import TOKEN, Cluster
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ class FakeHub:
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self._tables: dict[str, str] = {}  # what `_rows` has found
 
     @classmethod
     def of(cls, cluster: Cluster) -> FakeHub:
@@ -185,18 +187,41 @@ class FakeHub:
                     new.pop(operation.path_in_repo, None)
         return new
 
+    def _contents(self, repo: str, ref: str, kind: str | None) -> Files:
+        """The files of a repository: path -> SHA-256, of the rows alone for a table."""
+        files = self.files(repo, ref, kind)
+        return {path: self._rows(sha) if path.endswith(".parquet") else sha for path, sha in files.items()}
+
+    def _rows(self, sha: str) -> str:
+        """The SHA-256 of the rows of a stored table, whatever its footer says."""
+        if sha not in self._tables:
+            pl.read_parquet(self.root / "blobs" / sha).write_ipc(rows := io.BytesIO())
+            self._tables[sha] = hashlib.sha256(rows.getvalue()).hexdigest()
+        return self._tables[sha]
+
+    def _changes(self, repo: str, ref: str, kind: str | None) -> list[str]:
+        """The messages of the commits of a pull request that change more than the footer of tables."""
+        found, sha = [], self.sha(repo, kind, ref)
+        while parent := (commit := self._commit(repo, kind, sha))["parent"]:
+            if self._contents(repo, sha, kind) != self._contents(repo, parent, kind):
+                found.append(commit["message"])
+            sha = parent
+        return found[::-1]
+
     def state(self) -> dict[str, dict[str, Any]]:
         """All it holds, to compare two runs: pull requests (files, commits) and buckets (files).
 
         A result that names the job's own time or node differs from one run to the next, so the files of the
-        buckets count by their paths.
+        buckets count by their paths. A table counts by its rows: its footer names the commit of the pull
+        request that the job has read, which an interrupted run has moved. So a job that starts again once
+        all is sent may send the same rows with a newer footer: that commit does not count.
         """
         pulls: dict[str, Any] = {}
         for refs in self.root.glob("*/*/*/refs.json"):
             kind, repo = refs.relative_to(self.root).parts[0], "/".join(refs.parent.parts[-2:])
             key = next(name for name, folder in TYPES.items() if folder == kind)
             for ref in self.pull_requests(repo, key):
-                pulls[f"{repo} {ref}"] = (self.files(repo, ref, key), self.messages(repo, ref, key))
+                pulls[f"{repo} {ref}"] = (self._contents(repo, ref, key), self._changes(repo, ref, key))
         folders = [path for path in self.root.glob("buckets/*/*") if path.is_dir()]
         names = ["/".join(path.parts[-2:]) for path in folders]
         return {"pull requests": pulls, "buckets": {name: self.bucket_files(name) for name in names}}
