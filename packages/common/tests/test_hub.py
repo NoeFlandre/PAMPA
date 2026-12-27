@@ -1,5 +1,6 @@
 """``pampa_common.hub`` against a Hub that fails, slows down and cuts off (``fake_hub``)."""
 
+import hashlib
 import io
 from pathlib import Path
 from types import SimpleNamespace
@@ -471,6 +472,24 @@ def test_the_releases_of_a_dataset_are_its_tags(fake):
     refs["v1.0"] = refs["v1.1"] = refs["main"]
     fake.fail("refs", 503)
     assert hub.Hub().releases(DATA) == ["v1.0", "v1.1"]
+
+
+def test_the_contents_of_a_version_tell_which_files_changed(fake):
+    door = hub.Hub()
+    before = door.contents(DATA, "main")
+    door.create_commit(DATA, [_add("notes.txt")], commit_message="X")
+    fake.fail("info", 503)
+    after = door.contents(DATA, door.pull_requests[DATA])
+    assert set(before) == set(door.list_repo_files(DATA, revision="main"))
+    assert [path for path in after if after[path] != before[path]] == ["notes.txt"]
+    with pytest.raises(hub.RevisionNotFoundError):
+        door.contents(DATA, "gone")
+
+
+def test_the_content_of_a_large_file_is_known_by_its_checksum(fake):
+    path = "data/a.parquet"
+    content = fake.files(DATA)[path]
+    assert hub.Hub().contents(DATA, "main")[path] == hashlib.sha256(content).hexdigest()
 
 
 def test_a_listing_is_the_pull_request_of_the_step_unless_it_names_a_revision(fake):

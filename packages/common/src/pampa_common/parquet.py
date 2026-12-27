@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import io
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, cast
 
 import polars as pl
 
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 _ARROW = "ARROW:schema"  # how Arrow keeps its own types, no fact of ours
 
 
-def footer(file: Path | bytes) -> dict[str, str]:
+def footer(file: Path | bytes | BinaryIO) -> dict[str, str]:
     """What the footer of a Parquet file says, without the schema that Arrow keeps there."""
     source = io.BytesIO(file) if isinstance(file, bytes) else file
     return {key: value for key, value in pl.read_parquet_metadata(source).items() if key != _ARROW}

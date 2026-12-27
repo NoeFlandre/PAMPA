@@ -44,7 +44,7 @@ from huggingface_hub import (
     set_client_factory,
     snapshot_download,
 )
-from huggingface_hub.errors import EntryNotFoundError
+from huggingface_hub.errors import EntryNotFoundError, RevisionNotFoundError
 from huggingface_hub.utils import (
     DEFAULT_IGNORE_PATTERNS,
     build_hf_headers,
@@ -74,6 +74,7 @@ __all__ = [
     "Hub",
     "MovedError",
     "Revision",
+    "RevisionNotFoundError",
     "token",
 ]
 
@@ -260,6 +261,16 @@ class Hub:
         """The path of every file of a repository."""
         at = revision or self.pull_requests.get(repo_id)
         return _read(lambda: self._api.list_repo_files(repo_id, revision=at, repo_type=repo_type))
+
+    def contents(self, repo: str, revision: str) -> dict[str, str]:
+        """What identifies the content of each file of a dataset, by path: equal files have the same value.
+
+        One request, whatever the number of files. RevisionNotFoundError if there is no such revision.
+        """
+        info = _read(
+            lambda: self._api.dataset_info(repo, revision=revision, files_metadata=True, timeout=TIMEOUT_S)
+        )
+        return {entry.rfilename: _content_id(entry) for entry in info.siblings or []}
 
     def download(
         self,
