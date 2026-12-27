@@ -1,4 +1,5 @@
 import shutil
+from typing import Any
 
 import polars as pl
 import pytest
@@ -7,7 +8,7 @@ from pampa_common.dispatch.grid import GridError
 from pampa_common.dispatch.worksite import WorkSite, run
 
 from pampa_photos.g5k import dispatch, models, pools
-from pampa_photos.g5k.dispatch import HubStore
+from pampa_photos.g5k.dispatch import CaptionStore, to_hub
 
 ITEMS = ["flickr/shard-00000.parquet", "flickr/shard-00001.parquet", "mapillary/shard-00000.parquet"]
 FOLDER = "captions/gemma4"
@@ -54,7 +55,8 @@ def hub(hub_root):
 @pytest.fixture
 def make(grid, hub, tmp_path):
     def make(*finished):
-        return HubStore(grid, hub, FOLDER, set(finished), tmp_path / "stage")
+        stage = tmp_path / "stage"
+        return CaptionStore(grid, to_hub(hub, FOLDER, stage), set(finished), stage)
 
     return make
 
@@ -194,9 +196,9 @@ def test_work_items_of_an_embedding_profile_are_the_single_caption_files(hub_roo
     assert dispatch.work_items(FakeHub(hub_root), profile) == [f"{profile.items}/flickr/shard-00003.parquet"]
 
 
-def test_main_runs_the_launcher_on_the_shards_without_a_caption(grid, hub, code, tmp_path, monkeypatch):
-    for path in (f"data/{ITEMS[0]}", f"data/{ITEMS[2]}", f"{FOLDER}/{ITEMS[0]}"):
-        hub._store(path, b"x")
+@pytest.fixture
+def main(grid, hub, code, tmp_path, monkeypatch):
+    """Run `dispatch.main`. Its exit status, then what its launcher was made with and asked."""
     seen = []
 
     class Launcher:
@@ -210,19 +212,41 @@ def test_main_runs_the_launcher_on_the_shards_without_a_caption(grid, hub, code,
     monkeypatch.setattr(dispatch.hub, "connect", lambda: (hub, hub))
     monkeypatch.setattr(dispatch, "Grid", lambda: grid)
     monkeypatch.setattr(dispatch, "Launcher", Launcher)
-    options = {
+    options: dict[str, Any] = {
         "site": "nancy",
         "budget_minutes": 2,
         "poll_seconds": 5,
         "code_dir": code,
         "code_commit": "abc",
+        "stage": tmp_path / "stage",
+        "model": "gemma",
+        "home": tmp_path,
     }
-    assert dispatch.main(**options, stage=tmp_path / "stage", model="gemma", home=tmp_path) == 3
-    (name, sites, planner, state, status), run = seen
+    return lambda **more: (dispatch.main(**options, **more), *seen)
+
+
+def test_main_runs_the_launcher_on_the_shards_without_a_caption(main, hub, tmp_path):
+    for path in (f"data/{ITEMS[0]}", f"data/{ITEMS[2]}", f"{FOLDER}/{ITEMS[0]}"):
+        hub._store(path, b"x")
+    status, (name, sites, planner, state, report), run = main()
     assert (name, sites, run) == ("pampa-photos", {"grenoble", "nancy", "rennes", "sophia"}, (120, 5))
-    assert (planner.items, planner.store.finished) == (ITEMS[2:], {ITEMS[0]})
+    assert (status, planner.items, planner.store.finished) == (3, ITEMS[2:], {ITEMS[0]})
     assert state == tmp_path / ".cache/pampa-dispatch/pampa-photos.json"
-    assert status == tmp_path / ".cache/pampa-dispatch/pampa-photos.status.json"
+    assert report == tmp_path / ".cache/pampa-dispatch/pampa-photos.status.json"
+
+
+def test_a_trial_runs_its_shards_and_keeps_their_captions_in_the_home(main, grid, hub, tmp_path):
+    kept = tmp_path / "pampa-work/trial/gemma"
+    (kept / ITEMS[0]).parent.mkdir(parents=True)
+    (kept / ITEMS[0]).touch()
+    hub._store(f"{FOLDER}/{ITEMS[1]}", b"published")
+    _, (_, _, planner, *_), _ = main(trial=" ".join(ITEMS[:2]))
+    assert (planner.items, planner.store.finished) == ([ITEMS[1]], {ITEMS[0]})
+    site = grid.site("nancy")
+    planner.store.collect("nancy", caption(site, ITEMS[1]), 0)
+    planner.store.close()
+    assert pl.read_parquet(kept / ITEMS[1])["photo_id"].to_list() == ["1"]
+    assert (outbox(site), hub.uploads) == ([], [])
 
 
 def test_every_pool_is_an_abaca_cluster_with_at_least_24_gb():

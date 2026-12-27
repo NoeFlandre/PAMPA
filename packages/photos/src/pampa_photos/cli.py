@@ -266,6 +266,10 @@ def dispatch(
     model: Annotated[str, _choice(tuple(PROFILES), "the captioner")] = "lfm",
     poll_seconds: Annotated[float, typer.Option(help="seconds between two cycles")] = 60.0,
     code_dir: Annotated[Path | None, typer.Option(help="the code checkout (default: ~/pampa)")] = None,
+    trial: Annotated[
+        str,
+        typer.Option(help="only these shards, published or not, their captions kept in ~/pampa-work/trial"),
+    ] = "",
 ) -> None:
     """Keep caption workers running on Grid'5000 until done (exit 3: budget spent)."""
     from pampa_photos.g5k import dispatch as step
@@ -280,6 +284,7 @@ def dispatch(
         code_dir=code_dir or home / step.CODE,
         home=home,
         code_commit=code_commit,
+        trial=trial,
     )
     raise typer.Exit(status)
 

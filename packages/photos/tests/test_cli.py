@@ -267,6 +267,7 @@ def test_dispatch_passes_its_options_and_exits_with_the_launchers_status(monkeyp
             "code_dir": Path.home() / "pampa",
             "home": Path.home(),
             "code_commit": "abc",
+            "trial": "",
         }
     ]
 

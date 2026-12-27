@@ -103,6 +103,28 @@ def test_a_shard_that_crashes_its_workers_is_given_up_until_the_next_start(datas
     assert_complete(dataset)
 
 
+def test_a_trial_captions_published_shards_and_writes_nothing_to_the_hub(dataset):
+    work = dataset.cluster.home() / "pampa-work"
+    work.mkdir()
+    (work / "TRIAL").write_text("lfm flickr/shard-00000.parquet flickr/no-such-shard.parquet")
+    first = dataset.cluster.run(launcher(dataset))
+    assert first.status == GAPS, first.output()
+    assert "given up, tried again by the next start: flickr/no-such-shard.parquet\n" in first.output()
+    assert sum(job.status != 0 for job in workers(dataset) if job.state == "Terminated") == MAX_CRASHES
+    kept = [str(path.relative_to(work)) for path in (work / "trial").rglob("*.parquet")]
+    assert kept == ["trial/lfm/flickr/shard-00000.parquet"]
+    assert dataset.hub.pull_requests(REPO) == []
+    assert not [job for job in dataset.cluster.jobs() if job.name == "pampa-photos-card"]
+
+
+def test_a_trial_that_names_no_shard_stops(dataset):
+    (dataset.cluster.home() / "pampa-work").mkdir()
+    (dataset.cluster.home() / "pampa-work" / "TRIAL").write_text("lfm\n")
+    run = dataset.cluster.run(launcher(dataset))
+    assert run.status == 1
+    assert "must hold: MODEL SHARD SHARD..." in run.output()
+
+
 def test_a_site_without_room_for_the_environment_is_left_alone(dataset):
     dataset.cluster.fill_home("rennes", 5)
     launcher(dataset)

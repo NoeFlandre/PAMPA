@@ -4,7 +4,8 @@ It runs in an Abaca CPU job (scripts/g5k/dispatch.sh), never on a frontend. What
 `pampa_common.dispatch` (`feed` for the plan). This module gives it the work (the shards without a caption),
 the workers' command and pools, and the place of the results: the launcher is the only process that writes to
 the Hub. It commits the collected captions at most every PUBLISH_S seconds, COMMIT_FILES files per commit, far
-within the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR.
+within the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR. A trial runs a few
+named shards, published or not, and keeps their captions in a folder: it writes nothing to the Hub.
 
   python -m pampa_photos dispatch --site nancy --budget-minutes 700 --stage /tmp/stage --code-commit abc
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import shutil
 from collections import Counter
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -21,6 +23,7 @@ from pampa_common.dispatch.feed import Feeder, Project
 from pampa_common.dispatch.grid import Grid, GridError
 from pampa_common.dispatch.launcher import Launcher
 from pampa_common.dispatch.relay import STATE_DIR
+from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_photos import hub, packs
@@ -28,7 +31,7 @@ from pampa_photos.g5k import models
 from pampa_photos.g5k.pools import LIMITS, POOLS
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from pampa_photos.g5k.models import Profile
@@ -47,16 +50,40 @@ LOGS = "pampa-logs/PAMPA-Photos"  # every PAMPA package logs under ~/pampa-logs/
 WORKER_SCRIPT = "pampa/scripts/g5k/caption_worker.sh"
 
 
-class HubStore:
-    """The captions in `folder` of the dataset. They wait in `stage` until the next commit."""
+def to_hub(api: HubApi, folder: str, stage: Path) -> Callable[[list[str]], None]:
+    """What commits collected captions to `folder` of the dataset."""
 
-    def __init__(self, grid: Grid, api: HubApi, folder: str, finished: set[str], stage: Path) -> None:
-        self.grid, self.api, self.folder, self.finished, self.stage = grid, api, folder, finished, stage
+    def send(items: list[str]) -> None:
+        adds = [(stage / item, f"{folder}/{item}") for item in items]
+        hub.commit(api, adds, [], f"Captions: {len(items)} shards")
+
+    return send
+
+
+def to_folder(folder: Path, stage: Path) -> Callable[[list[str]], None]:
+    """What copies collected captions to a local folder."""
+
+    def send(items: list[str]) -> None:
+        for item in items:
+            (folder / item).parent.mkdir(parents=True, exist_ok=True)
+            with replacing(folder / item) as part:
+                shutil.copyfile(stage / item, part)
+
+    return send
+
+
+class CaptionStore:
+    """The captions of a run. They wait in `stage` until `send` brings them to their final place."""
+
+    def __init__(
+        self, grid: Grid, send: Callable[[list[str]], None], finished: set[str], stage: Path
+    ) -> None:
+        self.grid, self.send, self.finished, self.stage = grid, send, finished, stage
         self._staged: dict[str, set[str]] = {}  # the sites whose outbox has each caption file
         self._published = math.inf  # the first outbox starts the clock
 
     def collect(self, site: str, outbox: list[str], now: float) -> None:
-        """Copy the new captions of a site, and commit the copies when it is time."""
+        """Copy the new captions of a site, and publish the copies when it is time."""
         self._clear(site, sorted(self.finished.intersection(outbox)))  # a removal that failed before
         self._pull(site, [item for item in outbox if self._is_new(site, item)])
         self._published = min(self._published, now)
@@ -65,7 +92,7 @@ class HubStore:
             self._published = now
 
     def close(self) -> None:
-        """Commit the collected captions, COMMIT_FILES per commit, and clear them from their outboxes."""
+        """Publish the collected captions, COMMIT_FILES at once, and clear them from their outboxes."""
         items = sorted(self._staged)
         for start in range(0, len(items), COMMIT_FILES):
             self._publish(items[start : start + COMMIT_FILES])
@@ -86,8 +113,7 @@ class HubStore:
             self._staged.setdefault(item, set()).add(site)
 
     def _publish(self, chunk: list[str]) -> None:
-        adds = [(self.stage / item, f"{self.folder}/{item}") for item in chunk]
-        hub.commit(self.api, adds, [], f"Captions: {len(chunk)} shards")
+        self.send(chunk)
         self.finished |= set(chunk)
         say(f"published {len(chunk)} caption shards")
         copied: dict[str, list[str]] = {}
@@ -163,6 +189,22 @@ def push_code(grid: Grid, code_dir: Path, own: str) -> None:
             say(f"{site}: code not copied: {error}")
 
 
+def whole_run(grid: Grid, profile: Profile, stage: Path) -> tuple[list[str], CaptionStore]:
+    """Every shard with no caption on the Hub, and the store that publishes theirs."""
+    api, _ = hub.connect()
+    published = packs.expand(hub.list_files(api, f"{profile.folder}/"))
+    finished = {path.removeprefix(f"{profile.folder}/") for path in published}
+    items = order(work_items(api, profile), finished, prefix=f"{profile.items}/")
+    return items, CaptionStore(grid, to_hub(api, profile.folder, stage), finished, stage)
+
+
+def trial_run(grid: Grid, names: Sequence[str], folder: Path, stage: Path) -> tuple[list[str], CaptionStore]:
+    """The shards `names` with no caption in `folder`, and the store that keeps theirs there."""
+    finished = {name for name in names if (folder / name).exists()}
+    items = [name for name in names if name not in finished]
+    return items, CaptionStore(grid, to_folder(folder, stage), finished, stage)
+
+
 def main(
     *,
     site: str,
@@ -173,14 +215,15 @@ def main(
     code_dir: Path,
     home: Path,
     code_commit: str,
+    trial: str = "",
 ) -> int:
     """Run the workers of a captioner or of its embeddings. The exit status is the one `relay` reads."""
-    api, _ = hub.connect()
     grid = Grid()
     profile = models.PROFILES[model]
-    published = packs.expand(hub.list_files(api, f"{profile.folder}/"))
-    finished = {path.removeprefix(f"{profile.folder}/") for path in published}
-    items = order(work_items(api, profile), finished, prefix=f"{profile.items}/")
+    if trial:
+        items, store = trial_run(grid, trial.split(), home / ROOT / "trial" / model, stage)
+    else:
+        items, store = whole_run(grid, profile, stage)
     push_code(grid, code_dir, own=site)
     launcher = Launcher(
         NAME,
@@ -188,7 +231,7 @@ def main(
         Feeder(
             project(profile, fingerprint(code_dir, profile), code_commit),
             items,
-            HubStore(grid, api, profile.folder, finished, stage),
+            store,
         ),
         grid,
         state_file=home / STATE_DIR / f"{NAME}.json",

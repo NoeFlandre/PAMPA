@@ -287,6 +287,7 @@ $ pampa-photos dispatch [OPTIONS]
 * `--model gemma|lfm|lfm-embed`: the captioner  [default: lfm]
 * `--poll-seconds <float>`: seconds between two cycles  [default: 60.0]
 * `--code-dir <path>`: the code checkout (default: ~/pampa)
+* `--trial <str>`: only these shards, published or not, their captions kept in ~/pampa-work/trial
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-embed`
