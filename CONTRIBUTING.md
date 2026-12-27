@@ -33,7 +33,12 @@ unless their checks already passed on the same files. After each merge, it runs 
 must pass before a pull request is merged. When a package starts to read a file outside its folder, add that file to
 `.github/scripts/packages-of.sh`.
 
-There is one exception. The two caption environments of Photos (`packages/photos/scripts/g5k/*-env`) use a fixed
+The documentation names only what exists. `make commands` in a package writes its `docs/commands.md` from the code, and
+`make check` fails when that page is out of date. `make doc-names` at the root fails when a page names a command, an
+option, a file or a `make` target that does not exist. When a page tells the history of a removed name, list it in the
+page: `<!-- allowed names: old-name, old_file.py -->`.
+
+There is one exception to the shared `packages/common`. The two caption environments of Photos (`packages/photos/scripts/g5k/*-env`) use a fixed
 commit of `packages/common`. When a caption worker needs something new from common, `make pinned-common` fails until
 that commit moves. Merge the change to common first, then move the commit in the pull request that uses it.
 

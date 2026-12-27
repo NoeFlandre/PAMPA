@@ -181,6 +181,9 @@ jobs:
           cache: npm
           cache-dependency-path: packages/common/tools/hero/package-lock.json
       - run: make workflows
+      - name: The docs name only what exists
+        if: ${{ !cancelled() }}
+        run: make doc-names
       - name: The report's figures
         if: ${{ !cancelled() }}
         run: make figures
