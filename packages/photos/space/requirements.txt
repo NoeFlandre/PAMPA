@@ -3,6 +3,7 @@
 # build as soon as a pin drifts from the image's. tests/test_requirements.py keeps the two files in step.
 h3>=4.1.0
 huggingface-hub>=1.0.0
+mcp>=1.26,<2
 numpy>=2.0.0
 pillow>=11.0.0
 polars>=1.30.0

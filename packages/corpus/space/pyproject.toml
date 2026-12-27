@@ -14,6 +14,7 @@ dependencies = [
     "huggingface-hub>=1.5",
     "langcodes>=3.5",
     "language-data>=1.4",
+    "mcp>=1.26,<2",  # the tools for AI assistants (explorer_base/tools.py), as gradio[mcp] asks
     "polars>=1.30",
     "scipy>=1.14",
     "sentence-transformers>=5.1",

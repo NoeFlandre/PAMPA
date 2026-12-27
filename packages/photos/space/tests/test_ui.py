@@ -222,12 +222,38 @@ def test_a_filter_that_keeps_no_photo_draws_no_cell(explorer):
     assert drawn(explorer, explorer.world(["wildobs"])) == []
 
 
-def test_the_page_offers_only_the_search_as_an_api(explorer):
+def test_only_the_tools_for_assistants_are_a_public_api(explorer):
     api = ui.blocks(explorer).get_api_info()
-    assert list(api["named_endpoints"]) == ["/search"]
+    assert list(api["named_endpoints"]) == ["/search_photos", "/photos_around"]
+    assert api["unnamed_endpoints"] == {}
+
+
+def test_the_search_of_the_page_still_answers_programs(explorer):
+    api = ui.blocks(explorer).get_api_info(all_endpoints=True)
     inputs = [p["parameter_name"] for p in api["named_endpoints"]["/search"]["parameters"]]
     assert inputs == ["query", "other", "platforms", "k"]
-    assert api["unnamed_endpoints"] == {}
+
+
+def test_an_assistant_gets_a_photo_with_its_captions_licence_credit_and_link(explorer):
+    [found] = json.loads(explorer.search_photos("a", 1))["results"]
+    assert found == {
+        "captions": {"Gemma 4 E4B": "A river. Trees.", "LFM3-VL 2B": "Water and trees on the banks."},
+        "platform": "Flickr",
+        "lat": LATS[0],
+        "lon": LONS[0],
+        "licence": "CC BY 2.0",
+        "licence_link": "https://creativecommons.org/licenses/by/2.0/",
+        "credit": "Author on Flickr",
+        "link": "https://example.org/0",
+        "similarity": 1.0,
+    }
+
+
+def test_an_assistant_gets_the_photos_around_a_point_with_their_distance(explorer):
+    answer = json.loads(explorer.photos_around(LATS[0], LONS[0], 5))
+    assert answer["found"] == 2
+    assert [result["platform"] for result in answer["results"]] == ["Flickr", "Mapillary"]
+    assert [result["km"] for result in answer["results"]] == [0, pytest.approx(1.33, abs=0.01)]
 
 
 def _event(demo, name):

@@ -193,7 +193,7 @@ def blocks(
 ) -> gr.Blocks:
     """The whole page.
 
-    ``run`` is the search, as the page's one API endpoint names its inputs: the two queries, the filters, the
+    ``run`` is the search, as the ``/search`` endpoint names its inputs: the two queries, the filters, the
     detail and the number of matches. ``controls`` makes the filters, and ``wire`` the app's own events.
     """
     with gr.Blocks(title=page.title, fill_width=True) as demo:
@@ -243,9 +243,11 @@ def blocks(
         filters, k = list(made.filters), made.k
         shown = [world, panel, scores]
         search = (run, [query, other, *filters, current, k], shown)
-        query.submit(
-            *search, api_name="search"
-        )  # the one API endpoint. The page's other events stay private.
+        # Programs can still call the page's search, but it answers with the page's HTML. So the API shown to
+        # people and to AI assistants is the tools.
+        query.submit(*search, api_name="search", api_visibility="undocumented")
+        for tool in explorer.tools():
+            gr.api(tool)
         other.submit(*search, api_visibility=PRIVATE)
         for chip in chips:
             _search_on_click(chip, query, search)
@@ -287,4 +289,5 @@ def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
         head=PRELOADS,
         app_kwargs={"routes": explorer.routes()},
         ssr_mode=False,
+        mcp_server=True,  # AI assistants can call the explorer's tools, at /gradio_api/mcp/
     )

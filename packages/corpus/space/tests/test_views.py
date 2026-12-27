@@ -48,6 +48,11 @@ def test_a_card_names_the_language_of_its_text_to_screen_readers():
     assert '<p class="gx-text" lang="und-Zzzz">' in views.card({**ROW, "language": "und_Zzzz"}, REVISION)
 
 
+def test_a_link_works_when_the_address_has_no_http():
+    assert views.web_address("Https://x.org/a") == "Https://x.org/a"
+    assert views.web_address("www.x.org/a") == "http://www.x.org/a"
+
+
 def test_language_names_fall_back_to_the_code():
     assert views.language_name("eng_Latn") == "English"
     assert views.language_name("qqq_Zzzz") == "qqq_Zzzz"

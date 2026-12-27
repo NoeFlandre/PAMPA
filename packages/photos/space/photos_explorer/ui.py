@@ -4,7 +4,7 @@ The map shows photos, filtered by platform. Each is a card with its thumbnail an
 ``explorer_base`` holds what it has in common with the Corpus Explorer: the search, the clicks and the layout.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from importlib.resources import files
 
 import gradio as gr
@@ -12,7 +12,7 @@ import polars as pl
 from starlette.routing import Route
 
 from explorer_base import explorer as base
-from explorer_base import page
+from explorer_base import page, tools
 from explorer_base.explorer import AUTO, Scores
 from explorer_base.headers import listed
 from explorer_base.page import START_ZOOM, citation
@@ -68,6 +68,50 @@ class Explorer(base.Explorer):
     def rows_of(self, cell: Cell, *filters: Filter, resolution: int | None = None) -> pl.DataFrame:
         """A few photos of ``cell``, drawn at random: a coarse cell has many."""
         return self.corpus.sample_in_cell(cell, self.rng, *filters, resolution=resolution)
+
+    def tools(self) -> list[Callable[..., str]]:
+        """What AI assistants can call."""
+        return [self.search_photos, self.photos_around]
+
+    def search_photos(self, query: str, limit: int = 10) -> str:
+        """Find open, geotagged photos of a kind of land or landscape, anywhere on Earth.
+
+        Searches the captions of PAMPA Photos by meaning. Two AI models wrote the captions, and nobody
+        checked them. Each photo comes with its captions, coordinates, platform, licence, credit and the link
+        of its page, best match first.
+
+        Args:
+            query: What the photo shows, in plain words, such as "rice terraces on a hillside".
+            limit: How many photos to give, 20 at most.
+        """
+        return tools.search(self, query, limit)
+
+    def photos_around(self, lat: float, lon: float, radius_km: float = 10, limit: int = 10) -> str:
+        """See what the land looks like around a point, from open, geotagged photos.
+
+        Gives the PAMPA photos taken closest to the point, each with its distance, two captions written by AI
+        models, platform, licence, credit and the link of its page. "found" counts all those within the
+        radius.
+
+        Args:
+            lat: Latitude of the point, in degrees, from -90 to 90.
+            lon: Longitude of the point, in degrees, from -180 to 180.
+            radius_km: How far to look, in kilometres, 500 at most.
+            limit: How many photos to give, 20 at most.
+        """
+        return tools.around(self, lat, lon, radius_km, limit)
+
+    def entry(self, row: dict) -> dict:
+        """One photo as an assistant reads it."""
+        return views.entry(row)
+
+    def covers(self) -> str:
+        """What the sample holds and leaves out."""
+        return (
+            f"A sample of {self.corpus.sampled:,} of the {self.corpus.total:,} open PAMPA photos: one per "
+            "platform in each part of the map. Finding nothing does not mean that no photo exists. "
+            f"All of them: {DATASET}"
+        )
 
     def zoom(self, sources: list[str], scores: Scores, is_auto: bool, shown: int, evt: gr.EventData) -> tuple:
         """The map at the detail of the new zoom, when the Detail is automatic and that detail is new.
