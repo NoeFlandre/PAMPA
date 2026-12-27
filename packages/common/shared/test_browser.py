@@ -164,6 +164,8 @@ def test_every_button_of_the_map_is_in_reach_and_nothing_is_wider_than_the_scree
     visitor.press_on(PARIS)
     expect(visitor.alike).to_be_visible()
     visitor.search("a park")
+    # Without this wait both searches may compare, and the answer of the later one hides the tap's.
+    expect(visitor.panel).to_contain_text("“a park”")
     visitor.search("a mine", box=1)
     expect(visitor.legend).to_contain_text("second query")
     visitor.press_on(PARIS)
