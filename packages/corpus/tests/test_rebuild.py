@@ -807,7 +807,7 @@ def _fake_hub(monkeypatch, inputs) -> tuple[list[Download], list[Commit]]:
         downloads.append((repo, rev, dest, patterns))
         return texts if rev == "head of 5" else release
 
-    monkeypatch.setattr(rebuild, "_stage_all", lambda work, workers: None)
+    monkeypatch.setattr(rebuild, "stage_all", lambda work, workers: None)
     monkeypatch.setattr(rebuild.hub, "pull_request_revision", lambda repo, pr: f"head of {pr}")
     monkeypatch.setattr(rebuild.hub, "revision_of", lambda repo, ref: f"commit of {ref}")
     monkeypatch.setattr(rebuild.hub, "snapshot", snapshot)

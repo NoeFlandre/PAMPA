@@ -21,3 +21,11 @@ METRICS_ACCEPTED := \
 audit: audit-metrics
 audit-metrics:  ## Known security flaws in the locked libraries of the translation scoring (needs the network)
 	uv audit --locked --preview-features audit --script $(METRICS) $(addprefix --ignore ,$(METRICS_ACCEPTED))
+
+# Not part of `check`: it needs the network and osmium. The Rebuild workflow runs it every week. The newest release is
+# the one that the figures read (the Card workflow checks that every night).
+.PHONY: rebuild-check
+rebuild-check: RELEASE ?= $(shell sed -n 's|^corpus,[^,]*,\([^,]*\),.*|\1|p' ../../figures/releases.csv)
+rebuild-check:  ## Rebuild Andorra from its raw inputs and compare it with the newest release (needs the network and osmium)
+	uv run pampa-corpus rebuild-check --revision $(RELEASE) \
+	  --region andorra --neighbour cataluna --neighbour midi-pyrenees

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -14,7 +16,7 @@ from huggingface_hub import CommitOperationAdd
 from pampa_common.digest import sha256_text
 from rehearsal.inside import standins
 
-from pampa_corpus import leftovers
+from pampa_corpus import geofabrik, leftovers
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
 from pampa_corpus.publish import themes
@@ -22,7 +24,7 @@ from pampa_corpus.tables import LICENSES
 from pampa_corpus.translate import models
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
 TAGS = ("v1.0", "v2.3", "v2.4", "v4.0.2", "v5.3")
 PLACES = ((1.0, 1.0), (1.0, 8.0), (8.0, 1.0), (8.0, 8.0))  # far apart: four cells of the maps
@@ -53,6 +55,51 @@ def parquet(frame: pl.DataFrame | pa.Table) -> bytes:
 def shard(folder: str, number: int = 0, total: int = 1) -> str:
     """The path of one file of a table."""
     return f"{folder}/train-{number:05d}-of-{total:05d}.parquet"
+
+
+def _exported(places: Sequence[int]) -> bytes:
+    """What osmium exports from an extract: the polygons of some places, each with its website."""
+    lines = []
+    for place in places:
+        lat, lon = PLACES[place]
+        box = shapely.to_wkb(shapely.box(lon - 0.1, lat - 0.1, lon + 0.1, lat + 0.1), hex=True)
+        tags = json.dumps({"landuse": "forest", "name": f"Place {place}", "website": page(place)})
+        lines.append(f"{box}\tway\t{place + 1}\t{tags}\n")
+    return "".join(lines).encode()
+
+
+def extract_files(extracts: Mapping[str, Sequence[int]]) -> dict[str, bytes]:
+    """The dataset of the raw extracts: each stem's file, which holds these places, and the index."""
+    data = {f"{stem}.osm.pbf": _exported(places) for stem, places in extracts.items()}
+    index = "".join(f"{name},{hashlib.sha256(content).hexdigest()}\n" for name, content in data.items())
+    return {**data, geofabrik.INDEX: f"file,sha256\n{index}".encode()}
+
+
+def fetched_texts() -> dict[str, bytes]:
+    """The tables of `texts/` that the rebuild reads: each place has an article, and no description."""
+    numbers = range(len(PLACES))
+    documents = pl.DataFrame(
+        {
+            "document_id": [f"article-{i}" for i in numbers],
+            "language": ["fr"] * len(PLACES),
+            "project": ["wikipedia"] * len(PLACES),
+            "revision_id": [100 + i for i in numbers],
+            "full_text": ["The rebuild does not read it."] * len(PLACES),
+        }
+    )
+    descriptions = {
+        "description_identity": pl.String,
+        "osm_type": pl.String,
+        "osm_id": pl.Int64,
+        "sentences": pl.List(pl.String),
+    }
+    tables = {
+        "osm/wiki_links": documents.select("document_id", osm_id=pl.Series([2 * (i + 1) for i in numbers])),
+        "osm/descriptions": pl.DataFrame(schema=descriptions),
+        "wikipedia/documents": documents,
+        "wikivoyage/documents": documents.clear(),
+    }
+    return {shard(f"texts/{name}"): parquet(table) for name, table in tables.items()}
 
 
 def sentence(source: str, language: str, text: str, place: int, *, translated: bool = True) -> dict[str, Any]:

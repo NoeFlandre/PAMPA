@@ -55,6 +55,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `extract`: Write the polygons of an extract that one...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
+* `rebuild-check`: Rebuild a region, or the whole Corpus,...
 * `crosscheck`: Check that a release&#x27;s tables agree with...
 
 ## `pampa-corpus translate-plan`
@@ -776,6 +777,26 @@ $ pampa-corpus rebuild [OPTIONS]
 * `--pr <int>`: The v5.0 pull request holding texts/ (31).  [required]
 * `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-rebuild]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 8]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus rebuild-check`
+
+Rebuild a region, or the whole Corpus, from its raw inputs and compare it with a release. No upload.
+
+**Usage**:
+
+```console
+$ pampa-corpus rebuild-check [OPTIONS]
+```
+
+**Options**:
+
+* `--revision <str>`: Tag, commit or refs/pr/N of the dataset to compare with.  [required]
+* `--region <list[str]>`: Rebuild only this region, such as andorra (repeatable).
+* `--neighbour <list[str]>`: A region whose extract overlaps it, read too (repeatable).
+* `--carried <int>`: Texts known to have no polygon in the extracts (80 in the whole Corpus).  [default: 0]
+* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-rebuild-check]
+* `--workers <int>`: Parallel memory-heavy jobs.  [default: 4]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus crosscheck`

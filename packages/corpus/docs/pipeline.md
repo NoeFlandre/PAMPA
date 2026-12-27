@@ -10,6 +10,7 @@ pampa_corpus/
   contracts.py              what every table must hold before a release is uploaded
   geofabrik.py, extract.py  the Geofabrik extracts, and the polygons of one (osmium export)
   rebuild.py                the release from the extracts and texts/
+  rebuild_check.py          a region rebuilt and compared with a release
   normalize/                languages, regions, OSM helpers (pure)
   build/                    assemble (one row per polygon, row ids), write (shards), release (the dataset's names)
   label/, translate/, embedding.py, pca.py    the models' passes, each a Grid'5000 job
@@ -190,6 +191,36 @@ the release's, keyed by row `id`: each row finds its text again (its URL, its pe
 description's id) and only its places change. Nothing is uploaded unless every row keeps its text and finds
 its places, and every other column is unchanged; `provenance/v5/rebuild.json` reports what changed.
 See [what a rebuild needs](#what-a-rebuild-needs) for its memory and disk.
+
+## Checking a rebuild
+
+`pampa-corpus rebuild-check` runs the same rebuild and compares its polygons and its sentences with a release. It
+uploads nothing, and it ends with an error if one of them is not as published.
+
+```bash
+pampa-corpus rebuild-check --revision v5.3 --region andorra --neighbour cataluna --neighbour midi-pyrenees
+pampa-corpus rebuild-check --revision v5.3 --carried 80  # the whole Corpus: all the extracts, 150 GB of disk
+```
+
+For one region it reads only that region's rows, and the few columns of `texts/` that the rebuild uses. On v5.3, the
+263 polygons and 16,686 sentences of Andorra come out as published. 25 of the polygons are also in an extract of the
+two neighbours, and Andorra keeps them because its extract is the smallest. The check has not been run on the whole
+Corpus yet.
+
+What to know when reading its result:
+
+- **Neighbours.** A polygon on a border is in several extracts. Name the regions that overlap with `--neighbour`, or
+  the polygons that a smaller neighbour keeps are reported as `only rebuilt`.
+- **Texts published elsewhere.** A text is published in the region of its first polygon. The website of a restaurant chain
+  can be named in Andorra and published in Catalonia. The check does not list such texts.
+- **Texts without a sentence.** Some pages could not be fetched, and some languages are not in the Corpus. The
+  check starts from the published sentences, so it does not list these texts either.
+- **Carried texts.** The rebuild of v5.0 found 80 website pages with no polygon in the extracts. They keep their published ones
+  ([#307](https://github.com/NoeFlandre/PAMPA/issues/307)). `--carried` says how many to accept. Andorra has none.
+- **Models.** The sentences, labels, translations and vectors are not made again, because that needs a GPU. The check
+  shows that no sentence changes its id or its text, so its label and its vectors still belong to it.
+- **Last digits.** Two computers can round a centre or an area differently. Numbers that differ by less than one part
+  in ten million are equal.
 
 ## What a rebuild needs
 

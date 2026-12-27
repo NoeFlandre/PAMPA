@@ -24,7 +24,7 @@ through files on disk (``rewrite``).
 
 import json
 import shutil
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
@@ -520,10 +520,13 @@ def rebuild_report(
     }
 
 
-def _stage_all(work: Path, workers: int) -> None:  # pragma: no cover
-    """Stage the 386 extracts, ``workers`` at a time, each in its own process."""
+def stage_all(work: Path, workers: int, regions: Sequence[str] = ()) -> None:
+    """Stage the extracts of ``regions`` (none: all 386), ``workers`` at a time, each in its own process."""
     index = hub.download(geofabrik.EXTRACTS, geofabrik.INDEX, geofabrik.EXTRACTS_REVISION, work)
-    stems = sorted(pl.read_csv(index)["file"].str.strip_suffix(".osm.pbf").to_list())
+    known = pl.read_csv(index)["file"].str.strip_suffix(".osm.pbf").to_list()
+    stems = [f"{region}{SUFFIX}" for region in regions] or known
+    if unknown := sorted(set(stems) - set(known)):
+        raise ValueError(f"no such extract: {', '.join(unknown)}")
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
         list(pool.map(partial(_stage_extract, work=work, index=index), stems))
 
@@ -651,7 +654,7 @@ def run(pr: int, work: Path, workers: int) -> dict[str, Any]:
     the places is unchanged. A website row whose page has no polygon in the extracts keeps its release
     polygons. Returns the report it also stages (``provenance/v5/rebuild.json``).
     """
-    _stage_all(work, workers)
+    stage_all(work, workers)
     say("extracts staged; downloading texts/ and the release")
     texts = hub.snapshot(REPO, hub.pull_request_revision(REPO, pr), work / "texts", list(TEXTS))
     release = hub.snapshot(

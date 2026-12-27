@@ -21,6 +21,7 @@ from pampa_corpus import (
     lengths,
     pca,
     rebuild,
+    rebuild_check,
 )
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
@@ -509,6 +510,29 @@ def rebuild_cmd(
     """Build v5.0's data/ and polygons/shapes/ from the Geofabrik extracts and texts/, in the pull request."""
     report = rebuild.run(pr, work, workers)
     typer.echo(json.dumps(report, indent=2, default=str))
+
+
+@app.command("rebuild-check")
+def rebuild_check_cmd(
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset to compare with.")],
+    region: Annotated[
+        list[str] | None, typer.Option(help="Rebuild only this region, such as andorra (repeatable).")
+    ] = None,
+    neighbour: Annotated[
+        list[str] | None, typer.Option(help="A region whose extract overlaps it, read too (repeatable).")
+    ] = None,
+    carried: Annotated[
+        int, typer.Option(help="Texts known to have no polygon in the extracts (80 in the whole Corpus).")
+    ] = 0,
+    work: Work = Path("/tmp/pampa-rebuild-check"),
+    workers: Workers = 4,
+) -> None:
+    """Rebuild a region, or the whole Corpus, from its raw inputs and compare it with a release. No upload."""
+    failed = rebuild_check.check(
+        revision, work, workers, regions=region or [], neighbours=neighbour or [], carried=carried
+    )
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command("crosscheck")
