@@ -150,3 +150,22 @@ forkserver_warmup = "none"
 [tool.deptry.package_module_name_map]
 huggingface-hub = "huggingface_hub"
 
+# --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
+
+[tool.columns]
+datasets = []
+
+# The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
+[tool.columns.others]
+"a point" = ["lat", "lon"]
+"the Natural Earth maps, in GeoJSON" = ["bbox", "features", "geometry", "properties"]
+"coverage.json" = ["executed_lines", "files", "missing_lines"]
+"pyproject.toml and uv.lock" = [
+    "columns", "datasets", "name", "others", "package", "project", "source", "tool",
+]
+"the configs of a dataset card" = ["config_name", "path"]
+"the settings of a dispatcher" = ["sites"]
+"the ends of a check" = ["failed", "held", "skipped"]
+"the parts of a shard's name" = ["count", "index"]
+"the parts of a temporary file's name" = ["machine", "process"]
+"HTTP" = ["Content-Length", "request"]
