@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import polars as pl
+from pampa_common.vectors import unit_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -52,10 +53,7 @@ def canary_rows(sample: pl.DataFrame, vectors: pl.DataFrame) -> pl.DataFrame:
 
 def cosines(stored: np.ndarray, fresh: np.ndarray) -> np.ndarray:
     """Return the cosine of each stored vector with its fresh one."""
-    stored = stored.astype(np.float32)
-    fresh = fresh.astype(np.float32)
-    dots = (stored * fresh).sum(axis=1)
-    return dots / (np.linalg.norm(stored, axis=1) * np.linalg.norm(fresh, axis=1))
+    return (unit_rows(stored.astype(np.float32)) * unit_rows(fresh.astype(np.float32))).sum(axis=1)
 
 
 def canary_passes(found: np.ndarray) -> bool:
@@ -150,4 +148,4 @@ class VllmEncoder:  # pragma: no cover
         )["input_ids"]
         outputs = self._llm.embed([{"prompt_token_ids": row} for row in ids], use_tqdm=False)
         matrix = np.asarray([o.outputs.embedding for o in outputs], dtype=np.float32)
-        return matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
+        return unit_rows(matrix)
