@@ -16,6 +16,7 @@ It supports Python 3.11 and later.
 | `pampa_common.retry` | Retry a Hub or HTTP call while its failure is transient (no answer, 429, 5xx), the wait the server asks for first | stdlib |
 | `pampa_common.files` | `save(path, write)`, `save_text(path, text)` and `replacing(path)`: write a file or a folder beside it, then swap it in whole, or drop it if the write fails. Safe with several processes, and clears what killed ones left | stdlib |
 | `pampa_common.dispatch` | Keep GPU jobs going on Grid'5000, within the usage policy, until a project has nothing left ([docs](docs/dispatch.md)) | stdlib |
+| `pampa_common.marks` | The pass marks of a run compared with the published results: one line each, status 1 when one fails ([checks of the real models](docs/real-check.md)) | stdlib |
 | `pampa_common.log` | `say()`: one UTC-timestamped progress line per job step; `stage()` and `counted()`: when a long step starts, how many items are done and how long it takes; one OAR log folder per package, `~/pampa-logs/<name>/`, pruned after 30 days by `python -m pampa_common.log prune` | stdlib |
 | `pampa_common.layout` | The shard file names and Parquet footer metadata of every published table ([vocabulary](docs/vocabulary.md)) | stdlib |
 | `pampa_common.digest` | The SHA-256 of a text, the key of texts, prompts and vectors | stdlib |
