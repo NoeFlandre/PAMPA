@@ -1,4 +1,5 @@
-/* PAMPA explorers: dark showcase. Base #0b0e14, panels #131821, pampas green #9ccf6a, straw gold #e8c25a. */
+/* PAMPA explorers: dark showcase. Base #0b0e14, panels #131821, pampas green #9ccf6a, straw gold #e8c25a.
+   The second query of a comparison is violet #c77dff: colour-blind people see gold and green as one colour. */
 .gradio-container { max-width: 1600px !important; }
 
 /* Where the keyboard is. On the map and its zoom buttons the line is inside, as they hide what sticks out. */
@@ -112,7 +113,7 @@
 .gx-card a { color: #9ccf6a; }
 .gx-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem; }
 .gx-first { color: #9ccf6a; }
-.gx-second { color: #e8c25a; }
+.gx-second { color: #c77dff; }
 .gx-score {
   position: absolute; top: 0.7rem; right: 0.8rem; font-family: "JetBrains Mono", monospace; font-size: 0.8rem;
   color: #e8c25a; text-shadow: 0 0 8px rgba(232, 194, 90, 0.6);

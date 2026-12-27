@@ -217,6 +217,41 @@ def test_the_keyboard_opens_the_place_nearest_to_the_middle_of_the_map(visitor):
     expect(said).to_contain_text("in this cell")
 
 
+# How much lighter the example text of the search box is than the box, as WCAG measures it. axe-core skips it.
+CONTRAST = """() => {
+  const box = document.querySelector("#gx-search textarea");
+  const colours = [getComputedStyle(box, "::placeholder").color, getComputedStyle(box).backgroundColor];
+  const light = colours.map((colour) => {
+    const [r, g, b] = colour.match(/\\d+/g).map((value) => value / 255)
+      .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  });
+  return light[0] / light[1];
+}"""
+
+
+def test_the_example_text_of_the_search_box_can_be_read(visitor):
+    assert visitor.page.evaluate(CONTRAST) >= 4.5
+
+
+def test_a_comparison_has_the_same_two_colours_on_the_map_and_in_the_panel(visitor):
+    visitor.search("a park")
+    expect(visitor.panel).to_contain_text("“a park”")
+    visitor.search("a mine", box=1)
+    expect(visitor.legend).to_contain_text("second query")
+    swatches = visitor.page.locator(".gx-legend .gx-round")
+    for swatch, name, colour in (
+        (swatches.first, ".gx-first", "rgb(156, 207, 106)"),
+        (
+            swatches.last,
+            ".gx-second",
+            "rgb(199, 125, 255)",
+        ),  # not gold: colour-blind people see it as the green
+    ):
+        expect(swatch).to_have_css("background-color", colour)
+        expect(visitor.panel.locator(name)).to_have_css("color", colour)
+
+
 def test_what_a_search_finds_is_said(visitor):
     said = visitor.page.locator("#gx-world").get_by_role("status")
     visitor.search("a park")

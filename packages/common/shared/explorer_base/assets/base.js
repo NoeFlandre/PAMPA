@@ -23,7 +23,7 @@ const RAMP = [
 const MATCH = [232, 194, 90];
 const ALIKE = [243, 235, 181];
 const FIRST = [156, 207, 106];
-const SECOND = [232, 194, 90];
+const SECOND = [199, 125, 255];
 const GLOW = { blend: true, blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" };
 
 const box = element.querySelector(".gx-map");
