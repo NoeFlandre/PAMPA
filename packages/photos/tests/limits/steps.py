@@ -24,7 +24,7 @@ from pampa_common.watch import Limit
 from pampa_photos import explorer, hub, index, landscape_embeddings, links, manifest
 from pampa_photos.embed import DIM
 from pampa_photos.hub import Hub, Revision
-from pampa_photos.schema import LANDSCAPE
+from pampa_photos.layout import LANDSCAPE
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager

@@ -30,7 +30,7 @@ from pampa_photos import (
 )
 from pampa_photos.cli import app
 from pampa_photos.hub import PRIVATE_REPO, REPO
-from pampa_photos.schema import EXTRA_SOURCES, LANDSCAPE
+from pampa_photos.layout import EXTRA_SOURCES, LANDSCAPE
 
 PACKAGE = Path(__file__).resolve().parents[2]
 PULL = "refs/pr/1"

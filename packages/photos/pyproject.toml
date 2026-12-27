@@ -146,8 +146,8 @@ extend-exclude = ["tests/fake_hub.py", "tests/killed.py"]  # links to files of p
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 "tests/test_g5k_envs.py" = ["S603"]  # runs this Python on a fixed script
 # The GPU steps import torch, transformers and vllm where they load a model, and the location step imports shapely
-# where it uses it: the rest of the package runs without them.
-"src/pampa_photos/{caption,caption_embed,embed,landscape_score,location}.py" = ["PLC0415"]
+# where it uses it. `maps` imports matplotlib where it draws: `crosscheck` counts cells with it.
+"src/pampa_photos/{caption,caption_embed,embed,landscape_score,location,maps}.py" = ["PLC0415"]
 "space/photos_explorer/search.py" = ["PLC0415"]
 # Typer reads the options from the signature; each command imports its step when it runs, so a job installs only
 # the libraries of its own steps.
@@ -207,7 +207,7 @@ layers = [
     "pampa_photos.hub",
     "pampa_photos.download",
     "pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
-    "pampa_photos.config | pampa_photos.layout",
+    "pampa_photos.config | pampa_photos.layout | pampa_photos.parts",
 ]
 
 [[tool.importlinter.contracts]]

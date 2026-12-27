@@ -19,17 +19,16 @@ from pampa_common.log import unattended
 from pampa_photos import contracts
 from pampa_photos.config import pull_request
 from pampa_photos.download import FINAL_STATUSES
+from pampa_photos.layout import READ_WORKERS, REPO
 from pampa_photos.schema import shard_name, shard_number
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
     from pathlib import Path
 
-REPO = "NoeFlandre/PAMPA-Photos"
 PRIVATE_REPO = "NoeFlandre/PAMPA-Photos-private"  # the images that may not be shared
 MAIN = Revision("main")
 COMMIT_BYTES = 1_000_000_000
-READ_WORKERS = 8
 READ_ATTEMPTS = 12
 READ_ATTEMPTS_ATTENDED = 3  # at a terminal: a person is told after a minute and a half of waits
 READ_FIRST_WAIT_S = 30

@@ -37,7 +37,8 @@ from pampa_common.log import say
 
 from pampa_photos import embed, hub
 from pampa_photos.config import work_root
-from pampa_photos.schema import ALL_SOURCES, VECTOR, stamped
+from pampa_photos.layout import ALL_SOURCES
+from pampa_photos.schema import VECTOR, stamped
 
 if TYPE_CHECKING:
     from pampa_photos.hub import HubApi, HubFs

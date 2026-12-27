@@ -17,6 +17,7 @@ from pampa_photos import (
     index,
     landscape_embeddings,
     landscape_score,
+    layout,
     schema,
     shape,
 )
@@ -64,7 +65,7 @@ def test_the_index_is_written_with_the_described_columns() -> None:
 
 
 def test_the_platforms_are_those_the_code_knows() -> None:
-    assert sorted(PLATFORMS) == sorted(schema.ALL_SOURCES)
+    assert sorted(PLATFORMS) == sorted(layout.ALL_SOURCES)
 
 
 def test_the_columns_that_a_contract_refuses_empty_are_described_as_never_empty() -> None:

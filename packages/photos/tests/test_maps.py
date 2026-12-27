@@ -7,11 +7,12 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
+from pampa_common import worldmap
 
 from pampa_photos import maps
 from pampa_photos.embed import DIM, SCHEMA
 from pampa_photos.landscape_embeddings import OUT_PREFIX
-from pampa_photos.schema import EXTRA_SOURCES, LANDSCAPE, SOURCES
+from pampa_photos.layout import EXTRA_SOURCES, LANDSCAPE, SOURCES
 
 PARIS = h3_int.latlng_to_cell(48.85, 2.35, maps.CELL_RESOLUTION)
 LYON = h3_int.latlng_to_cell(45.76, 4.83, maps.CELL_RESOLUTION)
@@ -195,11 +196,9 @@ def test_subset_maps_names_its_subset_in_both_captions(hub_root, tmp_path, monke
     monkeypatch.setattr(maps, "ASSETS", tmp_path / "assets")
     captions: list[str] = []
     monkeypatch.setattr(
-        maps.worldmap, "counts_map", lambda cells, values, path, text: captions.append(text) or path
+        worldmap, "counts_map", lambda cells, values, path, text: captions.append(text) or path
     )
-    monkeypatch.setattr(
-        maps.worldmap, "rgb_map", lambda cells, colours, path, text: captions.append(text) or path
-    )
+    monkeypatch.setattr(worldmap, "rgb_map", lambda cells, colours, path, text: captions.append(text) or path)
     files = {
         "embeddings/flickr/shard-00001.parquet": _embedding_file(
             tmp_path / "e.parquet", "flickr", ["1", "2", "3"], [1.0, 3.0, 5.0]

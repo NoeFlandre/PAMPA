@@ -8,9 +8,20 @@ The card's figures sit under ``assets/``, one folder per kind of figure (the pat
 folder per map, one file per platform, and per caption model for the caption PCA), ``mosaics/`` (the landscape
 score mosaics, one per platform) and ``charts/``. The pipeline drawing stays at ``assets/pipeline.svg``. The
 card's own figures are kept in git under ``dataset/`` at the same paths.
+
+Standard library only: the command line reads these names before it loads any step.
 """
 
 from __future__ import annotations
+
+REPO = "NoeFlandre/PAMPA-Photos"
+READ_WORKERS = 8  # files read from the Hub at once
+
+LANDSCAPE = "inaturalist"
+SOURCES: tuple[str, ...] = ("mapillary", "flickr", LANDSCAPE)
+# Sources of photo shards that only the caption and embedding steps know (the others skip them).
+EXTRA_SOURCES: tuple[str, ...] = ("wikimedia", "iwildcam", "snapshotusa", "wildobs", "wildlife_insights")
+ALL_SOURCES: tuple[str, ...] = (*SOURCES, *EXTRA_SOURCES)
 
 GEMMA = "gemma4"  # the captions of google/gemma-4-E4B-it
 LFM = "lfm3_vl"  # the captions of LiquidAI/LFM3-VL-2B

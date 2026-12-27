@@ -33,7 +33,8 @@ from pampa_photos import (
 )
 from pampa_photos.config import work_root
 from pampa_photos.landscape_score import SCORE, load_thresholds
-from pampa_photos.schema import FLAGS_DIR, LANDSCAPE
+from pampa_photos.layout import LANDSCAPE
+from pampa_photos.schema import FLAGS_DIR
 from pampa_photos.shape import wrap_max
 
 if TYPE_CHECKING:

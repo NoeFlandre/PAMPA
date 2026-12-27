@@ -6,7 +6,7 @@ from fakes import FakeHub
 
 from pampa_photos import landscape_embeddings as le
 from pampa_photos.embed import DIM
-from pampa_photos.schema import LANDSCAPE
+from pampa_photos.layout import LANDSCAPE
 
 
 def _source(ids, values) -> pa.Table:

@@ -29,7 +29,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pampa_photos import attribution, embed, hub, layout, reads
 from pampa_photos.config import work_root
 from pampa_photos.landscape_score import SCORE, SCORES_DIR, load_thresholds
-from pampa_photos.schema import ALL_SOURCES
+from pampa_photos.layout import ALL_SOURCES
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence

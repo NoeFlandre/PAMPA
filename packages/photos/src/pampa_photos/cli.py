@@ -8,7 +8,8 @@ A step that writes to the Hub opens a pull request on the dataset, or adds to th
 command line.
 
 Each command imports its step only when it runs, so a job needs only the libraries of its own steps: the GPU
-steps' torch, transformers and vLLM, the maps' matplotlib.
+steps' torch, transformers and vLLM, the maps' matplotlib. For the same reason `--help` is fast: a test checks
+that it loads none of them.
 
 Exit status:
 
@@ -29,12 +30,11 @@ from pampa_common import failures
 from pampa_common.cli import one_of
 from pampa_common.dispatch.guard import ends_at_once
 
-from pampa_photos import layout, shards
+from pampa_photos import layout
 from pampa_photos.config import work_root
 from pampa_photos.g5k.models import CAPTIONERS, MAX_NEW_TOKENS, PROFILES, PROMPT_VERSION, PROMPT_VERSIONS
-from pampa_photos.hub import READ_WORKERS, REPO
-from pampa_photos.schema import ALL_SOURCES, LANDSCAPE, SOURCES
-from pampa_photos.shards import Part
+from pampa_photos.layout import ALL_SOURCES, LANDSCAPE, READ_WORKERS, REPO, SOURCES
+from pampa_photos.parts import Part, parse_part
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -70,7 +70,7 @@ def _part(text: str | Part) -> Part:
     if isinstance(text, Part):  # the default, passed through the parser as it is
         return text
     try:
-        return shards.parse_part(text)
+        return parse_part(text)
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error
 
