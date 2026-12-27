@@ -185,10 +185,6 @@ def blocks(
     ``run`` is the search, as the page's one API endpoint names its inputs: the two queries, the filters, the
     detail and the number of matches. ``controls`` makes the filters, and ``wire`` the app's own events.
     """
-
-    def cells(asked: dict) -> str:  # Gradio marks the function it serves, which it cannot do to a method
-        return explorer.cells(asked)
-
     with gr.Blocks(title=page.title, fill_width=True) as demo:
         scores = gr.State({})
         selected = gr.State(None)
@@ -218,7 +214,6 @@ def blocks(
                 html_template=_map(page.layers),
                 js_on_load=ASSETS.joinpath("base.js").read_text() + page.script,
                 head=LIBRARIES,
-                server_functions=[cells],
                 elem_id="gx-world",
                 scale=3,
                 **page.props,
@@ -260,7 +255,12 @@ def blocks(
     return demo
 
 
-def launch(demo: gr.Blocks, style: str) -> None:
+def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
     """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``."""
     demo.queue(default_concurrency_limit=TOGETHER)
-    demo.launch(theme=THEME, css=ASSETS.joinpath("base.css").read_text() + style, js=DARK)
+    demo.launch(
+        theme=THEME,
+        css=ASSETS.joinpath("base.css").read_text() + style,
+        js=DARK,
+        app_kwargs={"routes": explorer.routes()},
+    )

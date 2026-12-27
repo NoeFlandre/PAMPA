@@ -191,6 +191,6 @@ def blocks(explorer: Explorer) -> gr.Blocks:
     return page.blocks(explorer, says, run=search, controls=lambda: _controls(corpus), wire=wire)
 
 
-def launch(demo: gr.Blocks) -> None:
+def launch(demo: gr.Blocks, explorer: Explorer) -> None:
     """Serve ``demo`` with the explorers' style and this one's."""
-    page.launch(demo, ASSETS.joinpath("style.css").read_text())
+    page.launch(demo, explorer, ASSETS.joinpath("style.css").read_text())

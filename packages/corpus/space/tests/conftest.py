@@ -1,7 +1,5 @@
 """A tiny explorer data folder, shaped as ``pampa-corpus explorer-build`` writes it."""
 
-import base64
-import gzip
 import json
 from pathlib import Path
 from types import ModuleType
@@ -194,8 +192,3 @@ def everywhere(data: Path) -> tuple[ModuleType, ui.Explorer]:
     manifest |= {"resolutions": SIZES, "areas": {str(size): f"about {size}" for size in SIZES}}
     (data / "manifest.json").write_text(json.dumps(manifest))
     return ui, ui.Explorer(Corpus(data), lambda query: vector(len(query) % 4, 0), np.random.default_rng(0))
-
-
-def drawn(explorer: ui.Explorer, world: str) -> list[list]:
-    """The cells the page draws for the map's state ``world``, asked for and unpacked as its script does."""
-    return json.loads(gzip.decompress(base64.b64decode(explorer.cells(json.loads(world)))))
