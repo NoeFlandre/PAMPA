@@ -47,7 +47,7 @@ def test_a_worker_reports_its_finished_items_as_progress(
     _stub(monkeypatch, worker, None, "WorkerJob", "Limits", "claim_count")
     _stub(monkeypatch, worker, 3, "work")
 
-    answering._work(tmp_path, "7", tmp_path, walltime_minutes=60, memory_mib=1, gpu="a100")
+    answering._work(tmp_path, "7", tmp_path, walltime_minutes=60, gpu_memory_mib=1, gpu="a100")
 
     _progress(capsys.readouterr().out, "finished items: 3")
 

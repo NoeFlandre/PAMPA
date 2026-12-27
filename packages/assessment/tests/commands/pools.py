@@ -71,7 +71,7 @@ def prepare_sentences(run: Run, source: Path, folder: Path, round_: str, labelle
             root_of(folder, f"{task}/sentences/{kind}/{labeller}") for kind in ("translated", "matched")
         )
         run(
-            "prepare-translated", "--source", source, "--round", round_, "--task", task,
+            "prepare-translated", "--folder", source, "--round", round_, "--task", task,
             "--translated", translated, "--matched", matched, "--workers", 1,
         )  # fmt: skip
 
@@ -87,8 +87,8 @@ def prepare_photos(run: Run, folder: Path) -> None:
     for captioner in CAPTIONERS:
         for task in ("eunis", "worldcover"):
             run(
-                "photo-root", "--prepared", folder / f"photos-{task}", "--task", task, "--legend", legend,
-                "--captioner", captioner, "--root", root_of(folder, f"{task}/photos/{captioner}"),
+                "photo-root", "--folder", folder / f"photos-{task}", "--task", task, "--legend", legend,
+                "--model", captioner, "--root", root_of(folder, f"{task}/photos/{captioner}"),
             )  # fmt: skip
 
 
@@ -100,7 +100,7 @@ def answer(run: Run, root: Path) -> None:
     WorkSite(root).enqueue(item_name(number) for number in range(ITEMS))
     run(
         "work", "--root", root, "--job", 1, "--model-dir", model, "--walltime-minutes", 60,
-        "--memory-mib", 45_000, "--gpu", "L40S",
+        "--gpu-memory-mib", 45_000, "--gpu", "L40S",
     )  # fmt: skip
     (root / "outbox").rename(root / "results")
     sentences = RunRecord.read(root).unit == "sentence"

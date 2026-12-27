@@ -38,7 +38,7 @@ def _search(device: str) -> Nearest:
 @app.command("knn-vectors", help="Keep the sample's vectors")
 def _knn_vectors(
     root: Root,
-    files: Annotated[
+    limit: Annotated[
         int | None,
         typer.Option(help="Read only the first files of the folder: enough for knn-compare, not for knn"),
     ] = None,
@@ -55,7 +55,7 @@ def _knn_vectors(
     sample = pl.read_parquet(root / ORDER, columns=["id", "text"])
     sentences = RunRecord.read(root).sentences
     folder, key = VECTOR_FOLDERS.get(sentences, VECTOR_FOLDERS["original"])
-    names = source_files(f"{folder}/", settings.EMBEDDINGS_REVISION)[:files]
+    names = source_files(f"{folder}/", settings.EMBEDDINGS_REVISION)[:limit]
     keys = text_keys(sample)
     stored = kept_rows(names, settings.EMBEDDINGS_REVISION, key, keys["key"].unique())
     vectors = vectors_by_key(keys, stored.rename({key: "key"}))

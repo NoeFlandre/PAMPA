@@ -21,4 +21,4 @@ export HF_HUB_OFFLINE=1 VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1
 # The guard notes the items the worker crashed on, so that the launcher can give them up.
 in_image python -m pampa_common.dispatch.guard "$ROOT" "$OAR_JOB_ID" \
   pampa-assessment work --root "$ROOT" --job "$OAR_JOB_ID" --model-dir "$W/model" \
-  --walltime-minutes "$((WALLTIME_MIN - SECONDS / 60))" --memory-mib "$MEM" --gpu "$GPU"
+  --walltime-minutes "$((WALLTIME_MIN - SECONDS / 60))" --gpu-memory-mib "$MEM" --gpu "$GPU"
