@@ -4,7 +4,7 @@ Status: Accepted (2026-12-08)
 
 ## Context
 
-The controller runs on a Grid'5000 frontend and drives the queue of every other site over ssh. Frontends have
+The controller is a CPU job that drives the queue of every site over ssh, through its frontend. Frontends have
 the system Python, with no project environment and no container runtime. Everything else in the package is a
 `pampa-assessment` command run inside the container image.
 
@@ -18,6 +18,6 @@ the system Python, with no project environment and no container runtime. Everyth
 
 ## Consequences
 
-- The controller works on any frontend with no install.
+- The controller reaches any frontend with no install there.
 - There are two entry styles: the command line in the image, and these two modules on frontends. Each module's
   docstring gives its usage.

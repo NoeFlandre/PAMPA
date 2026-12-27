@@ -65,7 +65,7 @@ statements covered.
 ## Commands
 
 ```bash
-make lint        # ruff format/check, vulture, duplicate-code
+make lint        # format, lint, spelling, dead code, duplicates, imports, dependencies
 make type        # ty
 make test        # pytest with coverage (fails under 100%)
 make crap        # CRAP gate, depends on test
