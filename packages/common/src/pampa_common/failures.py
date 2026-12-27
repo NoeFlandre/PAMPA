@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 from urllib.error import URLError
 from urllib.parse import unquote, urlsplit
 
-from pampa_common import retry
+from pampa_common import option_names, retry
 from pampa_common.log import unattended
 
 if TYPE_CHECKING:
@@ -184,9 +184,13 @@ def _report(failure: CannotRunError, program: str, args: list[str], *, detailed:
 
 
 def run(app: Callable[..., object], program: str) -> None:
-    """Run the Typer ``app`` of the package ``program``. Exit with 1 and a few lines on a known failure."""
+    """Run the Typer ``app`` of the package ``program``. Exit with 1 and a few lines on a known failure.
+
+    The older names of the options still work (``option_names``).
+    """
+    args = option_names.todays(program, sys.argv[1:])
     try:
-        app(prog_name=program)
+        app(args=args, prog_name=program)
     except Exception as error:
         failure = explain(error, program)
         if failure is None:
@@ -194,5 +198,5 @@ def run(app: Callable[..., object], program: str) -> None:
         detailed = DETAILS.get() or unattended()
         if detailed:
             traceback.print_exception(error)
-        sys.stderr.write(_report(failure, program, sys.argv[1:], detailed=detailed))
+        sys.stderr.write(_report(failure, program, args, detailed=detailed))
         sys.exit(1)

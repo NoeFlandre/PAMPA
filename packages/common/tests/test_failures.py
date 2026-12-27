@@ -232,7 +232,8 @@ STOPPED = CannotRunError("Work is left.", "Run embed-work.")
 def run(capsys, monkeypatch, *, details: bool = False, job: str | None = None) -> str:
     """What ``pampa-x --quick fill --pr 7`` writes when it raises ``STOPPED``."""
 
-    def app(*, prog_name: str) -> None:
+    def app(*, args: list[str], prog_name: str) -> None:
+        assert args == ["--quick", "fill", "--name", "a b"]
         assert prog_name == "pampa-x"
         failures.DETAILS.set(details)
         raise STOPPED
@@ -279,12 +280,20 @@ def test_the_log_of_a_job_always_has_the_details(capsys, monkeypatch, job):
 
 
 def test_a_command_that_finishes_says_nothing(capsys):
-    failures.run(lambda prog_name: None, "pampa-x")
+    failures.run(lambda **_: None, "pampa-x")
     assert capsys.readouterr() == ("", "")
 
 
+def test_an_old_option_name_reaches_the_command_with_its_new_name(capsys, monkeypatch):
+    given = []
+    monkeypatch.setattr(sys, "argv", ["pampa-corpus", "explorer-build", "--release", "v5.3"])
+    failures.run(lambda args, **_: given.extend(args), "pampa-corpus")
+    assert given == ["explorer-build", "--revision", "v5.3"]
+    assert capsys.readouterr().err.startswith("--release is now --revision.")
+
+
 def test_a_bug_goes_through(monkeypatch):
-    def app(**_: str) -> None:
+    def app(**_: object) -> None:
         raise KeyError("polygon_id")
 
     with pytest.raises(KeyError, match="polygon_id"):
