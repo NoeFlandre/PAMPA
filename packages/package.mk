@@ -9,7 +9,8 @@
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
-.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate docs
+.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate limits \
+  docs
 
 CHECK := lint type test crap rehearse $(if $(CLI),commands-current) $(if $(HAS_SPACE),space) docs
 LINT := spelling dead-code duplicates $(if $(LIBRARY),,imports) deps
@@ -93,6 +94,10 @@ mutate:
 	uv run mutmut results
 	uv run mutmut export-cicd-stats
 	uv run python -m pampa_common.mutation mutants/mutmut-cicd-stats.json $(MUTATION_FLOOR)
+
+# Not part of `check`: the data are large and the steps take minutes. The Limits workflow runs it every week.
+limits:  ## The heaviest steps without a GPU stay within their memory and time, on large made-up data (tests/limits)
+	uv run python -m pampa_common.limits tests/limits/steps.py
 
 ifdef CLI
 .PHONY: commands commands-current

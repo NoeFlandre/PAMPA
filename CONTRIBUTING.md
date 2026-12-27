@@ -74,6 +74,12 @@ it with the published rows. It also runs on pull requests that change the rebuil
 few of the polygons and sentences that differ, and the columns. To run it by hand, use `make rebuild-check` in
 `packages/corpus` (it needs `osmium-tool`).
 
+Every week, the Limits workflow runs the heaviest steps that need no GPU on large made-up data. It fails when a step
+needs more memory or time than its limit, which small tests cannot show. The steps, the size of their data and their
+limits are in `tests/limits/steps.py` of each package. Run `make limits` in the package after a change to one of these
+steps, with about 40 GB free on the disk. When a new limit is right, change it in the same pull request and say why. To
+measure any other command, use `python -m pampa_common.watch -- <command>`.
+
 The Audit workflow also scans the system packages of the container images that the jobs run in. It fails on a serious
 flaw that has a fix. To install the fix, move `APT_DAY` to a later day in the `Dockerfile` of the image it names:
 the system packages are those of that day, so every build of a commit installs the same ones. Dependabot proposes new
