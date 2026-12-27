@@ -4,4 +4,4 @@
 # Usage: PR=<pull request> [FOLDER=embeddings|embeddings_en] embed_fill_job.sh
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-pampa-corpus embed-fill --pr "${PR:?}" --scratch "$WORK/scratch" ${FOLDER:+--folder "$FOLDER"}
+pampa-corpus embed-fill --pr "${PR:?}" --work "$WORK/scratch" ${FOLDER:+--vectors "$FOLDER"}

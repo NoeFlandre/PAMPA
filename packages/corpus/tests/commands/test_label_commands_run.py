@@ -8,7 +8,7 @@ import release
 
 
 def test_a_sample_is_labelled_and_compared(published, run, tmp_path):
-    options = ("--bucket", "NoeFlandre/check", "--scratch", tmp_path)
+    options = ("--bucket", "NoeFlandre/check", "--work", tmp_path)
     run("label-plan", *options, "--sample", 8)
     run("label-work", *options)
     found = json.loads(run("label-report", *options))
@@ -26,7 +26,7 @@ def _report(printed):
 def test_the_modes_are_scored_on_the_benchmark(published, run, tmp_path):
     release.publish_benchmark(published)
     modes = ("--mode", "gemma4", "--mode", "lfm25")
-    report = _report(run("repair-benchmark", *modes, "--limit", 2, "--scratch", tmp_path / "first"))
+    report = _report(run("repair-benchmark", *modes, "--limit", 2, "--work", tmp_path / "first"))
     assert {name: found["all"]["items"] for name, found in report.items()} == {"gemma4": 2, "lfm25": 2}
-    cut = _report(run("repair-benchmark", "--mode", "gemma4", "--cut-only", "--scratch", tmp_path / "cut"))
+    cut = _report(run("repair-benchmark", "--mode", "gemma4", "--cut-only", "--work", tmp_path / "cut"))
     assert cut["gemma4"]["all"]["items"] == 1

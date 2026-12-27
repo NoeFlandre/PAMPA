@@ -27,11 +27,11 @@ def ready(published, run, tmp_path):
 
 
 def test_published_sentences_are_done_again_and_compared(ready, run, tmp_path):
-    run("gpu-check-plan", "--release", "v5.3", "--sentences", 20, "--scratch", tmp_path / "plan")
+    run("gpu-check-plan", "--revision", "v5.3", "--sample", 20, "--work", tmp_path / "plan")
     assert [len(ready.bucket_files(bucket, "work/check/")) for bucket in BUCKETS] == [gpu_check.SHARDS] * 2
-    run("translate-work", "--scratch", tmp_path / "translate")
-    run("embed-work", "--scratch", tmp_path / "embed")
-    told = run("gpu-check-report", "--scratch", tmp_path / "report")
+    run("translate-work", "--work", tmp_path / "translate")
+    run("embed-work", "--work", tmp_path / "embed")
+    told = run("gpu-check-report", "--work", tmp_path / "report")
     assert told.count("PASS") == 6
     assert "FAIL" not in told
     run("gpu-check-clear")
@@ -40,7 +40,7 @@ def test_published_sentences_are_done_again_and_compared(ready, run, tmp_path):
 
 
 def test_the_check_does_not_mix_with_the_work_of_a_release(ready, run, tmp_path):
-    options = ("--release", "v5.3", "--scratch", tmp_path)
+    options = ("--revision", "v5.3", "--work", tmp_path)
     run("gpu-check-plan", *options, "--broken")
     assert gpu_check.BROKEN in ready.bucket_files(BUCKET, "work/")
     with pytest.raises(SystemExit, match="holds work already"):
@@ -48,7 +48,7 @@ def test_the_check_does_not_mix_with_the_work_of_a_release(ready, run, tmp_path)
 
 
 def test_work_that_nobody_did_fails(ready, run, tmp_path):
-    run("gpu-check-plan", "--release", "v5.3", "--scratch", tmp_path / "plan")
+    run("gpu-check-plan", "--revision", "v5.3", "--work", tmp_path / "plan")
     found = gpu_check.report(buckets(), tmp_path / "report")
     assert [mark.what for mark in found if not mark.passes] == [
         "sentences translated",

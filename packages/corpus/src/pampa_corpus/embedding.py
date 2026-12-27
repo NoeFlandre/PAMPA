@@ -21,7 +21,6 @@ Each step can take one folder: ``embeddings`` needs no translation, so it can ru
 
 import json
 import math
-import os
 import shutil
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -89,9 +88,12 @@ def encoder(
     return encode
 
 
-def work(scratch: Path, offset: int, budget_s: float) -> int:
-    """Embed work shards until the queue is empty or ``budget_s`` runs out; return the shards done."""
-    encode = encoder(torch_dtype(os.environ.get("DTYPE")))
+def work(scratch: Path, offset: int, budget_s: float, dtype: str | None = None) -> int:
+    """Embed work shards until the queue is empty or ``budget_s`` runs out; return the shards done.
+
+    ``dtype`` is what the launcher says the GPU can do (``torch_dtype``).
+    """
+    encode = encoder(torch_dtype(dtype))
     return workqueue.Worker(Bucket(BUCKET), partial(embed_shard, encode), scratch, offset, budget_s).run()
 
 

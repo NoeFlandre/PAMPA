@@ -8,7 +8,7 @@ set -euo pipefail
 RELEASE="${1:?give the corpus release, a tag or a commit}"
 source "$(dirname "$0")/env.sh"
 df -h /tmp | tail -1
-pampa-corpus explorer-build --release "$RELEASE" \
-    --scratch "$WORK/release" --out "$WORK/out"
+pampa-corpus explorer-build --revision "$RELEASE" \
+    --work "$WORK/release" --out "$WORK/out"
 ls -la "$WORK/out"
-pampa-corpus explorer-publish --data "$WORK/out" --app "$SRC/space"
+pampa-corpus explorer-publish --folder "$WORK/out" --app "$SRC/space"

@@ -5,7 +5,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 pampa-corpus label-report \
-  --bucket "${LABEL_BUCKET:?set LABEL_BUCKET}" --scratch "$WORK/scratch" ${LABEL_AT_LEAST:+--at-least "$LABEL_AT_LEAST"}
+  --bucket "${LABEL_BUCKET:?set LABEL_BUCKET}" --work "$WORK/scratch" ${LABEL_AT_LEAST:+--at-least "$LABEL_AT_LEAST"}
 if [[ "${LABEL_REMOVE:-0}" == 1 ]]; then
   pampa-corpus label-remove --bucket "$LABEL_BUCKET"
 fi

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Annotated
 
 import typer
 from pampa_common import failures, marks
+from pampa_common.cli import Part, parse_part, pull_request_number
 from pampa_common.files import save
 
 from pampa_corpus import defaults
@@ -27,7 +28,7 @@ app = typer.Typer(
     add_completion=False,
     pretty_exceptions_enable=False,  # an unexpected error shows the plain traceback, in a job's log too
 )
-Work = Annotated[Path, typer.Option(help="Scratch directory for staged data.")]
+Work = Annotated[Path, typer.Option(help="Work folder: downloads, and files that only later steps read.")]
 Out = Annotated[Path, typer.Option(help="Directory holding the publishable dataset.")]
 Workers = Annotated[int, typer.Option(help="Parallel memory-heavy jobs.")]
 Regions = Annotated[list[str] | None, typer.Option("--region", help="Geofabrik stems (default: all).")]
@@ -41,14 +42,21 @@ def options(
     failures.DETAILS.set(details)
 
 
-Scratch = Annotated[Path, typer.Option(help="Node-local scratch directory.")]
-
-
-Release = Annotated[
-    int, typer.Option(help="The dataset pull request of the next release (its rows to fill).")
+PullRequest = Annotated[
+    int,
+    typer.Option(
+        "--pr",
+        parser=lambda text: pull_request_number(str(text)),
+        metavar="N",
+        help="The dataset pull request of the next release: its number, or refs/pr/N.",
+    ),
+]
+BudgetMinutes = Annotated[
+    float, typer.Option(help="Time budget: no shard starts that may not end within these minutes.")
 ]
 
 
+ALL = Part(0, 1)
 TryAgain = Annotated[bool, typer.Option("--try-again", help="First forget the shards given up.")]
 
 
@@ -62,31 +70,31 @@ def _pending(bucket: "Bucket", items: "Callable[[Bucket], str]", *, try_again: b
 
 @app.command("translate-plan")
 def translate_plan(
-    scratch: Scratch = Path("/tmp/pampa-plan"),
+    work: Work = Path("/tmp/pampa-plan"),
     workers: Workers = 8,
     unit: Annotated[list[str] | None, typer.Option(help="Plan only this unit (repeatable).")] = None,
     *,
-    pr: Release,
+    pr: PullRequest,
 ) -> None:
     """Route the untranslated rows of a pull request, upload the texts to translate (CPU job)."""
     from pampa_corpus import hub
     from pampa_corpus.build.release import REPO
     from pampa_corpus.translate import jobs as translation
 
-    translation.plan_all(scratch, workers, unit, hub.pull_request_revision(REPO, pr))
+    translation.plan_all(work, workers, unit, hub.pull_request_revision(REPO, pr))
 
 
 @app.command("translate-fill")
 def translate_fill(
-    pr: Release,
+    pr: PullRequest,
     out: Out = Path("/tmp/pampa-out"),
-    scratch: Scratch = Path("/tmp/pampa-assemble"),
+    work: Work = Path("/tmp/pampa-assemble"),
 ) -> None:
     """Fill the translations of the pull request's untranslated rows and commit their files (CPU job)."""
     from pampa_corpus.bucket import Bucket
     from pampa_corpus.translate import fill
 
-    typer.echo(f"{fill.fill_all(pr, Bucket(), out, scratch)} files filled")
+    typer.echo(f"{fill.fill_all(pr, Bucket(), out, work)} files filled")
 
 
 @app.command("translate-pending")
@@ -100,14 +108,14 @@ def translate_pending(*, try_again: TryAgain = False) -> None:
 
 @app.command("translate-work")
 def translate_work(
-    scratch: Scratch = Path("/tmp/pampa-translate"),
+    work: Work = Path("/tmp/pampa-translate"),
     offset: Annotated[int, typer.Option(help="Where in the shard list this job starts.")] = 0,
-    minutes: Annotated[float, typer.Option(help="Time budget: no shard starts that may not end in it.")] = 50,
+    budget_minutes: BudgetMinutes = 50,
 ) -> None:
     """Translate work shards on this node's GPU until the time budget runs out (GPU job)."""
     from pampa_corpus.translate import jobs as translation
 
-    typer.echo(f"{translation.translate(scratch, offset, minutes * 60)} shards translated")
+    typer.echo(f"{translation.translate(work, offset, budget_minutes * 60)} shards translated")
 
 
 @app.command("translate-upload-model")
@@ -122,7 +130,7 @@ def translate_upload_model(folder: Path) -> None:
 VectorFolder = enum.StrEnum("VectorFolder", {folder: folder for folder in KEY_COLUMN})
 VectorFolders = Annotated[
     list[VectorFolder] | None,
-    typer.Option("--folder", help="A vector folder to work on (repeat for several, default: both)."),
+    typer.Option("--vectors", help="A vector folder to work on (repeat for several, default: both)."),
 ]
 
 
@@ -133,13 +141,13 @@ def _folders(folders: list[VectorFolder] | None) -> tuple[str, ...]:
 
 @app.command("embed-plan")
 def embed_plan(
-    pr: Release, scratch: Scratch = Path("/tmp/pampa-embed-plan"), folders: VectorFolders = None
+    pr: PullRequest, work: Work = Path("/tmp/pampa-embed-plan"), vectors: VectorFolders = None
 ) -> None:
     """Queue the relevant texts with no vector and record the vectors no text needs (CPU job)."""
     from pampa_corpus import embedding
     from pampa_corpus.bucket import Bucket
 
-    plan = embedding.plan(pr, scratch, Bucket(embedding.BUCKET), _folders(folders))
+    plan = embedding.plan(pr, work, Bucket(embedding.BUCKET), _folders(vectors))
     typer.echo(json.dumps(plan, indent=2))
 
 
@@ -154,31 +162,36 @@ def embed_pending(*, try_again: TryAgain = False) -> None:
 
 @app.command("embed-work")
 def embed_work(
-    scratch: Scratch = Path("/tmp/pampa-embed"),
+    work: Work = Path("/tmp/pampa-embed"),
     offset: Annotated[int, typer.Option(help="Where in the shard list this job starts.")] = 0,
-    minutes: Annotated[float, typer.Option(help="Time budget: no shard starts that may not end in it.")] = 50,
+    budget_minutes: BudgetMinutes = 50,
+    dtype: Annotated[
+        str | None,
+        typer.Option(
+            envvar="DTYPE", help="float16 on a GPU without bfloat16: the model then runs in float32."
+        ),
+    ] = None,
 ) -> None:
     """Embed work shards on this node's GPU until the time budget runs out (GPU job)."""
     from pampa_corpus import embedding
 
-    typer.echo(f"{embedding.work(scratch, offset, minutes * 60)} shards embedded")
+    typer.echo(f"{embedding.work(work, offset, budget_minutes * 60, dtype)} shards embedded")
 
 
 @app.command("embed-fill")
 def embed_fill(
-    pr: Release, scratch: Scratch = Path("/tmp/pampa-embed-fill"), folders: VectorFolders = None
+    pr: PullRequest, work: Work = Path("/tmp/pampa-embed-fill"), vectors: VectorFolders = None
 ) -> None:
     """Commit each vector folder of the pull request with its new vectors in, its orphans out (CPU job)."""
     from pampa_corpus import embedding
     from pampa_corpus.bucket import Bucket
 
-    embedding.fill(pr, scratch, Bucket(embedding.BUCKET), _folders(folders))
+    embedding.fill(pr, work, Bucket(embedding.BUCKET), _folders(vectors))
 
 
 @app.command("pca-compute")
 def pca_compute(
-    pr: Release,
-    scratch: Scratch = Path("/tmp/pampa-pca"),
+    pr: PullRequest,
     work: Work = Path("/tmp/pampa-pca-work"),
 ) -> None:
     """PCA of the pull request's relevant sentences, multilingual and English (CPU job).
@@ -188,12 +201,12 @@ def pca_compute(
     from pampa_corpus import pca
     from pampa_corpus.bucket import Bucket
 
-    pca.compute(pr, scratch, work, Bucket(pca.BUCKET))
+    pca.compute(pr, work, Bucket(pca.BUCKET))
 
 
 @app.command("pca-propose")
 def pca_propose(
-    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to add the maps to.")],
+    revision: Annotated[str, typer.Option(help="Tag or commit of the corpus release to add the maps to.")],
     out: Out = Path("/tmp/pampa-pca-out"),
     work: Work = Path("/tmp/pampa-pca-work"),
 ) -> None:
@@ -201,12 +214,12 @@ def pca_propose(
     from pampa_corpus import pca
     from pampa_corpus.bucket import Bucket
 
-    typer.echo(pca.propose(release, out, work, Bucket(pca.BUCKET)))
+    typer.echo(pca.propose(revision, out, work, Bucket(pca.BUCKET)))
 
 
 @app.command("card-render")
 def card_render(
-    pr: Release,
+    pr: PullRequest,
     out: Out = Path("/tmp/pampa-card-out"),
     work: Work = Path("/tmp/pampa-card-work"),
 ) -> None:
@@ -244,26 +257,26 @@ Model = Annotated[str, typer.Option(help="A model of the translation benchmark (
 
 
 @app.command("benchmark-plan")
-def benchmark_plan(scratch: Scratch = Path("/tmp/pampa-benchmark")) -> None:
+def benchmark_plan(work: Work = Path("/tmp/pampa-benchmark")) -> None:
     """Check the test sets against the published segments and plan every model's reruns (CPU job)."""
     from pampa_corpus.translation_benchmark import jobs as benchmark
 
-    for model, segments in benchmark.plan(scratch).items():
+    for model, segments in benchmark.plan(work).items():
         typer.echo(f"{model}: {segments}")
 
 
 @app.command("benchmark-translate")
 def benchmark_translate(
     model: Model,
-    scratch: Scratch = Path("/tmp/pampa-benchmark"),
+    work: Work = Path("/tmp/pampa-benchmark"),
     offset: Annotated[int, typer.Option(help="Where in the work list to start (the job id).")] = 0,
-    minutes: Annotated[float, typer.Option(help="Time budget.")] = 50,
+    budget_minutes: BudgetMinutes = 50,
     nllb: Annotated[Path | None, typer.Option(help="NLLB converted for CTranslate2.")] = None,
 ) -> None:
     """Translate one model's work shards on the GPU until none is left or time runs out."""
     from pampa_corpus.translation_benchmark import jobs as benchmark
 
-    typer.echo(f"{benchmark.translate(model, scratch, offset, minutes * 60, nllb)} shards translated")
+    typer.echo(f"{benchmark.translate(model, work, offset, budget_minutes * 60, nllb)} shards translated")
 
 
 @app.command("benchmark-fetch")
@@ -291,13 +304,13 @@ def benchmark_put(folder: Path, prefix: Annotated[str, typer.Argument(help="Wher
 
 @app.command("benchmark-assemble")
 def benchmark_assemble(
-    scratch: Scratch = Path("/tmp/pampa-benchmark"),
+    work: Work = Path("/tmp/pampa-benchmark"),
     out: Out = Path("/tmp/pampa-benchmark-out"),
 ) -> None:
     """Join kept and new rows, write the card and figure, and propose them to the PAMPA Corpus (CPU job)."""
     from pampa_corpus.translation_benchmark import jobs as benchmark
 
-    typer.echo(benchmark.assemble(scratch, out))
+    typer.echo(benchmark.assemble(work, out))
 
 
 LabelBucket = Annotated[str, typer.Option(help="Private bucket of one labelling check.")]
@@ -306,7 +319,7 @@ LabelBucket = Annotated[str, typer.Option(help="Private bucket of one labelling 
 @app.command("label-plan")
 def label_plan(
     bucket: LabelBucket,
-    scratch: Scratch = Path("/tmp/pampa-label"),
+    work: Work = Path("/tmp/pampa-label"),
     sample: Annotated[int, typer.Option(help="Rows to label: half relevant, half not.")] = 48,
     seed: Annotated[int, typer.Option(help="Sampling seed.")] = 0,
 ) -> None:
@@ -314,22 +327,22 @@ def label_plan(
     from pampa_corpus.bucket import Bucket
     from pampa_corpus.label import jobs as labelling
 
-    labelling.plan_corpus(Bucket(bucket), scratch, sample, seed)
+    labelling.plan_corpus(Bucket(bucket), work, sample, seed)
 
 
 @app.command("label-work")
-def label_work(bucket: LabelBucket, scratch: Scratch = Path("/tmp/pampa-label")) -> None:
+def label_work(bucket: LabelBucket, work: Work = Path("/tmp/pampa-label")) -> None:
     """Label the sampled texts on this node's GPU and upload the generations (GPU job)."""
     from pampa_corpus.bucket import Bucket
     from pampa_corpus.label import jobs as labelling
 
-    labelling.work_on_gpu(Bucket(bucket), scratch)
+    labelling.work_on_gpu(Bucket(bucket), work)
 
 
 @app.command("label-report")
 def label_report(
     bucket: LabelBucket,
-    scratch: Scratch = Path("/tmp/pampa-label"),
+    work: Work = Path("/tmp/pampa-label"),
     at_least: Annotated[
         float | None,
         typer.Option(help="The share of rows that must keep their label, or exit with status 1."),
@@ -339,7 +352,7 @@ def label_report(
     from pampa_corpus.bucket import Bucket
     from pampa_corpus.label import jobs as labelling
 
-    found = labelling.report(Bucket(bucket), scratch)
+    found = labelling.report(Bucket(bucket), work)
     typer.echo(json.dumps(found, indent=2))
     if at_least is not None:
         same = marks.share(found["matches"], found["rows"])
@@ -365,9 +378,9 @@ def _checked() -> "tuple[Bucket, Bucket]":
 
 @app.command("gpu-check-plan")
 def gpu_check_plan(
-    release: Annotated[str, typer.Option(help="The published version to compare with, a tag or a commit.")],
-    scratch: Scratch = Path("/tmp/pampa-gpu-check"),
-    sentences: Annotated[int, typer.Option(help="Sentences to translate, and texts to embed.")] = 2000,
+    revision: Annotated[str, typer.Option(help="The published version to compare with, a tag or a commit.")],
+    work: Work = Path("/tmp/pampa-gpu-check"),
+    sample: Annotated[int, typer.Option(help="Sentences to translate, and texts to embed.")] = 2000,
     seed: Annotated[int, typer.Option(help="Sampling seed.")] = 0,
     *,
     broken: Annotated[bool, typer.Option("--broken", help="Add a shard that crashes its jobs.")] = False,
@@ -375,15 +388,15 @@ def gpu_check_plan(
     """Queue published sentences to translate and embed again, in the buckets of both jobs (CPU job)."""
     from pampa_corpus import gpu_check
 
-    gpu_check.plan(_checked(), release, scratch, sentences, seed, broken=broken)
+    gpu_check.plan(_checked(), revision, work, sample, seed, broken=broken)
 
 
 @app.command("gpu-check-report")
-def gpu_check_report(scratch: Scratch = Path("/tmp/pampa-gpu-check")) -> None:
+def gpu_check_report(work: Work = Path("/tmp/pampa-gpu-check")) -> None:
     """Compare the new translations and vectors with the published ones; exit 1 if they differ too much."""
     from pampa_corpus import gpu_check
 
-    marks.settle(gpu_check.report(_checked(), scratch))
+    marks.settle(gpu_check.report(_checked(), work))
 
 
 @app.command("gpu-check-clear")
@@ -403,42 +416,42 @@ def repair_benchmark(
         int, typer.Option(help="Requests at once (speed canary), 0 for SGLang's own.")
     ] = label_config.MAX_RUNNING_REQUESTS,
     draft: Annotated[bool, typer.Option(help="Gemma's multi-token-prediction draft (speed canary).")] = False,
-    scratch: Scratch = Path("/tmp/pampa-repair-benchmark"),
+    work: Work = Path("/tmp/pampa-repair-benchmark"),
 ) -> None:
     """Score each mode on the benchmark's labels, and time it (GPU job)."""
     from pampa_corpus.label import repair
 
     running = max_running_requests or None
-    report = repair.benchmark(modes, scratch, cut_only=cut_only, limit=limit, running=running, draft=draft)
+    report = repair.benchmark(modes, work, cut_only=cut_only, limit=limit, running=running, draft=draft)
     typer.echo(json.dumps(report, indent=2))
 
 
 @app.command("explorer-build")
 def explorer_build(
-    release: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")],
-    scratch: Scratch = Path("/tmp/pampa-explorer"),
+    revision: Annotated[str, typer.Option(help="Tag or commit of the corpus release to explore.")],
+    work: Work = Path("/tmp/pampa-explorer"),
     out: Out = Path("space/data"),
-    target: Annotated[int, typer.Option(help="Sentences in the sample.")] = defaults.EXPLORER_SAMPLE,
+    sample: Annotated[int, typer.Option(help="Sentences in the sample.")] = defaults.EXPLORER_SAMPLE,
 ) -> None:
     """Download a release and write the explorer Space's data: cells, sample, index, manifest (CPU job)."""
     from pampa_corpus import explorer, hub
     from pampa_corpus.build.release import REPO
     from pampa_corpus.label import attach
 
-    revision = hub.revision_of(REPO, release)
+    commit = hub.revision_of(REPO, revision)
     patterns = [
         "data/*",
         "embeddings/*",
         "embeddings_en/*",
         f"{attach.folder(attach.CURRENT)}/decisions.parquet",
     ]
-    hub.snapshot(REPO, revision, scratch, patterns)
-    typer.echo(json.dumps(explorer.build(scratch, out, revision, target), indent=1))
+    hub.snapshot(REPO, commit, work, patterns)
+    typer.echo(json.dumps(explorer.build(work, out, commit, sample), indent=1))
 
 
 @app.command("explorer-publish")
 def explorer_publish(
-    data: Annotated[
+    folder: Annotated[
         Path | None, typer.Option(help="The data written by explorer-build. Without it, only the app goes.")
     ] = None,
     app_dir: Annotated[Path, typer.Option("--app", help="The Space's code.")] = Path("space"),
@@ -449,8 +462,8 @@ def explorer_publish(
     """
     from pampa_corpus import explorer
 
-    if data is not None:
-        typer.echo(explorer.publish_data(data))
+    if folder is not None:
+        typer.echo(explorer.publish_data(folder))
     typer.echo(explorer.publish_app(app_dir))
 
 
@@ -485,19 +498,21 @@ def geofabrik_index(
 @app.command("geofabrik-count")
 def geofabrik_count(
     out: Annotated[Path, typer.Option(help="Directory of the per-extract cell files.")],
-    shard: Annotated[int, typer.Option(help="This job's share of the extracts, from 0.")] = 0,
-    shards: Annotated[int, typer.Option(help="Number of shares.")] = 1,
+    part: Annotated[
+        Part,
+        typer.Option(parser=parse_part, metavar="K/N", help="Only the extracts whose number is K mod N."),
+    ] = ALL,
     work: Work = Path("/tmp/pampa-geofabrik"),
 ) -> None:
     """Write the H3 cell of every polygon of a share of the Geofabrik extracts (CPU job, needs osmium)."""
     from pampa_corpus import geofabrik
 
-    geofabrik.count_regions(geofabrik.stems(shard, shards), out, work)
+    geofabrik.count_regions(geofabrik.stems(*part), out, work)
 
 
 @app.command("geofabrik-map")
 def geofabrik_map(
-    cells: Annotated[Path, typer.Option(help="The directory geofabrik-count wrote.")],
+    folder: Annotated[Path, typer.Option(help="The directory geofabrik-count wrote.")],
     out: Annotated[Path, typer.Option(help="The PNG to write.")] = Path("polygons_map.png"),
     counts: Annotated[Path, typer.Option(help="The Parquet file of the polygons per cell to write.")] = Path(
         "polygons_per_cell.parquet"
@@ -508,7 +523,7 @@ def geofabrik_map(
     """Count the polygons of every Geofabrik extract per H3 cell, each OSM object once, and draw them."""
     from pampa_corpus import geofabrik, hub
 
-    polygons = geofabrik.write_counts(cells, counts)
+    polygons = geofabrik.write_counts(folder, counts)
     typer.echo(f"{polygons:,} polygons")
     if expect not in (None, polygons):
         raise SystemExit(f"FAIL: {expect:,} polygons expected")
@@ -546,7 +561,7 @@ def text_lengths(
 
 @app.command("rebuild")
 def rebuild_cmd(
-    pr: Annotated[int, typer.Option(help="The v5.0 pull request holding texts/ (31).")],
+    pr: PullRequest,
     work: Work = Path("/tmp/pampa-rebuild"),
     workers: Workers = 8,
 ) -> None:

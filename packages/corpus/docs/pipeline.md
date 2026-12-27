@@ -259,7 +259,7 @@ vectors: about 90 GB, and `explorer-build` needs 20 GB more for its temporary fi
 
 Two PCA maps on the card: the relevant sentences (multilingual, `embeddings`) and the relevant sentences in
 English, original and translated (`embeddings` plus `embeddings_en`). `pampa_corpus.pca` builds them on
-Grid'5000 (`pca-*` commands). `pca-propose --release <tag or commit>` adds them to the card of that release.
+Grid'5000 (`pca-*` commands). `pca-propose --revision <tag or commit>` adds them to the card of that release.
 `pampa_corpus.publish.themes` holds the maths and the maps.
 
 Vectors: `microsoft/harrier-oss-v1-0.6b` in bf16, the instruction
@@ -320,16 +320,16 @@ oarsub -q abaca -n pampa-fill -p "gpu_count=0" -l nodes=1,walltime=4:00 -O pampa
 ## Explorer Space
 
 The [Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer) shows the sentences
-LFM2.5 labelled relevant. `pampa-corpus explorer-build --release <tag or commit>` reads one release and writes the
+LFM2.5 labelled relevant. `pampa-corpus explorer-build --revision <tag or commit>` reads one release and writes the
 Space's data: the map cells (every relevant sentence), a sample of about 1.5 million with at most the same number
 per place and source, its FAISS index (vectors compressed to 128 bytes), the per-place mean vectors behind the PCA
 layer (64 principal axes, computed on the spot for any filter) and a manifest with the release's revision and the
 query model. [What a rebuild needs](#what-a-rebuild-needs) gives its memory and disk.
 
 `scripts/g5k/explorer_job.sh <tag or commit>` builds and publishes on Grid'5000. `pampa-corpus
-explorer-publish --data <out>` opens two pull requests: the data in the `explorer/` folder of the dataset,
+explorer-publish --folder <out>` opens two pull requests: the data in the `explorer/` folder of the dataset,
 and the app in `space/` on the Space. Merge the data first, because the app reads it.
-Without `--data`, only the app goes. `make check` in `space/` runs ruff, ty, pytest at 100% coverage and keeps
+Without `--folder`, only the app goes. `make check` in `space/` runs ruff, ty, pytest at 100% coverage and keeps
 `requirements.txt` in step with `pyproject.toml`.
 
 ## Files and row groups

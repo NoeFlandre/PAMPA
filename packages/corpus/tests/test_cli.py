@@ -35,14 +35,14 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
     runner = CliRunner()
     assert (
         runner.invoke(
-            cli.app, ["translate-plan", "--scratch", "s", "--workers", "2", "--unit", "a", "--pr", "7"]
+            cli.app, ["translate-plan", "--work", "s", "--workers", "2", "--unit", "a", "--pr", "7"]
         ).exit_code
         == 0
     )
     assert runner.invoke(cli.app, ["translate-plan", "--pr", "8"]).exit_code == 0
     assert runner.invoke(cli.app, ["translate-fill", "--pr", "8"]).output == "4 files filled\n"
     assert runner.invoke(cli.app, ["translate-pending"]).output == "pending bucket\n"
-    work = runner.invoke(cli.app, ["translate-work", "--scratch", "s", "--offset", "7", "--minutes", "2"])
+    work = runner.invoke(cli.app, ["translate-work", "--work", "s", "--offset", "7", "--budget-minutes", "2"])
     assert work.output == "3 shards translated\n"
     assert runner.invoke(cli.app, ["translate-upload-model", "m"]).exit_code == 0
     assert calls == [
@@ -72,21 +72,23 @@ def test_embed_commands_call_their_jobs(monkeypatch):
         embedding, "plan", lambda pr, s, b, f: calls.append(("plan", pr, s, b, f)) or {"n": 5}
     )
     monkeypatch.setattr(embedding, "pending", lambda bucket: f"pending {bucket}")
-    monkeypatch.setattr(embedding, "work", lambda s, o, b: calls.append(("work", s, o, b)) or 3)
+    monkeypatch.setattr(embedding, "work", lambda s, o, b, d: calls.append(("work", s, o, b, d)) or 3)
     monkeypatch.setattr(embedding, "fill", lambda pr, s, b, f: calls.append(("fill", pr, s, b, f)))
     runner = CliRunner()
     bucket = f"bucket {embedding.BUCKET}"
     assert runner.invoke(cli.app, ["embed-plan", "--pr", "4"]).output == '{\n  "n": 5\n}\n'
     assert runner.invoke(cli.app, ["embed-pending"]).output == f"pending {bucket}\n"
-    work = runner.invoke(cli.app, ["embed-work", "--scratch", "s", "--offset", "7", "--minutes", "2"])
+    work = runner.invoke(cli.app, ["embed-work", "--work", "s", "--offset", "7", "--budget-minutes", "2"])
     assert work.output == "3 shards embedded\n"
-    assert runner.invoke(cli.app, ["embed-work"]).exit_code == 0
-    assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--folder", "embeddings"]).exit_code == 0
-    assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--folder", "other"]).exit_code == 2
+    assert runner.invoke(cli.app, ["embed-work"], env={"DTYPE": "float16"}).exit_code == 0
+    assert (
+        runner.invoke(cli.app, ["embed-fill", "--pr", "refs/pr/4", "--vectors", "embeddings"]).exit_code == 0
+    )
+    assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--vectors", "other"]).exit_code == 2
     assert calls == [
         ("plan", 4, Path("/tmp/pampa-embed-plan"), bucket, embedding.FOLDERS),
-        ("work", Path("s"), 7, 120.0),
-        ("work", Path("/tmp/pampa-embed"), 0, 3000.0),
+        ("work", Path("s"), 7, 120.0, None),
+        ("work", Path("/tmp/pampa-embed"), 0, 3000.0, "float16"),
         ("fill", 4, Path("/tmp/pampa-embed-fill"), bucket, ("embeddings",)),
     ]
 
@@ -95,19 +97,17 @@ def test_pca_commands_call_their_jobs(monkeypatch):
 
     calls = []
     monkeypatch.setattr(bucket_module, "Bucket", lambda bucket_id: f"bucket {bucket_id}")
-    monkeypatch.setattr(pca, "compute", lambda n, s, w, b: calls.append(("compute", n, s, w, b)))
+    monkeypatch.setattr(pca, "compute", lambda n, w, b: calls.append(("compute", n, w, b)))
     monkeypatch.setattr(pca, "propose", lambda r, o, w, b: calls.append(("propose", r, o, w, b)) or "pr")
     monkeypatch.setattr(pca, "render", lambda n, o, w, b: calls.append(("render", n, o, w, b)))
     runner = CliRunner()
     bucket = f"bucket {pca.BUCKET}"
-    assert (
-        runner.invoke(cli.app, ["pca-compute", "--pr", "31", "--scratch", "s", "--work", "w"]).exit_code == 0
-    )
-    args = ["pca-propose", "--release", "v5.3", "--out", "o", "--work", "w"]
+    assert runner.invoke(cli.app, ["pca-compute", "--pr", "31", "--work", "w"]).exit_code == 0
+    args = ["pca-propose", "--revision", "v5.3", "--out", "o", "--work", "w"]
     assert runner.invoke(cli.app, args).output == "pr\n"
     assert runner.invoke(cli.app, ["card-render", "--pr", "27", "--out", "o", "--work", "w"]).exit_code == 0
     assert calls == [
-        ("compute", 31, Path("s"), Path("w"), bucket),
+        ("compute", 31, Path("w"), bucket),
         ("propose", "v5.3", Path("o"), Path("w"), bucket),
         ("render", 27, Path("o"), Path("w"), bucket),
     ]
@@ -192,7 +192,9 @@ def test_benchmark_commands_call_their_jobs(tmp_path, monkeypatch):
     monkeypatch.setattr(benchmark_jobs, "put", lambda folder, prefix: calls.append(("put", folder, prefix)))
     monkeypatch.setattr(benchmark_jobs, "assemble", lambda scratch, out: "https://pr")
     assert runner.invoke(cli.app, ["benchmark-plan"]).output == "m: 3\n"
-    result = runner.invoke(cli.app, ["benchmark-translate", "--model", "m", "--minutes", "1", "--nllb", "x"])
+    result = runner.invoke(
+        cli.app, ["benchmark-translate", "--model", "m", "--budget-minutes", "1", "--nllb", "x"]
+    )
     assert result.output == "2 shards translated\n"
     assert calls[0] == ("translate", "m", Path("/tmp/pampa-benchmark"), 0, 60.0, Path("x"))
     result = runner.invoke(cli.app, ["benchmark-fetch", "results", str(tmp_path), "--model", "a"])

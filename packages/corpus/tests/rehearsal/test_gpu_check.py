@@ -6,7 +6,7 @@ from pampa_common.dispatch.launcher import GAPS
 
 def test_published_sentences_are_translated_and_embedded_again(corpus):
     corpus.job(cpu("convert_model.sh"))
-    corpus.job(cpu("gpu_check_job.sh plan --release v5.3 --sentences 20"))
+    corpus.job(cpu("gpu_check_job.sh plan --revision v5.3 --sample 20"))
     before = corpus.job(gpu("translate_job.sh"))
     assert "8 shards translated" in before.output()
     corpus.job(gpu("embed_job.sh"))
@@ -19,7 +19,7 @@ def test_published_sentences_are_translated_and_embedded_again(corpus):
 
 
 def test_the_report_fails_when_no_gpu_job_ran(corpus):
-    corpus.job(cpu("gpu_check_job.sh plan --release v5.3 --sentences 20"))
+    corpus.job(cpu("gpu_check_job.sh plan --revision v5.3 --sample 20"))
     report = corpus.cluster.run(corpus.cluster.submit(cpu("gpu_check_job.sh report")))
     assert report.status == 1
     assert "FAIL: sentences translated: 0.0000" in report.output()
@@ -35,7 +35,7 @@ def test_the_launcher_goes_on_after_a_kill_and_gives_the_broken_shard_up(corpus)
     free = "\nstate: Alive\nproperties: cluster=gres, gpu_model=L40S, drain=NO, maintenance=NO\n"
     (corpus.cluster.root / "oarnodes-nancy").write_text(free * 2)
     corpus.job(cpu("convert_model.sh"))
-    corpus.job(cpu("gpu_check_job.sh plan --release v5.3 --sentences 20 --broken"))
+    corpus.job(cpu("gpu_check_job.sh plan --revision v5.3 --sample 20 --broken"))
     killed = corpus.cluster.run(corpus.cluster.submit(dispatch("translate.toml")), kill_at="pampa-corpus")
     assert killed.status == -9
     corpus.cluster.run_queue()

@@ -50,6 +50,7 @@ WORDS = {
     "--pbf": "the source extracts",
     "--raster": "the habitat map",
     "--translated": "the run of the translated sentences",
+    "--counts": "the table of the counts, written",
     # What to work on
     "--source": "where the data comes from: a platform or a dataset",
     "--region": "a region of the extracts",
@@ -71,6 +72,7 @@ WORDS = {
     "--code-only": "send the code only",
     "--cut-only": "only the answers that were cut off",
     "--check": "compare only, change nothing",
+    "--broken": "add work that crashes, to see that the others go on",
     "--trial": "a few shards only, kept apart",
     # Time, share of the work and speed
     "--budget-minutes": "start nothing new after this many minutes",
@@ -92,6 +94,8 @@ WORDS = {
     # Size of a sample or of an answer
     "--limit": "stop after this many items",
     "--sample": "how many items to draw",
+    "--at-least": "the share of rows that must be the same",
+    "--expect": "how many items there must be",
     "--oversample": "how many items to draw before the choice",
     "--seed": "the seed of the draw",
     "--carried": "how many texts are known to have no polygon",

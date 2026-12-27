@@ -19,4 +19,4 @@ if [ "$MODEL" = nllb-200-3.3b ]; then
   nllb=(--nllb "$WORK/nllb")
 fi
 pampa-corpus benchmark-translate --model "$MODEL" "${nllb[@]}" \
-  --scratch "$WORK/scratch" --offset "${OAR_JOB_ID:-0}" --minutes "${MINUTES:-50}"
+  --work "$WORK/scratch" --offset "${OAR_JOB_ID:-0}" --budget-minutes "${MINUTES:-50}"

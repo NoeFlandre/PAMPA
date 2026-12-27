@@ -67,10 +67,10 @@ $ pampa-corpus translate-plan [OPTIONS]
 
 **Options**:
 
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-plan]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-plan]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 8]
 * `--unit <list[str]>`: Plan only this unit (repeatable).
-* `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus translate-fill`
@@ -85,9 +85,9 @@ $ pampa-corpus translate-fill [OPTIONS]
 
 **Options**:
 
-* `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
 * `--out <path>`: Directory holding the publishable dataset.  [default: /tmp/pampa-out]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-assemble]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-assemble]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus translate-pending`
@@ -117,9 +117,9 @@ $ pampa-corpus translate-work [OPTIONS]
 
 **Options**:
 
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-translate]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-translate]
 * `--offset <int>`: Where in the shard list this job starts.  [default: 0]
-* `--minutes <float>`: Time budget: no shard starts that may not end in it.  [default: 50]
+* `--budget-minutes <float>`: Time budget: no shard starts that may not end within these minutes.  [default: 50]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus translate-upload-model`
@@ -152,9 +152,9 @@ $ pampa-corpus embed-plan [OPTIONS]
 
 **Options**:
 
-* `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-embed-plan]
-* `--folder <list[embeddings|embeddings_en]>`: A vector folder to work on (repeat for several, default: both).
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-embed-plan]
+* `--vectors <list[embeddings|embeddings_en]>`: A vector folder to work on (repeat for several, default: both).
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus embed-pending`
@@ -184,9 +184,10 @@ $ pampa-corpus embed-work [OPTIONS]
 
 **Options**:
 
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-embed]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-embed]
 * `--offset <int>`: Where in the shard list this job starts.  [default: 0]
-* `--minutes <float>`: Time budget: no shard starts that may not end in it.  [default: 50]
+* `--budget-minutes <float>`: Time budget: no shard starts that may not end within these minutes.  [default: 50]
+* `--dtype <str>`: float16 on a GPU without bfloat16: the model then runs in float32.  [env var: DTYPE]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus embed-fill`
@@ -201,9 +202,9 @@ $ pampa-corpus embed-fill [OPTIONS]
 
 **Options**:
 
-* `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-embed-fill]
-* `--folder <list[embeddings|embeddings_en]>`: A vector folder to work on (repeat for several, default: both).
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-embed-fill]
+* `--vectors <list[embeddings|embeddings_en]>`: A vector folder to work on (repeat for several, default: both).
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus pca-compute`
@@ -220,9 +221,8 @@ $ pampa-corpus pca-compute [OPTIONS]
 
 **Options**:
 
-* `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-pca]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-pca-work]
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-pca-work]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus pca-propose`
@@ -237,9 +237,9 @@ $ pampa-corpus pca-propose [OPTIONS]
 
 **Options**:
 
-* `--release <str>`: Tag or commit of the corpus release to add the maps to.  [required]
+* `--revision <str>`: Tag or commit of the corpus release to add the maps to.  [required]
 * `--out <path>`: Directory holding the publishable dataset.  [default: /tmp/pampa-pca-out]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-pca-work]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-pca-work]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus card-render`
@@ -254,9 +254,9 @@ $ pampa-corpus card-render [OPTIONS]
 
 **Options**:
 
-* `--pr <int>`: The dataset pull request of the next release (its rows to fill).  [required]
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
 * `--out <path>`: Directory holding the publishable dataset.  [default: /tmp/pampa-card-out]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-card-work]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-card-work]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus relevance-pareto`
@@ -304,7 +304,7 @@ $ pampa-corpus benchmark-plan [OPTIONS]
 
 **Options**:
 
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-benchmark]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-benchmark]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus benchmark-translate`
@@ -320,9 +320,9 @@ $ pampa-corpus benchmark-translate [OPTIONS]
 **Options**:
 
 * `--model <str>`: A model of the translation benchmark (its folder name).  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-benchmark]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-benchmark]
 * `--offset <int>`: Where in the work list to start (the job id).  [default: 0]
-* `--minutes <float>`: Time budget.  [default: 50]
+* `--budget-minutes <float>`: Time budget: no shard starts that may not end within these minutes.  [default: 50]
 * `--nllb <path>`: NLLB converted for CTranslate2.
 * `--help`: Show this message and exit.
 
@@ -377,7 +377,7 @@ $ pampa-corpus benchmark-assemble [OPTIONS]
 
 **Options**:
 
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-benchmark]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-benchmark]
 * `--out <path>`: Directory holding the publishable dataset.  [default: /tmp/pampa-benchmark-out]
 * `--help`: Show this message and exit.
 
@@ -394,7 +394,7 @@ $ pampa-corpus label-plan [OPTIONS]
 **Options**:
 
 * `--bucket <str>`: Private bucket of one labelling check.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-label]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label]
 * `--sample <int>`: Rows to label: half relevant, half not.  [default: 48]
 * `--seed <int>`: Sampling seed.  [default: 0]
 * `--help`: Show this message and exit.
@@ -412,7 +412,7 @@ $ pampa-corpus label-work [OPTIONS]
 **Options**:
 
 * `--bucket <str>`: Private bucket of one labelling check.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-label]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus label-report`
@@ -428,7 +428,7 @@ $ pampa-corpus label-report [OPTIONS]
 **Options**:
 
 * `--bucket <str>`: Private bucket of one labelling check.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-label]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label]
 * `--at-least <float>`: The share of rows that must keep their label, or exit with status 1.
 * `--help`: Show this message and exit.
 
@@ -459,9 +459,9 @@ $ pampa-corpus gpu-check-plan [OPTIONS]
 
 **Options**:
 
-* `--release <str>`: The published version to compare with, a tag or a commit.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-gpu-check]
-* `--sentences <int>`: Sentences to translate, and texts to embed.  [default: 2000]
+* `--revision <str>`: The published version to compare with, a tag or a commit.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gpu-check]
+* `--sample <int>`: Sentences to translate, and texts to embed.  [default: 2000]
 * `--seed <int>`: Sampling seed.  [default: 0]
 * `--broken`: Add a shard that crashes its jobs.
 * `--help`: Show this message and exit.
@@ -478,7 +478,7 @@ $ pampa-corpus gpu-check-report [OPTIONS]
 
 **Options**:
 
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-gpu-check]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gpu-check]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus gpu-check-clear`
@@ -512,7 +512,7 @@ $ pampa-corpus repair-benchmark [OPTIONS]
 * `--limit <int>`: Only the first items by hash (speed canary).
 * `--max-running-requests <int>`: Requests at once (speed canary), 0 for SGLang&#x27;s own.  [default: 64]
 * `--draft / --no-draft`: Gemma&#x27;s multi-token-prediction draft (speed canary).  [default: no-draft]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-repair-benchmark]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-repair-benchmark]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus explorer-build`
@@ -527,10 +527,10 @@ $ pampa-corpus explorer-build [OPTIONS]
 
 **Options**:
 
-* `--release <str>`: Tag or commit of the corpus release to explore.  [required]
-* `--scratch <path>`: Node-local scratch directory.  [default: /tmp/pampa-explorer]
+* `--revision <str>`: Tag or commit of the corpus release to explore.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-explorer]
 * `--out <path>`: Directory holding the publishable dataset.  [default: space/data]
-* `--target <int>`: Sentences in the sample.  [default: 1500000]
+* `--sample <int>`: Sentences in the sample.  [default: 1500000]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus explorer-publish`
@@ -547,7 +547,7 @@ $ pampa-corpus explorer-publish [OPTIONS]
 
 **Options**:
 
-* `--data <path>`: The data written by explorer-build. Without it, only the app goes.
+* `--folder <path>`: The data written by explorer-build. Without it, only the app goes.
 * `--app <path>`: The Space&#x27;s code.  [default: space]
 * `--help`: Show this message and exit.
 
@@ -597,9 +597,8 @@ $ pampa-corpus geofabrik-count [OPTIONS]
 **Options**:
 
 * `--out <path>`: Directory of the per-extract cell files.  [required]
-* `--shard <int>`: This job&#x27;s share of the extracts, from 0.  [default: 0]
-* `--shards <int>`: Number of shares.  [default: 1]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-geofabrik]
+* `--part K/N`: Only the extracts whose number is K mod N.  [default: 0, 1]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-geofabrik]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus geofabrik-map`
@@ -614,7 +613,7 @@ $ pampa-corpus geofabrik-map [OPTIONS]
 
 **Options**:
 
-* `--cells <path>`: The directory geofabrik-count wrote.  [required]
+* `--folder <path>`: The directory geofabrik-count wrote.  [required]
 * `--out <path>`: The PNG to write.  [default: polygons_map.png]
 * `--counts <path>`: The Parquet file of the polygons per cell to write.  [default: polygons_per_cell.parquet]
 * `--expect <int>`: Stop unless there are this many polygons.
@@ -655,7 +654,7 @@ $ pampa-corpus text-lengths [OPTIONS]
 
 * `--revision <str>`: Tag, commit or refs/pr/N of the Corpus whose texts/ to read.  [required]
 * `--out <path>`: The JSON file to write.  [default: text-lengths.json]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-text-lengths]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-text-lengths]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus rebuild`
@@ -670,8 +669,8 @@ $ pampa-corpus rebuild [OPTIONS]
 
 **Options**:
 
-* `--pr <int>`: The v5.0 pull request holding texts/ (31).  [required]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-rebuild]
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-rebuild]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 8]
 * `--help`: Show this message and exit.
 
@@ -691,7 +690,7 @@ $ pampa-corpus rebuild-check [OPTIONS]
 * `--region <list[str]>`: Rebuild only this region, such as andorra (repeatable).
 * `--neighbour <list[str]>`: A region whose extract overlaps it, read too (repeatable).
 * `--carried <int>`: Texts known to have no polygon in the extracts (80 in the whole Corpus).  [default: 0]
-* `--work <path>`: Scratch directory for staged data.  [default: /tmp/pampa-rebuild-check]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-rebuild-check]
 * `--workers <int>`: Parallel memory-heavy jobs.  [default: 4]
 * `--help`: Show this message and exit.
 

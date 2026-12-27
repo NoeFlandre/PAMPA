@@ -13,8 +13,8 @@ geometries, ``area_tags`` and ``linear_tags`` on, see ``OSMIUM_CONFIG``):
 
     pampa-corpus geofabrik-fetch --out pbf/ --region andorra-latest  # the inputs, checked (all by default)
     pampa-corpus geofabrik-index --pbf pbf/ --manifests manifests/ --out extracts.csv  # the dataset's index
-    pampa-corpus geofabrik-count --out cells/ --shard 0 --shards 40
-    pampa-corpus geofabrik-map --cells cells/ --counts polygons_per_cell.parquet --out polygons_map.png
+    pampa-corpus geofabrik-count --out cells/ --part 0/40
+    pampa-corpus geofabrik-map --folder cells/ --counts polygons_per_cell.parquet --out polygons_map.png
 """
 
 import io
