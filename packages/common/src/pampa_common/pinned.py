@@ -40,8 +40,8 @@ def _get(url: str, path: Path) -> None:
         shutil.copyfileobj(response, out, CHUNK)
 
 
-def read(url: str) -> str:
-    """The text at `url`."""
+def read(url: str | urllib.request.Request) -> str:
+    """The text at `url`, or the answer to a request that sends data."""
     with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response:  # noqa: S310
         return str(response.read().decode())
 

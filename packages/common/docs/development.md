@@ -16,6 +16,7 @@ The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astr
 | Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
 | Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
 | Columns | `make columns` at the root | each column or key that the code reads is described in a `tables.py`, made in the same file, or listed under `[tool.columns.others]` in the package's `pyproject.toml` |
+| Libraries loaded by link | `make audit` at the root, nightly (`.github/workflows/audit.yml`) | no known security flaw in the versions that the explorers' page names |
 | Library versions | `make workflows` at the root | the eight `uv.lock` files give each library in one version, except those of `.github/scripts/library-versions.txt` |
 | Docs | `make docs` | `mkdocs build --strict` |
 
