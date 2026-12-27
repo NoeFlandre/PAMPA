@@ -11,6 +11,8 @@ import multiprocessing
 from concurrent.futures import ProcessPoolExecutor
 from typing import TYPE_CHECKING
 
+from pampa_common.log import counted
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
@@ -28,9 +30,9 @@ def map_chunks[C, T](work: Callable[[C], list[T]], chunks: list[C], workers: int
     fork can deadlock.
     """
     if workers == 1:
-        return _flatten(map(work, chunks))
+        return _flatten(counted(map(work, chunks), "slices of the places labelled", total=len(chunks)))
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("forkserver")) as pool:
-        return _flatten(pool.map(work, chunks))
+        return _flatten(counted(pool.map(work, chunks), "slices of the places labelled", total=len(chunks)))
 
 
 def _flatten[T](results: Iterable[list[T]]) -> list[T]:

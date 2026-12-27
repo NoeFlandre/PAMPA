@@ -16,6 +16,7 @@ import polars as pl
 from pampa_common import parquet
 from pampa_common.files import save_text
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common.log import counted, stage
 
 from pampa_assessment import contracts, settings
 from pampa_assessment.layout import (
@@ -109,6 +110,7 @@ def by_language(rows: pl.DataFrame, legend: Legend) -> pl.DataFrame | None:
     return language_scores(rows, legend, top_languages(rows), baseline)
 
 
+@stage("scores and maps of the answers")
 def finalize(
     results: Path,
     out: Path,
@@ -202,7 +204,7 @@ def redraw_operations(
     (``location/``, ``location_places/``) has no ``llm/predictions.parquet`` and no maps.
     """
     uploads: list[CommitOperationAdd] = []
-    for summary in sorted(snapshot.glob(f"**/{SUMMARY}")):
+    for summary in counted(sorted(snapshot.glob(f"**/{SUMMARY}")), "folders with their maps drawn"):
         folder = summary.parent
         if not (folder / LLM_PREDICTIONS).exists():  # a baseline (location/, location_places/): no maps
             continue

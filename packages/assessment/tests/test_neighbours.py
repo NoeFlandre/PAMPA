@@ -232,7 +232,8 @@ def test_knn_compare_finds_a_run_equal_to_itself(
 
     neighbours._knn_compare(root, POOL)
 
-    gaps = json.loads(capsys.readouterr().out)
+    printed = capsys.readouterr().out
+    gaps = json.loads(printed[printed.index("{") :])
     assert gaps["found_again"] == 1.0
     assert gaps["similarity_gap_max"] == 0.0
 

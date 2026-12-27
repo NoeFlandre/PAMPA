@@ -27,7 +27,7 @@ def read(root, name="order"):
 def test_prepare_keeps_the_english_land_use_sentences_with_a_habitat(published, run, tmp_path):
     root = tmp_path / "root"
     printed = run("prepare", "--root", root, "--parts", 2)
-    assert re.fullmatch(rf"{TIME} pool 108 sentences, order 100 rows\n", printed)
+    assert re.fullmatch(rf"{TIME} pool 108 sentences, order 100 rows", printed.splitlines()[-1])
     order = read(root)
     assert (order.height, read(root, "pool").height) == (world.LIMIT, world.LAND_USE)
     assert set(order["text"].str.head(9)) == {"Salt mars"}

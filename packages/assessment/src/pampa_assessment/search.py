@@ -9,6 +9,7 @@ keys closer than about 0.0005 may swap.
 from __future__ import annotations
 
 import numpy as np
+from pampa_common.log import counted
 
 QUERY_CHUNK = 1024
 # Keys are scored a slice at a time, so a pool of millions never needs one
@@ -27,7 +28,7 @@ class CpuNearest:
         queries, keys = queries.astype(np.float32, copy=False), keys.astype(np.float32, copy=False)
         found = np.empty((len(queries), k), dtype=np.int64)
         similarities = np.empty((len(queries), k), dtype=np.float32)
-        for start in range(0, len(queries), CPU_QUERY_CHUNK):
+        for start in counted(range(0, len(queries), CPU_QUERY_CHUNK), "groups of texts searched"):
             block = queries[start : start + CPU_QUERY_CHUNK] @ keys.T
             for row, scores in enumerate(block, start):
                 found[row] = _top(scores, k)
@@ -55,7 +56,7 @@ class GpuNearest:  # pragma: no cover
 
         on_gpu = torch.from_numpy(keys).to(self._device, torch.float16)
         indices, values = [], []
-        for start in range(0, len(queries), QUERY_CHUNK):
+        for start in counted(range(0, len(queries), QUERY_CHUNK), "groups of texts searched"):
             chunk = torch.from_numpy(queries[start : start + QUERY_CHUNK])
             chunk = chunk.to(self._device, torch.float16)
             found, scores = [], []

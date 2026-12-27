@@ -183,7 +183,7 @@ def test_finish_scores_the_run_publishes_it_unless_held_and_marks_the_root(
     # The metrics are the command's result: printed as they are, with no timestamp.
     metrics = f"{pl.read_parquet(root / 'final' / LLM_METRICS)}\n"
     printed = capsys.readouterr().out
-    assert printed.startswith(metrics)
+    assert f"\n{metrics}" in printed
     assert ("https://hf.co/pr/1" in printed) is publish
     assert [path.name for path in root.iterdir() if path.name.isupper()] == [marker]
     if publish:

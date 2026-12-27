@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Protocol
 import h3
 import numpy as np
 import polars as pl
+from pampa_common.log import stage
 from pampa_common.text_keys import text_key
 
 from pampa_assessment.identifiers import Cell
@@ -281,7 +282,8 @@ def evaluate(
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
     """Return the predictions per test row and k, and each test row's neighbours."""
     found, similarities = nearest(matrix(test), matrix(train), max(ks))
-    predictions = predict(test, train, found, ks, VOTE_SHARE)
+    with stage("votes of the neighbours"):
+        predictions = predict(test, train, found, ks, VOTE_SHARE)
     neighbours = pl.DataFrame(
         {
             "id": test["id"],
