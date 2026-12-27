@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 import pyarrow.parquet as pq
+from pampa_common.contracts import Rule, applied, broken, not_null, one_row_per, refuse, within
 
 from pampa_photos import attribution
 
@@ -28,7 +29,6 @@ if TYPE_CHECKING:
 
 NOT_NULL = ("platform", "photo_id", "license")
 ON_THE_GLOBE = {"lat": 90, "lon": 180}  # the bound of each coordinate, either side of zero
-SHARES = ("score_landscape",)
 # The index keeps every attempt with the coordinates its source gave: only stored photos must be on the globe.
 STORED = pl.col("status") == "ok"
 
@@ -38,29 +38,15 @@ def _on_the_globe(bound: int, columns: list[str]) -> Callable[[pl.Expr], pl.Expr
     return lambda c: (stored & ~(c.abs() <= bound).fill_null(value=False)).sum()
 
 
-def _checks(columns: list[str]) -> list[tuple[str, str, Callable[[pl.Expr], pl.Expr]]]:
-    """Every column rule as (column, what breaks it, the count of rows that do)."""
-    return [
-        *((name, "null", pl.Expr.null_count) for name in NOT_NULL),
-        *((name, f"outside [-{b}, {b}]", _on_the_globe(b, columns)) for name, b in ON_THE_GLOBE.items()),
-        *((name, "outside [0, 1]", lambda c: (~c.is_between(0, 1)).sum()) for name in SHARES),
-    ]
-
-
 def _rules(columns: list[str]) -> dict[str, pl.Expr]:
-    """The rules that apply to a table of ``columns``: ``"<column>: {} <what breaks it>"`` to its count."""
-    checks = _checks(columns)
-    found = {f"{name}: {{}} {what}": count(pl.col(name)) for name, what, count in checks if name in columns}
-    return found | _key([name for name in ("platform", "photo_id") if name in columns])
-
-
-def _key(key: list[str]) -> dict[str, pl.Expr]:
-    """One row per photo, when the table names its photos."""
-    return (
-        {f"{', '.join(key)}: {{}} repeated": pl.len() - pl.struct(key).n_unique()}
-        if "photo_id" in key
-        else {}
-    )
+    """The rules that apply to a table of ``columns``, each with its count (``applied``)."""
+    rules: list[Rule] = [
+        *not_null(*NOT_NULL),
+        *((name, f"outside [-{b}, {b}]", _on_the_globe(b, columns)) for name, b in ON_THE_GLOBE.items()),
+        *within(0, 1, "score_landscape"),
+    ]
+    key = [name for name in ("platform", "photo_id") if name in columns]
+    return applied(rules, columns) | (one_row_per(*key) if "photo_id" in key else {})
 
 
 def closed_images(table: pa.Table) -> pl.Series:
@@ -88,26 +74,14 @@ def problems(file: Path, *, shared: bool = True) -> list[str]:
     """
     columns = list(pl.read_parquet_schema(file))
     closed = _closed_problems(file, columns) if shared else []
-    rules = _rules(columns)
-    if not rules:
-        return closed
-    counts = pl.scan_parquet(file).select(pl.concat_list(*rules.values()).alias("broken")).collect()
-    # pragma: no mutate start (one count per rule: strict or not, the pairs are the same)
-    return [rule.format(n) for rule, n in zip(rules, counts["broken"][0], strict=True) if n] + closed
-    # pragma: no mutate end
-
-
-class ContractError(ValueError):
-    """A table breaks its data contract: it must not be sent."""
+    return broken(file, _rules(columns)) + closed
 
 
 def enforce(files: Iterable[Path], *, shared: bool = True) -> None:
     """Raise ``ContractError`` with every problem of the Parquet ``files`` (others are skipped), if any."""
-    found = [
+    refuse(
         f"{file}: {problem}"
         for file in files
         if file.suffix == ".parquet"
         for problem in problems(file, shared=shared)
-    ]
-    if found:
-        raise ContractError("tables break their data contract, nothing was sent:\n" + "\n".join(found))
+    )

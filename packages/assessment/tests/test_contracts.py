@@ -3,6 +3,7 @@ from typing import Any
 
 import polars as pl
 import pytest
+from pampa_common.contracts import ContractError
 
 from pampa_assessment import contracts
 
@@ -83,9 +84,9 @@ def test_columns_without_a_rule_are_free(tmp_path):
 def test_enforce_raises_every_problem_of_every_file(tmp_path):
     first = _table(tmp_path / "final" / "predictions.parquet", ANSWERS | {"lat": [None, 91.0]})
     second = _table(tmp_path / "knn" / "metrics.parquet", {"f1": [2.0]})
-    with pytest.raises(contracts.ContractError) as error:
+    with pytest.raises(ContractError) as error:
         contracts.enforce([tmp_path / "final", tmp_path / "knn"])
     assert str(error.value) == (
-        "the results break their data contracts, nothing was pushed:\n"
+        "the tables break their data contracts, nothing was sent:\n"
         f"{first}: lat: 1 null\n{first}: lat: 1 outside [-90, 90]\n{second}: f1: 1 outside [0, 1]"
     )

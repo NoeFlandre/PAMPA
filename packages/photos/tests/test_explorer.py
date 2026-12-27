@@ -12,13 +12,13 @@ import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
 from fakes import FakeHub
+from pampa_common.contracts import ContractError
 from pampa_common.hub import Hub
 from photos_explorer.catalog import Catalog
 from PIL import Image
 from typer.testing import CliRunner
 
 from pampa_photos import cli, explorer
-from pampa_photos.contracts import ContractError
 from pampa_photos.hub import REPO, Revision
 
 SPACE_APP = Path(__file__).parents[1] / "space"

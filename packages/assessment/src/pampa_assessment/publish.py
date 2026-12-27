@@ -255,7 +255,7 @@ def operations(out: Path, folders: Sequence[Path] = (), prefix: str = "") -> lis
     """Return the commit: predictions, metrics, the maps made, and each folder.
 
     Every path is placed under ``prefix``, the folder of one pool. Results that break their data contracts
-    raise ``contracts.ContractError``, so no commit is made of them.
+    raise ``pampa_common.contracts.ContractError``, so no commit is made of them.
     """
     contracts.enforce([out, *folders])
     uploads = _made(out, prefix)

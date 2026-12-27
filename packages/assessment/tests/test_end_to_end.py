@@ -12,9 +12,9 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pampa_common.contracts import ContractError
 from pampa_common.dispatch.worksite import WorkSite
 
-from pampa_assessment.contracts import ContractError
 from pampa_assessment.legend import Legend
 from pampa_assessment.pipeline import Generation
 from pampa_assessment.pool import add_cells
