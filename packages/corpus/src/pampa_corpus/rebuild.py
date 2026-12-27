@@ -30,13 +30,14 @@ from dataclasses import dataclass
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import numpy as np
 import polars as pl
 import shapely
 from pampa_common.files import replacing, save, save_text
 from pampa_common.log import say
+from pampa_common.rows import rows as typed_rows
 
 from pampa_corpus import extract, geofabrik, hub
 from pampa_corpus.build.assemble import (
@@ -503,14 +504,45 @@ def replaced(files: Iterable[str], adds: Mapping[str, object]) -> list[str]:
     return sorted(f for f in files if f.startswith(("data/", "polygons/shapes/")) and f not in adds)
 
 
+class SourceChanges(TypedDict):
+    """What changed in the rows of one source: a row of ``summed``. Moves in degrees."""
+
+    source: str
+    rows: int
+    polygons_changed: int
+    region_changed: int
+    moved_p99: float | None
+    moved_max: float | None
+
+
+class Carried(TypedDict):
+    """The website rows that keep the polygons of the release."""
+
+    rows: int
+    documents: int
+    polygons: int
+    by_source: dict[str, int]
+
+
+class Report(TypedDict):
+    """``rebuild.json``: what changed against the release, and what stops the upload."""
+
+    release: str
+    pr: int
+    rows: list[SourceChanges]
+    polygons: dict[str, int]
+    carried: Carried
+    problems: list[str]
+
+
 def rebuild_report(
     pr: int, done: list[tuple[list[str], pl.DataFrame]], old: pl.Series, new: pl.Series, carried: pl.DataFrame
-) -> dict[str, Any]:
+) -> Report:
     """The rebuild's report: row and polygon changes against the release, carried rows, problems."""
     return {
         "release": RELEASE,
         "pr": pr,
-        "rows": summed(pl.concat(changes for _, changes in done)).to_dicts(),
+        "rows": typed_rows(summed(pl.concat(changes for _, changes in done)), SourceChanges),
         "polygons": polygon_changes(old, new),
         "carried": {
             "rows": carried.height,
@@ -616,7 +648,7 @@ def _upload(pr: int, out: Path) -> None:
     )
 
 
-def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
+def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
     """Write v5.0's ``data/`` and ``polygons/shapes/`` to ``work/out``, with the report it returns.
 
     ``work`` holds the staged extracts (``_stage_extract``), ``texts`` and ``release`` the downloaded files.
@@ -649,7 +681,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
     return report
 
 
-def run(pr: int, work: Path, workers: int) -> dict[str, Any]:
+def run(pr: int, work: Path, workers: int) -> Report:
     """Build v5.0's ``data/`` and ``polygons/shapes/`` from the extracts and ``texts/`` of PR ``pr``.
 
     Nothing is uploaded unless every row of the release finds its text and its places, and every column but

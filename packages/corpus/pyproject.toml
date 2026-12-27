@@ -209,6 +209,7 @@ ignore_names = [
     # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
     "_offline_borders",
     # keys of the TypedDict classes: vulture does not see `row["comet22"]`, the type check does
+    "region_changed", "moved_p99", "moved_max",
     "max_tokens", "matches", "completion_tokens", "e2e_latency", "spec_verify_ct", "spec_num_correct_drafts",
     "spec_num_proposed_drafts", "meta_info", "config_name", "default", "chrf_pp", "comet22", "metricx24",
     "best_languages", "failures", "id",
@@ -326,7 +327,7 @@ datasets = ["pampa_corpus.tables"]
 ]
 "the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
 "the texts of a rebuild" = [
-    "carried", "doc_key", "document_id", "documents", "position", "problems", "project", "revision_id",
+    "doc_key", "document_id", "position", "project", "revision_id",
     "wikipedia", "wikivoyage",
 ]
 "the texts of the Hub's texts/ folder" = ["fetch_status", "text_status"]
