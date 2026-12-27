@@ -21,4 +21,3 @@ nav:
       - adr/0004-frontend-tools-are-standard-library.md
       - adr/0005-filters-flag-and-are-compared-with-matched-controls.md
   - Status: status.md
-  - Tech debt: tech-debt.md

@@ -18,4 +18,3 @@ nav:
       - adr/0004-repair-failed-labels.md
       - adr/0005-unsplit-texts.md
   - Status: status.md
-  - Tech debt: tech-debt.md
