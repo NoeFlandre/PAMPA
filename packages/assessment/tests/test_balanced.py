@@ -91,3 +91,13 @@ def test_writing_again_replaces_the_scores(tmp_path: Path) -> None:
 
     assert scores is not None
     assert scores["micro_f1"].to_list() == [0.25]
+
+
+def test_a_text_that_weighs_nothing_changes_neither_the_scores_nor_their_intervals(legend: Legend) -> None:
+    first = group(["c1"] * 21, ["URBAN"] * 20 + ["MA2"], ["URBAN"] * 21)
+    second = group(["c1"], ["URBAN"], ["URBAN"])
+
+    one, _ = (table.to_dicts()[0] for table in balanced_scores(first, second, legend))
+
+    ends = ("", "_low", "_high")
+    assert [one[f"{metric}_f1{end}"] for metric in ("micro", "macro") for end in ends] == [1.0] * 6

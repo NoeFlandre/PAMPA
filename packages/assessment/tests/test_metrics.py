@@ -153,3 +153,17 @@ def test_the_micro_and_macro_intervals_are_kept_apart() -> None:
 
     assert (micro.low, micro.high) == pytest.approx((2 / 3, 2 / 3))
     assert (macro.low, macro.high) == pytest.approx((0.5, 0.5))
+
+
+def test_the_intervals_hold_95_percent_of_the_resamples_each_text_at_its_weight() -> None:
+    random = np.random.default_rng(5)
+    counts = random.integers(0, 2, size=(40, 3, 4)).astype(np.float32)
+    weights = random.random(40).astype(np.float32)
+
+    micro, macro = weighted_intervals(counts, weights, resamples=200, seed=3)
+
+    scores = np.concatenate([weighted_f1(counts, draw * weights) for draw in bootstrap_draws(40, 200, 3)])
+    low, high = np.quantile(scores, [0.025, 0.975], axis=0)
+    assert (micro.low, macro.low) == pytest.approx(tuple(low))
+    assert (micro.high, macro.high) == pytest.approx(tuple(high))
+    assert weighted_intervals(counts, weights, resamples=200, seed=4) != (micro, macro)

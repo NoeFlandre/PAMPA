@@ -10,6 +10,7 @@ from shapely.geometry import box
 
 from pampa_assessment.answer.prompt import build_messages
 from pampa_assessment.legend import load_legend
+from pampa_assessment.prepare import worldcover
 from pampa_assessment.prepare.labelling import Label, read_shape
 from pampa_assessment.prepare.worldcover import (
     gold_codes,
@@ -251,3 +252,14 @@ def test_label_corpus_reads_the_polygons_tile_by_tile(monkeypatch: pytest.Monkey
     table = worldcover.label_corpus(shapes, "map.vrt", workers=3)
     assert asked == [([b"c", b"a", b"b", b"d"], 3)]
     assert table["polygon_id"].to_list() == ["d", "c", "b", "a"]
+
+
+def test_a_very_large_polygon_is_read_at_a_coarser_scale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+    monkeypatch.setattr(worldcover, "label_polygon", lambda _polygon, _map, *limits: asked.append(limits))
+
+    label_polygons([box(3.2, 45.5, 4.3, 47.5)], write_tile(tmp_path / "a.tif", 45, 3))
+
+    assert asked == [(worldcover.NODATA, worldcover.MAX_PIXELS)]

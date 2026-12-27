@@ -3,8 +3,8 @@ import polars as pl
 import pytest
 
 from pampa_assessment.legend import Legend
-from pampa_assessment.neighbours.knn import build_sets, parent_cell
-from pampa_assessment.neighbours.places import bucket, run_places, to_places
+from pampa_assessment.neighbours.knn import Sets, build_sets, parent_cell
+from pampa_assessment.neighbours.places import bucket, run_places, score_places, to_places
 from support import cell, nearest_by_dot
 
 
@@ -97,3 +97,30 @@ def test_a_place_whose_vectors_cancel_out_has_a_zero_vector_not_nan() -> None:
         }
     )
     assert to_places(sentences)["vector"].to_list() == [[0.0, 0.0]]
+
+
+def _place(polygon: str, gold: str, vector: list[float]) -> pl.DataFrame:
+    row = {"polygon_id": [polygon], "gold_identifiers": [[gold]]}
+    return pl.DataFrame({**row, "vector": pl.Series([vector], dtype=pl.Array(pl.Float32, 2))})
+
+
+def test_a_test_place_is_never_its_own_neighbour(legend: Legend) -> None:
+    """A large polygon can have texts on both sides of the border of a test region."""
+    test = _place("way/1", "URBAN", [1.0, 0.0])
+    train = pl.concat([_place("way/1", "URBAN", [1.0, 0.0]), _place("way/2", "MA22", [0.0, 1.0])])
+
+    report = run_places(Sets(train, test, {}, pl.DataFrame()), legend=legend, nearest=nearest_by_dot, ks=(1,))
+
+    assert report.predictions["predicted"].to_list() == [["MA22"]]
+    assert report.summary == {"test_places": 1, "train_places": 1}
+
+
+def test_every_size_group_is_set_against_the_same_class(legend: Legend) -> None:
+    sizes = ["1", "1", "1", "2-4"]
+    gold = [["URBAN"], ["URBAN"], ["URBAN"], ["MA22"]]
+    predictions = pl.DataFrame({"k": 1, "bucket": sizes, "gold_identifiers": gold, "predicted": gold})
+
+    scores = score_places(predictions, legend)
+
+    assert set(scores["bucket"]) == {"all", "1", "2-4"}
+    assert set(scores["baseline"]) == {"URBAN"}
