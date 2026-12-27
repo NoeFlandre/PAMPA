@@ -150,7 +150,11 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/pampa_common/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
+pytest_add_cli_args = [
+    "--ignore=tests/rehearsal",  # the jobs run in processes mutmut does not see
+    # It reads the imports of worksite.py, and mutmut adds its own to that file.
+    "--deselect=tests/test_dispatch_worksite.py::test_the_program_sent_to_a_frontend_uses_the_standard_library_only",
+]
 also_copy = ["scripts/", "shared/"]  # read by test_dispatch_job_sh.py, test_image_sh.py
 mutate_only_covered_lines = true
 # Drawing only, as in the assessment: its mutants are matplotlib arguments no test can tell apart.
