@@ -37,6 +37,8 @@ place, name, tag and area. The country and continent come from the place (`lat`,
 borders, as in PAMPA Photos. Shards are sorted by region, so a region filter reads few row groups. The labels are
 not in `data/`: they live in the labelling round's folder (see [Labelling rounds](#labelling-rounds)).
 
+Every command and its options are on the [Commands](commands.md) page.
+
 Up to v4.0.2 the corpus was built from `sources/`, copies of three upstream datasets, with `pampa-corpus run`
 (stage, meta, rows, shards, card). That code is at commit
 [`dd5e30d`](https://github.com/NoeFlandre/PAMPA/tree/dd5e30d/packages/corpus).

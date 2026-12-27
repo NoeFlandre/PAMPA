@@ -23,6 +23,7 @@ project requirements.
 | Job scripts | `make rehearse` | Every script of `scripts/g5k/` runs on a [fake Grid'5000](https://github.com/NoeFlandre/PAMPA/blob/main/packages/common/docs/development.md#rehearsing-the-grid5000-jobs), and a killed job loses nothing |
 | Function risk (CRAP) | `pampa_common.crap` ([`packages/common`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/common)) | Every function CRAP < 6 |
 | Test strength | [mutmut](https://mutmut.readthedocs.io/) | Run and review surviving mutants |
+| Commands page | `make commands-current` | `docs/commands.md` lists the commands as the code has them. `make commands` writes it |
 | Documentation builds | MkDocs Material | `mkdocs build --strict` passes |
 
 ## Data contracts

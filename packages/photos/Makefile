@@ -1,4 +1,5 @@
 MUTATION_FLOOR := 0.88
+CLI := pampa_photos
 DATASET := NoeFlandre/PAMPA-Photos
 SKELETON := dataset/card.skeleton
 HAS_SPACE := 1

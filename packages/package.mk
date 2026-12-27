@@ -4,12 +4,13 @@
 #   HERO, HERO_OUT  its scene in common/tools/hero, and the SVG `hero` writes
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
 #   JOB_ENVS        folders of the job environments that have their own lock (`audit`)
+#   CLI             the package whose command line docs/commands.md lists (`commands`)
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
 .PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate docs
 
-CHECK := lint type test crap rehearse $(if $(HAS_SPACE),space) docs
+CHECK := lint type test crap rehearse $(if $(CLI),commands-current) $(if $(HAS_SPACE),space) docs
 LINT := spelling dead-code duplicates $(if $(LIBRARY),,imports) deps
 
 sync:
@@ -72,6 +73,19 @@ mutate:
 	uv run mutmut results
 	uv run mutmut export-cicd-stats
 	uv run python -m pampa_common.mutation mutants/mutmut-cicd-stats.json $(MUTATION_FLOOR)
+
+ifdef CLI
+.PHONY: commands commands-current
+# The page is Typer's own Markdown of the command line, so it lists every command and option as the code has them.
+COMMANDS := { echo '<!-- Written by "make commands" from the code. Do not edit. -->'; \
+  uv run python -m typer $(CLI).cli utils docs --name $(subst _,-,$(CLI)) --title Commands; }
+
+commands:  ## Write docs/commands.md, the list of the commands and their options, from the code
+	$(COMMANDS) > docs/commands.md
+
+commands-current:  ## docs/commands.md says what the code says
+	@$(COMMANDS) | diff -u docs/commands.md - || { echo 'docs/commands.md is out of date: run "make commands"' >&2; exit 1; }
+endif
 
 ifdef DATASET
 .PHONY: card hero

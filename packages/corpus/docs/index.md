@@ -13,4 +13,5 @@ Since v5.0 it is built straight from the [Geofabrik extracts](https://huggingfac
 | OSM descriptions | the polygon's `description*` tags |
 | Wikipedia and Wikivoyage articles | the polygon's `wikidata` / `wikipedia` tags |
 
-Start with the [status](status.md) page for what is done and what is next. The [pipeline](pipeline.md) page describes each stage.
+Start with the [status](status.md) page for what is done and what is next. The [pipeline](pipeline.md) page describes each stage,
+and the [commands](commands.md) page lists every command and its options.

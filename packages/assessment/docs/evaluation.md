@@ -4,6 +4,8 @@ The model reads one text, a corpus sentence or a photo caption, and names the la
 describes. Two maps give the truth: the EUNIS habitat map, whose finest-level answers roll up to coarser levels,
 and ESA WorldCover 2021 (one level). The heavy steps run on Grid'5000, and so can the checks (`scripts/g5k/check.sh`).
 
+Every command and its options are on the [Commands](commands.md) page.
+
 The pipeline below is written for the EUNIS corpus pools. The other pools differ only in how the pool is built:
 
 | Pool | Built by | Truth |

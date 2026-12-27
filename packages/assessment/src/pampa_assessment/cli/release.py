@@ -28,7 +28,7 @@ app = typer.Typer()
 @app.command("publish-comparison", help="Upload both pools and the comparison, one pull request")
 def _publish_comparison(
     roots: Annotated[
-        list[Path], typer.Option("--root", help="A run root; repeat for each, the first one leads")
+        list[Path], typer.Option("--root", help="A run root (repeat for each, the first one leads)")
     ],
     pr: PullRequest = None,
 ) -> None:  # pragma: no cover
