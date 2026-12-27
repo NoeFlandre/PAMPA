@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
 
 import polars as pl
 import pytest
-import shapely
 from huggingface_hub import CommitOperationAdd
 from lines import cpu
-from release import PLACES, REPO, page, parquet, shard
+from release import PLACES, REPO, extract_files, fetched_texts, parquet, shard
 
 from pampa_corpus import geofabrik
 
@@ -19,28 +17,11 @@ STEMS = ("a-latest", "b-latest", "c-latest")
 COUNT = cpu("FIRST=0 WORKERS=2 SHARDS=2", "geofabrik_count_job.sh")
 
 
-def extract(places: list[int]) -> bytes:
-    """What osmium exports from an extract: the polygons of some places, each with its website."""
-    lines = []
-    for place in places:
-        lat, lon = PLACES[place]
-        box = shapely.to_wkb(shapely.box(lon - 0.1, lat - 0.1, lon + 0.1, lat + 0.1), hex=True)
-        tags = json.dumps({"landuse": "forest", "name": f"Place {place}", "website": page(place)})
-        lines.append(f"{box}\tway\t{place + 1}\t{tags}\n")
-    return "".join(lines).encode()
-
-
 @pytest.fixture
 def extracts(corpus):
     """Three extracts: the third one overlaps the second."""
-    data = dict(zip(STEMS, map(extract, ([0], [1, 2], [2, 3])), strict=True))
-    index = "file,sha256\n" + "".join(
-        f"{stem}.osm.pbf,{hashlib.sha256(content).hexdigest()}\n" for stem, content in data.items()
-    )
-    files = {f"{stem}.osm.pbf": content for stem, content in data.items()}
-    corpus.hub.publish(
-        geofabrik.EXTRACTS, {**files, geofabrik.INDEX: index.encode()}, tags=(geofabrik.EXTRACTS_REVISION,)
-    )
+    files = extract_files(dict(zip(STEMS, ([0], [1, 2], [2, 3]), strict=True)))
+    corpus.hub.publish(geofabrik.EXTRACTS, files, tags=(geofabrik.EXTRACTS_REVISION,))
     return corpus
 
 
@@ -67,28 +48,7 @@ def test_a_count_submitted_again_only_counts_what_is_missing(extracts):
 @pytest.fixture
 def texts(extracts):
     """The fetched texts in the pull request: each place has an article, and no description."""
-    numbers = range(len(PLACES))
-    documents = {
-        "document_id": [f"article-{i}" for i in numbers],
-        "language": ["fr"] * len(PLACES),
-        "project": ["wikipedia"] * len(PLACES),
-        "revision_id": [100 + i for i in numbers],
-    }
-    descriptions = {
-        "description_identity": pl.String,
-        "osm_type": pl.String,
-        "osm_id": pl.Int64,
-        "sentences": pl.List(pl.String),
-    }
-    tables = {
-        "osm/wiki_links": pl.DataFrame(
-            {"document_id": documents["document_id"], "osm_id": [2 * (i + 1) for i in numbers]}
-        ),
-        "osm/descriptions": pl.DataFrame(schema=descriptions),
-        "wikipedia/documents": pl.DataFrame(documents),
-        "wikivoyage/documents": pl.DataFrame(documents).clear(),
-    }
-    added = [CommitOperationAdd(shard(f"texts/{name}"), parquet(table)) for name, table in tables.items()]
+    added = [CommitOperationAdd(name, content) for name, content in fetched_texts().items()]
     extracts.hub.commit(REPO, "dataset", "refs/pr/1", added, "Texts")
     return extracts
 
