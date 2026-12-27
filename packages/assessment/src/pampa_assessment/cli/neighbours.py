@@ -11,7 +11,7 @@ from pampa_common.files import save_text
 from pampa_common.log import say
 
 from pampa_assessment import settings
-from pampa_assessment.cli.options import Folder, PullRequest, Root, Snapshot, Workers, choice
+from pampa_assessment.cli.options import Folder, Pool, PullRequest, Root, Snapshot, Workers, choice
 from pampa_assessment.identifiers import Cell
 from pampa_assessment.layout import KNN_DIR, LLM_PREDICTIONS, METRICS, PLACES_DIR, ROOT_POOLS, SUMMARY
 
@@ -175,9 +175,6 @@ def _knn_places(root: Root, device: Device = "gpu") -> None:
     _write(root / PLACES_DIR, tables, report.summary)
 
 
-Pool = Annotated[str, choice(ROOT_POOLS, "--pool", help_text="The run's published pool folder")]
-
-
 # What a published answer keeps of the sample's row.
 SAMPLE_COLUMNS = (
     *("id", "text", "source_text", "language", "region", "polygon_id"),
@@ -186,7 +183,11 @@ SAMPLE_COLUMNS = (
 
 
 @app.command("knn-root", help="Set up a run root from a published pool, for its nearest neighbours")
-def _knn_root(root: Root, pool: Pool) -> None:
+def _knn_root(
+    root: Root,
+    pool: Pool,
+    limit: Annotated[int, typer.Option(help="Keep only the first rows of the sample")] = settings.LIMIT,
+) -> None:
     """Rebuild a pool's sample, with its true classes, from the language model's published answers."""
     import polars as pl
     import polars.selectors as cs
@@ -200,10 +201,8 @@ def _knn_root(root: Root, pool: Pool) -> None:
     names = [f"{pool}/{name}" for name in (LLM_PREDICTIONS, SUMMARY)]
     answers, summary = (Hub().snapshot(settings.RESULTS_DATASET, names) / name for name in names)
     root.mkdir(parents=True, exist_ok=True)
-    parquet.save(
-        root / ORDER,
-        pl.scan_parquet(answers).select(cs.by_name(SAMPLE_COLUMNS, require_all=False)),
-    )
+    sample = pl.scan_parquet(answers).head(limit)  # published in the order of the sample
+    parquet.save(root / ORDER, sample.select(cs.by_name(SAMPLE_COLUMNS, require_all=False)))
     record = json.loads(summary.read_text(encoding="utf-8"))
     legend = worldcover_legend() if record["task"] == "worldcover" else eunis_legend(root)
     parquet.save(root / "legend.parquet", legend)
