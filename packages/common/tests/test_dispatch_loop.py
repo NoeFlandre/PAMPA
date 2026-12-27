@@ -76,7 +76,8 @@ def test_pending_reads_the_output_as_text(monkeypatch):
 
     monkeypatch.setattr(loop.subprocess, "run", fake_run)
     assert loop.pending("p") == []
-    assert seen == {"command": "p", "shell": True, "capture_output": True, "text": True, "check": True}
+    asked = {"shell": True, "capture_output": True, "text": True, "check": True}
+    assert seen == {"command": "p", **asked, "timeout": loop.PENDING_TIMEOUT_S}
 
 
 def test_refresh_drops_ended_jobs_and_counts_progress():

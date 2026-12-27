@@ -78,7 +78,7 @@ def fileinfo_command(pbf: Path) -> list[str]:
 
 def header(pbf: Path) -> dict[str, str | int | float]:
     """The Geofabrik region, OSM data timestamp, replication sequence and bounding box in ``pbf``'s header."""
-    run = subprocess.run(fileinfo_command(pbf), capture_output=True, check=True)  # noqa: S603  fixed arguments
+    run = subprocess.run(fileinfo_command(pbf), capture_output=True, check=True, timeout=600)  # noqa: S603  fixed arguments
     info = json.loads(run.stdout)["header"]
     option = info["option"]
     region = option["osmosis_replication_base_url"].removeprefix(GEOFABRIK).removesuffix("-updates")
