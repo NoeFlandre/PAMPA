@@ -6,18 +6,30 @@
 import { arrow, C, CLS, chip, dashed, docIcon, el, mkSvg, percent, swatch, text, thousands } from "../lib.js";
 import NUMBERS from "../numbers.json" with { type: "json" };
 
+/** @import { ClassName, Look, Point, Surface, Words } from "../lib.js" */
+/** @typedef {{ x: number, y: number }} Spot */
+/** @typedef {Spot & { c: number, r: number, test: boolean }} Cell a cell of the map, by its column and row */
+/** @typedef {Spot & { test: boolean }} Place a text on the map, in a test or a train cell */
+/** @typedef {[ClassName, number][]} Mix how much of each class */
+
 const W = 454;
+/** @type {(cx: number, cy: number, r: number) => Point[]} */
 const hexPts = (cx, cy, r) =>
   [0, 1, 2, 3, 4, 5].map((i) => [cx + r * Math.cos((i * Math.PI) / 3), cy + r * Math.sin((i * Math.PI) / 3)]);
+/** @type {(S: Surface, cx: number, cy: number, r: number, o?: Look) => SVGElement} */
 function hex(S, cx, cy, r, o = {}) {
   return S.add(S.draw.polygon(hexPts(cx, cy, r), { stroke: C.ink, strokeWidth: 0.9, ...o }));
 }
+/** @type {(S: Surface, x: number, y: number, s: string, o?: Words) => void} */
 const head = (S, x, y, s, o = {}) => text(S, x, y, s, { size: 7, weight: 500, anchor: "middle", color: C.muted, ...o });
+/** @type {(S: Surface, x: number, y: number, s: string, o?: Words) => void} */
 const title = (S, x, y, s, o = {}) => text(S, x, y, s, { size: 8.5, weight: 600, color: C.accent, ...o });
+/** @type {(S: Surface, x: number, y: number, kind: "light" | "dark", r: number) => SVGElement} */
 function dot(S, x, y, kind, r) {
   const [fill, stroke] = kind === "light" ? [C.light, C.accent] : [C.accent, "none"];
   return S.add(el("circle", { cx: x, cy: y, r, fill, stroke, "stroke-width": 0.5 }));
 }
+/** @type {(S: Surface, x: number, y: number, s: number, col: string) => void} */
 function cross(S, x, y, s, col) {
   S.add(
     el("path", {
@@ -28,11 +40,13 @@ function cross(S, x, y, s, col) {
     }),
   );
 }
+/** @type {(S: Surface, x: number, y: number, big: string, small: string) => void} */
 function stat(S, x, y, big, small) {
   text(S, x, y, big, { size: 12, weight: 600, color: C.accent, anchor: "middle" });
   if (small) text(S, x, y + 11, small, { size: 6.8, color: C.muted, anchor: "middle" });
 }
 // seeded random
+/** @type {(seed: number) => () => number} */
 function rng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -45,12 +59,14 @@ function rng(seed) {
 const SC = [3, 1, 5, 2, 4, 2];
 const CELL_ORDER = [2, 0, 4, 1, 5, 3]; // seeded order of the cells inside a round
 const CUT = 13;
+/** @type {(S: Surface, x0: number, y0: number) => void} */
 function staircase(S, x0, y0) {
   const cw = 40,
     sq = 17,
     rowH = 21,
     cx0 = x0 + 104;
   // positions
+  /** @type {number[][]} */
   const pos = SC.map(() => []);
   let p = 0;
   for (let rd = 0; rd < 5; rd++) for (const c of CELL_ORDER) if (SC[c] > rd) pos[c][rd] = ++p;
@@ -115,6 +131,7 @@ const GR = 19,
   COLS = 6,
   ROWS = 3;
 const TEST = new Set(["2,1", "5,0", "0,2", "4,2"]);
+/** @type {(x0: number, y0: number) => Cell[]} */
 function grid(x0, y0) {
   const out = [];
   for (let c = 0; c < COLS; c++)
@@ -125,6 +142,7 @@ function grid(x0, y0) {
     }
   return out;
 }
+/** @type {(cells: Cell[], seed: number) => Place[]} */
 function textsIn(cells, seed) {
   const R = rng(seed),
     pts = [];
@@ -133,15 +151,18 @@ function textsIn(cells, seed) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 2 * Math.PI + R() * 1.6,
         d = GR * (0.28 + 0.3 * R());
-      pts.push({ x: h.x + d * Math.cos(a), y: h.y + d * Math.sin(a), test: h.test, h });
+      pts.push({ x: h.x + d * Math.cos(a), y: h.y + d * Math.sin(a), test: h.test });
     }
   }
   return pts;
 }
+/** @type {(p: Spot, q: Spot) => number} */
 const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 // The five texts closest to q on the map.
+/** @type {(texts: Place[], q: Spot) => Place[]} */
 const closest = (texts, q) => [...texts].sort((a, b) => distance(a, q) - distance(b, q)).slice(0, 5);
 // Five texts from anywhere but around q, in a fixed random order.
+/** @type {(texts: Place[], q: Spot) => Place[]} */
 function farAway(texts, q) {
   const R = rng(5);
   return texts
@@ -150,15 +171,17 @@ function farAway(texts, q) {
     .slice(0, 5);
 }
 // A text on the map: a train text, darker when it is a neighbour, or a test text, unless the test text q covers it.
+/** @type {(S: Surface, p: Place, q: Spot, neighbour: boolean) => void} */
 function mapText(S, p, q, neighbour) {
   if (!p.test) dot(S, p.x, p.y, neighbour ? "dark" : "light", neighbour ? 2.6 : 2);
   else if (Math.abs(p.x - q.x) >= 6 || Math.abs(p.y - q.y) >= 6)
     S.add(el("circle", { cx: p.x, cy: p.y, r: 2.1, fill: C.white, stroke: C.ink, "stroke-width": 0.8 }));
 }
+/** @type {(S: Surface, x0: number, y0: number, mode: "text" | "location") => number} */
 function splitMap(S, x0, y0, mode) {
-  const cells = grid(x0, y0),
-    pts = textsIn(cells, 11);
-  for (const h of cells)
+  const map = grid(x0, y0),
+    pts = textsIn(map, 11);
+  for (const h of map)
     hex(
       S,
       h.x,
@@ -168,23 +191,25 @@ function splitMap(S, x0, y0, mode) {
         ? { fill: C.accent, fillStyle: "tint", stroke: C.accent, strokeWidth: 1.4 }
         : { stroke: C.muted, strokeWidth: 0.8 },
     );
-  const qh = cells.find((h) => h.c === 2 && h.r === 1);
-  const q = { x: qh.x - 2, y: qh.y + 1 };
+  const q = { x: x0 + 4 * GR - 2, y: y0 + GR * 0.87 + Math.sqrt(3) * GR + 1 }; // a test text of the cell 2,1
   const train = pts.filter((p) => !p.test);
   const nn = mode === "location" ? closest(train, q) : farAway(train, q);
   for (const p of nn) S.add(S.draw.line(q.x, q.y, p.x, p.y, { stroke: C.accent, strokeWidth: 0.9 }));
   for (const p of pts) mapText(S, p, q, nn.includes(p));
   S.add(el("circle", { cx: q.x, cy: q.y, r: 4.2, fill: C.white, stroke: C.accent, "stroke-width": 1.6 }));
   S.add(el("circle", { cx: q.x, cy: q.y, r: 1.5, fill: C.accent }));
-  return { w: GR * 2 + (COLS - 1) * 1.5 * GR };
+  return GR * 2 + (COLS - 1) * 1.5 * GR; // its width
 }
+/** @type {(S: Surface, x0: number, y: number, testLabel: string) => void} */
 function splitLegend(S, x0, y, testLabel) {
   let x = x0;
   // One entry: its mark, drawn at x, then its words.
+  /** @type {(words: string, width: number, mark: (at: number) => void) => void} */
   const entry = (words, width, mark) => {
     mark(x);
     x += width + text(S, x + width, y + 0.4, words, { size: 7, color: C.ink }).getBBox().width + 14;
   };
+  /** @type {Look} */
   const region = { fill: C.accent, fillStyle: "tint", stroke: C.accent, strokeWidth: 1.1 };
   entry(testLabel, 16, (at) => S.add(S.draw.rectangle(at, y - 5, 12, 10, region)));
   entry("train region", 16, (at) => S.add(S.draw.rectangle(at, y - 5, 12, 10, { stroke: C.muted, strokeWidth: 0.8 })));
@@ -196,7 +221,9 @@ function splitLegend(S, x0, y, testLabel) {
 }
 
 // ---------- 4. the vote of k = 5 neighbours ----------
+/** @type {ClassName[][]} */
 const NEIGH = [["tree", "grass"], ["tree"], ["tree", "built"], ["grass"], ["tree", "grass"]];
+/** @type {(S: Surface, x0: number, y0: number) => void} */
 function vote(S, x0, y0) {
   // query
   docIcon(S, x0 + 4, y0 + 52, 36, 26, { lines: 3 });
@@ -218,6 +245,7 @@ function vote(S, x0, y0) {
     bw = 110,
     unit = bw / 5,
     needed = 5 * NUMBERS.settings.vote_share;
+  /** @type {Mix} */
   const tally = [
     ["tree", 4],
     ["grass", 3],
@@ -249,6 +277,7 @@ function vote(S, x0, y0) {
 }
 
 // group marks: group 1 a green disc, group 2 a dark square
+/** @type {(S: Surface, x: number, y: number, g: number, sz?: number) => SVGElement} */
 function gmark(S, x, y, g, sz = 1) {
   if (g === 1) return S.add(el("circle", { cx: x, cy: y, r: 2.8 * sz, fill: C.accent }));
   const a = 2.6 * sz;
@@ -257,17 +286,21 @@ function gmark(S, x, y, g, sz = 1) {
   );
 }
 // ---------- 5. fair pairs: shared cells, then one class mix ----------
+/** @type {Mix} */
 const MIX_A = [
   ["built", 50],
   ["tree", 30],
   ["water", 20],
 ];
+/** @type {Mix} */
 const MIX_B = [
   ["built", 70],
   ["tree", 10],
   ["crop", 20],
 ];
+/** @type {Partial<Record<ClassName, number>>} */
 const TARGET = { built: 75, tree: 25 }; // pooled over the class sets both groups hold
+/** @type {(S: Surface, x: number, y: number, w: number, h: number, mix: Mix, o?: { weights?: boolean }) => void} */
 function bar(S, x, y, w, h, mix, o = {}) {
   let cx = x;
   for (const [k, s] of mix) {
@@ -275,9 +308,10 @@ function bar(S, x, y, w, h, mix, o = {}) {
     S.add(el("rect", { x: cx, y, width: L, height: h, fill: C.white }));
     S.add(S.draw.rectangle(cx, y, L, h, { ...CLS[k].o, stroke: C.ink, strokeWidth: 0.7 }));
     if (o.weights) {
+      const target = TARGET[k];
       const wt =
-        k in TARGET
-          ? (TARGET[k] * (100 - mix.filter(([q]) => !(q in TARGET)).reduce((a, [, v]) => a + v, 0))) / 100 / s
+        target !== undefined
+          ? (target * (100 - mix.filter(([q]) => !(q in TARGET)).reduce((a, [, v]) => a + v, 0))) / 100 / s
           : 0;
       text(S, cx + L / 2, y + h + 8, `×${wt === 0 ? "0" : wt.toFixed(1).replace(/\.0$/, "")}`, {
         size: 7,
@@ -289,8 +323,10 @@ function bar(S, x, y, w, h, mix, o = {}) {
     cx += L;
   }
 }
+/** @type {(S: Surface, x0: number, y0: number) => void} */
 function sharedCells(S, x0, y0) {
   const r = 18;
+  /** @type {[number, number, number[], boolean][]} */
   const cells = [
     [x0 + 20, y0 + 20, [1, 2, 1], true],
     [x0 + 20, y0 + 54, [1, 1, 1], false],
@@ -304,6 +340,7 @@ function sharedCells(S, x0, y0) {
     if (!keep) cross(S, x, y, 10, C.muted);
   }
 }
+/** @type {(S: Surface, x0: number, y0: number) => void} */
 function fairPair(S, x0, y0) {
   // labels of the two groups
   gmark(S, x0 + 6, y0 + 100, 1);
@@ -327,6 +364,7 @@ function fairPair(S, x0, y0) {
   // after
   const ax = bx + bw + 52;
   head(S, ax + bw / 2, y0 + 2, "same mix");
+  /** @type {Mix} */
   const after = [
     ["built", 75],
     ["tree", 25],
@@ -337,7 +375,9 @@ function fairPair(S, x0, y0) {
   bar(S, ax, y0 + 63, bw, bh, after);
   // legend of classes
   let lx = bx;
-  for (const k of ["built", "tree", "water", "crop"]) {
+  /** @type {ClassName[]} */
+  const drawn = ["built", "tree", "water", "crop"];
+  for (const k of drawn) {
     lx += chip(S, k, lx, y0 + 94, { size: 6.8, h: 13 }) + 5;
   }
   head(S, ax + bw / 2, y0 + 120, "a class set held by one group only weighs 0");
@@ -360,10 +400,10 @@ function heldOut() {
     pw = 218;
   const a = splitMap(S, 6, 22, "text");
   const b = splitMap(S, pw + 18, 22, "location");
-  title(S, 6 + a.w / 2, 10, "kNN by text", { anchor: "middle" });
-  head(S, 6 + a.w / 2, 158, "closest in meaning, from any train region", { color: C.ink });
-  title(S, pw + 18 + b.w / 2, 10, "kNN by location", { anchor: "middle" });
-  head(S, pw + 18 + b.w / 2, 158, "closest on the map, outside the test regions", { color: C.ink });
+  title(S, 6 + a / 2, 10, "kNN by text", { anchor: "middle" });
+  head(S, 6 + a / 2, 158, "closest in meaning, from any train region", { color: C.ink });
+  title(S, pw + 18 + b / 2, 10, "kNN by location", { anchor: "middle" });
+  head(S, pw + 18 + b / 2, 158, "closest on the map, outside the test regions", { color: C.ink });
   const { test_share, split_resolution } = NUMBERS.settings;
   splitLegend(S, 40, 175, `test region (${percent(test_share)} of H3 res-${split_resolution})`);
   return S;

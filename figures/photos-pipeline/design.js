@@ -2,14 +2,18 @@
 import { arrow, C, docIcon, el, FONT, grouped, millions, mkSvg, text } from "../lib.js";
 import NUMBERS from "../numbers.json" with { type: "json" };
 
+/** @import { Look, Surface } from "../lib.js" */
+
 const PW = 454;
 
 // ---------- icons (centred on cx, cy) ----------
 const pi = {
+  /** @type {(S: Surface, cx: number, cy: number, r: number) => void} */
   ring(S, cx, cy, r) {
     S.add(S.draw.circle(cx, cy, 2 * r, { stroke: C.ink, strokeWidth: 0.9, fill: C.white, fillStyle: "solid" }));
   },
   // photo sharing: a small camera
+  /** @type {(S: Surface, cx: number, cy: number, r?: number) => void} */
   camera(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
     const w = r * 1.1,
@@ -30,6 +34,7 @@ const pi = {
     S.add(el("circle", { cx, cy: cy + 0.6, r: h * 0.28, fill: C.accent }));
   },
   // street-level: a road vanishing to the horizon
+  /** @type {(S: Surface, cx: number, cy: number, r?: number) => void} */
   road(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
     S.add(
@@ -61,6 +66,7 @@ const pi = {
     );
   },
   // media archive: W
+  /** @type {(S: Surface, cx: number, cy: number, r?: number) => void} */
   wiki(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
     S.add(
@@ -80,6 +86,7 @@ const pi = {
     );
   },
   // citizen science: a leaf
+  /** @type {(S: Surface, cx: number, cy: number, r?: number) => void} */
   leaf(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
     const a = r * 0.55;
@@ -100,6 +107,7 @@ const pi = {
     );
   },
   // camera trap: a box strapped to a trunk
+  /** @type {(S: Surface, cx: number, cy: number, r?: number) => void} */
   trap(S, cx, cy, r = 7) {
     pi.ring(S, cx, cy, r);
     S.add(
@@ -126,14 +134,16 @@ const pi = {
     );
     S.add(el("circle", { cx: cx + r * 0.1, cy, r: r * 0.17, fill: C.accent }));
   },
+  /** @type {(S: Surface, cx: number, ys: number[], r?: number) => void} */
   platforms(S, cx, ys, r = 7) {
-    const ks = ["camera", "road", "wiki", "leaf", "trap"];
-    ks.forEach((k, i) => {
-      pi[k](S, cx, ys[i], r);
+    [pi.camera, pi.road, pi.wiki, pi.leaf, pi.trap].forEach((icon, i) => {
+      icon(S, cx, ys[i], r);
     });
   },
   // H3 cells, one crowded and capped (kept dots in accent, dropped ones hollow)
+  /** @type {(S: Surface, cx: number, cy: number, r?: number) => void} */
   hexes(S, cx, cy, r = 11) {
+    /** @type {(x: number, y: number, o: Look) => void} */
     const hex = (x, y, o) =>
       S.add(
         S.draw.polygon(
@@ -187,6 +197,7 @@ const pi = {
       }
   },
   // one photo: frame, hills, sun
+  /** @type {(S: Surface, cx: number, cy: number, w?: number, h?: number) => void} */
   photo(S, cx, cy, w = 38, h = 30) {
     const x = cx - w / 2,
       y = cy - h / 2;
@@ -206,6 +217,7 @@ const pi = {
     S.add(el("circle", { cx: x + w * 0.76, cy: y + h * 0.27, r: 2.6, fill: C.light }));
   },
   // a caption: document with a model chip
+  /** @type {(S: Surface, x: number, y: number, name: string, o?: { w?: number, h?: number, cw?: number }) => void} */
   caption(S, x, y, name, o = {}) {
     const w = o.w || 34,
       h = o.h || 20;
@@ -214,6 +226,7 @@ const pi = {
     S.add(S.draw.rectangle(x + w - cw + 6, y - 5, cw, 10, { fill: C.accent, fillStyle: "solid", stroke: "none" }));
     text(S, x + w - cw / 2 + 6, y + 0.3, name, { size: 6, weight: 600, color: C.white, anchor: "middle" });
   },
+  /** @type {(S: Surface, x: number, y: number, seed?: number, n?: number, k?: number) => void} */
   vector(S, x, y, seed = 0, n = 5, k = 1) {
     for (let j = 0; j < n; j++)
       S.add(
@@ -229,15 +242,17 @@ const pi = {
       );
   },
   // image embedding (SigLIP2) + landscape score gauge
+  /** @type {(S: Surface, x: number, y: number, w?: number, v?: number) => void} */
   score(S, x, y, w = 26, v = 0.72) {
     S.add(S.draw.rectangle(x, y, w, 6, { stroke: C.ink, strokeWidth: 0.7, fill: C.white, fillStyle: "solid" }));
     S.add(el("rect", { x: x + 0.8, y: y + 0.8, width: (w - 1.6) * v, height: 4.4, fill: C.light }));
   },
 };
 
-function stat(S, x, y, big, small, o = {}) {
-  text(S, x, y, big, { size: o.size || 10, weight: 600, color: o.color || C.accent, anchor: o.anchor || "middle" });
-  if (small) text(S, x, y + (o.size || 10) * 0.95, small, { size: 6.8, color: C.muted, anchor: o.anchor || "middle" });
+/** @type {(S: Surface, x: number, y: number, big: string, small: string) => void} */
+function stat(S, x, y, big, small) {
+  text(S, x, y, big, { size: 10, weight: 600, color: C.accent, anchor: "middle" });
+  text(S, x, y + 9.5, small, { size: 6.8, color: C.muted, anchor: "middle" });
 }
 
 // Worked example with the image branch, ending at the embeddings.

@@ -4,11 +4,14 @@
 // landscape content, and the photos at or above a threshold land on the Hub with the rest.
 import { arrow, box, caption, dot, ellipse, line, polygon, title } from "../engine.mjs";
 
+/** @import { Fill, Icon, Item, Point } from "../engine.mjs" */
+
 export const SIZE = { width: 1460, height: 300 };
 
 // --- Icons: (x, y) is the top-left corner of each ----------------------------
 
 /** A photo of a leaf: what iNaturalist observers mostly shoot. */
+/** @type {Icon} */
 const leafPhotoIcon = (x, y) => [
   box(x + 24, y, 130, 100, "paper"),
   box(x, y + 20, 130, 100, "photo"),
@@ -31,6 +34,7 @@ const leafPhotoIcon = (x, y) => [
 ];
 
 /** A flat-topped hexagon of radius r centred at (cx, cy). */
+/** @type {(cx: number, cy: number, r: number, fill: Fill) => Item} */
 const hexagon = (cx, cy, r, fill) =>
   polygon(
     [0, 1, 2, 3, 4, 5].map((k) => [cx + r * Math.cos((Math.PI / 3) * k), cy + r * Math.sin((Math.PI / 3) * k)]),
@@ -38,9 +42,11 @@ const hexagon = (cx, cy, r, fill) =>
   );
 
 /** Three H3 cells, each holding a few photos. */
+/** @type {Icon} */
 const cellsIcon = (x, y) => {
   const r = 38;
   const h = r * Math.sqrt(3);
+  /** @type {Point[]} */
   const centres = [
     [x + 45, y + 40],
     [x + 45 + 1.5 * r, y + 40 + h / 2],
@@ -52,6 +58,7 @@ const cellsIcon = (x, y) => {
   ];
 };
 
+/** @type {Icon} */
 const eyeIcon = (x, y) => [
   polygon(
     [
@@ -69,6 +76,7 @@ const eyeIcon = (x, y) => [
 ];
 
 /** A score histogram cut by a threshold: the bars right of it are kept. */
+/** @type {Icon} */
 const thresholdIcon = (x, y) => [
   line([
     [x, y + 120],
@@ -86,6 +94,7 @@ const thresholdIcon = (x, y) => [
   ),
 ];
 
+/** @type {Icon} */
 const hubIcon = (x, y) => [
   box(x, y + 20, 150, 110, "score"),
   ellipse(x + 75, y + 130, 150, 40, "score"),

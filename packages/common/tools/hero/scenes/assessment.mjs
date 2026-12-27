@@ -5,10 +5,13 @@
 // place (EUNIS or WorldCover), and F1 with 95% intervals scores the match.
 import { arrow, box, dot, ellipse, line, polygon, text, title } from "../engine.mjs";
 
+/** @import { Icon } from "../engine.mjs" */
+
 export const SIZE = { width: 1460, height: 570 };
 
 // --- Icons: (x, y) is the top-left corner of each ----------------------------
 
+/** @type {Icon} */
 const sentencesIcon = (x, y) => [
   box(x, y, 96, 120, "text"),
   box(x + 14, y + 16, 68, 88, "paper"),
@@ -16,13 +19,14 @@ const sentencesIcon = (x, y) => [
     line(
       [
         [x + 24, y + 34 + k * 17],
-        [x + 72 - (k === 3) * 20, y + 34 + k * 17],
+        [x + 72 - (k === 3 ? 20 : 0), y + 34 + k * 17],
       ],
       2,
     ),
   ),
 ];
 
+/** @type {Icon} */
 const cameraIcon = (x, y) => [
   box(x + 32, y, 46, 22, "photo"),
   box(x, y + 16, 128, 90, "photo"),
@@ -30,6 +34,7 @@ const cameraIcon = (x, y) => [
   ellipse(x + 64, y + 61, 24, 24, "paper"),
 ];
 
+/** @type {Icon} */
 const llmIcon = (x, y) => [
   polygon(
     [
@@ -43,6 +48,7 @@ const llmIcon = (x, y) => [
   ...[-30, 0, 30].map((dx) => dot(x + 75 + dx, y + 55)),
 ];
 
+/** @type {Icon} */
 const neighboursIcon = (x, y) => [
   ellipse(x + 75, y + 60, 140, 110, "paper", { dashed: true }),
   dot(x + 75, y + 60, 18),
@@ -55,6 +61,7 @@ const neighboursIcon = (x, y) => [
   ].map(([dx, dy]) => ellipse(x + 75 + dx, y + 60 + dy, 20, 20, "predict", { solid: true })),
 ];
 
+/** @type {Icon} */
 const mapIcon = (x, y) => [
   polygon(
     [
@@ -95,6 +102,7 @@ const mapIcon = (x, y) => [
 ];
 
 // Three bars with their confidence intervals.
+/** @type {Icon} */
 const scoreIcon = (x, y) => [
   line([
     [x, y + 140],
