@@ -185,6 +185,7 @@ ignore_names = [
     # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)
     "repo_id", "repo_type", "path_in_repo", "recursive", "commit_message", "use_tqdm", "mode",
     # keys of the TypedDict classes: vulture does not see `row["lat"]`, the type check does
+    "prompt_sha256", "temperature", "top_p", "top_k", "image_budget", "n_new_tokens", "generated_at",
     "fetch_url", "license", "country", "continent", "p05", "random_mean", "random_pair_mean",
     "Image_URL", "Latitude", "Longitude", "Captured_At",
     # job caps per OAR queue, read by the queue's name (policy.Limits)

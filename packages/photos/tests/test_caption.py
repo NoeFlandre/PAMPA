@@ -52,6 +52,10 @@ class FakeCaptioner:
         ]
 
 
+def test_the_type_of_a_caption_row_has_the_columns_of_the_schema() -> None:
+    assert list(caption.CaptionRow.__annotations__) == caption.SCHEMA.names
+
+
 @pytest.mark.parametrize("version", models.PROMPT_VERSIONS)
 def test_each_prompt_version_has_its_file(version):
     text = caption.load_prompt(version)
@@ -444,7 +448,7 @@ def test_generate_completions_uses_the_sampling_given_by_the_captioner(monkeypat
     assert llm.params[0].settings["repetition_penalty"] == 1.1
 
 
-def _row_of(model: str) -> dict[str, Any]:
+def _row_of(model: str) -> caption.CaptionRow:
     settings = caption.settings_for(model, "caption-v1", "abc")
     return settings.row("flickr", "1", 7, 8, caption.Completion(text="x", n_tokens=1, finish_reason="stop"))
 
