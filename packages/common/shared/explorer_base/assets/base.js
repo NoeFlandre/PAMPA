@@ -236,6 +236,7 @@ map.on("click", ({ lngLat, point }) => {
 // Draws the map for `differences` (see `app`), once it has loaded and at every new state.
 function start(differences) {
   app = { layers: {}, ...differences };
+  cellsOf(JSON.parse(props.value));  // they download while the basemap loads
   map.on("load", () => {
     labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
     refresh();

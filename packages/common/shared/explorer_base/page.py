@@ -5,6 +5,7 @@
 the explorers' dark theme and style.
 """
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from importlib.resources import files
@@ -34,6 +35,11 @@ LIBRARIES = (
     '<script src="https://unpkg.com/deck.gl@9.0.38/dist.min.js"'
     ' integrity="sha384-tEG529toczQRv/bqd2PyHy5vTO49FMjQri0c1oB44gSkYiNouZz8L9yNTVx0YGl+"'
     ' crossorigin="anonymous"></script>'
+)
+# The same scripts, asked for with the page: they download while Gradio starts, not after.
+PRELOADS = "".join(
+    f'<link rel="preload" as="script" href={source}>'
+    for source in re.findall(r"<script src=(.+?)></script>", LIBRARIES)
 )
 CITATION = Template("""```bibtex
 @misc{flandre2026pampa,
@@ -262,5 +268,6 @@ def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
         theme=THEME,
         css=ASSETS.joinpath("base.css").read_text() + style,
         js=DARK,
+        head=PRELOADS,
         app_kwargs={"routes": explorer.routes()},
     )
