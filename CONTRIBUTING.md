@@ -38,6 +38,10 @@ The documentation names only what exists. `make commands` in a package writes it
 option, a file or a `make` target that does not exist. When a page tells the history of a removed name, list it in the
 page: `<!-- allowed names: old-name, old_file.py -->`.
 
+An option that means the same thing has the same name in the three command lines. `make option-names` at the root checks
+it against the list in `packages/common/src/pampa_common/option_names.py`. Use a name of that list for a new option, or
+add yours with its meaning. When you rename an option, list the old name there: it then still works, with a message.
+
 A column's name is plain text, so `make columns` at the root checks that each one the code reads exists. Describe a
 new column of a published table in the package's `tables.py`. List one of another table under `[tool.columns.others]`
 in its `pyproject.toml`, when a file other than the one that makes it reads it.
