@@ -15,6 +15,12 @@ from pampa_corpus.translate import jobs, recheck
 __all__ = ["hugging_face"]
 
 
+def _threads(workers, mp_context, initializer):
+    """Threads in place of the worker processes, which must start clean (``mp_context``)."""
+    assert mp_context.get_start_method() == "spawn"
+    return ThreadPoolExecutor(workers, initializer=initializer)
+
+
 @pytest.fixture
 def published(hugging_face, monkeypatch):
     """The fake Hub with a published Corpus and a pull request that adds sentences (1).
@@ -22,7 +28,7 @@ def published(hugging_face, monkeypatch):
     The commands' worker processes are threads, and their maps draw no land: it takes 20 seconds a map.
     """
     for module, identifier in ((jobs, "_IDENTIFY"), (recheck, "_LID")):
-        monkeypatch.setattr(module, "ProcessPoolExecutor", ThreadPoolExecutor)
+        monkeypatch.setattr(module, "ProcessPoolExecutor", _threads)
         monkeypatch.setattr(module, identifier, None)
     monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
     release.publish(hugging_face)

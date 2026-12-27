@@ -11,6 +11,7 @@ import json
 import operator
 from collections.abc import Callable, Iterable
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import polars as pl
@@ -86,7 +87,7 @@ def recheck_all(scratch: Path, workers: int) -> str:
     rev = hub.revision(REPO)
     hub.snapshot(REPO, rev, scratch, ["data/*"])
     paths = sorted(scratch.glob("data/*/*/*.parquet"))
-    with ProcessPoolExecutor(workers, initializer=_load) as pool:
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_load) as pool:
         counts = list(pool.map(_recheck_in_process, paths))
     total = totals(counts)
     say(json.dumps(total))
