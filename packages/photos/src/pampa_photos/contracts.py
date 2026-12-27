@@ -2,10 +2,10 @@
 
 Each file is checked by the columns it has, so the same contract covers the photo shards, the index, the
 scores, the captions and their embeddings: one row per photo (``platform`` and ``photo_id``, or ``photo_id``
-alone in a table of one platform), both always present, a license for every photo, coordinates on the globe
-for every stored photo, and landscape scores between 0 and 1. A file shared on the Hub holds no image of a
-photo whose license does not allow sharing it (``attribution.is_open``): those live in the private repo. A
-column without a rule is free.
+alone in a table of one platform), or per photo and ``polygon_id`` in a table that has it, each always
+present, a license for every photo, coordinates on the globe for every stored photo, and landscape scores
+between 0 and 1. A file shared on the Hub holds no image of a photo whose license does not allow sharing it
+(``attribution.is_open``): those live in the private repo. A column without a rule is free.
 
 ``hub.commit`` runs ``enforce`` on the files it adds, so a job that wrote a broken table fails loudly
 instead of publishing it.
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     import pyarrow as pa
 
-NOT_NULL = ("platform", "photo_id", "license")
+NOT_NULL = ("platform", "photo_id", "polygon_id", "license")
 ON_THE_GLOBE = {"lat": 90, "lon": 180}  # the bound of each coordinate, either side of zero
 # The index keeps every attempt with the coordinates its source gave: only stored photos must be on the globe.
 STORED = pl.col("status") == "ok"
@@ -45,7 +45,7 @@ def _rules(columns: list[str]) -> dict[str, pl.Expr]:
         *((name, f"outside [-{b}, {b}]", _on_the_globe(b, columns)) for name, b in ON_THE_GLOBE.items()),
         *within(0, 1, "score_landscape"),
     ]
-    key = [name for name in ("platform", "photo_id") if name in columns]
+    key = [name for name in ("platform", "photo_id", "polygon_id") if name in columns]
     return applied(rules, columns) | (one_row_per(*key) if "photo_id" in key else {})
 
 

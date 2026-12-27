@@ -78,13 +78,15 @@ def download_folders(folders: Sequence[str], local_dir: Path, revision: Revision
     return download_files([f"{folder}/*" for folder in folders], local_dir, revision)
 
 
-def download_files(patterns: Sequence[str], local_dir: Path, revision: Revision) -> Path:
-    """Download the files of the dataset at `revision` that match `patterns` into `local_dir`; return it.
+def download_files(patterns: Sequence[str], local_dir: Path, revision: Revision, repo: str = REPO) -> Path:
+    """Download the files that match `patterns` into `local_dir`; return it.
+
+    They are those of the dataset (or of `repo`) at `revision`.
 
     Read the files from `local_dir` afterwards: a step that reads a whole folder makes one request per file
     once, instead of a GET per read that a slow answer of the Hub can kill.
     """
-    return Hub().snapshot(REPO, patterns, revision=revision, dest=local_dir)
+    return Hub().snapshot(repo, patterns, revision=revision, dest=local_dir)
 
 
 def download_file(repo: str, filename: str, local_dir: Path, *, revision: str | None = None) -> Path:

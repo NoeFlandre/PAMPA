@@ -210,6 +210,7 @@ WITH_OPTIONS = [
     ),
     (["shape"], "curate.shape", "main", {}),
     (["location"], "curate.shape", "locate", {}),
+    (["polygons"], "curate.polygons", "main", {}),
     (["caption-similarity"], "curate.shape", "compare_captions", {}),
     (["caption-agreement"], "publish.caption_agreement", "main", {}),
     (["caption-counts"], "publish.caption_counts", "main", {}),

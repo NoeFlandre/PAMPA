@@ -134,9 +134,9 @@ extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py
 "src/pampa_photos/g5k/models.py" = ["T201"]  # prints its answer to the job scripts
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 "tests/test_g5k_envs.py" = ["S603"]  # runs this Python on a fixed script
-# The GPU steps import torch, transformers and vllm where they load a model, and the location step imports shapely
-# where it uses it. `maps` imports matplotlib where it draws: `crosscheck` counts cells with it.
-"src/pampa_photos/{caption/worker,caption/caption_embed,embed/images,embed/landscape_score,curate/location,publish/maps}.py" = ["PLC0415"]
+# The GPU steps import torch, transformers and vllm where they load a model, and the location and polygons steps
+# import shapely where they use it. `maps` imports matplotlib where it draws: `crosscheck` counts cells with it.
+"src/pampa_photos/{caption/worker,caption/caption_embed,embed/images,embed/landscape_score,curate/location,curate/polygons,publish/maps}.py" = ["PLC0415"]
 "space/photos_explorer/search.py" = ["PLC0415"]
 # Typer reads the options from the signature; each command imports its step when it runs, so a job installs only
 # the libraries of its own steps.

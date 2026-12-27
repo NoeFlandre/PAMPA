@@ -182,6 +182,15 @@ def location() -> None:
     step.locate()
 
 
+@app.command()
+@reads(WORK, PULL_REQUEST)
+def polygons() -> None:
+    """The Corpus polygons that each stored photo was taken in: writes the polygons table."""
+    from pampa_photos.curate import polygons as step
+
+    step.main()
+
+
 # --- Embeddings and scores ------------------------------------------------------------------------------
 
 

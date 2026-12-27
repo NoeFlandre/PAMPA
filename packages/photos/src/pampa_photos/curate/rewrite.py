@@ -15,6 +15,7 @@ from pampa_common.log import counted, say
 from pampa_photos import hub, layout, packs, shards
 from pampa_photos.config import job_work
 from pampa_photos.curate import cap
+from pampa_photos.curate.polygons import POLYGONS_DIR
 from pampa_photos.fetch.index import INDEX_PREFIX
 from pampa_photos.schema import FLAGS_DIR
 
@@ -33,6 +34,7 @@ FOLDERS: tuple[str, ...] = (
     f"caption_embeddings/{layout.LFM}",
     "embeddings",
     "scores",
+    POLYGONS_DIR,
 )
 
 
