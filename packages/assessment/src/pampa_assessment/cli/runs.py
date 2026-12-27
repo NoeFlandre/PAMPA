@@ -6,6 +6,7 @@ from pathlib import Path
 
 import polars as pl
 import typer
+from pampa_common import parquet
 from pampa_common.hub import Hub
 from pampa_common.log import say
 
@@ -46,6 +47,7 @@ def _fetch(root: Root) -> None:
 
 @app.command("finalize", help="Score the answers and draw the maps")
 def _finalize(root: Root) -> None:
+    parquet.reads(root.glob("*.parquet"))
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
     record = RunRecord.read(root)
     pool = record.pool or run_pool(root, ["id"]).height

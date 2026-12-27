@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
-from pampa_common.files import save
+from pampa_common import parquet
 
 from pampa_assessment.layout import LLM_HELD_OUT
 from pampa_assessment.scoring import most_frequent_gold, score_rows
@@ -37,7 +37,7 @@ def write_held_out(folder: Path, scores: pl.DataFrame) -> Path:
     """Write the scores under ``folder``; return their path."""
     path = folder / LLM_HELD_OUT
     path.parent.mkdir(parents=True, exist_ok=True)
-    save(path, scores.write_parquet)
+    parquet.save(path, scores)
     return path
 
 

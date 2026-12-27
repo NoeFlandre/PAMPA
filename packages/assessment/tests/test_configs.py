@@ -4,6 +4,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+from pampa_common import parquet
 
 from pampa_assessment import settings
 from pampa_assessment.configs import (
@@ -152,6 +153,22 @@ def test_every_table_upload_names_the_code_commit_in_its_footer(tmp_path: Path) 
         assert isinstance(upload, CommitOperationAdd)
         assert isinstance(upload.path_or_fileobj, bytes)
         assert pl.read_parquet_metadata(io.BytesIO(upload.path_or_fileobj))["code_commit"] == "0123abc"
+
+
+def test_a_table_that_says_all_of_it_goes_up_as_the_file_it_is(tmp_path: Path) -> None:
+    path = "eunis/sentences/yes/lfm25/llm/metrics.parquet"
+    parquet.save(tmp_path / "plain.parquet", pl.DataFrame({"k": [1]}))
+    [first] = tagged_operations(
+        [CommitOperationAdd(path, str(tmp_path / "plain.parquet"))], lambda _: SUMMARY
+    )
+    assert isinstance(first, CommitOperationAdd)
+    assert isinstance(first.path_or_fileobj, bytes)
+    (tmp_path / "tagged.parquet").write_bytes(first.path_or_fileobj)
+    again = CommitOperationAdd(path, str(tmp_path / "tagged.parquet"))
+    assert tagged_operations([again], lambda _: SUMMARY) == [again]
+    [other] = tagged_operations([again], lambda _: {**SUMMARY, "source_revision": "f" * 40})
+    assert isinstance(other, CommitOperationAdd)
+    assert isinstance(other.path_or_fileobj, bytes)
 
 
 def test_uploads_other_than_tables_are_kept_as_they_are() -> None:
