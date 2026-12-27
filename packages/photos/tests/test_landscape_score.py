@@ -356,7 +356,7 @@ def test_main_calibrates_then_scores_with_the_calibration(
     _connect(hub_root, write_table, tmp_path, monkeypatch)
     landscape_score.main(calibrate=True)
     calibration = landscape_score.load_calibration(tmp_path / "calibration.json")
-    assert json.loads(capsys.readouterr().out.split(" ", 1)[1])["photos"] == 2
+    assert json.loads(capsys.readouterr().out.splitlines()[-1].split(" ", 1)[1])["photos"] == 2
     recorded = json.loads((tmp_path / "calibration.json").read_text(encoding="utf-8"))
     assert recorded["shards"] == ["embeddings/flickr/shard-00000.parquet"]
     assert recorded["photos"] == 2

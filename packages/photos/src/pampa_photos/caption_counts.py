@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common import worldmap
-from pampa_common.log import say
+from pampa_common.log import say, stage
 
 from pampa_photos import hub, layout, maps
 from pampa_photos.caption_similarity import KEYS
@@ -29,6 +29,7 @@ LABEL = (
 )
 
 
+@stage("captioned photos")
 def captioned(folder: Path) -> pl.DataFrame:
     """KEYS of every photo with a caption by any model, once, from a local copy of `captions/`."""
     return (
@@ -46,6 +47,7 @@ def cell_counts(keys: pl.DataFrame, points: pl.DataFrame) -> pl.DataFrame:
     return placed.group_by("h3_cell").agg(photos=pl.len()).sort("h3_cell")
 
 
+@stage("map of the captioned photos")
 def counts_map(cells: pl.DataFrame, path: Path, *, label: str = LABEL) -> Path:
     """`cell_counts` as a map, in log-spaced bins, with `label` under the key."""
     return worldmap.counts_map(

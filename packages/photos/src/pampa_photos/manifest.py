@@ -13,7 +13,7 @@ import json
 
 import polars as pl
 from pampa_common import countries, parquet
-from pampa_common.log import say
+from pampa_common.log import say, stage
 
 from pampa_photos.config import inputs_root, work_root
 
@@ -77,7 +77,8 @@ def main() -> None:
     audit = inputs_root()
     raw = normalize_raw(pl.read_parquet(audit / "raw" / "geo_space_cleaned.parquet", columns=RAW_COLUMNS))
     text = (audit / "ananthu" / "cluster_samples_k_40000_data.js").read_text(encoding="utf-8")
-    manifest = countries.place(build_manifest(raw, parse_cluster_samples(text)))
+    with stage("photos placed in their countries"):
+        manifest = countries.place(build_manifest(raw, parse_cluster_samples(text)))
     work = work_root()
     work.mkdir(parents=True, exist_ok=True)
     parquet.save(work / "manifest.parquet", manifest, compression="zstd")

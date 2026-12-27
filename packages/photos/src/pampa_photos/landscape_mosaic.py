@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING, cast
 import matplotlib as mpl
 import numpy as np
 import polars as pl
-from pampa_common.log import say
+from pampa_common.log import counted, say
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from pampa_photos import attribution, embed, hub, layout
+from pampa_photos import attribution, embed, hub, layout, reads
 from pampa_photos.config import work_root
 from pampa_photos.landscape_score import SCORE, SCORES_DIR, load_thresholds
 from pampa_photos.schema import ALL_SOURCES
@@ -142,7 +142,7 @@ _SCORE_SCHEMA = {"platform": pl.String, "photo_id": pl.String, SCORE: pl.Float64
 
 def read_scores(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
     """Every score of a source on the Hub: platform, photo_id and the landscape score."""
-    tables = hub.read_each(fs, hub.list_files(api, f"{SCORES_DIR}/{source}/"))
+    tables = reads.read_each(fs, hub.list_files(api, f"{SCORES_DIR}/{source}/"), name="score files read")
     frames = [pl.DataFrame(t).select(list(_SCORE_SCHEMA)) for t in tables]
     return pl.concat(frames) if frames else pl.DataFrame(schema=_SCORE_SCHEMA)
 
@@ -152,7 +152,7 @@ def shown_photos(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
     kept: list[pl.DataFrame] = []
     paths = hub.list_files(api, "index/")
     columns = ["platform", "photo_id", "status", "license"]
-    for start in range(0, len(paths), INDEX_BATCH):
+    for start in counted(range(0, len(paths), INDEX_BATCH), "batches of index parts read"):
         tables = hub.read_each(fs, paths[start : start + INDEX_BATCH], columns)
         kept.extend(_open_stored(pl.DataFrame(table), source) for table in tables)
     return pl.concat(kept) if kept else pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String})
@@ -177,7 +177,9 @@ def shown_scores(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
 
 def shard_of(api: HubApi, fs: HubFs, keys: pl.DataFrame) -> pl.DataFrame:
     """The keys (platform, photo_id) with the data shard that holds each photo, from the index on the Hub."""
-    tables = hub.read_each(fs, hub.list_files(api, "index/"), ["platform", "photo_id", "shard"])
+    tables = reads.read_each(
+        fs, hub.list_files(api, "index/"), ["platform", "photo_id", "shard"], name="index parts read"
+    )
     index = (
         pl.concat([pl.DataFrame(t) for t in tables])
         .with_columns(pl.col("platform").cast(pl.String), pl.col("photo_id").cast(pl.String))
@@ -228,7 +230,7 @@ def tiles_of(fs: HubFs, located: pl.DataFrame) -> dict[Key, Image.Image]:
     wanted = _wanted(located)
     shards = sorted(wanted)
     tiles: dict[Key, Image.Image] = {}
-    for start in range(0, len(shards), READ_BATCH):
+    for start in counted(range(0, len(shards), READ_BATCH), "batches of shards read for their images"):
         batch = shards[start : start + READ_BATCH]
         tables = hub.read_each(fs, [f"data/{s}" for s in batch], ["platform", "photo_id", "image"])
         for shard, table in zip(batch, tables, strict=True):

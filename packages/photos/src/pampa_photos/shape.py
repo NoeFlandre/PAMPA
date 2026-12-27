@@ -33,10 +33,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 from pampa_common import parquet
-from pampa_common.log import say
+from pampa_common.log import counted, say
 from PIL import Image
 
-from pampa_photos import caption_similarity, embed, hub, location, packs
+from pampa_photos import caption_similarity, embed, hub, location, packs, reads
 from pampa_photos.config import work_root
 from pampa_photos.schema import FLAGS_DIR
 
@@ -151,7 +151,10 @@ def read_flags(api: HubApi, fs: HubFs) -> pl.DataFrame:
     paths = hub.list_files(api, f"{FLAGS_DIR}/")
     if not paths:
         return pl.DataFrame(schema=FLAGS_SCHEMA)
-    read = pl.concat([pl.DataFrame(table) for table in hub.read_each(fs, paths)], how="diagonal_relaxed")
+    read = pl.concat(
+        [pl.DataFrame(table) for table in reads.read_each(fs, paths, name="flags files read")],
+        how="diagonal_relaxed",
+    )
     # Up to v4.1.3 the table names its shards `data/<source>/...`, unlike every other table.
     return unset(read.with_columns(pl.col("shard").str.strip_prefix("data/")))
 
@@ -186,7 +189,7 @@ def _pending(flags: pl.DataFrame, shards: list[str]) -> list[str]:
 def _checked(fs: HubFs, shards: list[str]) -> list[pl.DataFrame]:
     """The measures of each shard in `shards`, read in batches."""
     frames = []
-    for start in range(0, len(shards), hub.READ_BATCH):
+    for start in counted(range(0, len(shards), hub.READ_BATCH), "batches of shards measured"):
         batch = shards[start : start + hub.READ_BATCH]
         frames.extend(
             check(table, shard)

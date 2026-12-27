@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 from pampa_common import pinned
+from pampa_common.log import stage
 
 from pampa_photos import hub, layout
 
@@ -228,6 +229,7 @@ def sea_km(lat: np.ndarray, lon: np.ndarray, land: MultiPolygon) -> np.ndarray:
     return distance
 
 
+@stage("land polygons")
 def load_land(paths: list[Path]) -> MultiPolygon:
     """The polygons of GeoJSON files, as one multipolygon."""
     import shapely
@@ -242,6 +244,7 @@ def load_land(paths: list[Path]) -> MultiPolygon:
     return shapely.MultiPolygon(polygons)
 
 
+@stage("location flags")
 def location_flags(
     photos: pl.DataFrame, captioned: pl.DataFrame, land: MultiPolygon, now: datetime
 ) -> pl.DataFrame:
@@ -250,7 +253,8 @@ def location_flags(
     `captioned` holds the `caption_flags` of the captioned photos.
     """
     lat, lon = pl.col("lat"), pl.col("lon")
-    distance = sea_km(photos["lat"].to_numpy(), photos["lon"].to_numpy(), land)
+    with stage("distance of each photo to the coast"):
+        distance = sea_km(photos["lat"].to_numpy(), photos["lon"].to_numpy(), land)
     jumped = track_jumps(photos).with_columns(jumped=pl.lit(value=True))
     return (
         photos.with_columns(
@@ -285,6 +289,7 @@ def stored_photos(index: Path) -> pl.DataFrame:
     )
 
 
+@stage("flags of the captions")
 def read_caption_flags(folder: Path) -> pl.DataFrame:
     """`caption_flags` of a local copy of one captioner's caption folder, streamed to hold no caption text."""
     captions = pl.scan_parquet(folder / "**/*.parquet").select(*KEYS, "caption")

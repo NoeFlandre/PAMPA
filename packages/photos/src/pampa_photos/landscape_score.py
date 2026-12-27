@@ -217,6 +217,7 @@ def run(
     pending = sorted(hub.list_files(api, f"embeddings/{source}/"))
     tables: list[pa.Table] = []
     strongest = np.zeros(len(NEGATIVES), dtype=np.int64)
+    say(f"embedding files of {source}: started, {len(pending):,} to do")
     for start in range(0, len(pending), READ_BATCH):
         batch = pending[start : start + READ_BATCH]
         read = hub.read_each(fs, batch, ["platform", "photo_id", VECTOR])
@@ -302,6 +303,7 @@ def calibrate(api: HubApi, fs: HubFs, prompts: Prompts) -> tuple[Calibration, li
     for source in SCORED_SOURCES:
         paths = hub.list_files(api, f"embeddings/{source}/")
         sample += calibration_sample(paths, per_source=CALIBRATION_PER_SOURCE, seed=CALIBRATION_SEED)
+    say(f"calibration: started, {len(sample):,} embedding files to read")
     tables = hub.read_each(fs, sample, [VECTOR], workers=hub.READ_WORKERS)
     embeddings = np.concatenate(
         [t[VECTOR].combine_chunks().flatten().to_numpy().reshape(-1, embed.DIM) for t in tables]
@@ -330,6 +332,7 @@ def write_thresholds(path: Path, scores_by_source: dict[str, np.ndarray]) -> dic
 def score_values(api: HubApi, fs: HubFs, source: str) -> np.ndarray:
     """Every landscape score of a source, from its scores files on the Hub."""
     paths = hub.list_files(api, f"{SCORES_DIR}/{source}/")
+    say(f"scores of {source}: started, {len(paths):,} files to read")
     tables = hub.read_each(fs, paths, [SCORE], workers=hub.READ_WORKERS)
     return np.concatenate([t.column(SCORE).to_numpy() for t in tables]) if tables else np.array([])
 

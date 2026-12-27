@@ -26,7 +26,7 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import FuncFormatter
 from pampa_common import worldmap
 from pampa_common.files import save_text
-from pampa_common.log import say
+from pampa_common.log import counted, say, stage
 from pampa_common.rows import rows
 
 from pampa_photos import caption_similarity, hub, layout, maps
@@ -73,7 +73,8 @@ def pair(gemma: pl.DataFrame, lfm: pl.DataFrame, rng: np.random.Generator) -> pl
 def measure(folder: Path, seed: int = SEED) -> pl.DataFrame:
     """`pair` of every photo of a local copy of `caption_embeddings/`, one Gemma file at a time."""
     rng = np.random.default_rng(seed)
-    frames = [pair(gemma, lfm, rng) for gemma, lfm in caption_similarity.file_pairs(folder)]
+    pairs = caption_similarity.file_pairs(folder)
+    frames = [pair(gemma, lfm, rng) for gemma, lfm in counted(pairs, "caption files compared")]
     return pl.concat([pl.DataFrame(schema=SCHEMA), *frames])
 
 
@@ -226,7 +227,8 @@ def main() -> None:
     }
     card_dir = maps.ASSETS.parent
     write_summary(data, card_dir / layout.CAPTION_AGREEMENT)
-    histogram(scores, card_dir / layout.CAPTION_AGREEMENT_HISTOGRAM)
-    similarity_map(scores, points, card_dir / layout.CAPTION_AGREEMENT_MAP)
+    with stage("figures of the agreement"):
+        histogram(scores, card_dir / layout.CAPTION_AGREEMENT_HISTOGRAM)
+        similarity_map(scores, points, card_dir / layout.CAPTION_AGREEMENT_MAP)
     mean, random = data["mean"], data["random_mean"]
     say(f"caption agreement: {data['photos']:,} photos, mean {mean:.3f}, random pairs {random:.3f}")

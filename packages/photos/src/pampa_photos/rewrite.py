@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pyarrow as pa
 from pampa_common import parquet
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_photos import cap, hub, layout, packs, shards
 from pampa_photos.config import job_work
@@ -104,7 +104,7 @@ def rewrite(
     adds: list[tuple[Path, str]] = []
     deletes: list[str] = []
 
-    for path in paths:
+    for path in counted(paths, "files checked"):
         _apply(path, hub.read_table(fs, path), dropped, work, adds=adds, deletes=deletes, counts=counts)
         if len(adds) + len(deletes) >= COMMIT_FILES:
             _flush(api, adds, deletes, message)

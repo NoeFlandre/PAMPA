@@ -97,6 +97,7 @@ def run_shards(
     buffer = CommitBuffer(api, label, limit=commit_bytes)
     pending = todo(_singles(api, listing), done, part)
     count = 0
+    say(f"{source} shards: started, {len(pending):,} to do")
     for path in reversed(pending) if reverse else pending:
         if not budget_left(ends_at):
             break

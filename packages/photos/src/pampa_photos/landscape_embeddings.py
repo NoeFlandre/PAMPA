@@ -20,7 +20,7 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import parquet
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_photos import hub, packs
 from pampa_photos.config import work_root
@@ -135,12 +135,13 @@ def run(
     The new packs and the deletion of every other file of the folder go in ONE commit.
     """
     ids, vectors = copy_files(source_paths, open_file, set(shard_of))
+    files = counted(packed(ids, vectors, shard_of), "packs written")
     adds = [
         (
             parquet.save(work / OUT_PREFIX / name.removeprefix(f"{LANDSCAPE}/"), rows, compression="zstd"),
             f"embeddings/{name}",
         )
-        for name, rows in packed(ids, vectors, shard_of)
+        for name, rows in files
     ]
     kept = {repo for _, repo in adds}
     stale = [path for path in hub.list_files(api, OUT_PREFIX) if path not in kept]
