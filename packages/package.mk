@@ -63,6 +63,12 @@ PYTEST := uv run pytest -q -n 4 --dist loadgroup --hypothesis-profile=ci
 test rehearse space: export OPENBLAS_NUM_THREADS := 1
 test rehearse space: export OMP_NUM_THREADS := 1
 
+# On an odd machine on purpose: a narrow terminal, a clock far from UTC, a job's number and a wrong token. A test
+# that only passes on a usual machine fails here first.
+test: export COLUMNS := 40
+test: export TZ := Pacific/Kiritimati
+test: export OAR_JOB_ID := 1
+test: export HF_TOKEN := not-a-token
 test:
 	$(PYTEST) --ignore=tests/rehearsal --cov --cov-report=term-missing:skip-covered --cov-report=json:coverage.json
 
