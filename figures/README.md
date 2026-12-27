@@ -30,9 +30,6 @@ assessment, and the charts and maps, drawn by the packages. All of them read the
 | `mosaic_wikimedia.jpg` | not committed, see below | `preprint/photos.py` |
 | `translation_pareto.pdf` | `preprint/translation_pareto.pdf` | `preprint/corpus.py` |
 
-*Table: each figure of the report in the order it appears, the file in this folder it is a copy of, and how
-to draw it again.*
-
 The captioning appendix (`caption-example/`) is LaTeX, not a figure, and is described at the end.
 
 ## When the data changes
@@ -58,8 +55,7 @@ The captioning appendix (`caption-example/`) is LaTeX, not a figure, and is desc
 
 Every night, `releases.py` also fails when a dataset has a newer release than `releases.csv`.
 
-The checks do not draw the charts, which needs tens of GB. After a change to the drawing code of a package, run
-its script again.
+The checks do not draw the charts, which needs tens of GB. After a change to the drawing code of a package, run its script again.
 
 ## Diagrams
 
@@ -74,8 +70,6 @@ Flat vector diagrams in the pampas green palette with thin strokes, set in the
 | `ground-truth/` | a sentence takes every class covering at least 10% of its polygon; a photo takes the class of the pixel under it |
 | `assessment/` | four figures: the nearest-neighbour vote, round-robin sampling over H3 cells, the held-out regions and where each method takes its neighbours, and the fair pairs of text groups |
 | `teaser/` | one real place: its OpenStreetMap polygon, a German Wikipedia sentence with its English translation and both relevance labels, a photo taken inside the polygon with its Gemma and LFM captions, and the EUNIS / WorldCover labels of the polygon and of the photo's pixel |
-
-*Table: one row per folder and what it shows.*
 
 Each folder holds `design.js`, a module whose `FIGURES` maps each file name to the function that draws it, and the
 rendered PDF and SVG. `lib.js` holds the shared palette, shapes, text and icon helpers. `read_data.py` writes the
@@ -94,9 +88,6 @@ node render.mjs photos-pipeline    # the diagrams of one folder
 npm run check                      # draws nothing, fails when a committed diagram is out of date
 ```
 
-A rebuild draws the same shapes. Only the PDF dates change. The title of each PDF is the SHA-256 of the SVG drawn
-with it, which is how the check sees a PDF left behind.
-
 ## Charts and maps
 
 `preprint/` holds the report's charts and maps and the scripts that draw them. Each script runs in the
@@ -112,8 +103,6 @@ cells are pixels at 200 dpi, about 370 dpi at the width of a printed page.
 | `assessment.py` | `assessment` | PAMPA-Assessment: the score and split files | land-use and translation chart, held-out regions, k chart |
 | `extracts.py` | `corpus` | per-cell counts of the Geofabrik extracts, from `pampa-corpus geofabrik-map` | extracts map |
 
-*Table: the scripts of `preprint/`, the package environment each runs in, the dataset it reads, and what it draws.*
-
 ```bash
 cd figures/preprint
 uv run --project ../../packages/corpus python corpus.py          # about 17 GB, 3 minutes
@@ -127,19 +116,12 @@ Each script downloads what it reads once, into a temporary folder it removes at 
 [Inter](https://rsms.me/inter/) font, which must be installed. `style.py` sets both fonts on top of
 Matplotlib's defaults, so a local `matplotlibrc` changes nothing.
 
-The rebuilt PDFs draw the same pixels as the report's copies at 100 dpi, except the two Corpus maps, whose cells
-are now drawn in a fixed order (by H3 cell) and so differ from the report's copies only along some cell edges.
+The extracts map counts every polygon of the 386 extracts (83 GB), so the counts are made on Grid'5000 first and gathered in one
+small file (`geofabrik-count`, `geofabrik-map`). Those of the report were not kept: until a new count is made, the committed PDF is the
+report's own copy.
 
-The extracts map counts every polygon of the 386 PBF extracts (83 GB), so the counts are made on Grid'5000 first,
-one job per batch of extracts, then gathered in one small file (`pampa_corpus.geofabrik`). Those counts were not kept after the report's map was
-drawn, so the committed `pbf_extracts_polygons_map.pdf` is the report's copy: its layer of cells is the image of
-the extracts card (`assets/polygons_map.png`, v1.4), in the frame of the same map with its colour scale drawn
-again as vectors. `extracts.py` draws it in full from that file, once a new count has made it.
-
-`mosaic_wikimedia.jpg` is not committed: it is a grid of Wikimedia Commons photos, each under its own licence,
-which the PAMPA-Photos dataset stores with the photo (`license`). It is published on the PAMPA-Photos card
-(`assets/mosaics/wikimedia.jpg`). `photos.py` downloads it and saves it again as a lighter JPEG
-(quality 85, progressive), the report's copy byte for byte.
+`mosaic_wikimedia.jpg` is not committed, because each of its photos has its own licence. `photos.py` downloads it from the
+PAMPA-Photos card and saves it as a lighter JPEG.
 
 ## The captioning appendix
 
@@ -166,8 +148,6 @@ uv run --with pytest --with duckdb pytest test_build.py   # tests, no Hub access
 | relevance labels | Corpus `labels/lfm25` and `labels/gemma4`: both `yes`, written in `design.js` |
 | photo, captions | [PAMPA-Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) `wikimedia/05da6bea8a9e743a` (54.8722 N, 8.92917 E, inside the polygon, no quality flag set); caption excerpts quoted verbatim from `captions/gemma4` and `captions/lfm3_vl` |
 | photo pixel labels | [PAMPA-Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) photo ground truth: S42 and GRASSLAND |
-
-*Table: where each element of the teaser comes from.*
 
 ### Licences of the teaser
 
