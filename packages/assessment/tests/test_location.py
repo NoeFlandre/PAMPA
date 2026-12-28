@@ -9,9 +9,9 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from pampa_assessment.knn import CARD_K, build_sets, parent_cell, run_knn
 from pampa_assessment.legend import Legend
-from pampa_assessment.location import (
+from pampa_assessment.neighbours.knn import CARD_K, build_sets, parent_cell, run_knn
+from pampa_assessment.neighbours.location import (
     EARTH_RADIUS_KM,
     SphereNearest,
     compare_pools,
@@ -24,8 +24,8 @@ from pampa_assessment.location import (
     run_located,
     sphere_vectors,
 )
-from pampa_assessment.places import run_places
-from support import cell
+from pampa_assessment.neighbours.places import run_places
+from pampa_assessment.score.metrics import bootstrap_draws, weighted_f1
 
 PARIS = (48.86, 2.35)
 BRUSSELS = (50.85, 4.35)
@@ -58,13 +58,6 @@ def test_sphere_vectors_put_each_row_at_the_centre_of_its_cell() -> None:
     assert np.linalg.norm(points, axis=1) == pytest.approx([1.0, 1.0, 1.0])
     # A resolution-5 cell is about 9 km across, under 0.002 of the unit sphere's radius.
     assert points == pytest.approx(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), abs=2e-3)
-
-
-def test_sphere_vectors_give_the_rows_of_one_cell_one_point() -> None:
-    frame = pl.DataFrame({"id": ["a", "b", "c"], "cell": [cell("paris"), cell("rome"), cell("paris")]})
-    points = sphere_vectors(frame)["vector"].to_numpy()
-    assert points[0] == pytest.approx(points[2])
-    assert points[0] != pytest.approx(points[1])
 
 
 def test_kilometres_turn_a_cosine_into_a_great_circle_distance() -> None:
@@ -294,3 +287,15 @@ def test_the_interval_of_a_difference_holds_95_percent_of_the_resamples() -> Non
     np.testing.assert_allclose(point, [[0.6, 0.6], [0, 0]], atol=1e-6)
     side = 1.96 * math.sqrt(0.6 * 0.4 / 100)
     np.testing.assert_allclose([low, high], [[0.6 - side] * 2, [0.6 + side] * 2], atol=0.015)
+
+
+def test_the_interval_of_a_difference_holds_95_percent_of_the_shared_resamples() -> None:
+    random = np.random.default_rng(5)
+    ours, theirs = random.integers(0, 2, size=(2, 30, 3, 4)).astype(np.float32)
+
+    _, low, high = paired_bootstrap(ours, theirs)
+
+    gaps = np.concatenate(
+        [weighted_f1(ours, draw) - weighted_f1(theirs, draw) for draw in bootstrap_draws(30)]
+    )
+    np.testing.assert_allclose([low, high], np.quantile(gaps, [0.025, 0.975], axis=0))

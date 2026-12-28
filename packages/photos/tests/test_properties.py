@@ -13,7 +13,9 @@ import polars as pl
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from pampa_photos import cap, explorer, schema
+from pampa_photos import schema
+from pampa_photos.curate import cap
+from pampa_photos.publish import explorer
 
 PLATFORMS = st.sampled_from(["flickr", "mapillary", "wikimedia", "inaturalist"])
 

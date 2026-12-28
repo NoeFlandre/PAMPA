@@ -9,12 +9,12 @@ One row per pool, method, k and level. Files: `results/metrics.parquet`.
 
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|
-| `task` | string | no | The map that gives the true classes | `eunis`, `worldcover` |
-| `unit` | string | no | What a text is: a corpus sentence or a photo caption | `sentences`, `photos` |
-| `pool` | string | yes | The group of sentences: labelled as land use or not, translated, or English from the same cells as the translated ones. Null for captions | `yes`, `no`, `translated`, `matched` |
+| `task` | string | no | The map that gives the true classes: `eunis` or `worldcover` | `eunis`, `worldcover` |
+| `unit` | string | no | What the text is: `sentences` (a corpus sentence) or `photos` (a photo caption) | `sentences`, `photos` |
+| `pool` | string | yes | The group of sentences: `yes` or `no` (labelled as describing land use or not), `translated` (not in `llm_predictions`), or `matched` (English, from the same cells as the translated ones). Null for captions | `yes`, `no`, `translated`, `matched` |
 | `labelling_round` | string | yes | The labelling round of the sentences in the corpus. Null for captions | `lfm25-dspark-p2fb4856`, `gemma4-e4b-p2fb4856` |
-| `captioner` | string | yes | The model that wrote the captions. Null for sentences | `gemma4`, `lfm3_vl` |
-| `source_dataset` | string | no | The dataset the texts come from | any |
+| `captioner` | string | yes | The model that wrote the captions, `gemma4` or `lfm3_vl`. Null for sentences | `gemma4`, `lfm3_vl` |
+| `source_dataset` | string | no | The dataset the texts come from. `GeoReSeT-Corpus` and `GeoReSeT-geotagged-photos` are the former names of `PAMPA-Corpus` and `PAMPA-Photos` | any |
 | `source_revision` | string | no | The commit of that dataset | any |
 | `model` | string | no | The language model, or the embedding model of the nearest neighbours, and its commit | any |
 | `model_revision` | string | no | The language model, or the embedding model of the nearest neighbours, and its commit | any |
@@ -43,17 +43,17 @@ One row per text, with the answer of the language model. Files: `*/photos/*/llm/
 
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|
-| `id` | string | no | Sentence id in the source corpus | any |
-| `text` | string | no | The sentence given to the model | any |
-| `region` | string | no | Region of the source corpus | any |
-| `polygon_id` | string | no | OpenStreetMap polygon the sentence describes | any |
+| `id` | string | no | Id of the text in its source: the sentence, or `<platform>/<photo_id>` for a caption | any |
+| `text` | string | no | The text given to the model: a sentence or a photo caption | any |
+| `region` | string | no | Region of the source corpus, or the platform of the photo | any |
+| `polygon_id` | string | no | OpenStreetMap polygon the sentence describes. For a caption, the same as `id` | any |
 | `cell` | string | no | H3 cell (resolution 5) used for sampling | any |
 | `lat` | float64 | no | Latitude of the place | any |
 | `lon` | float64 | no | Longitude of the place | any |
-| `round` | int64 | no | Sampling round of the sentence in its cell | any |
+| `round` | int64 | no | Sampling round of the text in its cell | any |
 | `position` | int64 | no | Position in the sampling order (0 to 99,999) | any |
-| `gold_codes` | list[int64] | no | True classes, as EUNIS map codes | any |
-| `gold_identifiers` | list[string] | no | True classes, as EUNIS identifiers | any |
+| `gold_codes` | list[int64] | no | True classes, as codes of the EUNIS or WorldCover map | any |
+| `gold_identifiers` | list[string] | no | True classes, as EUNIS or WorldCover identifiers | any |
 | `raw_output` | string | no | Full model answer | any |
 | `finish_reason` | string | no | `stop` (answer ended) or `length` (cut at the token limit) | `stop`, `length` |
 | `predicted` | list[string] | no | Classes the model named that exist in the list | any |
@@ -67,12 +67,12 @@ One row per text, with the answer of the language model. Files: `*/photos/*/llm/
 | `engine` | string | no | Run details: prompt, model, source, seed, engine, GPU, time | any |
 | `gpu` | string | no | Run details: prompt, model, source, seed, engine, GPU, time | any |
 | `created_at` | string | no | Run details: prompt, model, source, seed, engine, GPU, time | any |
-| `task` | string | no | The map that gives the true classes | `eunis`, `worldcover` |
-| `unit` | string | no | What a text is: a corpus sentence or a photo caption | `sentences`, `photos` |
-| `pool` | string | yes | The group of sentences: labelled as land use or not, translated, or English from the same cells as the translated ones. Null for captions | `yes`, `no`, `translated`, `matched` |
+| `task` | string | no | The map that gives the true classes: `eunis` or `worldcover` | `eunis`, `worldcover` |
+| `unit` | string | no | What the text is: `sentences` (a corpus sentence) or `photos` (a photo caption) | `sentences`, `photos` |
+| `pool` | string | yes | The group of sentences: `yes` or `no` (labelled as describing land use or not), `translated` (not in `llm_predictions`), or `matched` (English, from the same cells as the translated ones). Null for captions | `yes`, `no`, `translated`, `matched` |
 | `labelling_round` | string | yes | The labelling round of the sentences in the corpus. Null for captions | `lfm25-dspark-p2fb4856`, `gemma4-e4b-p2fb4856` |
-| `captioner` | string | yes | The model that wrote the captions. Null for sentences | `gemma4`, `lfm3_vl` |
-| `source_dataset` | string | no | The dataset the texts come from | any |
+| `captioner` | string | yes | The model that wrote the captions, `gemma4` or `lfm3_vl`. Null for sentences | `gemma4`, `lfm3_vl` |
+| `source_dataset` | string | no | The dataset the texts come from. `GeoReSeT-Corpus` and `GeoReSeT-geotagged-photos` are the former names of `PAMPA-Corpus` and `PAMPA-Photos` | any |
 
 ## `knn_predictions`
 
@@ -80,12 +80,12 @@ One row per text and k, with the classes of its nearest neighbours. Files: `*/ph
 
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|
-| `task` | string | no | The map that gives the true classes | `eunis`, `worldcover` |
-| `unit` | string | no | What a text is: a corpus sentence or a photo caption | `sentences`, `photos` |
-| `pool` | string | yes | The group of sentences: labelled as land use or not, translated, or English from the same cells as the translated ones. Null for captions | `yes`, `no`, `translated`, `matched` |
+| `task` | string | no | The map that gives the true classes: `eunis` or `worldcover` | `eunis`, `worldcover` |
+| `unit` | string | no | What the text is: `sentences` (a corpus sentence) or `photos` (a photo caption) | `sentences`, `photos` |
+| `pool` | string | yes | The group of sentences: `yes` or `no` (labelled as describing land use or not), `translated` (not in `llm_predictions`), or `matched` (English, from the same cells as the translated ones). Null for captions | `yes`, `no`, `translated`, `matched` |
 | `labelling_round` | string | yes | The labelling round of the sentences in the corpus. Null for captions | `lfm25-dspark-p2fb4856`, `gemma4-e4b-p2fb4856` |
-| `captioner` | string | yes | The model that wrote the captions. Null for sentences | `gemma4`, `lfm3_vl` |
-| `source_dataset` | string | no | The dataset the texts come from | any |
+| `captioner` | string | yes | The model that wrote the captions, `gemma4` or `lfm3_vl`. Null for sentences | `gemma4`, `lfm3_vl` |
+| `source_dataset` | string | no | The dataset the texts come from. `GeoReSeT-Corpus` and `GeoReSeT-geotagged-photos` are the former names of `PAMPA-Corpus` and `PAMPA-Photos` | any |
 | `source_revision` | string | no | The commit of that dataset | any |
 | `model` | string | no | The language model, or the embedding model of the nearest neighbours, and its commit | any |
 | `model_revision` | string | no | The language model, or the embedding model of the nearest neighbours, and its commit | any |

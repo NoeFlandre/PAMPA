@@ -4,10 +4,10 @@ from pathlib import Path
 import polars as pl
 import pytest
 from huggingface_hub import CommitOperationAdd, CommitOperationDelete
-from pampa_common import parquet
+from pampa_common import harrier, parquet
 
 from pampa_assessment import settings
-from pampa_assessment.configs import (
+from pampa_assessment.publish.configs import (
     TAGS,
     folder,
     kind,
@@ -15,8 +15,6 @@ from pampa_assessment.configs import (
     tagged,
     tagged_operations,
 )
-from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
-from pampa_assessment.embedding import MODEL_REVISION as EMBEDDING_REVISION
 
 
 @pytest.mark.parametrize(
@@ -97,7 +95,7 @@ def test_tagged_tables_name_the_model_that_answers_by_method() -> None:
         return row["model"], row["model_revision"]
 
     assert model("llm/predictions.parquet") == (SUMMARY["model"], SUMMARY["model_revision"])
-    assert model("knn_places/metrics.parquet") == (EMBEDDING_MODEL, EMBEDDING_REVISION)
+    assert model("knn_places/metrics.parquet") == (harrier.MODEL, harrier.REVISION)
 
 
 def test_tagged_keeps_a_table_no_config_lists() -> None:
@@ -131,8 +129,9 @@ def test_tagged_operations_tag_the_uploads_of_listed_tables_only(tmp_path: Path)
     gone = CommitOperationDelete("old.parquet")
     other = CommitOperationAdd("eunis/sentences/yes/lfm25/analyses/balanced/metrics.parquet", str(table))
     listed = CommitOperationAdd("eunis/sentences/yes/lfm25/llm/metrics.parquet", str(table))
-    out = tagged_operations([readme, gone, other, listed], summary_of)
-    assert out[:2] == [readme, gone]
+    figure = CommitOperationAdd("eunis/sentences/yes/lfm25/worldmap.png", b"png")
+    out = tagged_operations([readme, gone, other, listed, figure], summary_of)
+    assert [out[0], out[1], out[4]] == [readme, gone, figure]
     assert isinstance(out[2], CommitOperationAdd)
     assert isinstance(out[2].path_or_fileobj, bytes)
     assert pl.read_parquet(io.BytesIO(out[2].path_or_fileobj)).columns == ["k"]  # not listed: not tagged
@@ -171,12 +170,6 @@ def test_a_table_that_says_all_of_it_goes_up_as_the_file_it_is(tmp_path: Path) -
     assert isinstance(other.path_or_fileobj, bytes)
 
 
-def test_uploads_other_than_tables_are_kept_as_they_are() -> None:
-    card = CommitOperationAdd("README.md", b"card")
-    figure = CommitOperationAdd("eunis/sentences/yes/lfm25/worldmap.png", b"png")
-    assert tagged_operations([card, figure], lambda _: SUMMARY) == [card, figure]
-
-
 def test_method_tables_are_the_folder_tables_outside_llm() -> None:
     pool = "eunis/sentences/yes/lfm25"
     paths = [
@@ -190,3 +183,15 @@ def test_method_tables_are_the_folder_tables_outside_llm() -> None:
         f"{pool}/knn/predictions.parquet",
         f"{pool}/knn_places/metrics.parquet",
     ]
+
+
+def test_a_tagged_table_keeps_what_its_footer_said(tmp_path: Path) -> None:
+    table = tmp_path / "metrics.parquet"
+    table.write_bytes(parquet.to_bytes(pl.DataFrame({"k": [1]}), facts={"sample": "first"}))
+    upload = CommitOperationAdd("eunis/sentences/yes/lfm25/llm/metrics.parquet", str(table))
+
+    [tagged_upload] = tagged_operations([upload], lambda _: SUMMARY)
+
+    assert isinstance(tagged_upload, CommitOperationAdd)
+    assert isinstance(tagged_upload.path_or_fileobj, bytes)
+    assert parquet.footer(tagged_upload.path_or_fileobj)["sample"] == "first"

@@ -3,24 +3,20 @@ import polars as pl
 import pytest
 from tables import caption_embeddings
 
-from pampa_photos import caption_similarity, layout, shape
+from pampa_photos import layout
+from pampa_photos.caption import caption_similarity
+from pampa_photos.curate import shape
 
 
 def test_similarity_is_the_cosine_of_the_two_embeddings_of_each_photo():
-    gemma = caption_embeddings([("a", [1.0, 0.0]), ("b", [0.0, 2.0])])
-    lfm = caption_embeddings([("b", [0.0, 1.0]), ("a", [1.0, 1.0])])
+    gemma = caption_embeddings([("a", [1.0, 0.0]), ("b", [0.0, 2.0]), ("only-gemma", [1.0, 0.0])])
+    lfm = caption_embeddings([("b", [0.0, 1.0]), ("a", [1.0, 1.0]), ("only-lfm", [1.0, 0.0])])
     found = caption_similarity.similarity(gemma, lfm).sort("photo_id")
     assert found.schema == pl.Schema(
         {"platform": pl.String, "photo_id": pl.String, **caption_similarity.COLUMNS}
     )
     assert found["photo_id"].to_list() == ["a", "b"]
     assert np.allclose(found["caption_similarity"].to_numpy(), [np.sqrt(0.5), 1.0], atol=1e-3)
-
-
-def test_similarity_skips_a_photo_with_only_one_caption():
-    gemma = caption_embeddings([("a", [1.0, 0.0]), ("only-gemma", [1.0, 0.0])])
-    lfm = caption_embeddings([("a", [1.0, 0.0]), ("only-lfm", [1.0, 0.0])])
-    assert caption_similarity.similarity(gemma, lfm)["photo_id"].to_list() == ["a"]
 
 
 @pytest.mark.parametrize(
@@ -43,7 +39,7 @@ def _write(root, model: str, name: str, frame: pl.DataFrame) -> None:
     frame.write_parquet(folder / name)
 
 
-def test_read_pairs_the_files_of_the_two_models_even_when_they_pack_shards_differently(tmp_path):
+def test_read_pairs_the_files_of_the_two_models_even_when_they_pack_shards_differently(tmp_path, steps):
     _write(tmp_path, layout.GEMMA, "shards-00000-00001.parquet", caption_embeddings([("a", [1.0, 0.0])]))
     _write(tmp_path, layout.GEMMA, "shards-00002-00003.parquet", caption_embeddings([("b", [0.0, 1.0])]))
     _write(
@@ -62,6 +58,7 @@ def test_read_pairs_the_files_of_the_two_models_even_when_they_pack_shards_diffe
     found = caption_similarity.read(tmp_path / "caption_embeddings").sort("photo_id")
     assert found["photo_id"].to_list() == ["a", "b"]
     assert np.allclose(found["caption_similarity"].to_numpy(), [1.0, 0.0], atol=1e-3)
+    assert "caption files compared: started" in steps()
 
 
 def test_read_is_empty_without_files(tmp_path):
@@ -89,3 +86,15 @@ def test_the_flags_table_holds_the_similarity_and_with_found_fills_it():
     assert once.schema == shape.FLAGS_SCHEMA
     assert once["caption_similarity"].to_list()[1] is None
     assert once["caption_similarity"].to_list()[0] == pytest.approx(1.0, abs=1e-3)
+
+
+def test_both_caption_folders_are_downloaded_at_one_revision(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(caption_similarity.hub, "head", lambda: "refs/pr/4")
+    monkeypatch.setattr(
+        caption_similarity.hub, "download_folders", lambda *args: asked.append(args) or tmp_path
+    )
+    monkeypatch.setattr(caption_similarity, "read", lambda folder: folder)
+    assert caption_similarity.compute(tmp_path) == tmp_path / caption_similarity.FOLDER
+    [(_, into, revision)] = asked
+    assert (into, revision) == (tmp_path / "caption-similarity-hub", "refs/pr/4")

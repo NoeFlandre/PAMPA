@@ -6,12 +6,12 @@ import pytest
 from typer.testing import CliRunner
 
 from pampa_corpus import bucket as bucket_module
-from pampa_corpus import cli, embedding, hub, leftovers, lengths, pca, workqueue
+from pampa_corpus import cli, embedding, hub, lengths, pca, workqueue
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
 from pampa_corpus.publish import pareto
 from pampa_corpus.relevance_benchmark import card as relevance_card
-from pampa_corpus.translate import fill, recheck
+from pampa_corpus.translate import fill
 from pampa_corpus.translate import jobs as translate_jobs
 from pampa_corpus.translation_benchmark import jobs as benchmark_jobs
 
@@ -29,29 +29,26 @@ def test_translate_commands_call_their_jobs(tmp_path, monkeypatch, capsys):
     )
     monkeypatch.setattr(hub, "pull_request_revision", lambda repo, pr: f"{repo}#{pr}")
     monkeypatch.setattr(fill, "fill_all", lambda pr, b, o, s: calls.append(("fill", pr, b, o, s)) or 4)
-    monkeypatch.setattr(recheck, "recheck_all", lambda s, w: calls.append(("recheck", s, w)) or "url")
     monkeypatch.setattr(translate_jobs, "pending", lambda bucket: f"pending {bucket}")
     monkeypatch.setattr(translate_jobs, "translate", lambda s, o, b: calls.append(("work", s, o, b)) or 3)
     monkeypatch.setattr(translate_jobs, "upload_model", lambda f, b: calls.append(("model", f, b)))
     runner = CliRunner()
     assert (
         runner.invoke(
-            cli.app, ["translate-plan", "--scratch", "s", "--workers", "2", "--unit", "a", "--pr", "7"]
+            cli.app, ["translate-plan", "--work", "s", "--workers", "2", "--unit", "a", "--pr", "7"]
         ).exit_code
         == 0
     )
     assert runner.invoke(cli.app, ["translate-plan", "--pr", "8"]).exit_code == 0
     assert runner.invoke(cli.app, ["translate-fill", "--pr", "8"]).output == "4 files filled\n"
-    assert runner.invoke(cli.app, ["translate-recheck", "--scratch", "s", "--workers", "3"]).output == "url\n"
     assert runner.invoke(cli.app, ["translate-pending"]).output == "pending bucket\n"
-    work = runner.invoke(cli.app, ["translate-work", "--scratch", "s", "--offset", "7", "--minutes", "2"])
+    work = runner.invoke(cli.app, ["translate-work", "--work", "s", "--offset", "7", "--budget-minutes", "2"])
     assert work.output == "3 shards translated\n"
     assert runner.invoke(cli.app, ["translate-upload-model", "m"]).exit_code == 0
     assert calls == [
         ("plan", Path("s"), 2, ["a"], f"{REPO}#7"),
         ("plan", Path("/tmp/pampa-plan"), 8, None, f"{REPO}#8"),
         ("fill", 8, "bucket", Path("/tmp/pampa-out"), Path("/tmp/pampa-assemble")),
-        ("recheck", Path("s"), 3),
         ("work", Path("s"), 7, 120.0),
         ("model", Path("m"), "bucket"),
     ]
@@ -75,21 +72,23 @@ def test_embed_commands_call_their_jobs(monkeypatch):
         embedding, "plan", lambda pr, s, b, f: calls.append(("plan", pr, s, b, f)) or {"n": 5}
     )
     monkeypatch.setattr(embedding, "pending", lambda bucket: f"pending {bucket}")
-    monkeypatch.setattr(embedding, "work", lambda s, o, b: calls.append(("work", s, o, b)) or 3)
+    monkeypatch.setattr(embedding, "work", lambda s, o, b, d: calls.append(("work", s, o, b, d)) or 3)
     monkeypatch.setattr(embedding, "fill", lambda pr, s, b, f: calls.append(("fill", pr, s, b, f)))
     runner = CliRunner()
     bucket = f"bucket {embedding.BUCKET}"
     assert runner.invoke(cli.app, ["embed-plan", "--pr", "4"]).output == '{\n  "n": 5\n}\n'
     assert runner.invoke(cli.app, ["embed-pending"]).output == f"pending {bucket}\n"
-    work = runner.invoke(cli.app, ["embed-work", "--scratch", "s", "--offset", "7", "--minutes", "2"])
+    work = runner.invoke(cli.app, ["embed-work", "--work", "s", "--offset", "7", "--budget-minutes", "2"])
     assert work.output == "3 shards embedded\n"
-    assert runner.invoke(cli.app, ["embed-work"]).exit_code == 0
-    assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--folder", "embeddings"]).exit_code == 0
-    assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--folder", "other"]).exit_code == 2
+    assert runner.invoke(cli.app, ["embed-work"], env={"DTYPE": "float16"}).exit_code == 0
+    assert (
+        runner.invoke(cli.app, ["embed-fill", "--pr", "refs/pr/4", "--vectors", "embeddings"]).exit_code == 0
+    )
+    assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--vectors", "other"]).exit_code == 2
     assert calls == [
         ("plan", 4, Path("/tmp/pampa-embed-plan"), bucket, embedding.FOLDERS),
-        ("work", Path("s"), 7, 120.0),
-        ("work", Path("/tmp/pampa-embed"), 0, 3000.0),
+        ("work", Path("s"), 7, 120.0, None),
+        ("work", Path("/tmp/pampa-embed"), 0, 3000.0, "float16"),
         ("fill", 4, Path("/tmp/pampa-embed-fill"), bucket, ("embeddings",)),
     ]
 
@@ -98,19 +97,17 @@ def test_pca_commands_call_their_jobs(monkeypatch):
 
     calls = []
     monkeypatch.setattr(bucket_module, "Bucket", lambda bucket_id: f"bucket {bucket_id}")
-    monkeypatch.setattr(pca, "compute", lambda n, s, w, b: calls.append(("compute", n, s, w, b)))
+    monkeypatch.setattr(pca, "compute", lambda n, w, b: calls.append(("compute", n, w, b)))
     monkeypatch.setattr(pca, "propose", lambda r, o, w, b: calls.append(("propose", r, o, w, b)) or "pr")
     monkeypatch.setattr(pca, "render", lambda n, o, w, b: calls.append(("render", n, o, w, b)))
     runner = CliRunner()
     bucket = f"bucket {pca.BUCKET}"
-    assert (
-        runner.invoke(cli.app, ["pca-compute", "--pr", "31", "--scratch", "s", "--work", "w"]).exit_code == 0
-    )
-    args = ["pca-propose", "--release", "v5.3", "--out", "o", "--work", "w"]
+    assert runner.invoke(cli.app, ["pca-compute", "--pr", "31", "--work", "w"]).exit_code == 0
+    args = ["pca-propose", "--revision", "v5.3", "--out", "o", "--work", "w"]
     assert runner.invoke(cli.app, args).output == "pr\n"
     assert runner.invoke(cli.app, ["card-render", "--pr", "27", "--out", "o", "--work", "w"]).exit_code == 0
     assert calls == [
-        ("compute", 31, Path("s"), Path("w"), bucket),
+        ("compute", 31, Path("w"), bucket),
         ("propose", "v5.3", Path("o"), Path("w"), bucket),
         ("render", 27, Path("o"), Path("w"), bucket),
     ]
@@ -124,10 +121,7 @@ def test_pca_propose_asks_for_the_release(monkeypatch):
     assert "Missing option" in result.output
 
 
-def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(hub, "open_pull_request", lambda repo, title: calls.append(("open", repo)) or 9)
-    monkeypatch.setattr(repair, "shard", lambda *a: calls.append(("shard", *a)))
+def test_repair_benchmark_scores_each_mode_and_prints_the_report(monkeypatch):
     monkeypatch.setattr(
         repair,
         "benchmark",
@@ -139,22 +133,6 @@ def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):
             "draft": draft,
         },
     )
-    assert runner.invoke(cli.app, ["repair-open"]).output == "9\n"
-    args = [
-        "repair-shard",
-        "--pr",
-        "9",
-        "--index",
-        "1",
-        "--count",
-        "4",
-        "--round",
-        "gemma4",
-        "--scratch",
-        str(tmp_path),
-    ]
-    assert runner.invoke(cli.app, args).exit_code == 0
-    assert calls == [("open", REPO), ("shard", "gemma4", 1, 4, 9, tmp_path)]
     scored = runner.invoke(
         cli.app, ["repair-benchmark", "--mode", "gemma4", "--mode", "gemma4-direct", "--cut-only"]
     )
@@ -175,34 +153,6 @@ def test_repair_commands_call_their_jobs(tmp_path, monkeypatch):
         "running": None,  # 0: the engine's own
         "draft": True,
     }
-
-
-def test_repair_residual_calls_its_job(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(repair, "residual", lambda *a: calls.append(("residual", *a)))
-    residual = [
-        "repair-residual",
-        "--pr",
-        "9",
-        "--round",
-        "gemma4",
-        "--round",
-        "lfm25",
-        "--scratch",
-        str(tmp_path),
-    ]
-    assert runner.invoke(cli.app, residual).exit_code == 0
-    assert calls == [("residual", 9, ["gemma4", "lfm25"], 0, 1, tmp_path)]
-
-
-def test_leftovers_commands_call_their_jobs(tmp_path, monkeypatch):
-    calls = []
-    monkeypatch.setattr(leftovers, "plan", lambda *a: calls.append(("plan", *a)))
-    monkeypatch.setattr(leftovers, "shard", lambda *a: calls.append(("shard", *a)))
-    assert runner.invoke(cli.app, ["leftovers-plan", "--pr", "9", "--scratch", str(tmp_path)]).exit_code == 0
-    args = ["leftovers-shard", "--round", "gemma4", "--pr", "9", "--index", "1", "--count", "4"]
-    assert runner.invoke(cli.app, [*args, "--scratch", str(tmp_path)]).exit_code == 0
-    assert calls == [("plan", 9, tmp_path), ("shard", "gemma4", 1, 4, 9, tmp_path)]
 
 
 def test_text_lengths_reads_texts_at_the_revision_and_writes_the_json(tmp_path, monkeypatch):
@@ -242,7 +192,9 @@ def test_benchmark_commands_call_their_jobs(tmp_path, monkeypatch):
     monkeypatch.setattr(benchmark_jobs, "put", lambda folder, prefix: calls.append(("put", folder, prefix)))
     monkeypatch.setattr(benchmark_jobs, "assemble", lambda scratch, out: "https://pr")
     assert runner.invoke(cli.app, ["benchmark-plan"]).output == "m: 3\n"
-    result = runner.invoke(cli.app, ["benchmark-translate", "--model", "m", "--minutes", "1", "--nllb", "x"])
+    result = runner.invoke(
+        cli.app, ["benchmark-translate", "--model", "m", "--budget-minutes", "1", "--nllb", "x"]
+    )
     assert result.output == "2 shards translated\n"
     assert calls[0] == ("translate", "m", Path("/tmp/pampa-benchmark"), 0, 60.0, Path("x"))
     result = runner.invoke(cli.app, ["benchmark-fetch", "results", str(tmp_path), "--model", "a"])

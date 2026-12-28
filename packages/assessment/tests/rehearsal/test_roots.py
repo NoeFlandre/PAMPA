@@ -8,6 +8,7 @@ import signal
 import polars as pl
 from corpus import LIMIT
 from lines import cpu, gpu, launcher
+from pampa_common.dispatch.launcher import GAPS
 
 from pampa_assessment import settings
 
@@ -65,6 +66,55 @@ def test_the_three_eunis_runs_are_published_together(deployed):
     assert deployed.hub.pull_requests(settings.RESULTS_DATASET) == ["refs/pr/1"]
     for folder in ("yes/lfm25", "yes/gemma4", "no/lfm25"):
         assert f"eunis/sentences/{folder}/llm/predictions.parquet" in files(deployed, "refs/pr/1")
+
+
+CHECK = "GR_ROOT=gr-eval-check"
+ANSWERS_CHECK = cpu("run.sh answers-check --pool eunis/sentences/yes/lfm25", CHECK)
+
+
+def test_a_short_run_is_compared_with_the_published_answers(deployed):
+    deployed.job(cpu("prepare.sh llm"))
+    deployed.job(launcher())
+    deployed.hub.merge(settings.RESULTS_DATASET, 1)
+    short = f"{CHECK} POOL=eunis/sentences/yes/lfm25 LIMIT={LIMIT // 2}"
+    deployed.job(cpu("prepare.sh llm", short))
+    deployed.job(launcher("gr-eval-check"))
+    root = deployed.cluster.home() / "gr-eval-check"
+    assert pl.read_parquet(root / "results" / "*.parquet").height == LIMIT // 2
+    assert (root / "COLLECTED").exists()
+    assert "PASS: answers with the published classes: 1.0000" in deployed.job(ANSWERS_CHECK).output()
+    next((root / "results").iterdir()).unlink()
+    missed = deployed.cluster.run(deployed.cluster.submit(ANSWERS_CHECK))
+    assert missed.status == 1
+    assert "FAIL: texts answered: 0.5000" in missed.output()
+    assert deployed.hub.pull_requests(settings.RESULTS_DATASET) == ["refs/pr/1"]
+
+
+def test_a_short_run_gives_its_broken_item_up_until_it_is_repaired(deployed):
+    deployed.job(cpu("prepare.sh llm"))
+    deployed.job(launcher())
+    deployed.hub.merge(settings.RESULTS_DATASET, 1)
+    short = f"{CHECK} POOL=eunis/sentences/yes/lfm25 LIMIT={LIMIT // 2}"
+    deployed.job(cpu("prepare.sh llm", f"{short} BROKEN=1"))
+    root = deployed.cluster.home() / "gr-eval-check"
+    first = deployed.cluster.run(deployed.cluster.submit(launcher(root.name)))
+    assert first.status == GAPS, first.output()
+    assert "given up, tried again by the next start: item-00001.parquet\n" in first.output()
+    assert not (root / "COLLECTED").exists()
+
+    deployed.cluster.run(deployed.cluster.submit(cpu("prepare.sh llm", short)))
+    again = deployed.cluster.run(deployed.cluster.submit(launcher(root.name)))
+    assert again.status == 0, again.output()
+    assert deployed.cluster.run(deployed.cluster.submit(ANSWERS_CHECK)).status == 0
+    assert deployed.hub.pull_requests(settings.RESULTS_DATASET) == ["refs/pr/1"]
+
+
+def test_a_short_run_never_replaces_the_sample_of_another(deployed):
+    deployed.job(cpu("prepare.sh"))
+    line = cpu("prepare.sh", "POOL=eunis/sentences/yes/lfm25")
+    refused = deployed.cluster.run(deployed.cluster.submit(line))
+    assert refused.status == 2
+    assert not (deployed.cluster.home() / "gr-eval" / "HOLD").exists()
 
 
 def test_the_nearest_neighbours_come_home_and_are_published(deployed):

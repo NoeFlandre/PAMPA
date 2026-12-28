@@ -19,8 +19,8 @@ from pampa_common.hub import Hub
 from photos_explorer.corpus import Corpus
 from PIL import Image
 
-from pampa_photos import explorer
 from pampa_photos.hub import REPO, Revision
+from pampa_photos.publish import explorer
 
 PLACES = {"paris": (48.85, 2.35), "sydney": (-33.86, 151.2), "nairobi": (-1.29, 36.82)}
 # (platform, photo id, place, license): Paris and Sydney have 5 open photos each, Nairobi 1.

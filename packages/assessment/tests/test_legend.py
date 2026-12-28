@@ -39,9 +39,16 @@ def test_roll_up_merges_classes_at_a_level(legend: Legend) -> None:
 
 def test_duplicate_identifiers_are_rejected() -> None:
     classes = [EunisClass(1, ("A",), None), EunisClass(2, ("A",), None)]
-    with pytest.raises(ValueError, match="unique"):
+    with pytest.raises(ValueError, match=r"^EUNIS identifiers must be unique$"):
         Legend(classes)
 
 
 def test_levels_run_to_the_deepest_class(legend: Legend) -> None:
     assert legend.levels == (1, 2, 3)
+
+
+def test_the_finest_classes_are_those_no_other_class_is_under() -> None:
+    paths = [("A",), ("A", "B"), ("A", "B", "C"), ("D",), ("E",), ("E", "F")]
+    legend = Legend([EunisClass(code, path, None) for code, path in enumerate(paths)])
+
+    assert [c.identifier for c in legend.finest_classes()] == ["C", "D", "F"]

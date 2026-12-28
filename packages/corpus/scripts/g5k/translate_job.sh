@@ -4,4 +4,4 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
 pampa-corpus translate-work \
-  --scratch "$WORK/scratch" --offset "${OAR_JOB_ID:-0}" --minutes "${MINUTES:-50}"
+  --work "$WORK/scratch" --offset "${OAR_JOB_ID:-0}" --budget-minutes "${MINUTES:-50}"

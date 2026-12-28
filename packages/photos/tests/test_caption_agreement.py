@@ -7,7 +7,8 @@ import pytest
 from matplotlib.colors import to_hex, to_rgb
 from tables import caption_embeddings
 
-from pampa_photos import caption_agreement, card, layout
+from pampa_photos import layout
+from pampa_photos.publish import caption_agreement, card
 
 
 def _write(root, model: str, platform: str, name: str, frame: pl.DataFrame) -> None:
@@ -47,7 +48,7 @@ def test_pair_draws_the_same_random_pairs_for_the_same_seed():
     assert first["photo_id"].to_list() == [str(i) for i in range(50)]  # the Gemma file's order
 
 
-def test_measure_reads_every_platform_and_skips_photos_without_both_captions(tmp_path):
+def test_measure_reads_every_platform_and_skips_photos_without_both_captions(tmp_path, steps):
     _write(
         tmp_path,
         layout.GEMMA,
@@ -76,6 +77,7 @@ def test_measure_reads_every_platform_and_skips_photos_without_both_captions(tmp
     found = caption_agreement.measure(tmp_path / "caption_embeddings")
     assert found.select("platform", "photo_id").rows() == [("flickr", "a"), ("wikimedia", "w")]
     assert found["random_pair"].to_list() == pytest.approx([1.0, 1.0], abs=1e-3)
+    assert "caption files compared: started" in steps()
 
 
 def test_measure_is_empty_without_files(tmp_path):
@@ -310,4 +312,6 @@ def test_the_command_measures_one_revision_and_says_which(tmp_path, monkeypatch,
     written = json.loads((tmp_path / "card" / layout.CAPTION_AGREEMENT).read_text(encoding="utf-8"))
     assert written["revision"] == "abc123"
     assert re.fullmatch(r"\d{4}-\d\d-\d\d", written["measured"])
-    assert "caption agreement: 1 photos, mean 0.900, random pairs 0.500" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "caption agreement: 1 photos, mean 0.900, random pairs 0.500" in said
+    assert "figures of the agreement: started" in said

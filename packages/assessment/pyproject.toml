@@ -23,7 +23,7 @@ dependencies = [
     "h3>=4.5.0",
     "numpy>=2.3",
     "polars>=2.1.0",
-    "typer>=0.27.3",
+    "typer>=0.29.0",
 ]
 
 [project.urls]
@@ -34,7 +34,7 @@ Dataset = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment"
 
 [project.optional-dependencies]
 # The maps and charts of the cards.
-figures = ["pampa-common[maps]", "matplotlib>=3.10", "shapely>=2.0"]
+figures = ["pampa-common[maps]", "matplotlib>=3.10", "shapely>=2.0.6"]
 # The location prediction (location.py), and its nearest neighbours.
 location = ["scipy>=1.16"]
 # GPU workers only; installed on Grid'5000 with `uv sync --extra gpu`.
@@ -44,9 +44,9 @@ gpu = [
 ]
 # Ground truth from the EUNIS and WorldCover rasters (labelling.py); `--extra labelling`.
 labelling = [
-    "affine>=2.4",
+    "affine>=3.0",
     "rasterio>=1.4",
-    "shapely>=2.0",
+    "shapely>=2.0.6",
 ]
 
 [tool.uv.audit]
@@ -78,9 +78,9 @@ dev = [
     "pampa-common[tools]",
     "pampa-assessment[figures,location]",
     "coverage>=7.17.3",
-    "pyproj>=3.6",
+    "pyproj>=3.7",
     "rasterio>=1.4",
-    "shapely>=2.0",
+    "shapely>=2.0.6",
     "mkdocs-material>=9.8.1",
     "mkdocstrings[python]>=1.0.8",
     "mutmut>=3.10.0",
@@ -122,13 +122,13 @@ extend-exclude = [
 "tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG", "PLC0415"]
 # Optional extras (`figures`, `labelling`, `location`, the GPU libraries) are imported where they are used, so the base
 # install runs.
-"src/pampa_assessment/{embedding,engine,eunis,labelling,location,root_card,search,worldcover,worldmap}.py" = ["PLC0415"]
+"src/pampa_assessment/*/{embedding,engine,eunis,labelling,location,root_card,search,worldcover,worldmap}.py" = ["PLC0415"]
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 # Typer reads the options, and their types, from the signature at run time; each command imports its step when it
 # runs.
 "src/pampa_assessment/cli/*.py" = ["FBT001", "FBT002", "PLR0917", "TC001", "TC002", "TC003", "PLC0415"]
 # Card templates: a Markdown paragraph is one line.
-"src/pampa_assessment/comparison/*.py" = ["E501"]
+"src/pampa_assessment/publish/comparison/*.py" = ["E501"]
 
 # --- Type checking ----------------------------------------------------------
 
@@ -217,8 +217,8 @@ forkserver_warmup = "none"
 mutate_only_covered_lines = true
 # Drawing only: what they compute (geometry, scores, summaries, chart rows) lives and is mutated elsewhere.
 do_not_mutate = [
-    "src/pampa_assessment/worldmap.py",
-    "src/pampa_assessment/comparison/figures.py",
+    "src/pampa_assessment/publish/worldmap.py",
+    "src/pampa_assessment/publish/comparison/figures.py",
 ]
 
 # --- Dependencies: every import declared, every declaration used (deptry) ------
@@ -239,6 +239,21 @@ type = "acyclic_siblings"
 ancestors = ["pampa_assessment"]
 
 [[tool.importlinter.contracts]]
+name = "Layers: the command line on top, then the steps from the last to the first, then the basics"
+type = "layers"
+layers = [
+    "pampa_assessment.cli",
+    "pampa_assessment.publish",
+    "pampa_assessment.neighbours",
+    "pampa_assessment.score",
+    "pampa_assessment.answer",
+    "pampa_assessment.prepare",
+    "pampa_assessment.legend | pampa_assessment.contracts | pampa_assessment.chunks | pampa_assessment.tables",
+    "pampa_assessment.settings",
+    "pampa_assessment.identifiers | pampa_assessment.layout",
+]
+
+[[tool.importlinter.contracts]]
 name = "Nothing imports the command line"
 type = "forbidden"
 source_modules = ["pampa_assessment.*"]
@@ -248,14 +263,14 @@ forbidden_modules = ["pampa_assessment.cli"]
 name = "Scores, cards and figures are computed from files: no Hub call, no job"
 type = "forbidden"
 source_modules = [
-    "pampa_assessment.metrics", "pampa_assessment.scoring", "pampa_assessment.agreement",
-    "pampa_assessment.knn", "pampa_assessment.places",
-    "pampa_assessment.card", "pampa_assessment.balanced",
-    "pampa_assessment.comparison",
-    "pampa_assessment.geometry", "pampa_assessment.worldmap",
-    "pampa_assessment.held_out", "pampa_assessment.folder_readme",
+    "pampa_assessment.score.metrics", "pampa_assessment.score.scoring", "pampa_assessment.neighbours.agreement",
+    "pampa_assessment.neighbours.knn", "pampa_assessment.neighbours.places",
+    "pampa_assessment.publish.card", "pampa_assessment.score.balanced",
+    "pampa_assessment.publish.comparison",
+    "pampa_assessment.publish.geometry", "pampa_assessment.publish.worldmap",
+    "pampa_assessment.score.held_out", "pampa_assessment.publish.folder_readme",
 ]
-forbidden_modules = ["pampa_common.hub", "pampa_assessment.launch"]
+forbidden_modules = ["pampa_common.hub", "pampa_assessment.answer.launch"]
 allow_indirect_imports = true  # publish names the operations of a commit
 
 [[tool.importlinter.contracts]]
@@ -265,10 +280,10 @@ source_modules = ["pampa_assessment.*"]
 forbidden_modules = ["torch", "vllm"]
 allow_indirect_imports = true  # e.g. a card names the embedding model, a constant of the GPU module
 ignore_imports = [
-    "pampa_assessment.engine -> vllm",
-    "pampa_assessment.embedding -> torch",
-    "pampa_assessment.embedding -> vllm",
-    "pampa_assessment.search -> torch",
+    "pampa_assessment.answer.engine -> vllm",
+    "pampa_assessment.neighbours.embedding -> torch",
+    "pampa_assessment.neighbours.embedding -> vllm",
+    "pampa_assessment.neighbours.search -> torch",
 ]
 
 # --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---

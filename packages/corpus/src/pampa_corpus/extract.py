@@ -97,10 +97,18 @@ def wiki(tags: Tags) -> bool:
     ``wikipedia:<lang>=<title>``, or a ``https://<lang>.wikipedia.org/wiki/<title>`` URL). Those imply the
     reader's filter, ``io/pbf_reader.py`` ``_has_relevant_tag`` (``include_wikipedia_tagged``).
     """
+    return bool(wikidata_ids(tags) or wikipedia_pages(tags))
+
+
+def wikidata_ids(tags: Tags) -> list[str]:
+    """The Wikidata ids of the ``wikidata`` tag: none when one of its parts is not an id."""
     qids = [part.strip() for part in tags.get("wikidata", "").split(";")]
-    return all(_QID.fullmatch(qid) for qid in qids) or any(
-        _wikipedia(key, value) for key, value in tags.items()
-    )
+    return qids if all(_QID.fullmatch(qid) for qid in qids) else []
+
+
+def wikipedia_pages(tags: Tags) -> list[tuple[str, str]]:
+    """The language and the title of each valid reference to a Wikipedia page."""
+    return [page for key, value in tags.items() for page in _wikipedia(key, value)]
 
 
 def _language(text: str) -> str | None:
@@ -108,35 +116,41 @@ def _language(text: str) -> str | None:
     return code if _LANGUAGE.fullmatch(code) else None
 
 
-def _wikipedia(key: str, value: str) -> bool:
-    """A ``wikipedia`` or ``wikipedia:<lang>`` tag with at least one valid reference among its parts."""
+def _wikipedia(key: str, value: str) -> list[tuple[str, str]]:
+    """The valid references among the parts of a ``wikipedia`` or ``wikipedia:<lang>`` tag."""
     if key == "wikipedia":
         return _references(None, value)
     language = _language(key.removeprefix("wikipedia:"))
-    return key.startswith("wikipedia:") and language is not None and _references(language, value)
+    return _references(language, value) if key.startswith("wikipedia:") and language else []
 
 
-def _references(language: str | None, value: str) -> bool:
-    return any(_reference(language, part.strip()) for part in value.split(";"))
+def _references(language: str | None, value: str) -> list[tuple[str, str]]:
+    found = (_reference(language, part.strip()) for part in value.split(";"))
+    return [page for page in found if page]
 
 
-def _reference(language: str | None, value: str) -> bool:
+def _reference(language: str | None, value: str) -> tuple[str, str] | None:
     """``_normalize_value``: a Wikipedia URL in the key's language, else a title."""
     if not value:
-        return False
+        return None
     if (url := _url_language(value)) is not None:
-        return language in {None, url}
+        title = _parsed(value).path.removeprefix("/wiki/")
+        return (url, _spaced(title)) if language in {None, url} else None
     return _title(language, value)
 
 
-def _title(language: str | None, value: str) -> bool:
+def _title(language: str | None, value: str) -> tuple[str, str] | None:
     """``_normalize_title_reference``: a non-blank title, after a language prefix unless the key has one."""
     if language is None:
-        prefix, colon, value = value.partition(":")
-        if not colon or _language(prefix) is None:
-            return False
-    title = unquote(value).replace("_", " ").strip()
-    return bool(title) and not title.startswith(":")
+        prefix, _, value = value.partition(":")
+        language = _language(prefix)
+    title = _spaced(value)
+    return (language, title) if language and title and not title.startswith(":") else None
+
+
+def _spaced(title: str) -> str:
+    """A title as an address or a tag writes it, with its spaces and letters."""
+    return unquote(title).replace("_", " ").strip()
 
 
 def _parsed(url: str) -> ParseResult:

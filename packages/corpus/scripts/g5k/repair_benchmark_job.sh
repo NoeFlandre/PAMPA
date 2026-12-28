@@ -14,7 +14,7 @@ for running in ${RUNNING:-64}; do
   nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -l 1 > "$WORK/memory.log" &
   sampler=$!
   pampa-corpus repair-benchmark "${modes[@]}" ${CUT_ONLY:+--cut-only} ${LIMIT:+--limit "$LIMIT"} \
-    --max-running-requests "$running" ${DRAFT:+--draft} --scratch "$WORK/scratch"
+    --max-running-requests "$running" ${DRAFT:+--draft} --work "$WORK/scratch"
   kill "$sampler"
   echo "running=$running draft=${DRAFT:-0} peak_gpu_memory_mib=$(sort -n "$WORK/memory.log" | tail -1)"
 done

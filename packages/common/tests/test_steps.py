@@ -32,7 +32,7 @@ COMMANDS = """## `pampa-photos verify`
 FILES = {
     "docs/commands.md": COMMANDS,
     "jobs/score.sh": "",
-    "photos/src/pampa_photos/fetch.py": f'REVISION = "{COMMIT}"\n',
+    "photos/src/pampa_photos/fetch/photos.py": f'REVISION = "{COMMIT}"\n',
 }
 
 
@@ -71,8 +71,14 @@ def test_a_step_may_add_to_its_own_files(tmp_path):
     assert problems(tmp_path, LIST.replace('"data/**"', '"data/**", "scores/*"')) == []
 
 
-def test_a_list_that_matches_the_repository_has_no_problem(tmp_path):
-    assert problems(tmp_path) == []
+def test_a_later_step_may_add_to_files_that_an_earlier_one_reads(tmp_path):
+    added = """
+[[photos.steps]]
+name = "the scores, beside the photos"
+makes = ["data/**"]
+uses = ["data/**", "scores/*"]
+"""
+    assert problems(tmp_path, LIST + added) == []
 
 
 @pytest.mark.parametrize(

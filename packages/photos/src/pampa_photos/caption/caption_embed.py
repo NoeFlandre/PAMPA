@@ -1,0 +1,184 @@
+"""Harrier embeddings of the captions, stored as Parquet next to the caption shards.
+
+Model: microsoft/harrier-oss-v1-0.6b (1,024 dimensions, last-token pooling), in bfloat16 on a
+GPU when possible (float32 otherwise). The PAMPA Corpus instruction goes in front of each caption.
+Each embedding is L2-normalised and stored as float16. Each caption shard
+captions/<model>/<source>/shard-NNNNN.parquet gets caption_embeddings/<model>/<source>/shard-NNNNN.parquet,
+with one row per caption: platform, photo_id, vector. A shard that already has its embedding
+file is skipped, so the job resumes from the Hub.
+
+Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos caption-embed --source mapillary
+"""
+
+from __future__ import annotations
+
+from functools import partial
+from typing import TYPE_CHECKING, Any, Protocol
+
+import numpy as np
+import pyarrow as pa
+from pampa_common import harrier, parquet
+from pampa_common.log import say
+from pampa_common.vectors import unit_rows, vector_column
+
+from pampa_photos import hub, layout, shards
+from pampa_photos.caption import worker
+from pampa_photos.config import work_root
+from pampa_photos.schema import VECTOR, stamped
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from pampa_photos.hub import HubApi, HubFs
+
+DIM = 1024
+BATCH = 32
+MAX_TOKENS = 4096  # a caption is at most 4,096 tokens, the caption budget
+COMMIT_BYTES = 200_000_000
+SCHEMA = pa.schema(
+    [
+        pa.field("platform", pa.string()),
+        pa.field("photo_id", pa.string()),
+        pa.field(VECTOR, pa.list_(pa.float16(), DIM)),
+    ],
+    metadata={
+        b"model": harrier.MODEL.encode(),
+        b"normalised": b"true",
+        b"instruction": harrier.PROMPT.encode(),
+    },
+)
+
+
+class Encoder(Protocol):  # pragma: no mutate block (signatures only)
+    """Maps a list of texts to one row of DIM features per text."""
+
+    def __call__(self, texts: list[str]) -> np.ndarray:
+        """One unit-length embedding per text, as rows of an array."""
+
+
+class HarrierEncoder:
+    """Harrier with transformers: left-padded batches, last-token pooling, bfloat16 on a GPU when possible."""
+
+    def __init__(self, name: str = harrier.MODEL, revision: str = harrier.REVISION) -> None:
+        import torch
+        from transformers import AutoModel, AutoTokenizer
+
+        self.torch = torch
+        self.tokenizer: Any = AutoTokenizer.from_pretrained(
+            name, revision=revision, padding_side="left"
+        )  # stubs: maybe None
+        cuda = torch.cuda.is_available()
+        dtype = torch.bfloat16 if cuda and torch.cuda.is_bf16_supported() else torch.float32
+        self.model = AutoModel.from_pretrained(name, revision=revision, dtype=dtype).eval()
+        self.device = "cuda" if cuda else "cpu"
+        self.model.to(self.device)
+
+    def __call__(self, texts: list[str]) -> np.ndarray:
+        """One unit-length embedding per text, as rows of an array."""
+        out = []
+        for start in range(0, len(texts), BATCH):
+            batch = self.tokenizer(
+                texts[start : start + BATCH],
+                max_length=MAX_TOKENS,
+                padding=True,
+                truncation=True,
+                return_tensors="pt",
+            ).to(self.device)
+            with self.torch.no_grad():
+                hidden = self.model(**batch).last_hidden_state
+            out.append(hidden[:, -1].float().cpu().numpy())
+        return np.concatenate(out) if out else np.zeros((0, DIM), dtype=np.float32)
+
+
+def instructed(captions: Sequence[str]) -> list[str]:
+    """Each caption with the corpus instruction in front of it."""
+    return [harrier.PROMPT + caption for caption in captions]
+
+
+def embedding_table(platforms: list[str], photo_ids: list[str], vectors: np.ndarray) -> pa.Table:
+    """One row per caption: platform, photo_id and its vector stored as float16."""
+    table = pa.Table.from_arrays(
+        [
+            pa.array(platforms, pa.string()),
+            pa.array(photo_ids, pa.string()),
+            vector_column(vectors),
+        ],
+        schema=SCHEMA,
+    )
+    return stamped(table, model=harrier.MODEL, model_revision=harrier.REVISION)
+
+
+def embed_table(captions: pa.Table, encoder: Encoder) -> pa.Table:
+    """The embedding rows of a caption shard (platform, photo_id, caption)."""
+    platforms = captions.column("platform").to_pylist()
+    photo_ids = captions.column("photo_id").to_pylist()
+    if not platforms:
+        return embedding_table([], [], np.zeros((0, DIM), dtype=np.float32))
+    texts = captions.column("caption").to_pylist()
+    vectors = unit_rows(np.asarray(encoder(instructed(texts)), dtype=np.float32))
+    return embedding_table(platforms, photo_ids, vectors)
+
+
+def run(
+    api: HubApi,
+    fs: HubFs,
+    source: str,
+    encoder: Encoder,
+    work: Path,
+    *,
+    model: str = layout.GEMMA,
+    share: shards.Share = shards.WHOLE,
+) -> int:
+    """Embed every caption shard of `source` in `share` with no embedding file yet. Returns the count."""
+
+    def build(path: str) -> pa.Table:
+        return embed_table(hub.read_columns(fs, path, ["platform", "photo_id", "caption"]), encoder)
+
+    step = shards.Step(
+        listing=f"captions/{model}/{source}/",
+        out_folder=f"caption_embeddings/{model}",
+        label=f"caption embeddings {source}",
+        verb="embedded",
+        commit_bytes=COMMIT_BYTES,
+    )
+    return shards.run_shards(api, source, step, build, work, share=share)
+
+
+def main(*, source: str, model: str = layout.GEMMA, share: shards.Share = shards.WHOLE) -> None:
+    """Embed the caption shards that have no embedding yet."""
+    api, fs = hub.connect()
+    done = run(api, fs, source, HarrierEncoder(), work_root(), model=model, share=share)
+    say(f"{source}: {done} caption shards embedded")
+
+
+def work_queue(shift: worker.Shift, encoder: Encoder, fs: HubFs, *, model: str = layout.GEMMA) -> int:
+    """Embed the caption shards claimed from a site's queue, as the caption workers do with photo shards.
+
+    Each shard is read from captions/<model>/ on the Hub and its embeddings are written to the site's outbox;
+    the launcher publishes them. Stops when the shift ends.
+    """
+    done, idle = 0, 0.0
+    while shift.open():
+        item = shift.site.claim(shift.job)
+        if item is None:
+            if idle >= shift.idle_s:
+                break
+            shift.sleep(shift.poll_s)
+            idle += shift.poll_s
+            continue
+        idle = 0.0
+        table = embed_table(
+            hub.read_columns(fs, f"captions/{model}/{item}", ["platform", "photo_id", "caption"]), encoder
+        )
+        shift.site.complete(shift.job, item, partial(parquet.save, table=table, compression="zstd"))
+        done += 1
+    return done
+
+
+def queue_main(*, work_dir: Path, job: str, model: str, model_dir: Path, budget_minutes: float) -> None:
+    """A caption-embedding worker: embeds the caption shards of its site queue until the budget ends."""
+    _, fs = hub.connect()
+    shift = worker.Shift.lasting(budget_minutes, work_dir, job)
+    done = work_queue(shift, HarrierEncoder(str(model_dir)), fs, model=model)
+    say(f"{done} caption shards embedded")

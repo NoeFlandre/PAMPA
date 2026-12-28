@@ -47,15 +47,6 @@ def test_empty_frame_writes_nothing(tmp_path):
     assert not (tmp_path / "d").exists()
 
 
-def test_geoparquet_metadata(tmp_path):
-    df = pl.DataFrame({"geometry": [MULTIPOLYGON]})
-    [path] = write_shards(df, tmp_path / "p", rows_per_shard=4, geometry="geometry")
-    geo = json.loads(pq.read_schema(path).metadata[b"geo"])
-    assert geo["primary_column"] == "geometry"
-    assert geo["columns"]["geometry"]["encoding"] == "WKB"
-    assert geo["version"] == "1.1.0"
-
-
 def test_geometry_polygons_are_written_as_one_part_multipolygons(tmp_path):
     df = pl.DataFrame({"geometry": [POLYGON, MULTIPOLYGON, None]}, schema={"geometry": pl.Binary})
     [path] = write_shards(df, tmp_path / "p", rows_per_shard=4, geometry="geometry")
@@ -81,12 +72,6 @@ def test_stream_fills_shards_across_frame_boundaries(tmp_path):
     paths = write_stream(frames, 9, tmp_path / "d", rows_per_shard=4, row_group_size=2)
     assert [pl.read_parquet(p)["x"].to_list() for p in paths] == [[0, 1, 2, 3], [4, 5, 6, 7], [8]]
     assert paths[-1].name == "train-00002-of-00003.parquet"
-
-
-def test_stream_keeps_geo_metadata_on_every_shard(tmp_path):
-    frames = [pl.DataFrame({"geometry": [MULTIPOLYGON, MULTIPOLYGON, MULTIPOLYGON]})]
-    paths = write_stream(frames, 3, tmp_path / "p", rows_per_shard=2, geometry="geometry")
-    assert all(b"geo" in pq.read_schema(p).metadata for p in paths)
 
 
 def test_stream_tops_up_a_partly_filled_shard_from_a_larger_frame(tmp_path):

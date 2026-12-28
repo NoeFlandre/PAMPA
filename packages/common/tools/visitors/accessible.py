@@ -7,8 +7,8 @@ the keyboard's place on the page can be seen, so ``stops`` looks at that.
 import base64
 import functools
 import hashlib
-import urllib.request
 
+from downloads import download
 from playwright.sync_api import Page
 
 AXE = "https://unpkg.com/axe-core@4.14.1/axe.min.js"
@@ -38,9 +38,8 @@ STOP = """() => {
 
 @functools.cache
 def _axe() -> str:
-    """The script of axe-core, downloaded once."""
-    with urllib.request.urlopen(AXE, timeout=60) as answer:
-        script = answer.read()
+    """The script of axe-core, checked once."""
+    _, script = download(AXE)
     if "sha384-" + base64.b64encode(hashlib.sha384(script).digest()).decode() != AXE_HASH:
         raise ValueError(f"{AXE} has changed")
     return script.decode()

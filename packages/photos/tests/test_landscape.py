@@ -1,7 +1,8 @@
 import polars as pl
+from pampa_common import countries
 
-from pampa_photos import landscape
-from pampa_photos.manifest import PHOTO_COLUMNS
+from pampa_photos.fetch import landscape
+from pampa_photos.fetch.manifest import PHOTO_COLUMNS
 
 SUBSET = pl.DataFrame(
     {
@@ -57,3 +58,31 @@ def test_the_upstream_is_pinned_to_the_revision_the_copy_was_made_from():
     assert landscape.upstream_file("embeddings/x.parquet") == (
         f"datasets/NoeFlandre/inat-landscape-filtering@{landscape.UPSTREAM_REVISION}/embeddings/x.parquet"
     )
+
+
+def test_the_command_puts_the_subset_in_place_of_the_landscape_rows_of_the_manifest(
+    tmp_path, monkeypatch, capsys
+):
+    asked = []
+
+    def download(*args):
+        asked.append(args)
+        SUBSET.with_columns(another=pl.lit("x")).write_parquet(tmp_path / "subset.parquet")
+        return tmp_path / "subset.parquet"
+
+    monkeypatch.setattr(landscape.hub, "download_file", download)
+    monkeypatch.setenv("PHOTOS_WORK", str(tmp_path))
+    old = countries.place(landscape.landscape_rows(SUBSET).with_columns(photo_id=pl.lit("old")))
+    other = old.with_columns(platform=pl.lit("flickr")).head(1)
+    pl.concat([old, other]).write_parquet(tmp_path / "manifest.parquet")
+    landscape.main()
+    assert asked == [(landscape.SUBSET_REPO, landscape.SUBSET_FILE, tmp_path / "landscape")]
+    written = pl.read_parquet(tmp_path / "manifest.parquet")
+    assert written.select("platform", "photo_id").rows() == [
+        ("flickr", "old"),
+        ("inaturalist", "7"),
+        ("inaturalist", "8"),
+    ]
+    said = capsys.readouterr().out
+    assert "photos placed in their countries: started" in said
+    assert "2 photos in the landscape subset" in said

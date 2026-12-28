@@ -13,8 +13,11 @@ from unittest.mock import MagicMock
 import polars as pl
 import pytest
 
-from pampa_assessment import embedding, engine, legend, pipeline, record, worker
+from pampa_assessment import legend
+from pampa_assessment.answer import engine, pipeline, worker
 from pampa_assessment.cli import answering, neighbours
+from pampa_assessment.neighbours import embedding
+from pampa_assessment.publish import record
 
 TIME = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"
 
@@ -44,7 +47,7 @@ def test_a_worker_reports_its_finished_items_as_progress(
     _stub(monkeypatch, worker, None, "WorkerJob", "Limits", "claim_count")
     _stub(monkeypatch, worker, 3, "work")
 
-    answering._work(tmp_path, "7", tmp_path, walltime_minutes=60, memory_mib=1, gpu="a100")
+    answering._work(tmp_path, "7", tmp_path, walltime_minutes=60, gpu_memory_mib=1, gpu="a100")
 
     _progress(capsys.readouterr().out, "finished items: 3")
 

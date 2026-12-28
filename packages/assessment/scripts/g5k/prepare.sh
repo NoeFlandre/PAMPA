@@ -6,6 +6,10 @@
 # (ROUND, default: the default round) under GR_ROOT, from the image. With `llm`, it
 # also downloads the model and copies it, the order, the legend and the record to every site, for
 # the LLM workers. Done steps are skipped.
+# With POOL=<published pool>, the sample is the first LIMIT rows (1000) of that pool, taken from its published
+# answers: a short run to compare with them (answers-check). A HOLD file keeps it from being published.
+# With BROKEN=1 too, one item of that short run crashes its workers, to see the launcher give it up. The same line
+# without BROKEN then repairs it.
 # The model lives once in ~/gr-eval; other roots link to it.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -28,7 +32,11 @@ setting() {
 
 # 1. Pool, sentence order and legend of the round, under this root.
 ROUND="${ROUND:-$(setting DEFAULT_ROUND)}"
-if [ ! -s "$ROOT/pool.parquet" ]; then
+if [ -n "${POOL:-}" ]; then
+  [ ! -e "$ROOT/pool.parquet" ] || { echo "$ROOT holds another run: set GR_ROOT" >&2; exit 2; }
+  touch "$ROOT/HOLD"
+  pampa-assessment knn-root --root "$ROOT" --pool "$POOL" --limit "${LIMIT:-1000}" ${BROKEN:+--broken}
+elif [ ! -s "$ROOT/pool.parquet" ]; then
   pampa-assessment prepare --root "$ROOT" --round "$ROUND"
 fi
 [ "${1:-}" = llm ] || { echo "prepared: pool of round $ROUND, order"; exit 0; }

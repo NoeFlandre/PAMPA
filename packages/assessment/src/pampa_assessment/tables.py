@@ -10,17 +10,33 @@ from pampa_common.tables import Column, Dataset, Field, Table, card_table
 
 # The columns of the language model's answers, as the card shows them.
 ANSWER_FIELDS = (
-    Field("Sentence id in the source corpus", Column("id", "string", required=True)),
-    Field("The sentence given to the model", Column("text", "string", required=True)),
-    Field("Region of the source corpus", Column("region", "string", required=True)),
-    Field("OpenStreetMap polygon the sentence describes", Column("polygon_id", "string", required=True)),
+    Field(
+        "Id of the text in its source: the sentence, or `<platform>/<photo_id>` for a caption",
+        Column("id", "string", required=True),
+    ),
+    Field(
+        "The text given to the model: a sentence or a photo caption", Column("text", "string", required=True)
+    ),
+    Field(
+        "Region of the source corpus, or the platform of the photo", Column("region", "string", required=True)
+    ),
+    Field(
+        "OpenStreetMap polygon the sentence describes. For a caption, the same as `id`",
+        Column("polygon_id", "string", required=True),
+    ),
     Field("H3 cell (resolution 5) used for sampling", Column("cell", "string", required=True)),
     Field("Latitude of the place", Column("lat", "float64", required=True)),
     Field("Longitude of the place", Column("lon", "float64", required=True)),
-    Field("Sampling round of the sentence in its cell", Column("round", "int64", required=True)),
+    Field("Sampling round of the text in its cell", Column("round", "int64", required=True)),
     Field("Position in the sampling order (0 to 99,999)", Column("position", "int64", required=True)),
-    Field("True classes, as EUNIS map codes", Column("gold_codes", "list[int64]", required=True)),
-    Field("True classes, as EUNIS identifiers", Column("gold_identifiers", "list[string]", required=True)),
+    Field(
+        "True classes, as codes of the EUNIS or WorldCover map",
+        Column("gold_codes", "list[int64]", required=True),
+    ),
+    Field(
+        "True classes, as EUNIS or WorldCover identifiers",
+        Column("gold_identifiers", "list[string]", required=True),
+    ),
     Field("Full model answer", Column("raw_output", "string", required=True)),
     Field(
         "`stop` (answer ended) or `length` (cut at the token limit)",
@@ -46,38 +62,34 @@ ANSWER_FIELDS = (
         Column("created_at", "string", required=True),
     ),
 )
-# What every table says of its pool, off the card.
+# What every table says of its pool.
 POOL_FIELDS = (
     Field(
-        "The map that gives the true classes",
+        "The map that gives the true classes: `eunis` or `worldcover`",
         Column("task", "string", values=("eunis", "worldcover"), required=True),
-        on_card=False,
     ),
     Field(
-        "What a text is: a corpus sentence or a photo caption",
+        "What the text is: `sentences` (a corpus sentence) or `photos` (a photo caption)",
         Column("unit", "string", values=("sentences", "photos"), required=True),
-        on_card=False,
     ),
     Field(
-        "The group of sentences: labelled as land use or not, translated, or English from the same cells as "
-        "the translated ones. Null for captions",
+        "The group of sentences: `yes` or `no` (labelled as describing land use or not), `translated` "
+        "(not in `llm_predictions`), or "
+        "`matched` (English, from the same cells as the translated ones). Null for captions",
         Column("pool", "string", values=("yes", "no", "translated", "matched")),
-        on_card=False,
     ),
     Field(
         "The labelling round of the sentences in the corpus. Null for captions",
         Column("labelling_round", "string", values=("lfm25-dspark-p2fb4856", "gemma4-e4b-p2fb4856")),
-        on_card=False,
     ),
     Field(
-        "The model that wrote the captions. Null for sentences",
+        "The model that wrote the captions, `gemma4` or `lfm3_vl`. Null for sentences",
         Column("captioner", "string", values=("gemma4", "lfm3_vl")),
-        on_card=False,
     ),
     Field(
-        "The dataset the texts come from",
+        "The dataset the texts come from. `GeoReSeT-Corpus` and `GeoReSeT-geotagged-photos` are the former "
+        "names of `PAMPA-Corpus` and `PAMPA-Photos`",
         Column("source_dataset", "string", required=True),
-        on_card=False,
     ),
 )
 _REVISIONS = (
@@ -183,5 +195,5 @@ DATASET = Dataset(
             ),
         ),
     ),
-    (card_table(ANSWER_FIELDS, ("Column", "Meaning")),),
+    (card_table((*ANSWER_FIELDS, *POOL_FIELDS), ("Column", "Meaning")),),
 )

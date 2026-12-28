@@ -116,15 +116,20 @@ def _makers(plan: Plan, pattern: str) -> list[int]:
     return [n for n, step in enumerate(plan.steps) if any(_meet(pattern, made) for made in step.makes)]
 
 
+def _late(plan: Plan, number: int, used: str) -> list[str]:
+    """The steps after the one at ``number`` that make ``used``, without those that only add to it."""
+    after = [plan.steps[maker] for maker in _makers(plan, used) if maker > number]
+    return [step.name for step in after if used not in step.uses]
+
+
 def _order(plan: Plan) -> Iterator[str]:
-    """The files that a step uses and that no step makes, or only a later one."""
+    """The files that a step uses and that no step makes, or a later one that does more than add to them."""
     for number, step in enumerate(plan.steps):
         for used in step.uses:
-            makers = _makers(plan, used)
-            if not makers:
+            if not _makers(plan, used):
                 yield f"{step.name}: no step makes {used}"
-            elif max(makers) > number:
-                yield f"{step.name}: {used} is made by a later step, {plan.steps[max(makers)].name}"
+            elif late := _late(plan, number, used):
+                yield f"{step.name}: {used} is made by a later step, {late[-1]}"
 
 
 def _tables(plan: Plan, page: str) -> Iterator[str]:

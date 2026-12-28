@@ -39,6 +39,30 @@ OpenStreetMap place.
 - **Colour by similarity.** The *PCA* layer gives similar colours to places with similar sentences.
 - **Wander.** Press *Surprise me* to land somewhere at random.
 
+## Ask from an AI assistant
+
+Claude, and any other assistant that accepts MCP servers, can search this explorer and answer with real sentences and
+their links. The address to give it is:
+
+```text
+https://noeflandre-pampa-corpus-explorer.hf.space/gradio_api/mcp/
+```
+
+- **Claude:** open *Customize > Connectors*, press *Add custom connector* and paste the address. It needs no sign-in. The
+  free plan accepts one custom connector.
+- **Claude Code:** `claude mcp add --transport http pampa-corpus-explorer https://noeflandre-pampa-corpus-explorer.hf.space/gradio_api/mcp/`
+
+Then ask, for example, "What do people write about the land around Montpellier?" The assistant has two tools:
+
+| Tool | What it does |
+|---|---|
+| `search_sentences` | finds the sentences closest in meaning to a description |
+| `sentences_around` | gives the sentences closest to a latitude and longitude, up to 500 km away |
+
+Each result comes with its place, source, licence and link. The tools only read, give at most 20 results, and cover
+the sample of this explorer, not the whole dataset. A search uses a free GPU. When there is none,
+it runs on the CPU, a few seconds slower.
+
 ## About the data
 
 - The sentences come from the [PAMPA Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus).
@@ -53,7 +77,8 @@ OpenStreetMap place.
 
 ## Good to know
 
-- Machines labelled and translated the sentences. Some labels and translations are wrong.
+- Machines labelled and translated the sentences. Some labels and translations are wrong. To report one,
+  press *This is wrong* on its card. It opens a discussion on the dataset, already filled in.
 - Website text belongs to its owners and is shown for research.
 
 ## Licenses

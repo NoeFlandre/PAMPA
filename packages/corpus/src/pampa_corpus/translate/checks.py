@@ -32,20 +32,6 @@ def failed(source: str, output: str, language: str) -> list[str]:
     return [name for name, fails in checks.items() if fails]
 
 
-def with_language(flags: list[str], output: str, language: str) -> list[str]:
-    """``flags`` with ``wrong_language`` set again for ``language``, the output's as identified anew.
-
-    It keeps its place: after the benchmark's other checks, before ``truncated`` and ``input_truncated``.
-    """
-    kept = [name for name in flags if name != "wrong_language"]
-    place = sum(name in _BEFORE_LANGUAGE for name in kept)
-    wrong = ["wrong_language"] if _not_english(output, language) else []
-    return [*kept[:place], *wrong, *kept[place:]]
-
-
-_BEFORE_LANGUAGE = ("empty", "repetition_loop", "length_ratio_outlier", "untranslated_copy")
-
-
 def _not_english(output: str, language: str) -> bool:
     return bool(output.strip()) and language != ENGLISH
 

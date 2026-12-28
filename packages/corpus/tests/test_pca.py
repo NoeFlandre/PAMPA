@@ -63,7 +63,7 @@ def test_translations_keep_the_passing_ones_keyed_by_the_hash_of_text_en(tmp_pat
     assert pca.translations(_data(), tmp_path).rows() == [(sha256_text("x en"), "eng_Latn", 2.0, 0.0)]
 
 
-def test_aligned_lines_the_places_up_with_each_vectors_file(tmp_path):
+def test_aligned_lines_the_places_up_with_each_vectors_file(tmp_path, steps):
     folder = tmp_path / "embeddings"
     folder.mkdir()
     keys = [sha256_text("y"), sha256_text("q"), sha256_text("x")]
@@ -71,6 +71,7 @@ def test_aligned_lines_the_places_up_with_each_vectors_file(tmp_path):
     places = pca.originals(_data(), tmp_path)
     (shard,) = pca.aligned(places, [folder / "train-0.parquet"], tmp_path / "out")
     assert pl.read_parquet(shard)["id"].to_list() == [sha256_text("y"), sha256_text("x")]
+    assert {"vector files matched with their places: started, 1 to do"} <= steps()
 
 
 def test_sentence_shards_line_up_both_folders(tmp_path):

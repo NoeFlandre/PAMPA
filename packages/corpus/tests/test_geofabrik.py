@@ -187,7 +187,8 @@ def test_the_map_takes_another_label_under_its_key(tmp_path, monkeypatch):
     _cells_file(cells / "a.parquet", ("way", 1, PARIS))
     drawn = []
     monkeypatch.setattr(worldmap, "save", lambda fig, path: drawn.append(fig) or path)
-    assert geofabrik.draw(cells, tmp_path / "map.pdf", label="") == 1
+    assert geofabrik.write_counts(cells, tmp_path / "counts.parquet") == 1
+    geofabrik.draw(tmp_path / "counts.parquet", tmp_path / "map.pdf", label="")
     assert drawn[0].axes[1].get_xlabel() == ""
 
 
@@ -199,27 +200,29 @@ def test_draw_and_the_commands(tmp_path, monkeypatch):
     counted = []
     monkeypatch.setattr(geofabrik, "count_regions", lambda stems, out, work: counted.append((stems, out)))
     runner = CliRunner()
-    result = runner.invoke(
-        cli.app, ["geofabrik-count", "--out", str(cells), "--shard", "3", "--shards", "40"]
-    )
+    result = runner.invoke(cli.app, ["geofabrik-count", "--out", str(cells), "--part", "3/40"])
     assert result.exit_code == 0, result.output
     assert counted == [(["3/40"], cells)]
-    png = tmp_path / "map.png"
+    png, counts = tmp_path / "map.png", tmp_path / "counts.parquet"
     labels = []
     counts_map = worldmap.counts_map
     monkeypatch.setattr(worldmap, "_land_rings", lambda resolution: [])
     monkeypatch.setattr(worldmap, "counts_map", lambda *a, **k: labels.append(a[3]) or counts_map(*a, **k))
     sent = []
-    monkeypatch.setattr(hub, "publish_file", lambda *args: sent.append(args) or "url")
-    drawing = ["geofabrik-map", "--cells", str(cells), "--out", str(png)]
+    monkeypatch.setattr(hub, "publish_files", lambda *args: sent.append(args) or "url")
+    drawing = ["geofabrik-map", "--folder", str(cells), "--out", str(png), "--counts", str(counts)]
     result = runner.invoke(cli.app, drawing)
     assert result.exit_code == 0, result.output
     assert result.output.splitlines()[-1] == "2 polygons"
     assert sent == []
-    result = runner.invoke(cli.app, [*drawing, "--publish"])
+    result = runner.invoke(cli.app, [*drawing, "--publish", "--expect", "3"])
+    assert (result.exit_code, sent) == (1, [])
+    result = runner.invoke(cli.app, [*drawing, "--publish", "--expect", "2"])
     assert result.output.endswith("\n2 polygons\nurl\n")
-    message = "Map of the polygons per H3 cell"
-    assert sent == [(geofabrik.EXTRACTS, "assets/polygons_map.png", png, message)]
+    message = "Map and counts of the polygons per H3 cell"
+    both = {"assets/polygons_map.png": png, "assets/polygons_per_cell.parquet": counts}
+    assert sent == [(geofabrik.EXTRACTS, both, message)]
+    assert pl.read_parquet(counts)["polygons"].to_list() == [1, 1]
     assert png.read_bytes()[:4] == b"\x89PNG"
     assert labels == ["Polygons per H3 cell (resolution 5). Light grey: land with no polygon."] * 2
     assert np.isfinite(geofabrik.cell_counts(cells.glob("*.parquet"))[1]).all()
@@ -372,7 +375,7 @@ def test_the_index_command_writes_the_csv(tmp_path, monkeypatch):
     assert lines[1].endswith(",2026-06-25T20:21:15Z,4827,1.412368,42.4276,1.787481,42.65717,15043")
 
 
-def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_path):
+def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_path, steps):
     places = [(float(lon), 10.0) for lon in range(-60, 60, 3)]
     rows = [("way", i, at) for i, at in enumerate(places)]
     a = _cells_file(tmp_path / "a.parquet", *rows)
@@ -380,9 +383,10 @@ def test_cell_counts_put_an_object_in_one_cell_and_give_the_cells_in_order(tmp_p
     cells, counts = geofabrik.cell_counts([a, b])
     assert counts.sum() == len(places)
     assert cells.tolist() == sorted(cells.tolist())
+    assert {"parts of the polygons counted: started, 32 to do"} <= steps()
 
 
-def test_every_file_that_differs_is_named(tmp_path, monkeypatch):
+def test_every_file_that_differs_is_named(tmp_path, monkeypatch, steps):
     _fake_fileinfo(monkeypatch)
     pbfs = [tmp_path / "a-latest.osm.pbf", tmp_path / "b-latest.osm.pbf"]
     for pbf in pbfs:
@@ -394,6 +398,7 @@ def test_every_file_that_differs_is_named(tmp_path, monkeypatch):
         geofabrik.check(pbfs, tmp_path / "extracts.csv")
     with pytest.raises(ValueError, match=names):
         geofabrik.index(pbfs, tmp_path / "manifests")
+    assert {"extracts checked: started, 2 to do", "extracts indexed: started, 2 to do"} <= steps()
 
 
 def test_header_reads_the_file_it_is_given_and_fails_when_osmium_fails(monkeypatch):

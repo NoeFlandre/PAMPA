@@ -41,7 +41,7 @@ def test_gemma_s_round_thought_and_sampled_and_kept_its_markers():
     assert config.GEMMA_TEMPLATE == {"enable_thinking": True}
 
 
-def test_gemma_repairs_in_its_benchmarked_mode_greedy_without_thinking():
+def test_gemma_is_also_scored_greedy_without_thinking():
     assert config.GEMMA_DIRECT_SAMPLING == {
         "temperature": 0.0,
         "max_new_tokens": 4096,

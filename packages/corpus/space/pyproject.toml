@@ -14,6 +14,7 @@ dependencies = [
     "huggingface-hub>=1.5",
     "langcodes>=3.5",
     "language-data>=1.4",
+    "mcp>=1.26,<2",  # the tools for AI assistants (explorer_base/tools.py), as gradio[mcp] asks
     "polars>=1.30",
     "scipy>=1.14",
     "sentence-transformers>=5.1",
@@ -38,7 +39,7 @@ ignore-until-fixed = [
 extend = "../pyproject.toml"  # the same rules as the package
 
 [tool.pytest.ini_options]
-pythonpath = [".", "../../common/tools/visitors"]
+pythonpath = [".", "../../common/tools/visitors", "../../common/src"]
 testpaths = ["tests"]
 # langcodes' name table is a 4.6 MB Python module: Python 3.12 runs it in 0.04 s, but 47 s under the coverage
 # tracer (sys.settrace). Loading it as a plugin imports it before pytest-cov starts tracing.

@@ -21,7 +21,7 @@ It needs Linux on x86-64, `uv` and `jq`. Each environment takes 2 to 5 GB in `en
 | `photos-gemma` | Photo captions with Gemma 4 on vLLM | One row per photo, the same caption for the same seed, photos within the visual budget |
 | `photos-lfm` | Photo captions with LFM3-VL on vLLM | The same |
 | `photos-embed` | SigLIP photo vectors, landscape prompts, Harrier caption vectors | Shapes, unit length, Harrier's vectors equal those computed one text at a time |
-| `corpus-jobs` | Harrier sentence vectors, NLLB translation, GlotLID, SaT sentences, prompt tokens | Harrier as above, token budgets, languages, no letter lost, the chat template's exact tokens |
+| `corpus-jobs` | Harrier sentence vectors, NLLB translation, GlotLID, prompt tokens | Harrier as above, token budgets, languages, the chat template's exact tokens |
 | `corpus-vllm` | The translation benchmark on vLLM | Every segment gets a translation and its run columns, within its budget |
 | `corpus-label` | Land-use labels with SGLang | Only what does not need the engine, see below |
 | `assessment` | Qwen3.5 answers and Harrier vectors on vLLM, nearest neighbours | Order, repeatability, Harrier as above, exact neighbours |
@@ -39,3 +39,5 @@ It needs Linux on x86-64, `uv` and `jq`. Each environment takes 2 to 5 GB in `en
   in a CUDA library, or in half precision on a GPU, does not show here.
 - **Three vLLM settings differ** (`conftest.py`): no warm-up, float32 (the evaluation's checks keep the jobs'
   bfloat16), and top-k and top-p in PyTorch (`processor_worker.py`). The rest is what the jobs give.
+- **Triton is corrected** (`processor_worker.py`). Its build for processors goes by the processor's model, and uses
+  AVX-512 even where GitHub's machine hides it. It is told which instructions the machine has.

@@ -8,14 +8,14 @@ import numpy as np
 import polars as pl
 
 from pampa_assessment import settings
-from pampa_assessment.card import KnnResults
-from pampa_assessment.comparison import Variant
+from pampa_assessment.answer.pipeline import Generation, RunConfig, build_rows
 from pampa_assessment.identifiers import Cell, Revision
-from pampa_assessment.knn import CARD_K
 from pampa_assessment.legend import Legend
-from pampa_assessment.metrics import F1Scores
-from pampa_assessment.pipeline import Generation, RunConfig, build_rows
-from pampa_assessment.scoring import score_prefixes, summarize
+from pampa_assessment.neighbours.knn import CARD_K
+from pampa_assessment.publish.card import KnnResults
+from pampa_assessment.publish.comparison import Variant
+from pampa_assessment.score.metrics import F1Scores
+from pampa_assessment.score.scoring import score_prefixes, summarize
 
 CONFIG = RunConfig(
     model="model",
@@ -131,7 +131,7 @@ def write_raster(path: Path, data: np.ndarray) -> Path:
     from rasterio.io import MemoryFile
     from rasterio.transform import from_origin
 
-    from pampa_assessment.labelling import NODATA
+    from pampa_assessment.prepare.labelling import NODATA
 
     with MemoryFile() as memory:
         with memory.open(

@@ -8,11 +8,14 @@ import pytest
 
 from pampa_common import watch
 
+on_linux = pytest.mark.skipif(sys.platform != "linux", reason="memory is read from /proc")
+
 
 def _python(code: str) -> subprocess.Popen[bytes]:
     return subprocess.Popen([sys.executable, "-c", code])  # noqa: S603  this Python, fixed code
 
 
+@on_linux
 def test_the_memory_of_a_process_and_of_its_children_adds_up():
     child = "import time; held = bytearray(b'x') * 200_000_000; time.sleep(1)"
     start = "import subprocess, sys; held = bytearray(b'x') * 200_000_000"
@@ -32,6 +35,7 @@ def test_files_the_system_keeps_in_its_cache_do_not_count(tmp_path: Path):
     assert use.peak < 0.1 * watch.GIGABYTE
 
 
+@on_linux
 def test_a_process_over_its_memory_is_stopped_with_its_children(tmp_path: Path):
     pid = tmp_path / "pid"
     names = f"import os, time; open({str(pid)!r}, 'w').write(str(os.getpid()))"
@@ -58,6 +62,7 @@ def test_a_process_that_fails_is_told_apart():
     assert use.stopped == "error"
 
 
+@on_linux
 def test_a_process_that_is_gone_holds_nothing():
     gone = _python("")
     gone.wait()
@@ -65,6 +70,7 @@ def test_a_process_that_is_gone_holds_nothing():
     assert watch.memory(os.getpid()) > 0
 
 
+@on_linux
 def test_the_command_line_says_what_a_command_used_and_gives_its_status(capfd):
     held = "import time; held = bytearray(b'x') * 300_000_000; time.sleep(0.3)"
     code = f"{held}; print('done'); raise SystemExit(3)"

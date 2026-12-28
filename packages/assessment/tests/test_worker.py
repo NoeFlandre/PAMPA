@@ -6,9 +6,8 @@ import polars as pl
 import pytest
 from pampa_common.dispatch.worksite import WorkSite
 
-from pampa_assessment.legend import Legend
-from pampa_assessment.pipeline import Generation
-from pampa_assessment.worker import (
+from pampa_assessment.answer.pipeline import Generation
+from pampa_assessment.answer.worker import (
     Limits,
     WorkerJob,
     claim_count,
@@ -16,6 +15,7 @@ from pampa_assessment.worker import (
     item_rows,
     work,
 )
+from pampa_assessment.legend import Legend
 from support import CONFIG, FakeEngine, make_order
 
 

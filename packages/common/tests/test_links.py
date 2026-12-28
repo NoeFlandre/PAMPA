@@ -36,7 +36,7 @@ def test_links_reads_every_way_to_write_a_link() -> None:
 [brackets](https://a.org/Foo_(bar)), <https://a.org/angle>, bare https://a.org/bare. **https://a.org/bold**
 <a href="https://a.org/html"><img src='assets/map.png'></a>
 [named]: https://a.org/named
-url={https://a.org/bibtex}}
+url={https://a.org/bibtex}} [this folder](.)
 """
     assert links(Page(README, text)) == [
         "https://a.org/badge.svg",
@@ -50,16 +50,13 @@ url={https://a.org/bibtex}}
         f"{CARD}/blob/main/assets/map.png",
         "https://a.org/named",
         "https://a.org/bibtex",
+        README,
     ]
 
 
 def test_links_resolves_relative_links_and_drops_repeats_sections_and_mail() -> None:
     text = "[a](texts/README.md#top) [b](texts/README.md) [c](#top) [d](mailto:me@a.org) [e](../v1.0/a.md)"
     assert links(Page(README, text)) == [f"{CARD}/blob/main/texts/README.md", f"{CARD}/blob/v1.0/a.md"]
-
-
-def test_links_reads_a_link_to_the_folder_of_the_page() -> None:
-    assert links(Page(README, "[here](.)")) == [README]
 
 
 def test_links_leaves_code_out() -> None:

@@ -194,6 +194,12 @@ jobs:
       - name: The docs name only what exists
         if: ${{ !cancelled() }}
         run: make doc-names
+      - name: No page of the docs is too long
+        if: ${{ !cancelled() }}
+        run: make doc-length
+      - name: The options have one name for each thing
+        if: ${{ !cancelled() }}
+        run: make option-names
       - name: The code reads only columns that exist
         if: ${{ !cancelled() }}
         run: make columns

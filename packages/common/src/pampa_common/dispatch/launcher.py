@@ -282,8 +282,8 @@ class Launcher(Generic[Seen]):
         Status 4 when all is done except work that was given up.
         Status 1 when the first MAX_FAILED_CYCLES cycles all failed: another launcher would fail too.
         """
-        start, worked, failed = clock(), False, 0
-        while (clock() - start).total_seconds() < budget_s:
+        end, worked, failed = clock().timestamp() + budget_s, False, 0
+        while clock().timestamp() < end:
             outcome = self._attempt(clock())
             if outcome:
                 return self._finish()

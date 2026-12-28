@@ -23,8 +23,8 @@ def _publish_comparison(
     from pampa_common.hub import Hub
 
     from pampa_assessment.cli.hub_io import commit_to_hub
-    from pampa_assessment.publish import drawing_operation, legacy_deletions, operations
-    from pampa_assessment.record import RunRecord
+    from pampa_assessment.publish.pools import drawing_operation, legacy_deletions, operations
+    from pampa_assessment.publish.record import RunRecord
 
     # The root card's text is written by hand on the Hub: it is never sent from here.
     uploads = [

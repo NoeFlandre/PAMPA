@@ -5,7 +5,6 @@ node-local scratch space, and deletes them as soon as they are uploaded.
 """
 
 import shutil
-import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -13,6 +12,7 @@ from multiprocessing import get_context
 from pathlib import Path
 
 import polars as pl
+from pampa_common import clock
 from pampa_common.log import counted, say, stage
 
 from pampa_corpus import hub, workqueue
@@ -79,7 +79,7 @@ def pending(bucket: Bucket) -> str:
 
     Planning may still add work shards; the result shards only grow, so they measure progress.
     """
-    return workqueue.pending(bucket, key="nllb", memory_gb=MEMORY_GB, now=time.time())
+    return workqueue.pending(bucket, key="nllb", memory_gb=MEMORY_GB, now=clock.now().timestamp())
 
 
 def fetch_model(bucket: Bucket, scratch: Path) -> Path:

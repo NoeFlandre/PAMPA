@@ -11,11 +11,12 @@ import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
 from pampa_common import parquet
+from pampa_common.contracts import ContractError
 from pampa_common.digest import sha256_text
+from pampa_common.vectors import vector_column
 from typer.testing import CliRunner
 
-from pampa_corpus import cli, contracts, explorer, hub
-from pampa_corpus.embedding import vector_column
+from pampa_corpus import cli, explorer, hub
 from pampa_corpus.hub import Revision
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
@@ -99,19 +100,6 @@ def release(tmp_path: Path) -> Path:
 
 def _cell(place: tuple[float, float]) -> str:
     return str(h3.latlng_to_cell(*place, explorer.RESOLUTION))
-
-
-@pytest.mark.parametrize(
-    ("sizes", "target", "expected"),
-    [
-        ([5, 1, 1], 7, 5),  # everything fits
-        ([5, 1, 1], 6, 4),
-        ([5, 3, 1], 5, 2),
-        ([5, 5], 1, 1),  # never below one per group
-    ],
-)
-def test_cap_is_the_largest_per_group_size_within_the_target(sizes, target, expected):
-    assert explorer.cap(np.array(sizes), target) == expected
 
 
 def test_cell_counts_cover_every_relevant_sentence_per_source(release):
@@ -213,7 +201,7 @@ def test_the_command_builds_from_the_tagged_release(release, tmp_path, monkeypat
     build = explorer.build  # a small index: the release fixture holds a few vectors, too few for FACTORY
     monkeypatch.setattr(explorer, "build", lambda *args: build(*args, factory="IVF1,Flat"))
     out = tmp_path / "out"
-    args = ["explorer-build", "--release", "v2.3", "--scratch", str(release), "--out", str(out)]
+    args = ["explorer-build", "--revision", "v2.3", "--work", str(release), "--out", str(out)]
     result = CliRunner().invoke(cli.app, args)
     assert result.exit_code == 0, result.output
     assert fetched == [("NoeFlandre/PAMPA-Corpus@v2.3", release)]
@@ -272,7 +260,7 @@ def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(fake_hub
         json.dumps({"revision": "b9975a6eb6a3", "resolution": 4, "sentences": 7})
     )
     app_dir = _space(tmp_path / "space")
-    result = CliRunner().invoke(cli.app, ["explorer-publish", "--data", str(data), "--app", str(app_dir)])
+    result = CliRunner().invoke(cli.app, ["explorer-publish", "--folder", str(data), "--app", str(app_dir)])
     assert result.exit_code == 0, result.output
     assert explorer.DATA_REPO == "NoeFlandre/PAMPA-Corpus"  # the explorer's data is a folder of the corpus
     sent = fake_hub.files(explorer.DATA_REPO, "refs/pr/1")
@@ -356,7 +344,7 @@ def test_texts_count_once_unfiltered_and_in_every_place_source_and_language_they
     ]
 
 
-def test_place_means_average_every_text_of_each_place_across_shards(tmp_path):
+def test_place_means_average_every_text_of_each_place_across_shards(tmp_path, steps):
     e = np.eye(8, dtype=np.float32)
     texts = _texts([_paris(f"p{i}") for i in range(5)] + [_lyon(f"l{i}") for i in range(5)])
     emb = tmp_path / "embeddings"
@@ -370,6 +358,7 @@ def test_place_means_average_every_text_of_each_place_across_shards(tmp_path):
     colours, alike = explorer.full_places(means.places)[explorer.RESOLUTION]
     assert sorted(colours["cell"]) == sorted(cells)
     assert alike.shape[0] == 2
+    assert {"vector files averaged per place: started, 2 to do"} <= steps()
 
 
 def test_place_means_also_average_each_place_source_and_language_on_the_main_axes(tmp_path):
@@ -456,7 +445,7 @@ def test_publish_data_never_pushes_data_that_breaks_its_contracts(fake_hub, tmp_
         json.dumps({"revision": "b9975a6", "resolution": 4, "sentences": 1})
     )
     pl.DataFrame({"id": [1], "lat": [91.0], "lon": [0.0]}).write_parquet(tmp_path / "sentences.parquet")
-    with pytest.raises(contracts.ContractError, match=r"sentences\.parquet: lat: 1 outside \[-90, 90\]"):
+    with pytest.raises(ContractError, match=r"sentences\.parquet: lat: 1 outside \[-90, 90\]"):
         explorer.publish_data(tmp_path)
     assert fake_hub.requests == []
 
@@ -698,3 +687,73 @@ def test_a_short_key_is_the_first_half_of_the_sha256():
     sha256 = "0123456789abcdef" * 2 + "f" * 32
     key = pl.DataFrame({"sha256": [sha256]}).select(explorer.short_key("sha256")).to_series()
     assert (key.dtype, key.item()) == (pl.UInt128, int(sha256[:32], 16))
+
+
+def test_a_build_keeps_its_temporary_files_in_the_release_and_deletes_them(release, tmp_path, monkeypatch):
+    seen = []
+
+    def build(folder, scratch, *_, **settings):
+        seen.append((scratch.parent, scratch.name.partition("-")[0], scratch.is_dir(), settings))
+
+    monkeypatch.setattr(explorer, "_build", build)
+    explorer.build(release, tmp_path / "out", Revision("abc123"), 10, "IVF1,Flat")
+    assert seen == [(release, "explorer", True, {"target": 10, "factory": "IVF1,Flat"})]
+    assert not list(release.glob("explorer-*"))
+
+
+def test_the_data_replaces_every_kind_of_file_of_an_older_build(fake_hub, tmp_path):
+    old = ("cells.parquet", "places.npy", "index.faiss")
+    kept = {"README.md": b"the corpus", "explorer/notes.txt": b"by hand"}
+    fake_hub.publish(explorer.DATA_REPO, kept | {f"explorer/{name}": b"" for name in old})
+    (tmp_path / "manifest.json").write_text(
+        json.dumps({"revision": "b9975a6eb6a3", "resolution": 4, "sentences": 7})
+    )
+    explorer.publish_data(tmp_path)
+    sent = fake_hub.files(explorer.DATA_REPO, "refs/pr/1")
+    assert sent.keys() == {*kept, "explorer/README.md", "explorer/manifest.json"}
+
+
+def _spread() -> np.ndarray:
+    """Vectors away from the origin, longer on some axes, and turned."""
+    rng = np.random.default_rng(5)
+    turn = np.linalg.qr(rng.normal(size=(8, 8)))[0]
+    return ((rng.normal(size=(600, 8)) * np.arange(8, 0, -1)) @ turn + 3).astype(np.float32)
+
+
+def test_the_index_is_the_same_at_each_build_and_holds_every_vector_once(monkeypatch, steps):
+    vectors = _spread()
+    ids = np.arange(len(vectors)) * 3
+    monkeypatch.setattr(explorer, "TRAIN", 300)  # picked among the vectors
+    whole = faiss.serialize_index(explorer.index(vectors, ids, "OPQ2,IVF2,PQ2x4"))
+    assert np.array_equal(whole, faiss.serialize_index(explorer.index(vectors, ids, "OPQ2,IVF2,PQ2x4")))
+    monkeypatch.setattr(explorer, "ADDED", 250)  # in three parts
+    parts = explorer.index(vectors, ids, "OPQ2,IVF2,PQ2x4")
+    assert parts.ntotal == len(vectors)
+    flat = explorer.index(vectors, ids, "IVF1,Flat")
+    distances, found = flat.search(vectors, len(vectors))
+    assert (np.sort(found, axis=1) == ids).all()
+    assert np.allclose(distances[:, 0], (vectors @ vectors.T).max(axis=1), rtol=1e-4)
+    assert {
+        "rounds of training of the rotation of the search index: started, 50 to do",
+        "training of the search index: started",
+        "parts of the search index: started, 3 to do",
+    } <= steps()
+
+
+def test_the_rotation_is_ready_to_use_and_does_not_depend_on_where_the_vectors_are():
+    vectors = _spread()
+    turned = []
+    for moved in (vectors, vectors + 50):
+        opq = faiss.OPQMatrix(8, 2)
+        explorer._train_rotation(opq, moved)
+        assert opq.is_trained
+        assert opq.is_orthonormal
+        turned.append(faiss.vector_to_array(opq.A).reshape(8, 8))
+    assert np.allclose(turned[0] @ turned[0].T, np.eye(8), atol=1e-4)
+    assert np.allclose(*turned, atol=0.05)
+
+
+def test_the_centred_vectors_are_written_to_the_file_given(tmp_path):
+    vectors = _spread()
+    explorer.principal_axes(vectors, tmp_path / "centred.npy")
+    assert np.allclose(np.load(tmp_path / "centred.npy"), vectors - vectors.mean(axis=0), atol=1e-4)

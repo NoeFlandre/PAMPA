@@ -1,7 +1,8 @@
 import h3.api.basic_int as h3_int
 import polars as pl
 
-from pampa_photos import caption_counts, layout, maps
+from pampa_photos import layout
+from pampa_photos.publish import caption_counts, maps
 
 PARIS = (48.85, 2.35)
 TOKYO = (35.68, 139.69)

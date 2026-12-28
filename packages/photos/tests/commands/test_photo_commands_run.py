@@ -8,10 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-import httpx2
 import photo_world
 import polars as pl
 import pytest
+from fake_hub import httpx2
 from fakes import TESTLAND
 from pampa_common import countries, hub, worldmap
 from pampa_common.dispatch.worksite import WorkSite
@@ -20,17 +20,14 @@ from pampa_common.retry import Pacer
 from rehearsal.cluster import TOKEN
 from rehearsal.in_process import gpu_libraries, runner, serve, stand_in
 
-from pampa_photos import (
-    cap,
-    caption,
-    caption_embed,
-    explorer,
-    layout,
-    mapillary_fetch,
-)
+from pampa_photos import layout
+from pampa_photos.caption import worker
 from pampa_photos.cli import app
+from pampa_photos.curate import cap
+from pampa_photos.fetch import mapillary_fetch
 from pampa_photos.hub import PRIVATE_REPO, REPO
 from pampa_photos.layout import EXTRA_SOURCES, LANDSCAPE
+from pampa_photos.publish import explorer
 
 PACKAGE = Path(__file__).resolve().parents[2]
 PULL = "refs/pr/1"
@@ -76,8 +73,7 @@ def prepare(folder: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(explorer, "_PACER", Pacer(1e9))
     monkeypatch.setattr(hub, "get_session", lambda: _Session(fake))
     monkeypatch.setattr(mapillary_fetch, "REQUESTS_PER_SECOND", 1e9)
-    monkeypatch.setattr(caption, "IDLE_S", 0)
-    monkeypatch.setattr(caption_embed, "work_queue", partial(caption_embed.work_queue, idle_s=0))
+    monkeypatch.setattr(worker, "IDLE_S", 0)
     return fake
 
 
@@ -129,15 +125,21 @@ def under(fake, folder: str) -> list[str]:
 
 def work_queue(folder: Path, fake, items: list[str], out: str, *command: object) -> None:
     """Run a GPU worker on a site's queue, then publish what it left, as the launcher does."""
+    site = work(folder, items, *command)
+    adds = [CommitOperationAdd(f"{out}/{item}", str(site.outbox_file(item))) for item in items]
+    fake.commit(REPO, "dataset", PULL, adds, "Captions")
+
+
+def work(folder: Path, items: list[str], *command: object) -> WorkSite:
+    """Run a GPU worker on a site's queue."""
     site = WorkSite(folder)
     site.enqueue(items)
     model = folder / "model"
     model.mkdir()
     (model / "config.json").touch()
     (model / "weights.safetensors").touch()
-    run(*command, "--work-dir", folder, "--job", 7, "--model-dir", model, "--budget-minutes", 5)
-    adds = [CommitOperationAdd(f"{out}/{item}", str(site.outbox_file(item))) for item in items]
-    fake.commit(REPO, "dataset", PULL, adds, "Captions")
+    run(*command, "--work", folder, "--job", 7, "--model-dir", model, "--budget-minutes", 5)
+    return site
 
 
 @pytest.fixture(scope="module")
@@ -253,6 +255,23 @@ def test_the_images_that_may_not_be_shared_move_to_the_private_dataset(dataset):
     assert "'private_photos': 2, 'missing': 0, 'unexpected': 0, 'public_closed_images': 0" in checked
 
 
+@pytest.mark.parametrize(
+    ("worker", "command"),
+    [
+        ("gemma", ("caption", "--gpu-memory-gb", 24, "--model", "gemma")),
+        ("lfm-embed", ("caption-embed-queue", "--model", layout.LFM)),
+    ],
+)
+@pytest.mark.usefixtures("dataset")
+def test_a_worker_makes_what_is_published_again(tmp_path, monkeypatch, worker, command):
+    item = "flickr/shard-00000.parquet"
+    with gpu_libraries(monkeypatch):
+        work(tmp_path / "site", [item], *command)
+    said = run("caption-check", item, "--folder", tmp_path / "site" / "outbox", "--model", worker)
+    assert said.count("PASS") >= 3
+    assert "FAIL" not in said
+
+
 def test_verify_finds_nothing_wrong_with_the_dataset(dataset):
     assert run("verify").endswith("OK\n")
 
@@ -261,7 +280,10 @@ def test_the_explorer_gets_its_sample_and_its_code(dataset, monkeypatch):
     monkeypatch.setattr(explorer, "ProcessPoolExecutor", lambda workers, **_: ThreadPoolExecutor(workers))
     move_the_closed_images(dataset)
     revision = ("--revision", dataset.sha(REPO, "dataset"))
-    assert "Pull requests to merge, in this order" in run("explorer", "all", *revision, "--parts", 2)
+    before = len(dataset.pull_requests(REPO))
+    run("explorer", "all", *revision, "--processes", 2, "--no-publish")
+    assert len(dataset.pull_requests(REPO)) == before
+    assert "Pull requests to merge, in this order" in run("explorer", "all", *revision, "--processes", 2)
     sample = dataset.files(REPO, dataset.pull_requests(REPO)[-1])
     assert {"explorer/photos.parquet", "explorer/means.parquet", "explorer/README.md"} <= set(sample)
     code = dataset.files(explorer.SPACE, "refs/pr/1", "space")

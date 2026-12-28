@@ -12,10 +12,10 @@ from pools import root_of, roots
 
 from pampa_assessment import settings
 from pampa_assessment.cli.published import HELD_OUT_INPUTS
-from pampa_assessment.comparison.figures import TEXTS_FIGURE
 from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP, ROOT_POOLS, SUMMARY
-from pampa_assessment.publish import HERO
-from pampa_assessment.root_card import RESULTS as RESULTS_TABLE
+from pampa_assessment.publish.comparison.figures import TEXTS_FIGURE
+from pampa_assessment.publish.pools import HERO
+from pampa_assessment.publish.root_card import RESULTS as RESULTS_TABLE
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
@@ -70,17 +70,17 @@ def test_publish_comparison_leaves_the_card_written_by_hand(changed, every_pool,
 
 
 def test_held_out_scores_go_to_every_pool(changed, tmp_path):
-    assert changed("held-out", "--snapshot", tmp_path / "copy") == tables(LLM_HELD_OUT)
+    assert changed("held-out", "--folder", tmp_path / "copy") == tables(LLM_HELD_OUT)
 
 
 def test_a_pool_without_neighbours_gets_no_held_out_scores(changed, results, tmp_path):
     without, *others = ROOT_POOLS
     spoil(results, {f"{without}/knn/predictions.parquet": None})
-    assert changed("held-out", "--snapshot", tmp_path / "copy") == tables(LLM_HELD_OUT, others)
+    assert changed("held-out", "--folder", tmp_path / "copy") == tables(LLM_HELD_OUT, others)
 
 
 def test_balanced_scores_go_to_every_sentence_pool(changed, tmp_path):
-    assert changed("balanced", "--snapshot", tmp_path / "copy") == tables(BALANCED, SENTENCES)
+    assert changed("balanced", "--folder", tmp_path / "copy") == tables(BALANCED, SENTENCES)
 
 
 def test_retag_names_the_model_of_the_tables_that_lost_it(changed, results, tmp_path):
@@ -88,18 +88,18 @@ def test_retag_names_the_model_of_the_tables_that_lost_it(changed, results, tmp_
     table = pl.read_parquet(results.read(RESULTS, path)).with_columns(model=pl.lit("another"))
     table.write_parquet(tmp_path / "metrics.parquet")
     spoil(results, {path: (tmp_path / "metrics.parquet").read_bytes()})
-    assert changed("retag", "--snapshot", tmp_path / "copy") == {path}
+    assert changed("retag", "--folder", tmp_path / "copy") == {path}
 
 
 def test_redraw_maps_draws_the_maps_that_differ(changed, results, tmp_path):
     maps = tables(MAP, FEW)
     spoil(results, dict.fromkeys(maps, SPOILT), FEW)
-    assert changed("redraw-maps", "--snapshot", tmp_path / "maps") == maps
+    assert changed("redraw-maps", "--folder", tmp_path / "maps") == maps
 
 
 def test_folder_cards_writes_the_cards_and_nothing_else(changed, results, tmp_path):
     spoil(results, {f"{FEW[0]}/README.md": SPOILT})
-    assert changed("folder-cards", "--snapshot", tmp_path / "copy") == tables("README.md")
+    assert changed("folder-cards", "--folder", tmp_path / "copy") == tables("README.md")
 
 
 def test_refresh_card_draws_the_figures_the_table_and_the_folder_cards(changed, results):
@@ -115,7 +115,7 @@ def test_the_location_baseline_is_compared_with_the_text(changed, every_pool, re
         pulled = results.files(RESULTS, results.pull_requests(RESULTS)[-1])
         assert f"{pool}/location/metrics.parquet" in pulled
         results.merge(RESULTS, len(results.pull_requests(RESULTS)))
-    written = changed("location-gap", "--snapshot", tmp_path / "gap")
+    written = changed("location-gap", "--folder", tmp_path / "gap")
     assert {path.rpartition("/")[2] for path in written} == {"gap.parquet"}
     assert tables("location/gap.parquet") <= written
 
@@ -125,7 +125,7 @@ def test_the_root_files_are_written_beside_a_copy(results, run, tmp_path):
     for path in tables(LLM_PREDICTIONS):
         (copy / path).parent.mkdir(parents=True, exist_ok=True)
         (copy / path).write_bytes(results.read(RESULTS, path))
-    run("root-files", "--snapshot", copy, "--version", "v9.9")
+    run("root-files", "--folder", copy, "--version", "v9.9")
     assert "v9.9" in (copy / "CITATION.cff").read_text()
     collection = json.loads((copy / "stac" / "collection.json").read_text())
     assert collection["extent"]["spatial"]["bbox"][0][1] == pytest.approx(

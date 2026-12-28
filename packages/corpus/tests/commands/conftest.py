@@ -10,7 +10,7 @@ from pampa_common import worldmap
 from rehearsal.in_process import gpu_libraries, hugging_face, runner
 
 from pampa_corpus.cli import app
-from pampa_corpus.translate import jobs, recheck
+from pampa_corpus.translate import jobs
 
 __all__ = ["hugging_face"]
 
@@ -27,9 +27,8 @@ def published(hugging_face, monkeypatch):
 
     The commands' worker processes are threads, and their maps draw no land: it takes 20 seconds a map.
     """
-    for module, identifier in ((jobs, "_IDENTIFY"), (recheck, "_LID")):
-        monkeypatch.setattr(module, "ProcessPoolExecutor", _threads)
-        monkeypatch.setattr(module, identifier, None)
+    monkeypatch.setattr(jobs, "ProcessPoolExecutor", _threads)
+    monkeypatch.setattr(jobs, "_IDENTIFY", None)
     monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
     release.publish(hugging_face)
     with gpu_libraries(monkeypatch):
@@ -42,9 +41,10 @@ QUICK = {
     "benchmark-put",
     "embed-pending",
     "explorer-publish",
+    "gpu-check-clear",
+    "label-new-pending",
     "label-remove",
     "label-report",
-    "repair-open",
     "translate-pending",
 }
 

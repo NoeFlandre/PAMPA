@@ -6,8 +6,8 @@ import polars as pl
 from pampa_common.card_check import types
 from pampa_common.tables import Column, page
 
-from pampa_assessment import configs, results
-from pampa_assessment.pipeline import RESULT_SCHEMA
+from pampa_assessment.answer.pipeline import RESULT_SCHEMA
+from pampa_assessment.publish import configs, results
 from pampa_assessment.tables import ANSWER_FIELDS, DATASET, _scores
 
 TABLES = {table.config: table for table in DATASET.tables}

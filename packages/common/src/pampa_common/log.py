@@ -18,9 +18,11 @@ import threading
 import time
 from collections.abc import Sized
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
+
+from pampa_common import clock
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
@@ -28,7 +30,6 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 KEEP_DAYS = 30
-DAY_SECONDS = 86_400
 MINUTE_S = 60.0
 EVERY_S = MINUTE_S  # between two lines of ``counted``: a long log stays short enough to read
 
@@ -40,7 +41,7 @@ def unattended() -> bool:
 
 def say(*parts: object) -> None:
     """Write one line to the job's log, led by the UTC time and flushed at once."""
-    print(f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}", *parts, flush=True)  # noqa: T201 (the one place jobs print)
+    print(f"{clock.now():%Y-%m-%dT%H:%M:%SZ}", *parts, flush=True)  # noqa: T201 (the one place jobs print)
 
 
 def duration(seconds: float) -> str:
@@ -109,7 +110,7 @@ def counted(
 
 def prune(root: Path, days: float = KEEP_DAYS) -> list[Path]:
     """Delete the files under ``root`` last written more than ``days`` ago; return them."""
-    cutoff = time.time() - days * DAY_SECONDS
+    cutoff = (clock.now() - timedelta(days=days)).timestamp()
     old = sorted(path for path in root.rglob("*") if path.is_file() and path.stat().st_mtime < cutoff)
     for path in old:
         path.unlink()

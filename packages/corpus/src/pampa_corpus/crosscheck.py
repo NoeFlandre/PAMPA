@@ -9,7 +9,7 @@ part of the ids at a time.
 
 import json
 import tempfile
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -44,8 +44,10 @@ BENCHMARK = "benchmarks/relevance"
 SINGLE_FILES = ("benchmarks", "explorer")  # each of their files is a table of its own
 
 
-def _scan(root: Path, *patterns: str) -> pl.LazyFrame:
-    return pl.concat([pl.scan_parquet(root / pattern) for pattern in patterns])
+def _scan(root: Path, *patterns: str, columns: Sequence[str] = ()) -> pl.LazyFrame:
+    """The rows of the files of ``patterns``: their ``columns``, or all if the tables have the same."""
+    tables = (pl.scan_parquet(root / pattern) for pattern in patterns)
+    return pl.concat([table.select(columns or pl.all()) for table in tables])
 
 
 def _collect(rows: pl.LazyFrame) -> pl.DataFrame:
@@ -80,21 +82,27 @@ def folders_broken(root: Path) -> pl.DataFrame:
 
 @contextmanager
 def _hashed(root: Path) -> Generator[pl.LazyFrame]:
-    """The ``id`` and ``text_sha256`` of every sentence, hashed once into a temporary file."""
+    """The ``id``, ``text_sha256`` and labels of every sentence, hashed once into a temporary file."""
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "texts.parquet"
-        parquet.save(file, _scan(root, DATA).select("id", text_sha256=text_key()))
+        labels = attach.COLUMNS.values()
+        parquet.save(file, _scan(root, DATA).select("id", *labels, text_sha256=text_key()))
         yield pl.scan_parquet(file)
 
 
 def labels_broken(root: Path) -> pl.DataFrame:
-    """The sentences without exactly one decision per round on their very text, and stray decisions."""
+    """The sentences without exactly one decision per round on their very text, and stray decisions.
+
+    The labels beside the sentences must be these decisions.
+    """
     with _hashed(root) as texts:
         return pl.concat(
             differences(
-                texts, pl.scan_parquet(root / file).select("id", "text_sha256"), on="id"
+                texts.select("id", "text_sha256", decision=column),
+                pl.scan_parquet(root / file).select("id", "text_sha256", "decision"),
+                on="id",
             ).with_columns(file=pl.lit(file))
-            for file in DECISIONS
+            for file, column in zip(DECISIONS, attach.COLUMNS.values(), strict=True)
         )
 
 
@@ -198,7 +206,7 @@ def translations_broken(root: Path) -> pl.DataFrame:
 
 def texts_broken(root: Path) -> pl.DataFrame:
     """The keys that point to no row: of a sentence's text, a section's article, or a link's two ends."""
-    documents = _scan(root, *DOCUMENTS)
+    documents = _scan(root, *DOCUMENTS, columns=("document_id", "language", "project", "revision_id"))
     sentences = _scan(root, DATA).select("id", "source", "url")
     urls = sentences.filter(pl.col("source") != "osm_description").select("source", "url").unique().collect()
     articles = rebuild.permalinks(documents.collect())
@@ -215,7 +223,7 @@ def texts_broken(root: Path) -> pl.DataFrame:
             descriptions.lazy(),
             "id",
         ),
-        "article of a section": (_scan(root, *SECTIONS), documents, "document_id"),
+        "article of a section": (_scan(root, *SECTIONS, columns=["document_id"]), documents, "document_id"),
         "article of a link": (links, documents, "document_id"),
         "polygon of a link": (links, _scan(root, SHAPES), "polygon_id"),
     }
@@ -373,7 +381,9 @@ CHECKS = (
         folders_broken,
     ),
     Check(
-        "every sentence has one decision of each model, on its very text", (DATA, *DECISIONS), labels_broken
+        "every sentence has one decision of each model, on its very text, and the same label beside it",
+        (DATA, *DECISIONS),
+        labels_broken,
     ),
     Check("every decision has its answer or its failure", DECISIONS, decisions_broken),
     Check("every sentence has its polygons in shapes", (DATA, SHAPES), polygons_broken),

@@ -17,13 +17,14 @@ import typer
 from typer.core import TyperCommand, TyperGroup, TyperOption
 from typer.testing import CliRunner
 
-from pampa_assessment import cli, launch
+from pampa_assessment import cli
+from pampa_assessment.answer import launch
+from pampa_assessment.answer.pipeline import Generation, build_rows
 from pampa_assessment.cli import answering, hub_io, runs
 from pampa_assessment.cli.hub_io import uploads_of
 from pampa_assessment.layout import KNN_DIR, LLM_METRICS, PLACES_DIR
 from pampa_assessment.legend import load_legend
-from pampa_assessment.pipeline import Generation, build_rows
-from pampa_assessment.record import RunRecord
+from pampa_assessment.publish.record import RunRecord
 from support import CONFIG, make_order
 from test_golden import check_golden
 
@@ -66,7 +67,7 @@ def test_command_line_is_unchanged() -> None:
         ["no-such-command"],
         ["fetch"],  # --root is missing
         ["prepare", "--root", "r", "--round", "r", "--landuse", "maybe"],
-        ["photo-root", "--prepared", "p", "--root", "r", "--captioner", "lfm3_vl"],  # no --legend
+        ["photo-root", "--folder", "p", "--root", "r", "--model", "lfm3_vl"],  # no --legend
     ],
 )
 def test_usage_errors_exit_2(args: list[str]) -> None:

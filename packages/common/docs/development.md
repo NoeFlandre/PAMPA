@@ -1,99 +1,137 @@
 # Development
 
-The same toolchain and gates as the other PAMPA packages: [uv](https://docs.astral.sh/uv/),
-[ruff](https://docs.astral.sh/ruff/) with every rule, [ty](https://docs.astral.sh/ty/), and tests first.
+The checks that every change passes, and what to do when one fails. They are the same in every package, unless a
+line says otherwise. How to set up and send a change: [CONTRIBUTING.md](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md).
 
-| Gate | Command | Bar |
+## In a package
+
+`make check` runs everything CI runs. Each line also has its own target.
+
+| Check | Command | It fails on |
 |---|---|---|
-| Format and lint | `make lint` | ruff clean; no typo (typos); no dead code (vulture), no duplicates (pylint), every import declared (deptry) |
-| Types | `make type` | ty, warnings as errors |
-| Tests | `make test` | 100 % line and branch coverage |
-| Job scripts | `make rehearse` | `dispatch_job.sh` runs on a fake Grid'5000, and a killed job loses nothing (below) |
-| Function risk | `make crap` | every function CRAP < 6 |
-| Mutation | `make mutate`, nightly | score at or above `MUTATION_FLOOR` (Makefile), which only goes up |
-| The mutation check itself | `make mutation-gate` at the root | on a tiny package, `make mutate` finds the known score |
-| Rules from past bugs | `make rules` at the root | no code that a rule of `.github/rules/` refuses, and the rules of Ruff and ty that past bugs asked for are on in every package |
-| Links and examples | `make links` and `make examples` at the root, weekly (`.github/workflows/readers.yml`) | every link of the website, the READMEs and the dataset cards opens, and their code examples run |
-| Cost of a read | by hand, `packages/common/tools/read-cost/` | what typical questions to the datasets download, before and after a change of the card examples |
-| Live pages | `make live` at the root, daily (`.github/workflows/live.yml`) | both live explorers answer a click on the map and a search, and the website opens. A page that fails gets a GitHub issue |
-| Memory and time | `make limits` in the other packages, weekly (`.github/workflows/limits.yml`) | the heaviest steps without a GPU stay within the limits of `tests/limits/steps.py`, on large made-up data (below) |
-| Accessibility | `make website` at the root, and `make check` in each `space/` | axe-core finds no problem on the website and at each step of a visit of the explorers, on a computer and a phone, and the Tab key reaches every control and shows where it is |
-| Steps of the datasets | `make workflows` at the root | each command, option and script of `steps.toml` exists, its steps are in order, and each table of the dataset cards is made by one |
-| Outside inputs | `make workflows` and, weekly, `make inputs` at the root (`.github/workflows/inputs.yml`) | each row of `inputs.csv` is locked in the code, still online and unchanged |
-| Columns | `make columns` at the root | each column or key that the code reads is described in a `tables.py`, made in the same file, or listed under `[tool.columns.others]` in the package's `pyproject.toml` |
-| Libraries loaded by link | `make audit` at the root, nightly (`.github/workflows/audit.yml`) | no known security flaw in the versions that the explorers' page names |
-| Library versions | `make workflows` at the root | the eight `uv.lock` files give each library in one version, except those of `.github/scripts/library-versions.txt` |
-| Docs | `make docs` | `mkdocs build --strict` |
+| Format, lint | `make lint` | any rule of [Ruff](https://docs.astral.sh/ruff/) (all are on, exceptions have a reason), a function with a complexity over 5, a typo, dead code (also code that only tests use), 4 similar lines, a dependency not declared or not used, an import across the layers of `pyproject.toml` |
+| Types | `make type` | any warning of [ty](https://docs.astral.sh/ty/), tests included |
+| Tests | `make test` | a warning, or a line or branch without a test |
+| Risk | `make crap` | a function with a CRAP score of 6 or more: `complexity² × (1 − coverage)³ + complexity` |
+| Job scripts | `make rehearse` | a script of `scripts/g5k/` that does not run on the [fake Grid'5000](#rehearsing-the-grid5000-jobs), or that loses work when it is killed |
+| Commands page | `make commands-current` | `docs/commands.md` out of date. `make commands` writes it from the code |
+| Docs | `make docs` | a broken link inside the site |
+| Explorers | `make space` (Corpus, Photos) | the same checks on the Space, a click or a search that breaks in a real browser on a computer or a phone, or a part that a keyboard or a screen reader cannot use |
+
+## At the root
+
+`make check` at the root runs these, and every package.
+
+| Check | Command | It fails on |
+|---|---|---|
+| Workflows, scripts, locks | `make workflows` | an invalid or too powerful GitHub workflow, a shell script that ShellCheck refuses, two locks with different versions of a library, an outside input missing from `inputs.csv`, a step of `steps.toml` that does not exist, Hub code outside `pampa_common.hub` |
+| Rules from past bugs | `make rules` | code that a rule of [`.github/rules/`](https://github.com/NoeFlandre/PAMPA/tree/main/.github/rules) refuses |
+| Names in the docs | `make doc-names` | a page that names a command, option, file or `make` target that does not exist |
+| Length of the docs | `make doc-length` | a page of more than 1,500 words that does not say why |
+| Names of the options | `make option-names` | an option whose name is not in the list of `pampa_common.option_names`, or an old name that no longer works |
+| Columns | `make columns` | a column that no `tables.py` describes, that its file does not make and that `pyproject.toml` does not list |
+| JavaScript | `make javascript` | format, lint and types, with [Biome](https://biomejs.dev) and TypeScript |
+| Figures | `make figures` | a committed figure that is out of date |
+| Website | `make website` | a part that a keyboard or a screen reader cannot use |
+
+## On a schedule
+
+They need the network or a lot of time, so they do not run on every pull request.
+
+| When | Workflow, command | It fails on |
+|---|---|---|
+| Night | Mutation, `make mutate` in a package | a share of caught mutants under `MUTATION_FLOOR` (Makefile). On Sundays it runs on all the code |
+| Night | Card, `make card` in a package | a published card whose files, columns, types or headings are not those of `tables.py` and `card.skeleton` |
+| Night | Audit, `make audit` | a known security flaw in a locked library, in one a web page loads by link, or in the system packages of a job image |
+| Day | Live, `make live` | an explorer or the website that does not answer. It opens an issue, and closes it once a visit works |
+| Week | Readers, `make links` and `make examples` | a dead link or a broken code example in the website, the READMEs and the cards |
+| Week | Inputs, `make inputs` | an outside model, map or file that changed or disappeared |
+| Week | Limits, `make limits` in a package | a heavy step over its [memory or time](#limits-on-memory-and-time) |
+| Week | Setups, `make oldest`, `make newest`, `make other-times` in a package | tests that fail with the oldest or newest accepted libraries, in other time zones and languages, or on a Mac |
+| Week | Rebuild, `make rebuild-check` in Corpus | polygons or sentences of Andorra that differ from the published ones |
+| Week | Grow, `make grow-check` in Corpus | sentences of Andorra that its stored texts do not give again |
+
+## When one fails
+
+- **A library has a flaw.** `uv lock --upgrade-package <name>` in every folder that has it. If no fix exists, list it under
+  `[tool.uv.audit]` with the reason. For a system package, move `APT_DAY` in the `Dockerfile` to a later day. For a map
+  library, change its address and hash in `packages/common/shared/explorer_base/page.py` and in `inputs.csv`.
+- **Two locks differ.** Use `uv lock --upgrade-package <name>==<version>` in each folder. An engine that refuses the common
+  version is listed with its reason in `.github/scripts/library-versions.txt`.
+- **`oldest` fails.** Raise the lower bound to the first version that works. **`newest` fails.** Adapt the code, or refuse
+  that version with the reason.
+- **A name is gone from the code but a page tells its history.** List it in the page:
+  `<!-- allowed names: old-name, old_file.py -->`.
+- **A page is too long.** Remove what is said elsewhere or finished, or split it. If neither helps, say why in the page:
+  `<!-- long page: the reason -->`.
+- **A mutant survives.** `uv run mutmut results` names it. Add the test that catches it. One that changes nothing gets
+  `# pragma: no mutate (<reason>)`. The floor only goes up.
+- **A rule is in the way.** See [its page](https://github.com/NoeFlandre/PAMPA/tree/main/.github/rules).
+
+## Tests
+
+- They are written first, on small made-up tables, with no network. Every bug gets one that stays.
+- `tests/commands/` runs each command from start to finish on a tiny dataset, with a fake Hugging Face on disk
+  (`shared/rehearsal/in_process.py`) and stand-ins for the models.
+- `tests/test_startup.py` fails when the command line loads a library other than Typer before a command needs it, so
+  `--help` answers at once.
+- `tests/test_properties.py` states rules that hold for any input ([Hypothesis](https://hypothesis.readthedocs.io)).
+- Code rewritten for speed is compared with the code it replaced, kept in the test (`test_differential.py`).
+- The code of the GPU jobs runs on tiny models in [engines](https://github.com/NoeFlandre/PAMPA/tree/main/engines).
+
+## Tables and cards
+
+`tables.py` in each package is the one description of its published tables. The nightly card check, the contracts, the
+card's column tables and the Tables page read it. To add or change a column, edit it first, then run `make tables`.
+
+- **Contracts** (`contracts.py`) read each table before it is sent to the Hub: keys unique, places on the globe, scores
+  between 0 and 1, allowed values. A broken table raises `ContractError` and nothing is sent.
+- **`crosscheck`**, a command of each package, compares the tables of a whole version with each other and with its card. Run it
+  [before a new version](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#a-new-version-of-a-dataset).
+- **`card.skeleton`** freezes the headings and table columns of the card. Only numbers change between versions. A new section
+  or column rewrites it in the same pull request, with the reason: `python -m pampa_common.skeleton write <card> <skeleton>`.
+  Every table and figure has an introduction before it and a `*Table: …*` or `*Figure: …*` caption after it.
 
 ## Rehearsing the Grid'5000 jobs
 
-`make rehearse` runs every script of `scripts/g5k/`, unchanged, from the `oarsub` line that the documentation gives
-to the last write on the Hub. It needs no GPU and no network, and takes one to three minutes per package. The fake
-Grid'5000 is in `packages/common/shared/rehearsal/`, linked from each package's `tests/rehearsal/`:
+`make rehearse` runs every script of `scripts/g5k/`, unchanged, from its `oarsub` line to its last write on the Hub,
+in one to three minutes and with no GPU. The fake Grid'5000 is in `packages/common/shared/rehearsal/`:
 
 | File | What it stands for |
 |---|---|
-| `cluster.py` | the sites and their homes, the queue of OAR, and a clock that jumps to the next event instead of waiting |
-| `commands.py` | the commands a script calls: `oarsub`, `ssh`, `rsync`, `apptainer`, `curl`, `nvidia-smi` and others |
-| `hub.py` | the Hugging Face Hub, behind the real `huggingface_hub`. It refuses a commit to `main` |
+| `cluster.py` | the sites, their homes, the queue of OAR, and a clock that jumps to the next event |
+| `commands.py` | `oarsub`, `ssh`, `rsync`, `apptainer`, `curl`, `nvidia-smi` and others |
+| `hub.py` | the Hub, behind the real `huggingface_hub`. It refuses a commit to `main` |
 | `inside/` | the GPU libraries. One text always gives one answer |
 | `fixtures.py` | the pytest fixtures, and what a test calls |
 
-`survives(line)` kills the job after each of its writes to the Hub, submits it again, and checks that the Hub ends as
-after a job that was not killed. `run(job, kill_at=...)` kills it just before a command of its script.
+`survives(line)` kills the job after each of its writes to the Hub, submits it again, and compares the Hub with that of
+a job that was not killed.
 
-A new job script needs a rehearsal, or `test_every_script.py` fails. Add its tiny data and a test to
-`tests/rehearsal/` of its package. A rehearsal says nothing about GPU memory, speed or the quality of a model's
-answers: these still need a short real job.
+A new script needs a rehearsal, or `test_every_script.py` fails: add its tiny data and a test to `tests/rehearsal/`. A
+rehearsal says nothing about GPU memory, speed or the quality of the answers. The
+[checks of the real models](real-check.md) do.
 
 ## Limits on memory and time
 
-A step can pass its tests and still need more memory than a computer has, because the need grows with the data. So
-`make limits` runs the heaviest steps on tables of millions of rows, in Corpus, Photos and Assessment.
+`make limits` runs the heaviest steps on made-up tables of millions of rows. The steps, their sizes and their limits are in
+`tests/limits/steps.py` of each package. Memory is what the process and its children hold.
 
-| Module | What it does |
-|---|---|
-| `pampa_common.watch` | runs a command, measures its memory and time, and stops it over a limit |
-| `pampa_common.limits` | makes the data of each step, runs the step, and prints the table |
-| `pampa_common.made_up` | writes large tables that take little room on the disk |
-| `tests/limits/steps.py` of a package | the steps, how their data are made, their sizes and their limits |
-
-Memory is what the process and its children hold, without the files that the system keeps in its cache. The limits
-leave room above what was measured: about a third for the memory, and several times the measured time, because GitHub's
-computers are not all as fast.
-
-To measure one step at another size, give both:
+Run it after a change to one of these steps, with about 40 GB free on the disk. To measure one step at another size, or
+any command:
 
 ```bash
-cd packages/corpus
 uv run python -m pampa_common.limits tests/limits/steps.py --size 3000000 --step explorer-build
+uv run python -m pampa_common.watch -- <command>
 ```
-
-To add a step, write in `steps.py` a function that makes its data in a folder and one that runs it there and returns
-how many rows it gave. The package's `tests/test_limits.py` then runs it on tiny data too.
 
 ## Saying where a long step is
 
-A step that can take more than a minute says where it is, so that nobody takes a slow step for a stuck one. In
-`pampa_common.log`:
+A step that can take more than a minute says where it is, with `pampa_common.log`:
 
 - `stage("search index")`, around a block or above a function, says when the work starts and how long it took.
-- `counted(files, "files read")`, around what a loop goes through, says how many items there are, then once a minute
-  how many are done and for how long. Give it `total=` for a stream such as `pool.map(...)`.
-- `Count` does the same for items that finish in a callback or in several threads.
+- `counted(files, "files read")`, around what a loop goes through, says once a minute how many are done. Give it `total=`
+  for a stream. `Count` does the same for items that finish in several threads.
 
-```text
-2026-12-27T10:02:11Z vector files averaged per place: started, 131 to do
-2026-12-27T10:03:12Z vector files averaged per place: 24 of 131 in 1 min
-2026-12-27T10:07:40Z vector files averaged per place: 131 done in 5 min
-```
-
-Downloads of many files and commits to the Hub do it by themselves. The tests of the commands (`tests/commands/`) fail
-when a command says nothing of the kind, unless `QUICK` names it there. The lines go to standard output: a command
-whose output a script reads must stay in `QUICK`.
-
-## Releasing
-
-As for every package: [Releases](https://github.com/NoeFlandre/PAMPA/blob/main/CONTRIBUTING.md#releases) in
-`CONTRIBUTING.md`. The other packages lock this one by path, so the pull request that changes its version also runs
-`uv lock` in each of them.
+Downloads of many files and commits to the Hub do it by themselves. The tests of the commands fail when a command is
+silent, unless `QUICK` names it. A command whose output a script reads stays in `QUICK`.

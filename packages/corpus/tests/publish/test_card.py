@@ -117,7 +117,7 @@ def test_render_is_a_valid_card():
     assert "| wikipedia | 10 | 50 | 3 | 1 | 2 | 40.0% |" in text
     assert "**total**" in text
     assert 'load_dataset("me/data", data_files="data/*/fra_Latn/*.parquet", split="train")' in text
-    assert 'scan_parquet("hf://datasets/me/data/labels/lfm25/decisions.parquet")' in text
+    assert 'pl.col("label_lfm25") == "yes"' in text
     configs = "`sentences` (default), `labels_lfm25`, `shapes`"
     assert f"The configs are {configs}." in text
     assert "$" not in text.replace("$ ", "")
@@ -133,20 +133,6 @@ def test_card_keeps_the_top_short_the_detail_maps_folded_and_no_emoji():
     assert "[**PAMPA Assessment**]" in top
     maps = text.index("<summary>Maps per source and of the relevant sentences</summary>")
     assert maps < text.index("](assets/map_website.png)") < text.index("</details>", maps)
-
-
-SNAPSHOT = Path(__file__).parents[1] / "data" / "card_snapshot.md"
-
-
-def test_render_matches_snapshot():
-    """Every heading, label and table of the card.
-
-    Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change.
-    """
-    text = card.render(_context())
-    if os.environ.get("UPDATE_SNAPSHOTS"):
-        SNAPSHOT.write_text(text)
-    assert text == SNAPSHOT.read_text()
 
 
 def test_source_table_gives_gemma_its_columns_when_by_source_has_them():
@@ -223,16 +209,11 @@ def test_themed_card_lists_the_embeddings():
     assert [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]][-1] == "embeddings"
     assert "\nembeddings/train-*.parquet                 relevant sentences, one vector each" in text
     assert "`shapes`, `embeddings`." in text
-    assert "\n6. **Embeddings of the relevant sentences.** [`org/model`](" in text
+    assert "into 84 other languages.\n6. **Embeddings of the relevant sentences.** [`org/model`](" in text
     assert "`embeddings` holds 987 vectors" in text
     assert "`Instruct: x\\nQuery: `" in text
     assert "$" not in text.replace("$ ", "")
     assert "\n\n\n" not in text.split("---", 2)[2].replace("```\n\n", "")
-
-
-def test_themes_step_follows_the_last_method_step():
-    text = card.render(replace(_context(), themes=(_themes(),)))
-    assert "into 84 other languages.\n6. **Embeddings of the relevant sentences.**" in text
 
 
 def test_english_pca_shares_the_sentences_vectors():
@@ -256,8 +237,18 @@ def _without_changelog(text: str) -> str:
     return head + tail.partition("## Citation")[2]
 
 
-def test_themes_template_has_every_part():
-    assert tuple(card.parts(card.THEMES_TEMPLATE.read_text())) == card.THEME_PARTS
+@pytest.mark.parametrize(
+    ("template", "parts"),
+    [
+        (card.THEMES_TEMPLATE, card.THEME_PARTS),
+        (card.TRANSLATION_TEMPLATE, card.TRANSLATION_PARTS),
+        (card.EXTRAS_TEMPLATE, card.EXTRAS_PARTS),
+        (card.ENGLISH_TEMPLATE, card.ENGLISH_PARTS),
+        (card.WORLDCOVER_TEMPLATE, card.WORLDCOVER_PARTS),
+    ],
+)
+def test_a_template_has_every_part(template, parts):
+    assert tuple(card.parts(template.read_text())) == parts
 
 
 def _translation():
@@ -274,69 +265,12 @@ def _translation():
     )
 
 
-TRANSLATED_SNAPSHOT = Path(__file__).parents[1] / "data" / "card_translated_snapshot.md"
-
-
-def test_translation_says_where_its_extra_source_languages_come_from():
-    text = card.render(replace(_context(), translation=_translation()))
-    assert "1 of the 2 source languages come only from 3 web sentences." in text
-    assert "But a web page gives one `language` to all its sentences" in text
-    assert "with a probability of 0.9 or more" in text
-
-
-def test_translated_card_matches_snapshot():
-    """The plain card plus the translation columns. Regenerate with ``UPDATE_SNAPSHOTS=1``."""
-    text = card.render(replace(_context(), translation=_translation()))
-    if os.environ.get("UPDATE_SNAPSHOTS"):
-        TRANSLATED_SNAPSHOT.write_text(text)
-    assert text == TRANSLATED_SNAPSHOT.read_text()
-    assert DatasetCard(text).data.to_dict()["pretty_name"] == "PAMPA Corpus"
-    assert "$" not in text.replace("$ ", "")
-
-
-def test_translated_card_states_what_was_translated():
-    text = card.render(replace(_context(), translation=_translation()))
-    assert "7 sentences have an English translation, and 3 are in English already." in text
-    assert "translated 7 sentences (6 distinct texts from 2 source languages)" in text
-    assert "| `nllb` | 7 |" in text
-    assert "| truncated | 1 | 14.3% |" in text
-    assert "[revision `1a07f7d`](https://huggingface.co/facebook/nllb-200-3.3B/tree/1a07f7d" in text
-    assert "| `translation_flags` | list[string] |" in text
-    assert text.index("## English translations") < text.index("## Files")
-    assert text.index("5. **Labels.**") < text.index("6. **English translations.**")
-
-
-def test_translation_template_has_every_part():
-    assert tuple(card.parts(card.TRANSLATION_TEMPLATE.read_text())) == card.TRANSLATION_PARTS
-
-
 def _extras():
     return card.Extras(labelled=6)
 
 
-EXTRAS_SNAPSHOT = Path(__file__).parents[1] / "data" / "card_extras_snapshot.md"
-
-
 def _with_extras(**more):
     return replace(_context(), extras=_extras(), **more)
-
-
-def test_card_with_extras_matches_snapshot():
-    """The translated card plus the EUNIS labels. Regenerate with ``UPDATE_SNAPSHOTS=1``."""
-    text = card.render(_with_extras(translation=_translation()))
-    if os.environ.get("UPDATE_SNAPSHOTS"):
-        EXTRAS_SNAPSHOT.write_text(text)
-    assert text == EXTRAS_SNAPSHOT.read_text()
-    assert "$" not in text.replace("$ ", "")
-
-
-def test_card_with_extras_lists_and_describes_the_eunis_labels():
-    text = card.render(_with_extras(translation=_translation()))
-    configs = [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]]
-    assert configs.count("eunis") == 1
-    assert "6 of the 7 polygons have a label." in text
-    assert "\npolygons/eunis/train-*.parquet " in text
-    assert text.index("## English translations") < text.index("## EUNIS labels") < text.index("## Files")
 
 
 def test_card_with_extras_states_the_eunis_map_license():
@@ -350,10 +284,6 @@ def test_card_with_extras_states_the_eunis_map_license():
 def test_card_with_eunis_and_worldcover_lists_cc_by_once():
     text = card.render(_with_worldcover(extras=_extras()))
     assert DatasetCard(text).data.to_dict()["license"].count("cc-by-4.0") == 1
-
-
-def test_extras_template_has_every_part():
-    assert tuple(card.parts(card.EXTRAS_TEMPLATE.read_text())) == card.EXTRAS_PARTS
 
 
 def _themes_on(folder):
@@ -382,33 +312,9 @@ def _with_english(**more):
     return replace(_context(), english=_english(), **more)
 
 
-ENGLISH_SNAPSHOT = Path(__file__).parents[1] / "data" / "card_english_snapshot.md"
-
-
-def test_card_with_english_vectors_matches_snapshot():
-    """The card of v1.3: translations, EUNIS labels and the English vectors. ``UPDATE_SNAPSHOTS=1``."""
-    text = card.render(_with_english(translation=_translation(), extras=_extras()))
-    if os.environ.get("UPDATE_SNAPSHOTS"):
-        ENGLISH_SNAPSHOT.write_text(text)
-    assert text == ENGLISH_SNAPSHOT.read_text()
-    assert "$" not in text.replace("$ ", "")
-
-
-def test_card_with_english_vectors_lists_and_describes_them():
-    text = card.render(_with_english(translation=_translation(), extras=_extras()))
-    assert [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]][-1] == "embeddings_en"
-    assert "7. **Embeddings of the English translations.** The same model embeds the 4 distinct" in text
-    assert "\nembeddings_en/train-*.parquet " in text
-    assert "keyed by `text_en_sha256`, the SHA-256 of `text_en`" in text
-
-
 def test_card_without_english_vectors_has_none_of_their_text():
     assert "embeddings_en" not in _without_changelog(card.render(_with_extras()))
     assert card.english_parts(_context()) == dict.fromkeys(card.ENGLISH_PARTS, "")
-
-
-def test_english_template_has_every_part():
-    assert tuple(card.parts(card.ENGLISH_TEMPLATE.read_text())) == card.ENGLISH_PARTS
 
 
 def _pool():
@@ -419,44 +325,10 @@ def _plain_with_pca():
     return replace(_context(), themes=(_themes(), _pool()))
 
 
-def test_pca_embed_step_says_which_texts_it_counts():
-    text = card.render(_plain_with_pca())
-    assert (
-        "1. **Embed.** [`org/model`](https://huggingface.co/org/model) embeds the 1,234 distinct sentences."
-        in text
-    )
-
-
-def test_pca_maps_count_distinct_texts_and_cells():
-    text = card.render(_plain_with_pca())
-    assert "The relevant sentences in their original languages (1,234 distinct texts, 56 H3 cells):" in text
-    assert (
-        "The relevant sentences in English, original and translated (1,234 distinct texts, 56 H3 cells):"
-        in text
-    )
-    assert "These maps colour each area of the world by its kind of text." in text
-
-
-def test_pca_embed_step_says_why_the_english_map_has_other_texts():
-    text = card.render(_plain_with_pca())
-    assert (
-        "The English map uses the English ones among them, "
-        "and the distinct English translations of the others. "
-        "It leaves out the translations flagged `length_ratio_outlier` or `wrong_language`." in text
-    )
+def test_the_english_map_leaves_out_the_translations_the_card_names():
     assert pca.DROPPED_FLAGS == ("length_ratio_outlier", "wrong_language")
-
-
-def test_pca_section_has_both_maps_and_a_method():
-    text = card.render(_plain_with_pca())
-    assert text.count("## Maps of the text") == 1
-    assert (
-        "![Colour map of the relevant sentences: red, green, blue = axes 1, 2, 3](assets/map_pca.png)" in text
-    )
-    assert "(assets/map_pc3_english_pool.png)" in text
-    assert "[PCA](https://en.wikipedia.org/wiki/Principal_component_analysis)" in text
-    assert "An embedding model turns each relevant sentence into a list of numbers." in text
-    assert "They explain 40.0%, 20.0% and 10.0% of the variance." in text
+    names = " or ".join(f"`{flag}`" for flag in pca.DROPPED_FLAGS)
+    assert f"It leaves out the translations flagged {names}." in card.render(_plain_with_pca())
 
 
 def test_variance_names_each_axis_share_in_order():
@@ -469,21 +341,28 @@ def test_pca_section_is_empty_without_both_maps():
     assert "## Maps of the text" in card.render(_plain_with_pca())
 
 
-def test_plain_card_has_no_sentence_section_maps():
-    text = card.render(_plain_with_pca())
-    assert "assets/map_pca.png" in text
-    assert text.count("assets/map_pca.png") == 1
+@pytest.mark.parametrize(
+    ("name", "context"),
+    [
+        ("card_snapshot.md", _context()),
+        ("card_translated_snapshot.md", replace(_context(), translation=_translation())),
+        ("card_extras_snapshot.md", _with_extras(translation=_translation())),
+        ("card_english_snapshot.md", _with_english(translation=_translation(), extras=_extras())),
+        ("card_pca_snapshot.md", _plain_with_pca()),
+    ],
+    ids=["plain", "translated", "extras", "english", "pca"],
+)
+def test_the_card_matches_its_snapshot(name, context):
+    """Every word of the card, so no other test here repeats what these five cards say.
 
-
-PCA_SNAPSHOT = Path(__file__).parents[1] / "data" / "card_pca_snapshot.md"
-
-
-def test_plain_card_with_pca_matches_snapshot():
-    """Every line of the plain card's Principal components section. Regenerate with ``UPDATE_SNAPSHOTS=1``."""
-    text = card.render(_plain_with_pca())
+    Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change.
+    """
+    snapshot = Path(__file__).parents[1] / "data" / name
+    text = card.render(context)
     if os.environ.get("UPDATE_SNAPSHOTS"):
-        PCA_SNAPSHOT.write_text(text)
-    assert text == PCA_SNAPSHOT.read_text()
+        snapshot.write_text(text)
+    assert text == snapshot.read_text()
+    assert "$" not in text.replace("$ ", "")
 
 
 def test_headline_counts_languages_not_their_scripts():
@@ -507,11 +386,6 @@ def test_card_closes_with_considerations_licence_changelog_and_citation():
     assert "| v2.6 | 2026-12-05 |" in text
 
 
-def test_card_no_longer_lists_unsplit_as_a_translation_kind():
-    text = card.render(replace(_context(), translation=_translation()))
-    assert "`unsplit`" not in text
-
-
 def _with_worldcover(**more):
     return replace(_context(), worldcover=card.WorldCover(labelled=5), **more)
 
@@ -525,10 +399,6 @@ def test_card_with_worldcover_lists_and_describes_its_labels():
     assert text.index("## EUNIS labels") < text.index("## WorldCover labels") < text.index("## Files")
     assert "cc-by-4.0" in DatasetCard(text).data.to_dict()["license"]
     assert "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)" in text
-
-
-def test_worldcover_template_has_every_part():
-    assert tuple(card.parts(card.WORLDCOVER_TEMPLATE.read_text())) == card.WORLDCOVER_PARTS
 
 
 def _full():
@@ -604,24 +474,11 @@ def test_card_links_no_satellite_repo():
     assert "* **Code.** https://github.com/me/code" in text
 
 
-def test_translation_section_gives_the_rerun_benchmark_scores():
-    text = card.render(replace(_context(), translation=_translation()))
-    assert "66.4" not in text
-    assert "ranks 2nd on chrF++ (62.5), 4th on COMET-22 (0.877) and 5th on MetricX-24 (3.39)" in text
-
-
 def test_card_says_which_sentences_have_vectors_since_v4_0():
     text = card.render(replace(_context(), themes=(_themes(themes.LANDUSE),)))
     method = text.split("## How it was made\n", 1)[1].split("\n## ", 1)[0]
     assert "Gemma labelled relevant where LFM2.5 has no answer" in method
     assert "v3.5" not in method
-
-
-def test_pca_section_maps_the_current_vectors():
-    text = card.render(_plain_with_pca())
-    section = text[text.index("## Maps of the text") :].split("\n## ", 1)[0]
-    assert "v3.5" not in section
-    assert "Each H3 cell of about 250 km²" in section
 
 
 def test_card_cites_the_seven_authors_in_order():

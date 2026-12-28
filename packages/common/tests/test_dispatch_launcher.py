@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from dispatch_fakes import GRES, NIGHT, FakeGrid, minutes
@@ -18,6 +18,7 @@ from pampa_common.dispatch.launcher import (
     View,
 )
 from pampa_common.dispatch.oar import Job, Request
+from pampa_common.dispatch.policy import PARIS
 from pampa_common.dispatch.state import State
 
 
@@ -203,14 +204,14 @@ def test_a_preview_changes_nothing(make, grid, tmp_path):
 
 
 class Clock:
-    def __init__(self):
-        self.now = NIGHT
+    def __init__(self, now=NIGHT):
+        self.now = now
 
     def __call__(self):
         return self.now
 
     def sleep(self, seconds):
-        self.now += timedelta(seconds=seconds)
+        self.now = (self.now.astimezone(UTC) + timedelta(seconds=seconds)).astimezone(PARIS)
 
 
 def run(launcher, clock, budget_s=600):
@@ -231,6 +232,12 @@ def test_a_run_hands_over_when_its_time_is_spent(make, tmp_path):
     assert clock.now == NIGHT + minutes(10)
     assert launcher.planner.closed == 1
     assert (tmp_path / "s/p.json").exists()
+
+
+def test_a_run_lasts_as_long_on_the_night_the_clocks_go_back(make):
+    clock = Clock(datetime(2026, 10, 25, 2, 30, tzinfo=PARIS))
+    assert run(make(), clock, budget_s=3600) == HAND_OVER
+    assert clock.now.astimezone(UTC) == datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
 
 
 def test_a_failed_cycle_is_tried_again(make, capsys):

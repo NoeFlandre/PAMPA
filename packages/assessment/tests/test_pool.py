@@ -1,7 +1,8 @@
 import h3
 import polars as pl
+import pytest
 
-from pampa_assessment.pool import (
+from pampa_assessment.prepare.pool import (
     NLLB,
     add_cells,
     attach_gold,
@@ -31,18 +32,12 @@ def make_pool() -> pl.DataFrame:
     return select_sentences(make_sentences(), LANDUSE)
 
 
-def test_landuse_ids_keeps_only_the_chosen_decision() -> None:
-    decisions = pl.LazyFrame(
-        {"id": ["a", "b", "c", "d"], "decision": ["yes", "no", "failed", "yes"]},
-    )
+def test_landuse_ids_keeps_the_chosen_decision_on_the_given_sentences() -> None:
+    decisions = pl.LazyFrame({"id": ["a", "b", "c", "d"], "decision": ["yes", "no", "failed", "yes"]})
     everyone = pl.Series(["d", "c", "b", "a"])
     assert sorted(landuse_ids(decisions, "yes", everyone)["id"]) == ["a", "d"]
     assert landuse_ids(decisions, "no", everyone)["id"].to_list() == ["b"]
-
-
-def test_landuse_ids_leaves_out_the_decisions_on_other_sentences() -> None:
-    decisions = pl.LazyFrame({"id": ["a", "b"], "decision": ["yes", "yes"]})
-    assert landuse_ids(decisions, "yes", pl.Series(["b", "z"]))["id"].to_list() == ["b"]
+    assert landuse_ids(decisions, "yes", pl.Series(["d", "z"]))["id"].to_list() == ["d"]
 
 
 def test_select_keeps_only_original_landuse_single_polygon() -> None:
@@ -70,24 +65,12 @@ def test_attach_gold_keeps_codes_at_or_above_minimum_share() -> None:
     assert "eunis_code" not in gold.columns
 
 
-def test_attach_gold_drops_polygons_without_any_code_above_minimum() -> None:
-    pool = make_pool()
-    labels = pl.DataFrame(
-        {
-            "polygon_id": ["way/1"],
-            "eunis_code": [[1101]],
-            "eunis_shares": [[0.05]],
-        },
-    )
-    assert attach_gold(pool, labels).height == 0
-
-
-def test_attach_gold_drops_polygons_without_labels() -> None:
-    pool = make_pool()
-    labels = pl.DataFrame(
-        {"polygon_id": ["way/9"], "eunis_code": [[1101]], "eunis_shares": [[1.0]]},
-    )
-    assert attach_gold(pool, labels).height == 0
+@pytest.mark.parametrize(("polygon", "share"), [("way/1", 0.05), ("way/9", 1.0)])
+def test_attach_gold_drops_polygons_without_a_label_or_a_code_above_minimum(
+    polygon: str, share: float
+) -> None:
+    labels = pl.DataFrame({"polygon_id": [polygon], "eunis_code": [[1101]], "eunis_shares": [[share]]})
+    assert attach_gold(make_pool(), labels).height == 0
 
 
 def test_add_cells_uses_h3_resolution_five() -> None:

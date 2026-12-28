@@ -32,7 +32,7 @@ EXTRAS_PARTS = ("files", "section", "license")
 WORLDCOVER_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/worldcover.md")
 WORLDCOVER_PARTS = ("files", "section", "license")
 ENGLISH_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/english.md")
-ENGLISH_PARTS = ("files", "method")
+ENGLISH_PARTS = ("download", "files", "method")
 THEMES_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/themes.md")
 THEME_PARTS = ("files", "method")
 _PART = re.compile(r"^<!-- (\w+) -->\n", re.MULTILINE)
@@ -651,9 +651,8 @@ def label_counts(labels: Agreement | None) -> dict[str, str]:
 
 def _sentence_fields(ctx: Context) -> str:
     """The table of the ``sentences`` columns, with the translation's when the release has one."""
-    return card_table(
-        (*tables.SENTENCE_FIELDS, *(tables.TRANSLATION_FIELDS if ctx.translation else ())), WITH_TYPE
-    )
+    translation = tables.TRANSLATION_FIELDS if ctx.translation else ()
+    return card_table((*tables.SENTENCE_FIELDS, *translation, *tables.LABEL_FIELDS), WITH_TYPE)
 
 
 def _render(ctx: Context) -> str:

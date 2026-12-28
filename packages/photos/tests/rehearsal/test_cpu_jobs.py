@@ -18,7 +18,7 @@ def test_a_killed_card_job_can_run_again(dataset):
     assert dataset.hub.messages(REPO, "refs/pr/1") == ["Update the dataset card"]
     killed = dataset.cluster.run(dataset.cluster.submit(cpu(CARD)), kill_at="in_image python")
     assert killed.status == -signal.SIGKILL
-    dataset.job(cpu(f"PHOTOS_PR=refs/pr/1 {CARD}"))
+    dataset.job(cpu(f"{CARD} --pr 1"))
     assert dataset.hub.pull_requests(REPO) == ["refs/pr/1"]
 
 

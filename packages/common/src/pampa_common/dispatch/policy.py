@@ -16,8 +16,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from time import time as unix_time
 from zoneinfo import ZoneInfo
+
+from pampa_common import clock
 
 PARIS = ZoneInfo("Europe/Paris")
 SATURDAY = 5  # date.weekday(): Monday is 0
@@ -48,7 +49,7 @@ class Pool:
 
 def paris_now() -> datetime:
     """The current time in Paris, the clock of the usage policy."""
-    return datetime.fromtimestamp(unix_time(), PARIS)
+    return clock.now().astimezone(PARIS)
 
 
 def crosses_boundary(start: datetime, walltime: timedelta) -> bool:

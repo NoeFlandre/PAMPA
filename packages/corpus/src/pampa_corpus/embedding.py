@@ -21,11 +21,8 @@ Each step can take one folder: ``embeddings`` needs no translation, so it can ru
 
 import json
 import math
-import os
 import shutil
-import time
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import TypedDict, cast
@@ -34,19 +31,20 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common import parquet
+from pampa_common import clock, harrier, parquet
 from pampa_common.failures import CannotRunError
-from pampa_common.layout import code_commit, provenance, shard_file
+from pampa_common.layout import code_commit, provenance
 from pampa_common.log import counted, say, stage
 from pampa_common.text_keys import text_key
+from pampa_common.vectors import vector_column
 
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
+from pampa_corpus.build.rewrite import layout
 from pampa_corpus.build.write import VECTOR_ROW_GROUP, write_table
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
-from pampa_corpus.publish import themes
 
 BUCKET = "NoeFlandre/georeset-embeddings"
 FOLDERS = tuple(KEY_COLUMN)
@@ -62,7 +60,7 @@ Encode = Callable[[list[str]], np.ndarray]
 
 def pending(bucket: Bucket) -> str:
     """The launcher's work item (``pampa_common.dispatch``) of the embedding job."""
-    return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB, now=time.time())
+    return workqueue.pending(bucket, key="embed", memory_gb=MEMORY_GB, now=clock.now().timestamp())
 
 
 def torch_dtype(dtype: str | None) -> str:
@@ -72,34 +70,31 @@ def torch_dtype(dtype: str | None) -> str:
 
 def encoder(
     dtype: str,
-    model_path: str = themes.MODEL,
-    revision: str | None = themes.MODEL_REVISION,
+    model_path: str = harrier.MODEL,
+    revision: str | None = harrier.REVISION,
     device: str = "cuda",
 ) -> Encode:
     """A sentence encoder on ``device``, in ``dtype``, truncating at the model's token limit."""
     from sentence_transformers import SentenceTransformer
 
     model = SentenceTransformer(model_path, revision=revision, device=device, model_kwargs={"dtype": dtype})
-    model.max_seq_length = themes.MAX_TOKENS
+    model.max_seq_length = harrier.MAX_TOKENS
 
     def encode(texts: list[str]) -> np.ndarray:
         return model.encode(
-            texts, prompt=themes.PROMPT, batch_size=BATCH, normalize_embeddings=True, convert_to_numpy=True
+            texts, prompt=harrier.PROMPT, batch_size=BATCH, normalize_embeddings=True, convert_to_numpy=True
         )
 
     return encode
 
 
-def work(scratch: Path, offset: int, budget_s: float) -> int:
-    """Embed work shards until the queue is empty or ``budget_s`` runs out; return the shards done."""
-    encode = encoder(torch_dtype(os.environ.get("DTYPE")))
+def work(scratch: Path, offset: int, budget_s: float, dtype: str | None = None) -> int:
+    """Embed work shards until the queue is empty or ``budget_s`` runs out; return the shards done.
+
+    ``dtype`` is what the launcher says the GPU can do (``torch_dtype``).
+    """
+    encode = encoder(torch_dtype(dtype))
     return workqueue.Worker(Bucket(BUCKET), partial(embed_shard, encode), scratch, offset, budget_s).run()
-
-
-def vector_column(vectors: np.ndarray) -> pa.FixedSizeListArray:
-    """The rows of ``vectors`` as a fixed-size list of float16: the stored form."""
-    flat = pa.array(vectors.astype(np.float16).reshape(-1), type=pa.float16())  # pragma: no mutate (same)
-    return pa.FixedSizeListArray.from_arrays(flat, vectors.shape[1])
 
 
 def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:
@@ -131,34 +126,6 @@ def orphans(files: list[Path], key: str, needed_keys: pl.DataFrame) -> pl.DataFr
         for path in files
     ]
     return pl.concat(parts) if parts else pl.DataFrame(schema={"file": pl.String, "key": pl.String})
-
-
-@dataclass(frozen=True)
-class Layout:
-    """How one vector folder's files change: Hub copies, rewrites and new files (new name -> old name)."""
-
-    copies: dict[str, str]
-    rewrites: dict[str, str]
-    added: list[str]
-    deletes: list[str]
-
-
-def _names(folder: str, total: int) -> list[str]:
-    """The ``total`` file names of ``folder``."""
-    return [f"{folder}/{shard_file(i, total)}" for i in range(total)]
-
-
-def layout(folder: str, old: list[str], dirty: set[str], new_files: int) -> Layout:
-    """``old`` files renumbered for ``new_files`` more: ``dirty`` ones rewritten, the others copied."""
-    names = _names(folder, len(old) + new_files)
-    renamed = set(zip(names, old, strict=False))
-    clean = {(new, was) for new, was in renamed if was not in dirty}
-    return Layout(
-        copies=dict(sorted(clean - set(zip(old, old, strict=True)))),
-        rewrites=dict(sorted(renamed - clean)),
-        added=names[len(old) :],
-        deletes=sorted(set(old) - set(names)),
-    )
 
 
 def embed_shard(encode: Encode, work: pl.DataFrame) -> pa.Table:
@@ -248,7 +215,7 @@ def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) ->
 
 def stamped(table: pa.Table) -> pa.Table:
     """``table`` with the encoder and this code's commit in its footer, beside what it already holds."""
-    footer = provenance(model=themes.MODEL, model_revision=themes.MODEL_REVISION, code_commit=code_commit())
+    footer = provenance(model=harrier.MODEL, model_revision=harrier.REVISION, code_commit=code_commit())
     return table.replace_schema_metadata({**(table.schema.metadata or {}), **footer})
 
 

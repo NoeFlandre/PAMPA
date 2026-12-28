@@ -38,7 +38,8 @@ class Step:
 
 
 def _steps(path: Path) -> dict[str, Step]:
-    return cast("dict[str, Step]", runpy.run_path(str(path))["STEPS"])
+    found = runpy.run_path(str(path))["STEPS"]
+    return cast("dict[str, Step]", found)  # pragma: no mutate (types only)
 
 
 def _child(path: Path, name: str, folder: str, *more: str) -> subprocess.Popen[bytes]:

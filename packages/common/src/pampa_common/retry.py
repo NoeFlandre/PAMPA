@@ -22,6 +22,8 @@ from http import HTTPStatus
 from http.client import IncompleteRead
 from typing import TYPE_CHECKING, TypeVar, cast
 
+from pampa_common import clock
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -91,7 +93,7 @@ def _seconds(retry_after: str) -> float | None:
         pass
     try:
         date = parsedate_to_datetime(retry_after)
-        return (date if date.tzinfo else date.replace(tzinfo=UTC)).timestamp() - time.time()
+        return (date if date.tzinfo else date.replace(tzinfo=UTC)).timestamp() - clock.now().timestamp()
     except (ValueError, OverflowError):
         return None
 

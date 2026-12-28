@@ -20,8 +20,8 @@ classifiers = [
 requires-python = ">=3.13"
 dependencies = [
     "pampa-common[hub,places]",
-    "h3>=4.1.0",
-    "numpy>=2.0.0",
+    "h3>=4.1.2",
+    "numpy>=2.1.0",
     "pillow>=11.0.0",
     "polars>=2.0.0",
     "pyarrow>=26.0.0",
@@ -31,7 +31,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # The maps and figures of the card.
-figures = ["pampa-common[maps]", "matplotlib>=3.9.0"]
+figures = ["pampa-common[maps]", "matplotlib>=3.10.0"]
 
 [project.urls]
 Homepage = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
@@ -80,7 +80,7 @@ torch = { index = "pytorch-cpu", group = "embed" }
 embed = [
     "pillow>=11.0.0",
     "torch>=2.5.0",
-    "transformers>=4.49.0",
+    "transformers>=5.3.0",
 ]
 # Grid'5000 GPU jobs only: the two captioners, and the caption embeddings (lfm). Each pin is the version that wrote
 # the published captions, so that new captions match them: do not update these alone.
@@ -136,11 +136,11 @@ extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py
 "tests/test_g5k_envs.py" = ["S603"]  # runs this Python on a fixed script
 # The GPU steps import torch, transformers and vllm where they load a model, and the location step imports shapely
 # where it uses it. `maps` imports matplotlib where it draws: `crosscheck` counts cells with it.
-"src/pampa_photos/{caption,caption_embed,embed,landscape_score,location,maps}.py" = ["PLC0415"]
+"src/pampa_photos/{caption/worker,caption/caption_embed,embed/images,embed/landscape_score,curate/location,publish/maps}.py" = ["PLC0415"]
 "space/photos_explorer/search.py" = ["PLC0415"]
 # Typer reads the options from the signature; each command imports its step when it runs, so a job installs only
 # the libraries of its own steps.
-"src/pampa_photos/cli.py" = ["FBT001", "FBT002", "PLC0415", "PLR0917"]
+"src/pampa_photos/cli.py" = ["FBT001", "FBT002", "PLC0415", "PLR0913", "PLR0917"]
 # Gradio calls each event function with the event's inputs, by position.
 "space/photos_explorer/ui.py" = ["FBT001"]
 
@@ -163,12 +163,17 @@ truthiness-test-of-none-union = "ignore"
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@app.command", "@app.callback", "@mosaic.command"]  # the commands, reached through the command line
+ignore_decorators = [
+    "@app.command", "@app.callback", "@mosaic.command",  # the commands, reached through the command line
+    "@pytest.fixture",  # pytest runs those with autouse, no test names them
+]
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use is
 # reported too. Names reached from outside the code:
 ignore_names = [
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
+    # pytest reads it
+    "pytestmark",
     # autouse fixtures that every test uses
     "_no_pacing", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
     # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)
@@ -188,15 +193,21 @@ root_packages = ["pampa_photos"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Layers: the command line on top, the Hub client in the middle, the shared basics at the bottom"
+name = "Layers: the command line on top, then the steps from the last to the first, then the Hub client and the basics"
 type = "layers"
 layers = [
     "pampa_photos.__main__",
     "pampa_photos.cli",
+    "pampa_photos.publish",
+    "pampa_photos.curate",
+    "pampa_photos.caption",
+    "pampa_photos.embed | pampa_photos.g5k",
+    "pampa_photos.fetch",
+    "pampa_photos.shards",
     "pampa_photos.hub",
     "pampa_photos.download",
     "pampa_photos.packs | pampa_photos.schema | pampa_photos.contracts",
-    "pampa_photos.config | pampa_photos.layout | pampa_photos.parts",
+    "pampa_photos.config | pampa_photos.layout",
 ]
 
 [[tool.importlinter.contracts]]
@@ -216,14 +227,13 @@ name = "GPU libraries are imported only by the GPU steps"
 type = "forbidden"
 source_modules = [
     "pampa_photos.cli", "pampa_photos.hub", "pampa_photos.shards", "pampa_photos.g5k",
-    "pampa_photos.card", "pampa_photos.maps", "pampa_photos.explorer", "pampa_photos.fetch",
-    "pampa_photos.index", "pampa_photos.verify",
+    "pampa_photos.fetch", "pampa_photos.publish",
 ]
 forbidden_modules = ["torch", "transformers", "vllm"]
 allow_indirect_imports = true  # card and maps read embed's constants, beside its model code
 
 [[tool.importlinter.contracts]]
-name = "The captioner settings are read by the system Python: standard library only (docs/adr/0004)"
+name = "The captioner settings are read by the system Python: standard library only (packages/common/docs/adr/0003)"
 type = "forbidden"
 source_modules = ["pampa_photos.g5k.models"]
 forbidden_modules = [

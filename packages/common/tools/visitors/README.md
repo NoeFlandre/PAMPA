@@ -22,18 +22,5 @@ its size.
 Every pull request sends five visitors to the small test data (`space/tests/test_crowd.py`), and a robot visitor
 in a real browser (`space/tests/test_browser.py`).
 
-## 50 visitors in 10 seconds, 4 processors, a query encoded in 0.3 s
-
-Worst wait in seconds, before and after the page asked for its map apart and ten visitors were served at a time
-(2026-12-26). The visits are the same, and half of the visitors search for something nobody typed before. The Photos
-data had a third of the photos and 256 dimensions instead of 1,024, to fit in 15 GB of memory. No action failed.
-
-| Action | Corpus before | Corpus after | Photos before | Photos after |
-| --- | --- | --- | --- | --- |
-| Search | 19.5 | 2.0 | 20.5 | 0.8 |
-| Compare | 30.7 | 3.6 | 37.8 | 1.0 |
-| Zoom to a city | 0.9 | 0.4 | 6.9 | 1.0 |
-| Click a small cell | 1.1 | 0.0 | 3.8 | 0.0 |
-| MB downloaded by a click on a small cell | 15.22 | 0.01 | 14.58 | 0.01 |
-
-On a Space, a query also waits for a ZeroGPU, which no script here can measure.
+With 50 visitors in 10 seconds on 4 processors, the longest wait was 3.6 s, to compare two places of the Corpus (December
+2026). On a Space, a query also waits for a ZeroGPU, which no script here can measure.

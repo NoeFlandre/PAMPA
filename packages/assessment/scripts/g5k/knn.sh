@@ -15,8 +15,8 @@ export HF_HOME="$W/hf" HF_XET_HIGH_PERFORMANCE=1
 source "$(dirname "${BASH_SOURCE[0]}")/stage.sh"
 R="$W/root"
 stage_root "$R"
-# The embedding model at the revision that embedded the corpus (embedding.MODEL_REVISION), on node-local storage.
-embedder="$(in_image python -c 'from pampa_assessment import embedding as e; print(e.MODEL_ID, e.MODEL_REVISION)')"
+# The embedding model at the revision that embedded the corpus (pampa_common.harrier), on node-local storage.
+embedder="$(in_image python -c 'from pampa_common import harrier; print(harrier.MODEL, harrier.REVISION)')"
 read -r embed_id embed_rev <<< "$embedder"
 in_image hf download "$embed_id" --revision "$embed_rev" --local-dir "$W/harrier" > /dev/null
 run() { pampa-assessment "$@" --root "$R"; }

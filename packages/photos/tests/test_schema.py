@@ -29,10 +29,11 @@ def test_image_column_is_a_struct_of_bytes_and_path():
     assert image == pa.struct([pa.field("bytes", pa.binary()), pa.field("path", pa.string())])
 
 
-def test_shard_names_round_trip():
+def test_a_shard_is_named_by_its_number_and_its_number_read_from_its_path():
     assert schema.shard_name(7) == "shard-00007.parquet"
-    assert schema.shard_number("shard-00007.parquet") == 7
     assert schema.shard_number(schema.shard_name(123456)) == 123456
+    assert schema.shard_number("data/x/shard-00042.parquet") == 42
+    assert schema.shard_number("part-01000.parquet") == 1000
 
 
 @pytest.mark.parametrize(
@@ -43,18 +44,12 @@ def test_shard_names_round_trip():
         ([10, 10, 10], 10, [(0, 1), (1, 1), (2, 1)]),
         ([10, 10, 10], 25, [(0, 2), (2, 1)]),
         ([10, 10, 10, 10, 10], 25, [(0, 2), (2, 2), (4, 1)]),
+        ([5, 50, 5], 20, [(0, 1), (1, 1), (2, 1)]),  # an oversized item gets a piece of its own
+        ([10, 10, 10, 12, 12, 1], 25, [(0, 2), (2, 2), (4, 2)]),  # each piece starts a new budget
     ],
 )
 def test_split_offsets_keeps_pieces_within_the_budget(sizes, budget, expected):
     assert schema.split_offsets(sizes, budget) == expected
-
-
-def test_split_offsets_gives_an_oversized_item_a_piece_of_its_own():
-    assert schema.split_offsets([5, 50, 5], 20) == [(0, 1), (1, 1), (2, 1)]
-
-
-def test_split_offsets_starts_a_new_budget_after_each_piece():
-    assert schema.split_offsets([10, 10, 10, 12, 12, 1], 25) == [(0, 2), (2, 2), (4, 2)]
 
 
 SIZES = st.lists(st.integers(min_value=0, max_value=100), max_size=40)
@@ -80,8 +75,3 @@ def test_split_offsets_closes_a_piece_only_when_the_next_item_overflows_it(sizes
     pieces = schema.split_offsets(sizes, budget)
     for (start, length), (next_start, _) in itertools.pairwise(pieces):
         assert sum(sizes[start : start + length]) + sizes[next_start] > budget
-
-
-def test_shard_number_reads_the_path_of_a_shard_or_part_file():
-    assert schema.shard_number("data/x/shard-00042.parquet") == 42
-    assert schema.shard_number("part-01000.parquet") == 1000

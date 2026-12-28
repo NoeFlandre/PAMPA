@@ -23,6 +23,7 @@ from visitor import KEEP_THE_MAP, Visitor, chromium
 PARIS = (48.85, 2.35)
 PATIENCE = 120  # seconds for each step: a search may wait for a GPU, then load the model on the processor
 CLICKS = 3  # on a map that is still settling, a reader clicks again
+ANSWER = PATIENCE / CLICKS  # seconds for the cell of each click
 WAITS = (5 * 60, 10 * 60, 20 * 60)  # seconds before each new try
 
 
@@ -44,7 +45,7 @@ def explorer(page: Page) -> Iterator[str]:
     for click in range(CLICKS):
         visitor.press_on(PARIS)
         try:
-            expect(visitor.panel).to_contain_text("in this cell", timeout=1_000 * PATIENCE / CLICKS)
+            expect(visitor.panel).to_contain_text("in this cell", timeout=1_000 * ANSWER)
             break
         except AssertionError:
             if click == CLICKS - 1:

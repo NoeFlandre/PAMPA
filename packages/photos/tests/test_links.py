@@ -1,6 +1,6 @@
 import polars as pl
 
-from pampa_photos import links
+from pampa_photos.fetch import links
 
 
 def test_read_wikimedia_gives_https_links_by_photo(tmp_path):

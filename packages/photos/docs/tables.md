@@ -40,8 +40,8 @@ One row per link of the source table, with a photo or not. Files: `index/*.parqu
 | `url` | string | yes | public link of the photo, as in `photos` | any |
 | `status` | string | no | `ok`, or why there is no photo (`http_404`, ...) | any |
 | `bytes` | int64 | no | size of the image | any |
-| `shard` | string | yes | `index`, `flags`: the file that holds the photo | any |
-| `embedded` | bool | no | whether the photo has an image embedding | any |
+| `shard` | string | yes | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
+| `embedded` | bool | no | `index`: whether the photo has an image embedding | any |
 
 ## `embeddings`
 
@@ -52,7 +52,7 @@ One row per photo, with its SigLIP2 embedding. Files: `embeddings/*/*.parquet`.
 | `platform` | string | no | the photo on its platform; joins every config | `flickr`, `inaturalist`, `iwildcam`, `mapillary`, `snapshotusa`, `wikimedia`, `wildlife_insights`, `wildobs` |
 | `photo_id` | string | no | the photo on its platform; joins every config | any |
 | `vector` | list[float16, 768] | no | `embeddings`: 768 numbers; caption embeddings: 1,024 numbers | any |
-| `shard` | string | no | the file of `data/` that holds the photo | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
 
 ## `scores`
 
@@ -63,7 +63,7 @@ One row per photo. Files: `scores/*/*.parquet`.
 | `platform` | string | no | the photo on its platform; joins every config | `flickr`, `inaturalist`, `iwildcam`, `mapillary`, `snapshotusa`, `wikimedia`, `wildlife_insights`, `wildobs` |
 | `photo_id` | string | no | the photo on its platform; joins every config | any |
 | `score_landscape` | float64 | no | `scores`: the landscape score | any |
-| `shard` | string | no | the file of `data/` that holds the photo | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
 
 ## `flags`
 
@@ -73,7 +73,7 @@ One row per photo. Files: `flags/*/*.parquet`.
 |---|---|---|---|---|
 | `platform` | string | no | the photo on its platform; joins every config | `flickr`, `inaturalist`, `iwildcam`, `mapillary`, `snapshotusa`, `wikimedia`, `wildlife_insights`, `wildobs` |
 | `photo_id` | string | no | the photo on its platform; joins every config | any |
-| `shard` | string | yes | `index`, `flags`: the file that holds the photo | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
 | `width` | int32 | no | `flags`: image size, how well its edges join (filled only for the 360° candidates, photos at least 400 px wide and twice as wide as high; empty otherwise), 360° panorama | any |
 | `height` | int32 | no | `flags`: image size, how well its edges join (filled only for the 360° candidates, photos at least 400 px wide and twice as wide as high; empty otherwise), 360° panorama | any |
 | `edge_score` | float64 | yes | `flags`: image size, how well its edges join (filled only for the 360° candidates, photos at least 400 px wide and twice as wide as high; empty otherwise), 360° panorama | any |
@@ -100,19 +100,19 @@ One row per photo, with the caption of Gemma 4 E4B. Files: `captions/gemma4/*/*.
 | `caption` | string | no | captions: the paragraph, why it stopped, its length in tokens | any |
 | `finish_reason` | string | no | captions: the paragraph, why it stopped, its length in tokens | `stop`, `length` |
 | `n_new_tokens` | int32 | no | captions: the paragraph, why it stopped, its length in tokens | any |
-| `prompt_version` | string | no | the name and the SHA-256 of the prompt | any |
-| `prompt_sha256` | string | no | the name and the SHA-256 of the prompt | any |
-| `model` | string | no | the caption model and its commit on the Hub | any |
-| `model_revision` | string | no | the caption model and its commit on the Hub | any |
-| `code_commit` | string | no | the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first runs | any |
-| `temperature` | float64 | no | the sampling settings | any |
-| `top_p` | float64 | no | the sampling settings | any |
-| `top_k` | int32 | no | the sampling settings | any |
-| `seed` | int64 | no | the sampling settings | any |
-| `image_budget` | int32 | no | the visual tokens per photo, and the most tokens a caption could have | any |
-| `max_new_tokens` | int32 | no | the visual tokens per photo, and the most tokens a caption could have | any |
-| `generated_at` | string | no | when the caption was written (UTC), in text | any |
-| `shard` | string | no | the file of `data/` that holds the photo | any |
+| `prompt_version` | string | no | captions: the name and the SHA-256 of the prompt | any |
+| `prompt_sha256` | string | no | captions: the name and the SHA-256 of the prompt | any |
+| `model` | string | no | captions: the caption model and its commit on the Hub | any |
+| `model_revision` | string | no | captions: the caption model and its commit on the Hub | any |
+| `code_commit` | string | no | captions: the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first runs | any |
+| `temperature` | float64 | no | captions: the sampling settings | any |
+| `top_p` | float64 | no | captions: the sampling settings | any |
+| `top_k` | int32 | no | captions: the sampling settings | any |
+| `seed` | int64 | no | captions: the sampling settings | any |
+| `image_budget` | int32 | no | captions: the visual tokens per photo, and the most tokens a caption could have | any |
+| `max_new_tokens` | int32 | no | captions: the visual tokens per photo, and the most tokens a caption could have | any |
+| `generated_at` | string | no | captions: when the caption was written (UTC), in text | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
 
 ## `captions_lfm3_vl`
 
@@ -125,19 +125,19 @@ One row per photo, with the caption of LFM3-VL-2B. Files: `captions/lfm3_vl/*/*.
 | `caption` | string | no | captions: the paragraph, why it stopped, its length in tokens | any |
 | `finish_reason` | string | no | captions: the paragraph, why it stopped, its length in tokens | `stop`, `length` |
 | `n_new_tokens` | int32 | no | captions: the paragraph, why it stopped, its length in tokens | any |
-| `prompt_version` | string | no | the name and the SHA-256 of the prompt | any |
-| `prompt_sha256` | string | no | the name and the SHA-256 of the prompt | any |
-| `model` | string | no | the caption model and its commit on the Hub | any |
-| `model_revision` | string | no | the caption model and its commit on the Hub | any |
-| `code_commit` | string | no | the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first runs | any |
-| `temperature` | float64 | no | the sampling settings | any |
-| `top_p` | float64 | no | the sampling settings | any |
-| `top_k` | int32 | no | the sampling settings | any |
-| `seed` | int64 | no | the sampling settings | any |
-| `image_budget` | int32 | no | the visual tokens per photo, and the most tokens a caption could have | any |
-| `max_new_tokens` | int32 | no | the visual tokens per photo, and the most tokens a caption could have | any |
-| `generated_at` | string | no | when the caption was written (UTC), in text | any |
-| `shard` | string | no | the file of `data/` that holds the photo | any |
+| `prompt_version` | string | no | captions: the name and the SHA-256 of the prompt | any |
+| `prompt_sha256` | string | no | captions: the name and the SHA-256 of the prompt | any |
+| `model` | string | no | captions: the caption model and its commit on the Hub | any |
+| `model_revision` | string | no | captions: the caption model and its commit on the Hub | any |
+| `code_commit` | string | no | captions: the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first runs | any |
+| `temperature` | float64 | no | captions: the sampling settings | any |
+| `top_p` | float64 | no | captions: the sampling settings | any |
+| `top_k` | int32 | no | captions: the sampling settings | any |
+| `seed` | int64 | no | captions: the sampling settings | any |
+| `image_budget` | int32 | no | captions: the visual tokens per photo, and the most tokens a caption could have | any |
+| `max_new_tokens` | int32 | no | captions: the visual tokens per photo, and the most tokens a caption could have | any |
+| `generated_at` | string | no | captions: when the caption was written (UTC), in text | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
 
 ## `caption_embeddings_gemma4`
 
@@ -148,7 +148,7 @@ One row per caption of Gemma 4 E4B, with its Harrier embedding. Files: `caption_
 | `platform` | string | no | the photo on its platform; joins every config | `flickr`, `inaturalist`, `iwildcam`, `mapillary`, `snapshotusa`, `wikimedia`, `wildlife_insights`, `wildobs` |
 | `photo_id` | string | no | the photo on its platform; joins every config | any |
 | `vector` | list[float16, 1024] | no | `embeddings`: 768 numbers; caption embeddings: 1,024 numbers | any |
-| `shard` | string | no | the file of `data/` that holds the photo | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |
 
 ## `caption_embeddings_lfm3_vl`
 
@@ -159,4 +159,4 @@ One row per caption of LFM3-VL-2B, with its Harrier embedding. Files: `caption_e
 | `platform` | string | no | the photo on its platform; joins every config | `flickr`, `inaturalist`, `iwildcam`, `mapillary`, `snapshotusa`, `wikimedia`, `wildlife_insights`, `wildobs` |
 | `photo_id` | string | no | the photo on its platform; joins every config | any |
 | `vector` | list[float16, 1024] | no | `embeddings`: 768 numbers; caption embeddings: 1,024 numbers | any |
-| `shard` | string | no | the file of `data/` that holds the photo | any |
+| `shard` | string | no | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried | any |

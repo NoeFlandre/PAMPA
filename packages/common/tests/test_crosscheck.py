@@ -54,6 +54,13 @@ def test_a_key_repeated_on_one_side_is_a_difference():
     assert found["found"].to_list() == ["repeated"]
 
 
+@pytest.mark.parametrize("values", [[2, 1], [1, 2]])
+def test_a_repeated_key_always_gives_its_smallest_values(values):
+    left = pl.LazyFrame({"id": ["b", "b", "a"], "x": [*values, 0]})
+    found = differences(left, pl.LazyFrame({"id": ["a", "b"], "x": [9, 9]}), on="id")
+    assert found.select("id", "x").rows() == [("a", 0), ("b", 1)]
+
+
 def test_a_key_repeated_with_two_values_is_one_difference():
     right = pl.LazyFrame({"id": ["a", "a", "b", "c"], "x": [1, 9, 2, None]})
     assert differences(LEFT, right, on="id")["id"].to_list() == ["a"]

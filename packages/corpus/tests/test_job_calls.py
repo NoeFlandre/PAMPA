@@ -4,10 +4,8 @@ The rehearsal runs the job scripts from start to finish. These tests hold each a
 a folder, a setting of a model.
 """
 
-import json
 import sys
 import types
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -16,16 +14,14 @@ import pytest
 from pampa_common.digest import sha256_text
 from pampa_common.failures import CannotRunError
 
-from pampa_corpus import leftovers, pca, rebuild
+from pampa_corpus import pca, rebuild
 from pampa_corpus.label import attach, repair
 from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as label_jobs
 from pampa_corpus.publish import report, themes
-from pampa_corpus.translate import recheck
 from pampa_corpus.translation_benchmark import config, generate, jobs
 
 MAIN = "commit of main"
-RELEASE = f"commit of {repair.RELEASE}"
 TEXTS = pl.DataFrame({"text_sha256": [sha256_text("a"), sha256_text("b")], "text": ["a", "b"]})
 
 
@@ -92,7 +88,7 @@ class Hub:
 @pytest.fixture
 def hub(monkeypatch: pytest.MonkeyPatch) -> Hub:
     fake = Hub()
-    for module in (leftovers, pca, rebuild, repair, label_jobs, recheck, jobs):
+    for module in (pca, rebuild, repair, label_jobs, jobs):
         monkeypatch.setattr(module, "hub", fake)
     return fake
 
@@ -126,7 +122,19 @@ def _write(path: Path, table: pl.DataFrame) -> None:
 
 # --- The translation benchmark -----------------------------------------------------------------------------
 
-QWEN = config.model("qwen3.8-27b")
+QWEN = config.Model(
+    model="qwen3.8-27b",
+    hub_id="the/model",
+    revision="its commit",
+    label="Qwen",
+    parameters=27_000_000_000,
+    prompt="qwen_nothink",
+    thinking="off",
+    trust_remote_code=False,
+    max_num_seqs=None,
+    gpu_memory_utilization=None,
+    memory_gb=80,
+)
 
 
 def test_a_model_runs_with_its_own_settings_split_over_the_gpus(monkeypatch):
@@ -212,8 +220,9 @@ def test_nllb_runs_from_its_converted_folder(tmp_path, monkeypatch):
     seen = _translate(monkeypatch, tmp_path, config.NLLB, 1, Path("nllb"))
     assert seen["translator"] == "NLLB of nllb"
     assert seen["rows"]["made_by"].item().endswith("+".join(jobs.NLLB_SOFTWARE))
-    with pytest.raises(CannotRunError, match=r"^NLLB runs from its CTranslate2 conversion\.$"):
+    with pytest.raises(CannotRunError, match=r"^NLLB runs from its CTranslate2 conversion\.$") as e:
         _translate(monkeypatch, tmp_path, config.NLLB, 1)
+    assert e.value.do == "Pass its folder with --nllb."
 
 
 def test_the_benchmark_reads_its_published_scores_at_one_commit(tmp_path, hub, monkeypatch):
@@ -288,83 +297,6 @@ def test_the_benchmark_replaces_its_whole_folder_file_by_file(tmp_path, hub, mon
     assert hub.named("publish_snapshot") == [((out, jobs.REPO, title), how)]
 
 
-# --- The leftovers -----------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(("cuda", "places"), [(True, ["cuda"]), (False, [])])
-def test_the_sentence_splitter_is_pinned_and_goes_to_the_gpu_when_there_is_one(
-    hub, monkeypatch, cuda, places
-):
-    made: dict[str, Any] = {}
-    moved: list[str] = []
-
-    class SaT:
-        def __init__(self, name, **settings):
-            made.update(name=name, **settings)
-
-        def half(self):
-            return types.SimpleNamespace(to=moved.append)
-
-        def split(self, pages):
-            return ([page, "."] for page in pages)
-
-    _module(monkeypatch, "torch", cuda=types.SimpleNamespace(is_available=lambda: cuda))
-    _module(monkeypatch, "wtpsplit", SaT=SaT)
-    assert leftovers._sat()(["a", "b"]) == [["a", "."], ["b", "."]]
-    assert made == {
-        "name": leftovers.SAT,
-        "tokenizer_name_or_path": Path("cached"),
-        "hub_prefix": None,
-        "from_pretrained_kwargs": {"revision": leftovers.SAT_REVISION},
-    }
-    assert moved == places
-    files = list(leftovers.XLMR_FILES)
-    kind = {"repo_type": "model"}
-    assert hub.calls == [("snapshot", leftovers.XLMR, leftovers.XLMR_REVISION, None, files, kind)]
-
-
-def test_the_leftovers_are_planned_from_the_release_and_staged_in_the_pull_request(
-    tmp_path, hub, monkeypatch
-):
-    given: dict[str, Any] = {}
-    unlabelled = pl.DataFrame(
-        {"text": ["x", "y"], "status": ["unsplit", "failed"], "failure_reason": ["", ""]}
-    )
-    _write(tmp_path / "corpus/unlabelled/a.parquet", unlabelled)
-    source = leftovers.WIKI[0]
-    kept = pl.DataFrame({"id": ["1"], "source": [source], "text": ["old"]})
-    _write(tmp_path / f"corpus/data/{source}/fra_Latn/a.parquet", kept)
-    hub.listed = frozenset({f"data/{source}/fra_Latn/a.parquet"})
-
-    def rows(unsplit, split, predict, known):
-        given.update(unsplit=unsplit.to_dicts(), split=split, predict=predict, known=known)
-        return pl.DataFrame({"text": ["new"]})
-
-    monkeypatch.setattr(leftovers, "_sat", lambda: "splitter")
-    monkeypatch.setattr(leftovers.models, "GlotLid", lambda: types.SimpleNamespace(predict="predict"))
-    monkeypatch.setattr(leftovers, "rows", rows)
-    monkeypatch.setattr(leftovers, "edited", lambda table: table)
-    monkeypatch.setattr(leftovers, "texts", lambda new, edits: pl.concat([new, edits.select("text")]))
-    for _ in range(2):  # a job that starts again writes over its files
-        leftovers.plan(5, tmp_path)
-    assert given == {
-        "unsplit": [{"text": "x"}],
-        "split": "splitter",
-        "predict": "predict",
-        "known": leftovers.known_languages(hub.listed),
-    }
-    patterns = ["unlabelled/*", *(f"data/{name}/*" for name in leftovers.WIKI)]
-    assert hub.named("snapshot")[0] == (leftovers.REPO, RELEASE, tmp_path / "corpus", patterns)
-    assert hub.named("list_files")[0] == (leftovers.REPO, RELEASE)
-    out = tmp_path / "out"
-    files = {
-        f"{repair.LEFTOVERS}/{name}.parquet": out / f"{name}.parquet" for name in ("rows", "edits", "texts")
-    }
-    message = "Leftovers: new rows, edit links stripped, texts to label"
-    assert hub.named("add_to_pr")[0] == (leftovers.REPO, 5, files, message)
-    assert pl.read_parquet(out / "texts.parquet")["text"].to_list() == ["new", "old"]
-
-
 # --- The labels --------------------------------------------------------------------------------------------
 
 
@@ -379,100 +311,6 @@ def _on_gpu(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 
     monkeypatch.setattr(repair, "work_on_gpu", work_on_gpu)
     return asked
-
-
-def test_a_repair_shard_labels_the_failed_texts_and_reads_gemma_s_outputs_again(tmp_path, hub, monkeypatch):
-    asked, given = _on_gpu(monkeypatch), {}
-    _write(tmp_path / "corpus/unlabelled/a.parquet", TEXTS)
-
-    def again(corpus, index, count, scratch, out):
-        given["again"] = (corpus, index, count, scratch, out)
-        return out
-
-    monkeypatch.setattr(repair, "_reread_gemma", again)
-    monkeypatch.setattr(repair, "failed_texts", lambda table: table)
-    repair.shard("gemma4", 0, 1, 5, tmp_path)
-    out = tmp_path / "out"
-    assert asked == [(repair.ROUNDS["gemma4"], ["a", "b"], out / "gemma4.parquet")]
-    assert given["again"] == (RELEASE, 0, 1, tmp_path, out / "reread.parquet")
-    names = {kind: repair.staged_name(kind, 0, 1) for kind in ("gemma4", "gemma4-reread")}
-    files = {names["gemma4"]: out / "gemma4.parquet", names["gemma4-reread"]: out / "reread.parquet"}
-    assert hub.named("add_to_pr") == [(repair.REPO, 5, files, "Repair gemma4 shard 0")]
-    assert hub.named("snapshot") == [(repair.REPO, RELEASE, tmp_path / "corpus", ["unlabelled/*"])]
-
-    hub.listed = frozenset(names.values())  # already staged: nothing is labelled twice
-    repair.shard("gemma4", 0, 1, 5, tmp_path)
-    assert len(asked) == 1
-
-
-def test_gemma_s_raw_files_of_a_shard_are_read_again_one_at_a_time(tmp_path, hub, monkeypatch):
-    names = [f"raw/{n}.parquet" for n in range(4)]
-    given: list[Any] = []
-
-    def download(repo, name, revision, folder):
-        given.append((repo, name, revision, folder))
-        path = folder / name
-        outputs = {"text_sha256": [name], "raw_output": ["yes"], "truncated": [False], "more": [0]}
-        _write(path, pl.DataFrame(outputs))
-        return path
-
-    def reread(raw, parser):
-        given.append((raw.columns, parser))
-        answer = "reasoned" if raw["text_sha256"].item() == names[1] else None
-        row = {"text_sha256": raw["text_sha256"], "decision": "no", "failure": None, "answer": answer}
-        return pl.DataFrame(row, schema=repair.REREAD)
-
-    monkeypatch.setattr(hub, "download", download, raising=False)
-    monkeypatch.setattr(repair, "PACER", types.SimpleNamespace(wait=lambda: given.append("paced")))
-    monkeypatch.setattr(repair, "parquet_files", lambda repo, revision, folder: names)
-    monkeypatch.setattr(repair, "reread", reread)
-    out = tmp_path / "again.parquet"
-    assert repair._reread_gemma(RELEASE, 1, 2, tmp_path, out) == out
-    columns = (["text_sha256", "raw_output", "truncated"], repair.GEMMA)
-    asked = [
-        call
-        for name in (names[1], names[3])
-        for call in ("paced", (repair.REPO, name, RELEASE, tmp_path / "raw"), columns)
-    ]
-    assert given == asked
-    assert not list((tmp_path / "raw").rglob("*.parquet"))
-    left = pl.read_parquet(out)
-    assert (left.schema, left["text_sha256"].to_list()) == (repair.REREAD, [names[3]])
-
-
-def test_the_residual_labels_what_no_staged_verdict_decides(tmp_path, hub, monkeypatch):
-    """``read`` is a text of the data whose stored output Gemma's new reading does not decide."""
-    asked = _on_gpu(monkeypatch)
-    _write(tmp_path / "corpus/unlabelled/a.parquet", TEXTS)
-    _write(tmp_path / "corpus/data/s/l/a.parquet", pl.DataFrame({"text": ["read", "decided", "other"]}))
-    added = pl.DataFrame({"text_sha256": [sha256_text("new")], "text": ["new"]})
-    _write(tmp_path / "staged" / repair.LEFTOVERS / "texts.parquet", added)
-    verdicts = {
-        "text_sha256": [sha256_text("read"), sha256_text("decided")],
-        "decision": ["failed", "yes"],
-        "failure": ["truncated", None],
-        "answer": [None, "reasoned"],
-    }
-    staged = pl.DataFrame(verdicts, schema=repair.REREAD)
-    _write(tmp_path / "staged" / repair.STAGING / "gemma4-reread" / "a.parquet", staged)
-    monkeypatch.setattr(repair, "failed_texts", lambda table: table)
-    repair.residual(5, ("lfm25", "gemma4"), 0, 1, tmp_path)
-    out = tmp_path / "out"
-    assert asked == [
-        (repair.ROUNDS["lfm25"], ["a", "b", "new"], out / "lfm25.parquet"),
-        (repair.ROUNDS["gemma4"], ["a", "b", "new", "read"], out / "gemma4.parquet"),
-    ]
-    files = {
-        repair.staged_name(f"{key}-residual", 0, 1): out / f"{key}.parquet" for key in ("lfm25", "gemma4")
-    }
-    assert hub.named("add_to_pr") == [(repair.REPO, 5, files, "Repair residual 0")]
-    assert hub.named("snapshot") == [
-        (repair.REPO, "refs/pr/5", tmp_path / "staged", [f"{repair.STAGING}/*"]),
-        (repair.REPO, RELEASE, tmp_path / "corpus", ["unlabelled/*", "data/*"]),
-    ]
-    hub.listed = frozenset(files)
-    repair.residual(5, ("lfm25", "gemma4"), 0, 1, tmp_path)
-    assert len(asked) == 2
 
 
 def test_a_round_s_mode_is_run_on_the_benchmark_and_reported_with_its_speed(tmp_path, hub, monkeypatch):
@@ -583,11 +421,11 @@ def test_the_maps_are_computed_from_the_pull_request_and_put_in_the_bucket(tmp_p
     monkeypatch.setattr(pca, "sentence_shards", lambda data, folder, scratch: ((data, folder), scratch))
     monkeypatch.setattr(pca, "pools", lambda *shards: [(name, shards, "vectors", ["fra_Latn"])])
     monkeypatch.setattr(pca.themes, "compute", compute)
-    scratch, work, bucket = tmp_path / "scratch", tmp_path / "work", Bucket()
+    work, bucket = tmp_path / "work", Bucket()
     opened: Any = bucket
-    pca.compute(5, scratch, work, opened)
-    folder = scratch / "release"
-    shards = (((folder, scratch), folder), scratch, folder)
+    pca.compute(5, work, opened)
+    folder = work / "release"
+    shards = (((folder, work), folder), work, folder)
     assert given["computed"] == (shards, "vectors", work, themes.CORPORA[name], ["fra_Latn"])
     decisions = f"{attach.folder(attach.CURRENT)}/decisions.parquet"
     patterns = ["data/*", decisions, "embeddings/*", "embeddings_en/*"]
@@ -629,7 +467,7 @@ def test_the_card_of_a_pull_request_is_committed_to_it_with_its_figures(tmp_path
     assert hub.calls == [("add_to_pr", pca.REPO, 5, files, pca.CARD_MESSAGE)]
 
 
-# --- The rebuild and the recheck ---------------------------------------------------------------------------
+# --- The rebuild -------------------------------------------------------------------------------------------
 
 
 def test_an_extract_is_downloaded_at_its_commit_checked_then_staged(tmp_path, monkeypatch, capsys):
@@ -690,36 +528,3 @@ def test_the_rebuild_goes_to_its_pull_request_and_deletes_the_shards_it_replaces
     with pytest.raises(SystemExit, match=r"^v5\.0 rebuild: one; two$"):
         rebuild.run(5, tmp_path, 2)
     assert len(hub.named("commit_to_pr")) == 1
-
-
-def test_a_recheck_commits_the_files_that_changed_and_opens_nothing_when_none_did(
-    tmp_path, hub, monkeypatch, capsys
-):
-    given: list[Any] = []
-    names = ["data/s/l/a.parquet", "data/s/l/b.parquet"]
-    for name in names:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).touch()
-    changed = {"a.parquet": 2, "b.parquet": 0}
-
-    def pool(workers, *, mp_context, initializer):
-        given.append((workers, mp_context, initializer))
-        return nullcontext(types.SimpleNamespace(map=map))
-
-    monkeypatch.setattr(recheck, "ProcessPoolExecutor", pool)
-    monkeypatch.setattr(recheck, "get_context", lambda method: method)
-    monkeypatch.setattr(recheck, "_recheck_in_process", lambda path: {"changed": changed[path.name]})
-    monkeypatch.setattr(recheck, "totals", lambda counts: {"changed": sum(c["changed"] for c in counts)})
-    url = f"https://huggingface.co/datasets/{recheck.REPO}/discussions/9"
-    assert recheck.recheck_all(tmp_path, 3) == url
-    assert given == [(3, "spawn", recheck._load)]
-    assert json.dumps({"changed": 2}) in capsys.readouterr().out
-    assert hub.calls == [
-        ("revision", recheck.REPO),
-        ("snapshot", recheck.REPO, MAIN, tmp_path, ["data/*"]),
-        ("open_pull_request", recheck.REPO, recheck.TITLE),
-        ("add_to_pr", recheck.REPO, 9, {names[0]: tmp_path / names[0]}, recheck.TITLE),
-    ]
-    changed["a.parquet"] = 0
-    assert recheck.recheck_all(tmp_path, 3) == "no flag changed: nothing to commit"
-    assert len(hub.named("open_pull_request")) == 1

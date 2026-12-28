@@ -8,10 +8,9 @@ from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
-import httpx2
 import polars as pl
 import pytest
-from fake_hub import CUT, serve
+from fake_hub import CUT, httpx2, serve
 from huggingface_hub.errors import LocalTokenNotFoundError, OfflineModeIsEnabled
 
 from pampa_common import failures
@@ -65,24 +64,16 @@ def test_a_refused_key_says_where_the_key_is(fake, status):
     assert do == "Check the name, and that your key gives access to it (HF_TOKEN, or the file ~/.hf_token)."
 
 
+WAIT = "Wait a few minutes, then run the command again."
+
+
 @pytest.mark.parametrize(
     ("failure", "why", "do"),
     [
-        (
-            429,
-            "Hugging Face is too busy or down (error 429).",
-            "Wait a few minutes, then run the command again.",
-        ),
-        (
-            500,
-            "Hugging Face is too busy or down (error 500).",
-            "Wait a few minutes, then run the command again.",
-        ),
-        (
-            503,
-            "Hugging Face is too busy or down (error 503).",
-            "Wait a few minutes, then run the command again.",
-        ),
+        *[
+            (status, f"Hugging Face is too busy or down (error {status}).", WAIT)
+            for status in (429, 500, 503)
+        ],
         (CUT, "Hugging Face did not answer.", "Check the network, then run the command again."),
     ],
 )
@@ -142,12 +133,19 @@ def test_a_lost_connection(error):
 
 
 @pytest.mark.parametrize("read", [lambda path: path.read_text(), pl.read_parquet])
-def test_a_missing_file_is_named(tmp_path, read):
-    path = tmp_path / "a.parquet"
+def test_a_missing_file_is_named(tmp_path, monkeypatch, read):
+    monkeypatch.chdir(tmp_path)
+    path = Path("a.parquet")
     assert told(failed(lambda: read(path))) == (
         f"Not found: {path}",
         "Check the path, and that the step that makes this file has run.",
     )
+
+
+def test_a_long_path_ends_with_the_name_of_the_missing_file(tmp_path):
+    found = told(failed(lambda: pl.read_parquet(tmp_path / ("long" * 50) / "a.parquet")))[0]
+    assert found.startswith("Not found: ")
+    assert found.endswith("/a.parquet")
 
 
 def test_a_file_missing_from_the_hub_s_file_system_is_named():
@@ -226,7 +224,8 @@ STOPPED = CannotRunError("Work is left.", "Run embed-work.")
 def run(capsys, monkeypatch, *, details: bool = False, job: str | None = None) -> str:
     """What ``pampa-x --quick fill --pr 7`` writes when it raises ``STOPPED``."""
 
-    def app(*, prog_name: str) -> None:
+    def app(*, args: list[str], prog_name: str) -> None:
+        assert args == ["--quick", "fill", "--name", "a b"]
         assert prog_name == "pampa-x"
         failures.DETAILS.set(details)
         raise STOPPED
@@ -259,26 +258,30 @@ def test_a_known_failure_is_four_lines(capsys, monkeypatch):
 SHORT = "pampa-x fill failed.\n  Why: Work is left.\n  Next: Run embed-work.\n"
 
 
-def test_the_details_come_before_the_message(capsys, monkeypatch):
-    text = run(capsys, monkeypatch, details=True)
-    assert text.startswith("Traceback (most recent call last)")
-    assert text.endswith("\n" + SHORT)
-
-
-@pytest.mark.parametrize("job", ["OAR_JOB_ID", "CI"])
-def test_the_log_of_a_job_always_has_the_details(capsys, monkeypatch, job):
-    text = run(capsys, monkeypatch, job=job)
+@pytest.mark.parametrize("asked", [{"details": True}, {"job": "OAR_JOB_ID"}, {"job": "CI"}])
+def test_the_details_come_before_the_message_when_asked_for_and_in_the_log_of_a_job(
+    capsys, monkeypatch, asked
+):
+    text = run(capsys, monkeypatch, **asked)
     assert text.startswith("Traceback (most recent call last)")
     assert text.endswith("\n" + SHORT)
 
 
 def test_a_command_that_finishes_says_nothing(capsys):
-    failures.run(lambda prog_name: None, "pampa-x")
+    failures.run(lambda **_: None, "pampa-x")
     assert capsys.readouterr() == ("", "")
 
 
+def test_an_old_option_name_reaches_the_command_with_its_new_name(capsys, monkeypatch):
+    given = []
+    monkeypatch.setattr(sys, "argv", ["pampa-corpus", "explorer-build", "--release", "v5.3"])
+    failures.run(lambda args, **_: given.extend(args), "pampa-corpus")
+    assert given == ["explorer-build", "--revision", "v5.3"]
+    assert capsys.readouterr().err.startswith("--release is now --revision.")
+
+
 def test_a_bug_goes_through(monkeypatch):
-    def app(**_: str) -> None:
+    def app(**_: object) -> None:
         raise KeyError("polygon_id")
 
     with pytest.raises(KeyError, match="polygon_id"):
@@ -288,3 +291,28 @@ def test_a_bug_goes_through(monkeypatch):
 def test_the_reason_survives_a_worker_process():
     copy = pickle.loads(pickle.dumps(STOPPED))  # noqa: S301 (made on the line above)
     assert (str(copy), copy.do) == ("Work is left.", "Run embed-work.")
+
+
+def test_a_library_missing_from_a_command_names_the_extra_of_its_program(capsys, monkeypatch):
+    def app(**_: str) -> None:
+        raise ModuleNotFoundError(name="shapely")
+
+    monkeypatch.setattr(sys, "argv", ["pampa-common", "--quick"])
+    with pytest.raises(SystemExit):
+        failures.run(app, "pampa-common")
+    said = capsys.readouterr().err
+    assert "  Why: The library shapely is not installed.\n" in said
+    assert "  Next: Install it with: uv sync --extra places\n" in said
+
+
+def test_a_library_is_found_however_its_name_is_written(monkeypatch):
+    wanted = ["Faiss-CPU>=1 ; extra == 'search'", "open-clip-torch ; extra == 'photos'"]
+    monkeypatch.setattr(failures.metadata, "requires", lambda _: wanted)
+    assert told(ModuleNotFoundError(name="faiss"))[1] == "Install it with: uv sync --extra search"
+    assert told(ModuleNotFoundError(name="open_clip"))[1] == "Install it with: uv sync --extra photos"
+
+
+def test_a_refusal_whose_address_is_not_known_names_none():
+    error = refused(403)
+    del error.url
+    assert told(error) == ("The server refused access to ", "Check the address.")

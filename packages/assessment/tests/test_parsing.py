@@ -1,61 +1,37 @@
-from pampa_assessment.parsing import parse_prediction
+import pytest
+
+from pampa_assessment.answer.parsing import parse_prediction
 
 VALID = frozenset({"MA211", "MA22", "URBAN"})
+NO_LINE = "no_final_line"
 
 
-def test_reads_identifiers_from_final_line() -> None:
-    text = "The saltmarsh is clear.\nFINAL: MA211, MA22"
+@pytest.mark.parametrize(
+    ("text", "identifiers", "invalid", "error"),
+    [
+        ("The saltmarsh is clear.\nFINAL: MA211, MA22", ("MA211", "MA22"), (), None),
+        # The last line counts, wherever it starts.
+        ("FINAL: URBAN\nOn reflection:\nFINAL: MA22", ("MA22",), (), None),
+        ("Draft FINAL: URBAN\nSo the answer is FINAL: none", (), (), None),
+        ("I think it is MA211.", (), (), NO_LINE),
+        # Each identifier once, in order. An unknown one is kept apart.
+        ("FINAL: MA22, forest, MA22, URBAN, , MA999", ("MA22", "URBAN"), ("forest", "MA999"), None),
+        ("No habitat.\nFINAL: none", (), (), None),
+        ("FINAL:", (), (), None),
+        # Emphasis, quotes and brackets are not part of an answer.
+        ("**FINAL:** `MA211`.", ("MA211",), (), None),
+        ("FINAL: None", (), (), None),
+        ("FINAL: [none]", (), (), None),
+        ("FINAL: `NONE`", (), (), None),
+        ("FINAL: `MA211`, `forest`, `MA22`", ("MA211", "MA22"), ("forest",), None),
+        # Only the text after the last end of thinking is the answer.
+        ("FINAL: URBAN, MA22\nWait. Thus FINAL: none.</think>FINAL: MA211", ("MA211",), (), None),
+        ("FINAL: URBAN</think>I cannot tell.", (), (), NO_LINE),
+        ("FINAL: URBAN</think>\nFINAL: MA22\n</think>I cannot tell.", (), (), NO_LINE),
+    ],
+)
+def test_an_answer_is_read_from_its_last_final_line(
+    text: str, identifiers: tuple[str, ...], invalid: tuple[str, ...], error: str | None
+) -> None:
     prediction = parse_prediction(text, VALID)
-    assert prediction.identifiers == ("MA211", "MA22")
-    assert prediction.invalid == ()
-    assert prediction.error is None
-
-
-def test_uses_the_last_final_line() -> None:
-    text = "FINAL: URBAN\nOn reflection:\nFINAL: MA22"
-    assert parse_prediction(text, VALID).identifiers == ("MA22",)
-
-
-def test_rejects_unknown_tokens_and_keeps_order_without_duplicates() -> None:
-    text = "FINAL: MA22, forest, MA22, URBAN, , MA999"
-    prediction = parse_prediction(text, VALID)
-    assert prediction.identifiers == ("MA22", "URBAN")
-    assert prediction.invalid == ("forest", "MA999")
-
-
-def test_none_gives_an_empty_valid_answer() -> None:
-    prediction = parse_prediction("No habitat.\nFINAL: none", VALID)
-    assert prediction.identifiers == ()
-    assert prediction.error is None
-
-
-def test_empty_final_body_counts_as_none() -> None:
-    assert parse_prediction("FINAL:", VALID).identifiers == ()
-
-
-def test_markdown_emphasis_around_final_is_tolerated() -> None:
-    prediction = parse_prediction("**FINAL:** `MA211`.", VALID)
-    assert prediction.identifiers == ("MA211",)
-
-
-def test_missing_final_line_is_an_error() -> None:
-    prediction = parse_prediction("I think it is MA211.", VALID)
-    assert prediction.identifiers == ()
-    assert prediction.error == "no_final_line"
-
-
-def test_reads_the_answer_after_the_reasoning_not_a_draft_in_it() -> None:
-    text = "FINAL: URBAN, MA22\nWait. Thus FINAL: none.</think>FINAL: MA211"
-    assert parse_prediction(text, VALID).identifiers == ("MA211",)
-
-
-def test_final_may_follow_other_text_on_its_line() -> None:
-    text = "Draft FINAL: URBAN\nSo the answer is FINAL: none"
-    prediction = parse_prediction(text, VALID)
-    assert prediction.identifiers == ()
-    assert prediction.error is None
-
-
-def test_a_draft_in_the_reasoning_is_not_an_answer() -> None:
-    prediction = parse_prediction("FINAL: URBAN</think>I cannot tell.", VALID)
-    assert prediction.error == "no_final_line"
+    assert (prediction.identifiers, prediction.invalid, prediction.error) == (identifiers, invalid, error)

@@ -7,14 +7,13 @@ stand-in. Any error in the browser fails the visit.
 It needs Chromium: ``uv run playwright install chromium``, or ``CHROMIUM=/path/to/chromium``.
 """
 
-import functools
 import re
-import urllib.request
 from collections.abc import Iterator
 
 import live
 import pytest
 from accessible import problems, stops
+from downloads import download
 from playwright.sync_api import Browser, Route, expect, sync_playwright
 from serving import served
 from visitor import KEEP_THE_MAP, SCREENS, Visitor, chromium
@@ -29,18 +28,11 @@ OUT_OF_REACH = """() => [...document.querySelectorAll("#gx-world button")].filte
 }).map((button) => button.textContent || button.title)"""
 
 
-@functools.cache
-def library(url: str) -> tuple[str, bytes]:
-    """A library of the page, from its real address: its content type and content, downloaded once."""
-    with urllib.request.urlopen(url, timeout=60) as answer:  # noqa: S310  an address of the page's own
-        return answer.headers["content-type"], answer.read()
-
-
 def outside(route: Route) -> None:
     """Answer a request that leaves the machine."""
     url = route.request.url
     if url.startswith("https://unpkg.com/"):
-        kind, body = library(url)
+        kind, body = download(url)
         route.fulfill(content_type=kind, body=body, headers={"access-control-allow-origin": "*"})
     elif "basemaps.cartocdn.com" in url:
         route.fulfill(json=BASEMAP, headers={"access-control-allow-origin": "*"})
@@ -122,6 +114,16 @@ def test_the_pictures_of_a_search_come_when_they_are_on_the_screen(visitor):
         picture.scroll_into_view_if_needed()
         expect(picture).to_have_js_property("complete", True)
         assert picture.evaluate("(image) => image.naturalWidth") > 0
+
+
+def test_a_card_opens_a_report_on_hugging_face_in_a_new_tab(visitor):
+    visitor.press_on(PARIS)
+    link = visitor.panel.locator(".gx-report").first
+    with visitor.page.expect_popup() as opened:
+        visitor.press(link)
+    expect(opened.value).to_have_url(
+        re.compile(r"^https://huggingface\.co/datasets/.+/discussions/new\?title=")
+    )
 
 
 def test_a_comparison_stays_when_the_map_zooms_and_its_places_can_be_read(visitor):
@@ -267,7 +269,9 @@ def test_the_daily_visit_works_on_the_explorer(visitor):
 
 
 def test_the_daily_visit_names_the_step_that_fails(visitor, monkeypatch):
-    monkeypatch.setattr(live, "PATIENCE", 3)
+    # Only the wait for the answer that never comes is short: every other step can be slow on a busy machine.
+    monkeypatch.setattr(live, "ANSWER", 1)
+    monkeypatch.setattr(live, "CLICKS", 1)
     page = live.Live("Explorer", visitor.page.url, live.explorer)
     visitor.page.route("**/queue/join*", lambda route: route.abort())
     found = live.failure(visitor.page, page)

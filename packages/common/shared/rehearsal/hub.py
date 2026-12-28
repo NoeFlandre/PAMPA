@@ -389,7 +389,7 @@ class _Api:
         options.pop("commit_description", None)
         return self.create_commit(repo_id, [CommitOperationAdd(path_in_repo, path_or_fileobj)], **options)
 
-    def upload_folder(
+    def upload_folder(  # noqa: PLR0913 (the inputs of the library's own function)
         self,
         *,
         repo_id: str,
@@ -641,5 +641,5 @@ PATCHES: dict[str, Callable[[Any], None]] = {
     "pampa_common.dispatch.policy": _from_noon,
     "pampa_common.pinned": _web,
     "pampa_common.worldmap": _no_land,
-    "pampa_assessment.worldcover": _local_tiles,
+    "pampa_assessment.prepare.worldcover": _local_tiles,
 }

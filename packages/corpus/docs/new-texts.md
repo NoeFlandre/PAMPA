@@ -1,0 +1,106 @@
+# New texts
+
+How the text of a new web page or article becomes rows of `data/`, and how that is checked. One command adds those of
+a region ([#712](https://github.com/NoeFlandre/PAMPA/issues/712) says what comes next).
+
+```bash
+uv run --extra grow pampa-corpus grow --region andorra --pbf andorra-latest.osm.pbf
+```
+
+It uploads nothing. The files of `data/` that change are in `out/` of the `--work` folder. Without `--pbf`, it reads
+the extract that the releases are made from. That finds few new addresses, so download a newer one from
+[Geofabrik](https://download.geofabrik.de). It needs [osmium](https://osmcode.org/osmium-tool/).
+
+## Finding and reading the web pages
+
+`grow/find.py` takes the `website` and `contact:website` tags of the polygons, as every release does, and keeps the
+addresses that `texts/website/pages` does not have. An address that a release tried and could not read is not new. A
+polygon of the release keeps its published place.
+
+`grow/web.py` reads each address, as a visitor that says it is a robot:
+
+- It reads `robots.txt` first, and leaves out what it refuses. When that file cannot be read, the site is left out. When
+  there is none, every page is allowed.
+- It asks a site once per second, or as slowly as its `Crawl-delay` says. It leaves out a site that wants more than 30
+  seconds.
+- It asks a busy site again up to three times, when the site says to come back within 30 seconds.
+- It never asks an address inside a private network.
+
+`grow/page.py` takes the main text with Trafilatura. Of the 64 pages of Andorra that v5.4 could read, 58 could be read
+again on 27 December 2026, and 39 of them had at least 90% of the same text. Sites change, so this is not a test.
+
+A page that is someone else's is left out (`grow/foreign.py`): a notice of sale, a text about online gambling, or a
+wait page. Old addresses are often bought for these.
+
+What was read is kept in the `--work` folder (`pages.parquet`, `entities.parquet`, `articles.parquet`). A second run asks
+only the addresses it lacks. Remove a file to ask its addresses again.
+
+### Pages that the release could not read
+
+With `--lost`, the addresses that `texts/website/pages` has as `fetch_error` or `unsafe_url` are read too, about 372,000 in
+all. Those that are gone are then looked up in [Common Crawl](https://commoncrawl.org), a public archive
+([#715](https://github.com/NoeFlandre/PAMPA/issues/715)).
+
+- **Gone** means that the site does not answer or was sold, or that the page is no longer there (404, 410). A site that
+  refuses the visitor is not gone, and its pages are not looked up.
+- `grow/archive.py` takes the newest copy with a text, from five crawls of 2017 to 2023. The time of the copy is in
+  `copies.parquet` of the `--work` folder: the text describes the place at that time.
+- It asks once per second, and waits when the archive refuses. The lists of blocks of the crawls take 750 MB.
+
+## Finding and reading the articles
+
+`grow/wiki.py` takes the `wikidata` tag of the polygons. Each entity that no document of the release has is looked up on
+Wikidata, which links to its articles on Wikipedia and Wikivoyage, one per language. A polygon without that tag is read
+by its `wikipedia` tag. Only the 85 languages below are read.
+
+The `robots.txt` of these sites refuses their API and allows their pages, so `grow/article.py` reads the pages. All of
+Wikimedia is asked once per second, as one site. It cuts a page into the sections of `texts/wikipedia/sections`: the
+text under each heading, without tables and notes.
+
+On 27 December 2026, 24 articles of Andorra read again at their published revision gave the same headings as v5.4. The
+text of 15 of them differed by a few characters, where Wikipedia now writes its templates in another way.
+
+Not covered, for now:
+
+- **New polygons of a known text.** The rows of a published document keep their `polygon_ids`.
+- **Polygons of other regions.** A new document has only the polygons of the extract that was read.
+- **New `description` tags.** Their language came from another model.
+
+## From a text to its sentences
+
+`pampa_corpus.grow.split` does what was done for the published rows, so the same text gives the same rows.
+
+| | Web page | Wikipedia, Wikivoyage |
+| --- | --- | --- |
+| Split by [SaT](https://huggingface.co/segment-any-text/sat-3l-sm) | the whole page, each line on its own | each section, over its lines |
+| Language | GlotLID's, one for the page | the edition's |
+| Left out | sentences without two letters | the same, lines of citations (`[1] [2]`), edit links (`[ edit ]`) |
+| Id | the source, the address, the sentence's place in the page | the source, the revision, its place in the article |
+
+SaT was trained on 85 languages. A page in another one is split too, but its language is `und_Zzzz` when GlotLID is less than
+90% sure. Editions of Wikipedia in other languages are left out ([ADR 0005](adr/0005-unsplit-texts.md)).
+
+The models run on a processor, with the libraries of the `grow` extra: `uv sync --extra grow`.
+
+## From the sentences to `data/`
+
+`grow/add.py` puts the new rows in the files that hold their region, so only a few files change. It reads each file
+again once written: without the new rows, it must be the published one, row for row. A language without a file gets one. The
+translation and the labels stay empty until [their jobs](grid5000.md#add-rows-to-a-release) run.
+
+## Checking the split and the new rows
+
+`make grow-check` uses the newest release and Andorra. It uploads nothing, and runs every week.
+
+1. It takes half of the documents out of a copy of `data/`, adds them again, and expects every row as published.
+2. It splits the stored texts again and compares the sentences.
+
+```bash
+uv run --extra grow pampa-corpus grow-check --revision v5.4 --region andorra
+```
+
+In the second part, at least 99.9% of the sentences must have the same id, text and language. The others are known:
+
+- The published sentences were split on a graphics card with half the digits, which rarely moves a cut.
+- A web page that was fetched twice can have the sentences of one fetch in `data/` and the text of the other in `texts/`.
+- The pages that v4.0 split by another rule are not compared.

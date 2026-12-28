@@ -10,17 +10,11 @@ import pytest
 from pampa_common.card_check import types
 from pampa_common.tables import page
 
-from pampa_photos import (
-    caption,
-    caption_embed,
-    contracts,
-    index,
-    landscape_embeddings,
-    landscape_score,
-    layout,
-    schema,
-    shape,
-)
+from pampa_photos import contracts, layout, schema
+from pampa_photos.caption import caption_embed, worker
+from pampa_photos.curate import shape
+from pampa_photos.embed import landscape_embeddings, landscape_score
+from pampa_photos.fetch import index
 from pampa_photos.tables import CARD_FIELDS, DATASET, PLATFORMS
 
 if TYPE_CHECKING:
@@ -43,7 +37,7 @@ PACKED = {"shard": "string"}
     ("config", "written", "added"),
     [
         ("photos", schema.SCHEMA, {}),
-        ("captions_gemma4", caption.SCHEMA, PACKED),
+        ("captions_gemma4", worker.SCHEMA, PACKED),
         ("caption_embeddings_gemma4", caption_embed.SCHEMA, PACKED),
         ("embeddings", landscape_embeddings.PACK_SCHEMA, {}),
         ("scores", landscape_score.SCHEMA, PACKED),

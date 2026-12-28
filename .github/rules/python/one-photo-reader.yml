@@ -3,8 +3,8 @@ language: python
 severity: error
 message: This reader stops on a broken photo.
 note: |
-  One unreadable image among millions stopped whole jobs. Use pampa_photos.embed.readable or decode,
+  One unreadable image among millions stopped whole jobs. Use pampa_photos.embed.images.readable or decode,
   which know the errors PIL raises, the truncated files and the images that are too large.
 files: ["packages/*/src/**"]
-ignores: ["**/tests/**", "**/test_*", "packages/photos/src/pampa_photos/embed.py"]
+ignores: ["**/tests/**", "**/test_*", "packages/photos/src/pampa_photos/embed/images.py"]
 rule: {pattern: Image.open($$$ARGS)}

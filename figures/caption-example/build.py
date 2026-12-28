@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
-PROMPT = HERE.parents[1] / "packages/photos/src/pampa_photos/prompts/caption-v2.md"
+PROMPT = HERE.parents[1] / "packages/photos/src/pampa_photos/caption/prompts/caption-v2.md"
 with (HERE.parent / "releases.csv").open(encoding="utf-8") as file:
     [RELEASE] = [row for row in csv.DictReader(file) if row["dataset"] == "photos"]
 PHOTO_ID = "05da6bea8a9e743a"  # wikimedia, the teaser photo

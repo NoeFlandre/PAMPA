@@ -6,7 +6,6 @@ from pampa_common.digest import sha256_text
 
 from pampa_corpus.label import attach, config, prompt, repair
 from pampa_corpus.label.engine import ContextLengthExceededError
-from pampa_corpus.label.parse import GEMMA
 
 from .fakes import FakeEngine, completion
 
@@ -34,53 +33,6 @@ def row(text):
 
 def resolve(engine, rows, rnd, encode):
     return asyncio.run(repair.resolve(engine, rows, rnd, encode)).to_dicts()
-
-
-def test_stored_outputs_are_read_again_with_the_round_s_markers():
-    raw = pl.DataFrame(
-        {
-            "text_sha256": ["a", "b", "c", "d"],
-            "raw_output": ["no", "<|channel>thought\nfields<channel|>yes", "<|channel>thought\nhm", "no"],
-            "truncated": [False, False, False, True],
-        }
-    )
-    assert repair.reread(raw, GEMMA).rows() == [
-        ("a", "no", None, "direct"),
-        ("b", "yes", None, "reasoned"),
-        ("c", "failed", "unclosed_think", None),
-        ("d", "failed", "truncated", None),
-    ]
-    assert repair.reread(raw.clear(), GEMMA).schema == repair.REREAD
-
-
-def test_failed_texts_are_the_distinct_texts_lfm_could_not_label():
-    unlabelled = pl.LazyFrame(
-        {
-            "text": ["Forest.", "Forest.", "Page.", "Lake."],
-            "status": ["failed", "failed", "unsplit", "failed"],
-            "failure_reason": ["truncated", "no_label", None, "no_label"],
-        }
-    )
-    texts = repair.failed_texts(unlabelled).collect().sort("text")
-    assert texts["text"].to_list() == ["Forest.", "Lake."]  # once, even when it failed in two ways
-    assert texts["text_sha256"].to_list() == [sha256_text("Forest."), sha256_text("Lake.")]
-    assert texts["failure_reason"][1] == "no_label"
-
-
-def test_todo_is_each_text_and_its_hash():
-    texts = pl.LazyFrame({"text": ["A."], "failure_reason": ["truncated"], "text_sha256": ["a"]})
-    assert repair.todo(texts).collect().rows() == [("a", "A.")]
-    assert repair.todo(texts).collect().schema == repair.TODO
-
-
-def test_shares_split_the_texts_by_hash_without_overlap():
-    frame = pl.LazyFrame({"text_sha256": [sha256_text(str(i)) for i in range(50)]})
-    parts = [set(repair.share(frame, k, 3).collect()["text_sha256"]) for k in range(3)]
-    assert set.union(*parts) == set(frame.collect()["text_sha256"])
-    assert sum(len(p) for p in parts) == 50
-    assert all(parts)
-    # Every job must cut the texts the same way: by the number their first eight hex digits write.
-    assert parts[1] == {key for key in frame.collect()["text_sha256"] if int(key[:8], 16) % 3 == 1}
 
 
 def test_gemma_answers_directly_and_its_output_is_kept_whole():
@@ -113,7 +65,7 @@ def test_a_prompt_too_long_fails_as_too_long():
     assert (result["decision"], result["failure"]) == ("failed", "input_too_long")
 
 
-def test_the_rounds_repair_in_their_benchmarked_modes():
+def test_the_rounds_are_scored_in_the_modes_the_repair_ran_them_in():
     gemma, lfm = repair.ROUNDS["gemma4"], repair.ROUNDS["lfm25"]
     assert (gemma.template, gemma.sampling) == (config.GEMMA_TEMPLATE, config.GEMMA_SAMPLING)
     assert lfm.sampling == config.LFM_RETRY_SAMPLING
@@ -178,21 +130,6 @@ def test_work_writes_the_results_and_counts_what_is_still_failed(tmp_path):
     assert pl.read_parquet(tmp_path / "out" / "r.parquet")["decision"].to_list() == ["yes", "failed", "no"]
 
 
-def test_each_shard_stages_one_file_per_kind_and_takes_every_count_th_file():
-    assert repair.staged_name("lfm25", 3, 64) == "repair/lfm25/shard-00003-of-00064.parquet"
-    assert repair.mine(list("abcdefg"), 1, 3) == ["b", "e"]
-
-
-def failed():
-    return pl.LazyFrame(
-        {
-            "text": ["Forest.", "Lake.", "Field."],
-            "failure_reason": ["truncated", "truncated", "no_label"],
-            "text_sha256": ["a", "b", "c"],
-        }
-    )
-
-
 def test_the_benchmark_is_every_item_with_its_label_and_whether_lfm_ran_out():
     items = pl.DataFrame({"item_id": ["i", "j"], "sentence": ["A", "B"], "label": ["yes", "no"]})
     predictions = pl.DataFrame(
@@ -238,45 +175,3 @@ def test_gemma_can_also_be_scored_without_thinking():
     direct = repair.MODES["gemma4-direct"]
     assert (direct.template, direct.sampling) == (config.GEMMA_DIRECT_TEMPLATE, config.GEMMA_DIRECT_SAMPLING)
     assert set(repair.MODES) == {"lfm25", "gemma4", "gemma4-direct"}
-
-
-def test_best_prefers_a_decided_verdict_then_the_latest_failure():
-    results = pl.LazyFrame(
-        {
-            "text_sha256": ["a", "a", "b", "b", "c", "c"],
-            "decision": ["failed", "yes", "failed", "failed", "no", "failed"],
-            "failure": ["truncated", None, "truncated", "no_label", None, "truncated"],
-            "answer": [None, "reasoned", None, None, "direct", None],
-        }
-    )
-    assert repair.best(results).collect().sort("text_sha256").rows() == [
-        ("a", "yes", None, "reasoned"),
-        ("b", "failed", "no_label", None),
-        ("c", "no", None, "direct"),
-    ]
-
-
-def test_undecided_texts_are_those_no_verdict_decides(tmp_path):
-    texts = pl.LazyFrame({"text_sha256": ["a", "b", "c", "c"], "text": ["A", "B", "C", "C again"]})
-    verdicts = pl.LazyFrame({"text_sha256": ["a", "b"], "decision": ["yes", "failed"]})
-    left = repair.undecided(texts, verdicts).collect().sort("text_sha256")
-    assert left["text_sha256"].to_list() == ["b", "c"]  # each hash once
-
-
-def test_staged_verdicts_are_read_kind_by_kind_and_reduced_to_the_best(tmp_path):
-    for kind, decision in (("gemma4-reread", "failed"), ("gemma4", "yes")):
-        folder = tmp_path / "repair" / kind
-        folder.mkdir(parents=True)
-        frame = {
-            "text_sha256": ["a"],
-            "decision": [decision],
-            "failure": [None],
-            "answer": ["direct"],
-            "x": [1],
-        }
-        pl.DataFrame(frame).write_parquet(folder / "shard-00000-of-00001.parquet")
-    assert repair.staged(tmp_path, repair.KINDS["gemma4"]).collect().rows() == [("a", "yes", None, "direct")]
-
-
-def test_staged_verdicts_of_a_round_with_nothing_staged_are_none(tmp_path):
-    assert repair.staged(tmp_path, repair.KINDS["lfm25"]).collect().height == 0

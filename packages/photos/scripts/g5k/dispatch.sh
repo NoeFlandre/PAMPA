@@ -34,7 +34,7 @@ HF_TOKEN="${HF_TOKEN:-$(cat "${HF_TOKEN_PATH:-$HOME/.hf_token}")}"
 export HF_TOKEN
 "$BASE/bin/uv" sync --project "$CODE" --frozen --no-default-groups -q
 photos() { "$BASE/venv/bin/python" -m pampa_photos "$@"; }
-dispatch() { photos dispatch --site "$SITE" --budget-minutes 690 --stage "$BASE/stage" "$@"; }
+dispatch() { photos dispatch --site "$SITE" --budget-minutes 690 --work "$BASE/stage" "$@"; }
 
 if [ -e "$WORK/TRIAL" ]; then
     read -r MODEL SHARDS < "$WORK/TRIAL" || true  # a last line may lack its end
@@ -46,15 +46,14 @@ fi
 # One pull request holds the whole run: the first launcher opens it, the next ones read its name here.
 PULL="$WORK/pull-request"
 [ -s "$PULL" ] || photos open-pr "Captions and their embeddings" > "$PULL"
-PHOTOS_PR="$(cat "$PULL")"
-export PHOTOS_PR
+PR="$(cat "$PULL")"
 STATUS=0
-dispatch --model lfm-embed || STATUS=$?
+dispatch --model lfm-embed --pr "$PR" || STATUS=$?
 if [ "$STATUS" -eq 0 ]; then
     # Every caption is in the pull request: rebuild the dataset card there with the final counts.
     ssh -o BatchMode=yes -o ConnectTimeout=30 "$SITE.grid5000.fr" "oarsub -q abaca -n pampa-photos-card -p gpu_count=0 \
 -l host=1,walltime=1:00 -O $LOGS/%jobid%.out -E $LOGS/%jobid%.err \
-'PHOTOS_PR=$PHOTOS_PR bash pampa/scripts/g5k/cpu_job.sh card'"
+'bash pampa/scripts/g5k/cpu_job.sh card --pr $PR'"
     rm -f "$PULL"
 fi
 exit "$STATUS"

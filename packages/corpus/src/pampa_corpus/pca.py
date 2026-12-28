@@ -116,11 +116,11 @@ def sentence_shards(data: pl.LazyFrame, vectors: Path, scratch: Path) -> tuple[l
     return landuse, aligned(translations(data, scratch), english, scratch / "translated")
 
 
-def compute(pr: int, scratch: Path, work: Path, bucket: Bucket) -> None:
+def compute(pr: int, work: Path, bucket: Bucket) -> None:
     """Compute the PCA of pull request ``pr``'s embeddings, at its places, and upload it to the bucket."""
     bucket.create()
     rev = hub.pull_request_revision(REPO, pr)
-    folder = scratch / "release"
+    folder = work / "release"
     patterns = [
         "data/*",
         f"{attach.folder(attach.CURRENT)}/decisions.parquet",
@@ -128,8 +128,8 @@ def compute(pr: int, scratch: Path, work: Path, bucket: Bucket) -> None:
         "embeddings_en/*",
     ]
     hub.snapshot(REPO, rev, folder, patterns)
-    data = attach.corpus(folder, scratch)
-    landuse, translated = sentence_shards(data, folder, scratch)
+    data = attach.corpus(folder, work)
+    landuse, translated = sentence_shards(data, folder, work)
     for name, sentences, vectors, languages in pools(landuse, translated, folder):
         themes.compute(sentences, vectors, work, themes.CORPORA[name], languages=languages)
         out = work / "themes" / name

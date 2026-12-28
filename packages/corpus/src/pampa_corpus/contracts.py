@@ -13,27 +13,28 @@ of publishing.
 
 import re
 from collections import defaultdict
-from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pampa_common.contracts import COORDINATES, Rule, applied, broken, not_null, refuse
 from pampa_common.tables import Column, Table
 
 from pampa_corpus.tables import DATASET, LICENSES
 
-NOT_NULL = ("id", "polygon_id", "text", "lat", "lon", "license")
-ON_THE_GLOBE = {"lat": 90, "lon": 180}  # the bound of each coordinate, either side of zero
 UNIQUE = ("id", "polygon_id")
+# The fetched texts (``texts/``) stay as their source gave them. A column on the left has no rule in a table
+# that also has the column on the right.
+FETCHED = {
+    "polygon_id": "document_id",  # one row per link: a polygon has several articles
+    "license": "document_id",  # written as Wikipedia writes it, "CC BY-SA 4.0"
+    "text": "text_status",  # null for a web page that could not be read, and the status says why
+}
 _KNOWN = sorted(set(LICENSES.values()))
-# Each rule: the column it applies to, what breaks it, and the count of the rows that do.
-RULES: tuple[tuple[str, str, Callable[[pl.Expr], pl.Expr]], ...] = (
-    *((name, "null", pl.Expr.null_count) for name in NOT_NULL),
-    *(
-        (name, f"outside [-{bound}, {bound}]", lambda c, bound=bound: (c.abs() > bound).sum())
-        for name, bound in ON_THE_GLOBE.items()
-    ),
+RULES: tuple[Rule, ...] = (
+    *not_null("id", "polygon_id", "text", "lat", "lon", "license"),
+    *COORDINATES,
     # Hashes, not the text of the ids: those of a table of 100 million rows do not fit in 16 GB.
     *((name, "repeated", lambda c: c.len() - c.hash().n_unique()) for name in UNIQUE),
     ("license", f"not in {', '.join(_KNOWN)}", lambda c: (~c.is_in(_KNOWN)).sum()),
@@ -41,22 +42,15 @@ RULES: tuple[tuple[str, str, Callable[[pl.Expr], pl.Expr]], ...] = (
 _SHARD = re.compile(r"train-(\d{5})-of-(\d{5})\.parquet")
 
 
-class ContractError(ValueError):
-    """A release breaks its data contracts: it must not be pushed."""
-
-
 def _rules(columns: list[str]) -> dict[str, pl.Expr]:
     """The rules that apply to a table of ``columns``: ``"<column>: {} <what breaks it>"`` to its count."""
-    ruled = _ruled(columns)
-    by_name = {f"{name}: {{}} {what}": count(pl.col(name)) for name, what, count in RULES if name in ruled}
     table = DATASET.holding(columns)
-    return by_name | (_table_rules(table) if table else {})
+    return applied(RULES, _ruled(columns)) | (_table_rules(table) if table else {})
 
 
 def _ruled(columns: list[str]) -> list[str]:
-    """``columns`` without ``polygon_id`` in a table that links polygons to documents: it repeats there."""
-    links = "document_id" in columns
-    return [name for name in columns if name != "polygon_id" or not links]
+    """``columns`` without those that ``FETCHED`` leaves free."""
+    return [name for name in columns if FETCHED.get(name) not in columns]
 
 
 def _table_rules(table: Table) -> dict[str, pl.Expr]:
@@ -108,7 +102,7 @@ def _table(files: list[Path]) -> list[str]:
         merged = _merge(schema, pq.read_schema(file))
         odd += [f"{file.name} has another schema than {first.name}"] if merged is None else []
         schema = merged or schema
-    return _shards(files) + (odd or _values(files, schema.names))
+    return _shards(files) + (odd or broken(files, _rules(schema.names)))
 
 
 def _merge(schema: pa.Schema, other: pa.Schema) -> pa.Schema | None:
@@ -124,17 +118,6 @@ def _merge(schema: pa.Schema, other: pa.Schema) -> pa.Schema | None:
         return None
 
 
-def _values(files: list[Path], columns: list[str]) -> list[str]:
-    """The rules of ``columns`` that the rows of ``files`` break, read in one streaming pass."""
-    if not (rules := _rules(columns)):
-        return []
-    counts = pl.scan_parquet(files).select(pl.concat_list(*rules.values()).alias("broken"))
-    row = counts.collect(engine="streaming")["broken"][0]
-    # pragma: no mutate start (one count per rule: strict or not, the pairs are the same)
-    return [rule.format(n) for rule, n in zip(rules, row, strict=True) if n]
-    # pragma: no mutate end
-
-
 def problems(folder: Path, *, per_file: bool = False) -> list[str]:
     """Every broken contract of the release in ``folder``, as ``<table>: <problem>``; empty when it holds.
 
@@ -148,5 +131,4 @@ def problems(folder: Path, *, per_file: bool = False) -> list[str]:
 
 def enforce(folder: Path, *, per_file: bool = False) -> None:
     """Raise ``ContractError`` with every problem of the release in ``folder`` (see ``problems``), if any."""
-    if found := problems(folder, per_file=per_file):
-        raise ContractError("the release breaks its data contracts, nothing was pushed:\n" + "\n".join(found))
+    refuse(problems(folder, per_file=per_file))

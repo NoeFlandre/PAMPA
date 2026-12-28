@@ -22,17 +22,17 @@ def benchmark(published):
 
 
 def test_what_two_models_lack_is_translated_scored_and_proposed(benchmark, run, tmp_path):
-    assert f"{LLM}: 1\n" in run("benchmark-plan", "--scratch", tmp_path / "plan")
+    assert f"{LLM}: 1\n" in run("benchmark-plan", "--work", tmp_path / "plan")
     work = benchmark.bucket_files(jobs.BUCKET, "work/")
     assert {path.split("/")[1] for path in work} == {LLM, config.NLLB}
-    run("benchmark-plan", "--scratch", tmp_path / "again")
+    run("benchmark-plan", "--work", tmp_path / "again")
     assert benchmark.bucket_files(jobs.BUCKET, "work/") == work
 
     model = tmp_path / "nllb"
     model.mkdir()
     (model / "model.bin").touch()
     for name, options in ((LLM, ()), (config.NLLB, ("--nllb", model))):
-        run("benchmark-translate", "--model", name, "--scratch", tmp_path / name, *options)
+        run("benchmark-translate", "--model", name, "--work", tmp_path / name, *options)
     assert benchmark.bucket_files(jobs.BUCKET, "work/") == []
 
     fetched = run("benchmark-fetch", "results", tmp_path / "in").split()
@@ -43,7 +43,7 @@ def test_what_two_models_lack_is_translated_scored_and_proposed(benchmark, run, 
     run("benchmark-put", tmp_path / "in" / "results", "scored")
     assert run("benchmark-fetch", "results", tmp_path / "in") == ""
 
-    run("benchmark-assemble", "--scratch", tmp_path / "assemble", "--out", tmp_path / "out")
+    run("benchmark-assemble", "--work", tmp_path / "assemble", "--out", tmp_path / "out")
     path = f"{jobs.FOLDER}/scores/{LLM}/flores_plus_devtest.parquet"
     rows = pl.read_parquet(benchmark.read(REPO, path, "refs/pr/2")).filter(pl.col("corpus_lang") == MISSING)
     assert rows["comet22"].to_list() == [0.5]
@@ -51,7 +51,7 @@ def test_what_two_models_lack_is_translated_scored_and_proposed(benchmark, run, 
 
 def test_nllb_needs_its_converted_model(benchmark, run, tmp_path):
     with pytest.raises(CannotRunError, match="CTranslate2 conversion"):
-        run("benchmark-translate", "--model", config.NLLB, "--scratch", tmp_path)
+        run("benchmark-translate", "--model", config.NLLB, "--work", tmp_path)
 
 
 def test_a_test_set_that_differs_from_the_published_segments_is_refused(benchmark, run, tmp_path):
@@ -61,5 +61,5 @@ def test_a_test_set_that_differs_from_the_published_segments_is_refused(benchmar
     other.write_parquet(tmp_path / "other.parquet")
     benchmark.publish(REPO, changed | {path: (tmp_path / "other.parquet").read_bytes()})
     with pytest.raises(ValueError, match="differ from the test sets"):
-        run("benchmark-plan", "--scratch", tmp_path / "plan")
+        run("benchmark-plan", "--work", tmp_path / "plan")
     assert benchmark.bucket_files(jobs.BUCKET) == []

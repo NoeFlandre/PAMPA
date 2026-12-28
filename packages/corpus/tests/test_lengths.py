@@ -31,7 +31,7 @@ def test_summary_gives_the_percentiles_of_characters_and_words():
     assert (limit["share_chars_le_50"], limit["share_words_le_10"]) == (0.5, 0.5)
 
 
-def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
+def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path, steps):
     _write(
         tmp_path,
         "osm/descriptions",
@@ -69,6 +69,7 @@ def test_units_keep_one_row_per_key_and_only_usable_texts(tmp_path):
     assert found["Wikipedia", "article"]["n"] == 1  # a blank article is no text
     assert found["Wikipedia", "section"]["n"] == 1
     assert ("Wikivoyage", "article") not in found  # a table that is not there is skipped
+    assert {"units of text measured: started, 4 to do"} <= steps()
 
 
 def test_write_saves_the_table_as_json(tmp_path):

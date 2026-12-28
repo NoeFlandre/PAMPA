@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common import parquet
+from pampa_common import harrier, parquet
 from pampa_common.files import save_text
 from pampa_common.log import counted
 from pampa_common.vectors import Sums, prefetched
@@ -23,10 +23,6 @@ from pampa_common.vectors import Sums, prefetched
 from pampa_corpus.publish import card, geo, stats
 
 COMPONENTS = 3
-MODEL = "microsoft/harrier-oss-v1-0.6b"
-MODEL_REVISION = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"  # the revision that embedded the corpus
-PROMPT = "Instruct: Identify the land use or land cover described\nQuery: "
-MAX_TOKENS = 512  # longest input
 PCS = [f"pc{i}" for i in range(1, COMPONENTS + 1)]
 LANDUSE = card.Corpus(
     name="landuse",
@@ -194,8 +190,8 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
     index = hexagons["hexagon"].to_numpy()
     axes = card.Themes(
         corpus=corpus,
-        model=MODEL,
-        prompt=PROMPT,
+        model=harrier.MODEL,
+        prompt=harrier.PROMPT,
         texts=summary["sentences"],
         hexagons=hexagons.height,
         explained=summary["explained"],

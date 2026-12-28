@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,7 @@ def steps(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="memory is read from /proc")
 def test_every_step_runs_and_the_table_names_those_that_fail(steps: Path, tmp_path: Path, capfd):
     assert limits.main([str(steps), "--folder", str(tmp_path / "very/new")]) == 1
     out, err = capfd.readouterr()

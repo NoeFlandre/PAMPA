@@ -15,7 +15,6 @@ from release import REPO, parquet
 from pampa_corpus.translation_benchmark import config, generate, jobs, testsets
 from pampa_corpus.translation_benchmark.score import FLAGS
 
-LANGUAGES = config.read_languages()
 LLM = "qwen3.5-4b"
 METRICS = Path(__file__).parents[2] / "scripts" / "translation_metrics.py"
 MISSING = "fra_Latn"  # the language the two models have still to translate in FLORES+
@@ -37,7 +36,7 @@ def lines(benchmark: str, code: str, sentence: str) -> dict[str, bytes]:
 def files_of(benchmark: str) -> dict[str, bytes]:
     """The files of a test set in every language it shares with the corpus, and in English."""
     files: dict[str, bytes] = {}
-    for code in LANGUAGES[benchmark].drop_nulls().to_list():
+    for code in config.read_languages()[benchmark].drop_nulls().to_list():
         files |= lines(benchmark, code, "une forest.")
     if benchmark in testsets.ENGLISH:
         files |= lines(benchmark, "eng_Latn", "A FOREST.")
@@ -54,7 +53,7 @@ def published() -> dict[str, bytes]:
             "1" if benchmark == "flores_plus_devtest" else "0",
             row["neural"],
         )
-        for row in LANGUAGES.iter_rows(named=True)
+        for row in config.read_languages().iter_rows(named=True)
         for benchmark in config.TESTSETS
         if row[benchmark]
     ]

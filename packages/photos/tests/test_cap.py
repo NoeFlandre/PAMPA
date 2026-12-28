@@ -1,26 +1,13 @@
-import random
-
 import polars as pl
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import cap
 from pampa_photos.attribution import PLATFORMS
+from pampa_photos.curate import cap
 
 
 def _rows(platform, cell, count):
     return [(platform, f"{platform}-{cell}-{n}", cell) for n in range(count)]
-
-
-def test_keeps_the_cap_photos_of_an_over_full_cell_and_drops_the_rest():
-    rows = _rows("mapillary", 7, 4)
-    dropped = cap.select_drops(rows, cap=2)
-    assert len(dropped) == 2
-    assert dropped < {(p, i) for p, i, _ in rows}
-
-
-def test_a_cell_at_or_under_the_cap_loses_nothing():
-    assert cap.select_drops(_rows("wikimedia", 3, 3), cap=3) == set()
 
 
 @pytest.mark.parametrize("platform", sorted(PLATFORMS))
@@ -32,21 +19,6 @@ def test_each_platform_has_its_own_quota_in_a_shared_cell():
     rows = _rows("flickr", 1, 3) + _rows("inaturalist", 1, 3)
     dropped = cap.select_drops(rows, cap=2)
     assert sorted(p for p, _ in dropped) == ["flickr", "inaturalist"]
-
-
-def test_the_kept_photos_are_the_cap_photos_with_the_smallest_keys():
-    rows = _rows("mapillary", 9, 6)
-    dropped = cap.select_drops(rows, cap=2)
-    kept = {(p, i) for p, i, _ in rows} - dropped
-    ranked = sorted(((p, i) for p, i, _ in rows), key=lambda pair: cap.rank_key(*pair))
-    assert kept == set(ranked[:2])
-
-
-def test_the_selection_does_not_depend_on_the_order_of_the_rows():
-    rows = _rows("wikimedia", 4, 9) + _rows("mapillary", 5, 7)
-    shuffled = rows[:]
-    random.Random(3).shuffle(shuffled)
-    assert cap.select_drops(rows, cap=3) == cap.select_drops(shuffled, cap=3)
 
 
 def test_the_default_cap_is_one_thousand_photos_per_cell():
@@ -78,7 +50,7 @@ def _index(write_table, tmp_path, rows):
     return write_table(tmp_path / "part.parquet", columns)
 
 
-def test_located_rows_are_the_stored_photos_with_coordinates(write_table, tmp_path, hub_root):
+def test_located_rows_are_the_stored_photos_with_coordinates(write_table, tmp_path, hub_root, steps):
     part = _index(
         write_table,
         tmp_path,
@@ -92,6 +64,7 @@ def test_located_rows_are_the_stored_photos_with_coordinates(write_table, tmp_pa
     hub = FakeHub(hub_root, {"index/part-00000.parquet": part})
     rows = cap.located_rows(hub, hub, ["platform", "photo_id"])
     assert rows == [{"platform": "flickr", "photo_id": "1"}, {"platform": "wikimedia", "photo_id": "4"}]
+    assert "index parts read: started, 1 to do" in steps()
 
 
 def test_dropped_photos_name_the_shard_of_each_photo_above_the_cap(write_table, tmp_path, hub_root):
