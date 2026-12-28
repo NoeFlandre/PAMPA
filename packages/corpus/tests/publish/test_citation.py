@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import polars as pl
 
-from pampa_corpus.publish import card, citation
+from pampa_corpus.publish import card, citation, stac
 from tests.conftest import LABELS
 
 
@@ -37,3 +37,10 @@ def test_the_citation_adds_cc_by_4_with_the_worldcover_labels(tmp_path):
     assert '  - "CC-BY-4.0"' in citation.text(ctx)
     assert citation.write(ctx, tmp_path) == tmp_path / citation.PATH
     assert (tmp_path / citation.PATH).read_text() == citation.text(ctx)
+
+
+def test_the_citation_says_which_dataset_it_is():
+    text = citation.text(_context())
+    assert 'url: "https://huggingface.co/datasets/me/data"' in text
+    assert f'title: "{card.TITLE}"' in text
+    assert f'abstract: "{stac.DESCRIPTION}"' in text

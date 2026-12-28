@@ -5,7 +5,6 @@ node-local scratch space, and deletes them as soon as they are uploaded.
 """
 
 import shutil
-import time
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
@@ -13,7 +12,8 @@ from multiprocessing import get_context
 from pathlib import Path
 
 import polars as pl
-from pampa_common.log import say
+from pampa_common import clock
+from pampa_common.log import counted, say, stage
 
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
@@ -70,7 +70,8 @@ def plan_all(scratch: Path, workers: int, only: list[str] | None, rev: hub.Revis
     units = only or plan.units(hub.list_files(REPO, rev))
     todo = [u for u in units if u not in planned(bucket)]
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_init_identify) as pool:
-        list(pool.map(_plan_in_process, todo, [rev] * len(todo), [scratch] * len(todo)))
+        plans = pool.map(_plan_in_process, todo, [rev] * len(todo), [scratch] * len(todo))
+        list(counted(plans, "units planned", total=len(todo)))
 
 
 def pending(bucket: Bucket) -> str:
@@ -78,7 +79,7 @@ def pending(bucket: Bucket) -> str:
 
     Planning may still add work shards; the result shards only grow, so they measure progress.
     """
-    return workqueue.pending(bucket, key="nllb", memory_gb=MEMORY_GB, now=time.time())
+    return workqueue.pending(bucket, key="nllb", memory_gb=MEMORY_GB, now=clock.now().timestamp())
 
 
 def fetch_model(bucket: Bucket, scratch: Path) -> Path:
@@ -109,4 +110,7 @@ def unit_results(unit: str, bucket: Bucket, folder: Path) -> tuple[pl.DataFrame,
 def upload_model(folder: Path, bucket: Bucket) -> None:
     """Upload the converted model's files under ``model/``."""
     bucket.create()
-    bucket.put([(path, f"{MODEL_DIR}/{path.name}") for path in sorted(folder.iterdir()) if path.is_file()])
+    with stage("upload of the model"):
+        bucket.put(
+            [(path, f"{MODEL_DIR}/{path.name}") for path in sorted(folder.iterdir()) if path.is_file()]
+        )

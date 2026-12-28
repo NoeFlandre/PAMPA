@@ -3,7 +3,7 @@ import pyarrow as pa
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import index, manifest
+from pampa_photos.fetch import index, manifest
 
 NO_EMBEDDINGS = pl.DataFrame(schema={"platform": pl.String, "photo_id": pl.String, "embedded": pl.Boolean})
 
@@ -45,21 +45,6 @@ def test_best_attempts_prefers_the_ok_attempt_then_the_first():
     assert best["shard"].to_list() == ["b", "a"]
 
 
-def test_read_attempts_tags_each_row_with_its_shard(hub_root, write_table):
-    local = write_table(
-        hub_root.parent / "s.parquet", {"platform": ["f"], "photo_id": ["1"], "status": ["ok"], "bytes": [5]}
-    )
-    fake = FakeHub(hub_root, {"data/flickr/shard-00000.parquet": local})
-    out = index.read_attempts(fake, ["data/flickr/shard-00000.parquet"])
-    assert out.row(0, named=True) == {
-        "platform": "f",
-        "photo_id": "1",
-        "status": "ok",
-        "bytes": 5,
-        "shard": "flickr/shard-00000.parquet",
-    }
-
-
 def test_read_attempts_without_shards_is_empty(hub_root):
     out = index.read_attempts(FakeHub(hub_root), [])
     assert out.height == 0
@@ -68,7 +53,7 @@ def test_read_attempts_without_shards_is_empty(hub_root):
     assert out.schema["bytes"] == pl.Int64
 
 
-def test_read_attempts_joins_shards_with_other_columns_and_number_types(hub_root, write_table):
+def test_read_attempts_joins_shards_with_other_columns_and_number_types(hub_root, write_table, steps):
     row = {"platform": ["f"], "photo_id": ["1"], "status": ["ok"]}
     write_table(hub_root / "data/f/shard-00000.parquet", row | {"bytes": pa.array([5], pa.int64())})
     write_table(
@@ -78,6 +63,7 @@ def test_read_attempts_joins_shards_with_other_columns_and_number_types(hub_root
     out = index.read_attempts(FakeHub(hub_root), paths)
     assert out.select("bytes", "shard").rows() == [(5, "f/shard-00000.parquet"), (6, "f/shard-00001.parquet")]
     assert out.columns == [*index.ATTEMPT_COLUMNS, "shard"]
+    assert "shards read: started, 2 to do" in steps()
 
 
 RAW_TABLE = pa.table(
@@ -138,7 +124,7 @@ def test_write_parts_splits_the_index_into_bounded_parts(tmp_path, monkeypatch):
     assert [pl.read_parquet(p).height for p in parts] == [2, 2, 1]
 
 
-def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_table):
+def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_table, steps):
     audit = tmp_path / "audit"
     write_table(audit / "raw" / "geo_space_cleaned.parquet", RAW_TABLE)
     work = tmp_path / "work"
@@ -160,6 +146,7 @@ def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_
     assert fake.uploads == [("index/part-00000.parquet", "Update the photo index")]
     assert fake.deletes == ["index/part-00009.parquet"]
     assert pl.read_parquet(hub_root / "index" / "part-00000.parquet").height == 4
+    assert "index of the photos: started" in steps()
 
 
 def test_main_builds_the_index_with_the_hub_clients(tmp_path, monkeypatch):
@@ -172,7 +159,7 @@ def test_main_builds_the_index_with_the_hub_clients(tmp_path, monkeypatch):
     assert calls == [("api", "fs", tmp_path, tmp_path / "work")]
 
 
-def test_read_embedded_lists_the_photos_with_an_embedding(hub_root, write_table, tmp_path):
+def test_read_embedded_lists_the_photos_with_an_embedding(hub_root, write_table, tmp_path, steps):
     shard = write_table(
         tmp_path / "e.parquet",
         {
@@ -184,6 +171,7 @@ def test_read_embedded_lists_the_photos_with_an_embedding(hub_root, write_table,
     fake = FakeHub(hub_root, {"embeddings/flickr/shard-00000.parquet": shard})
     out = index.read_embedded(fake, fake).sort("photo_id")
     assert out.rows() == [("flickr", "1", True), ("flickr", "2", True), ("mapillary", "9", True)]
+    assert "embedding files read: started, 1 to do" in steps()
 
 
 def test_read_embedded_without_embeddings_is_empty(hub_root):

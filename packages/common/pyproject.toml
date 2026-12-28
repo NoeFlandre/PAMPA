@@ -22,16 +22,18 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-# The one door to the Hugging Face Hub (pampa_common.hub), whose storage buckets need 1.5.
-hub = ["huggingface-hub>=1.5.0"]
+# The one door to the Hugging Face Hub (pampa_common.hub), whose open files survive a cut connection from 1.27 on.
+hub = ["huggingface-hub>=1.27.0"]
 # The development checks: CRAP (radon) and the dataset-card check (polars, the Hub).
-tools = ["huggingface-hub>=1.5.0", "polars>=2.0.0", "radon>=6.0.1"]
+tools = ["huggingface-hub>=1.27.0", "polars>=2.0.0", "radon>=6.0.1"]
+# Tables that say what made them (pampa_common.parquet).
+parquet = ["polars>=2.0.0", "pyarrow>=26.0.0"]
 # The weekly check of the code examples a reader runs (pampa_common.examples).
-examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.5.0"]
+examples = ["datasets>=5.2.0", "duckdb>=1.4.0", "huggingface-hub>=1.27.0"]
 # The world maps of the dataset cards: geometry (pampa_common.world) and style (pampa_common.worldmap).
-maps = ["h3>=4.1.0", "matplotlib>=3.10.0", "numpy>=2.0.0"]
+maps = ["h3>=4.1.2", "matplotlib>=3.10.0", "numpy>=2.1.0"]
 # The country and continent of a point (pampa_common.countries).
-places = ["numpy>=2.0.0", "polars>=2.0.0", "shapely>=2.2.0"]
+places = ["numpy>=2.1.0", "polars>=2.0.0", "shapely>=2.2.0"]
 
 [project.urls]
 Repository = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/common"
@@ -49,7 +51,7 @@ ignore-until-fixed = [
 
 [dependency-groups]
 dev = [
-    "pampa-common[examples,maps,places,tools]",
+    "pampa-common[examples,maps,parquet,places,tools]",
     "deptry>=0.25.1",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",
@@ -82,6 +84,8 @@ extend = "../ruff.toml"
 [tool.ruff.lint.per-file-ignores]
 "{tests/**,shared/{test_*,serving}.py,tools/**/test_*.py}" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
 "tests/test_pages.py" = ["S607"]  # runs git to make a repository
+"tests/test_made_by.py" = ["S603", "S607"]  # runs git to make a repository
+"src/pampa_common/made_by.py" = ["S603", "S607"]  # runs git to know the commit
 "tests/test_inputs.py" = ["S607"]  # runs git to make a repository
 "tests/test_image_sh.py" = ["S106", "S603", "S607"]  # runs the script's shell with fake tokens
 "src/pampa_common/inputs.py" = ["S603", "S607"]  # runs git to list the code
@@ -89,8 +93,11 @@ extend = "../ruff.toml"
 "src/pampa_common/dispatch/status.py" = ["T201"]  # its output is a report for a person
 "tests/test_dispatch_grid.py" = ["S607"]  # runs the frontend's Python
 "tests/test_dispatch_worksite.py" = ["S311"]  # seeds that make a test repeatable
+"shared/test_startup.py" = ["S603"]  # runs this Python on a fixed script
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
+"tests/killed.py" = ["S603"]  # the same file, by its link
+"shared/killed.py" = ["ANN401", "S101", "S603", "INP001"]  # a test's own check: it wraps any writer
 "shared/fake_hub.py" = ["SLF001", "ANN401"]  # its routes name its own methods; it passes requests through
 # The rehearsals' stand-ins, for the tests only: they copy the untyped calls of the libraries they stand for.
 "shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
@@ -117,7 +124,12 @@ exclude = ["shared/"]
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_names = ["people"]  # a key of a TypedDict: vulture does not see `row["people"]`, the type check does
+ignore_names = [
+    # keys of the TypedDict classes: vulture does not see `row["config_name"]`, the type check does
+    "config_name", "updated", "rate_per_hour", "people",
+    "pytestmark",  # pytest reads it
+]
+ignore_decorators = ["@pytest.fixture"]  # pytest runs those with autouse, no test names them
 
 [tool.pylint.similarities]
 min-similarity-lines = 4
@@ -143,7 +155,11 @@ exclude_also = ['if __name__ == "__main__":']
 [tool.mutmut]
 source_paths = ["src/pampa_common/"]
 pytest_add_cli_args_test_selection = ["tests/"]
-pytest_add_cli_args = ["--ignore=tests/rehearsal"]  # the jobs run in processes mutmut does not see
+pytest_add_cli_args = [
+    "--ignore=tests/rehearsal",  # the jobs run in processes mutmut does not see
+    # It reads the imports of worksite.py, and mutmut adds its own to that file.
+    "--deselect=tests/test_dispatch_worksite.py::test_the_program_sent_to_a_frontend_uses_the_standard_library_only",
+]
 also_copy = ["scripts/", "shared/"]  # read by test_dispatch_job_sh.py, test_image_sh.py
 mutate_only_covered_lines = true
 # Drawing only, as in the assessment: its mutants are matplotlib arguments no test can tell apart.
@@ -167,15 +183,14 @@ datasets = []
 "the Natural Earth maps, in GeoJSON" = ["bbox", "features", "geometry", "properties"]
 "coverage.json" = ["executed_lines", "files", "missing_lines"]
 "pyproject.toml and uv.lock" = [
-    "columns", "datasets", "name", "others", "package", "project", "source", "tool",
+    "columns", "datasets", "others", "package", "project", "source", "tool",
 ]
-"the configs of a dataset card" = ["config_name", "path"]
 "the settings of a launcher" = ["cluster", "gpu_model", "site", "sites"]
-"the progress report of a launcher" = ["total"]
 "the environment of a job" = ["OAR_JOB_ID"]
 "the ends of a check" = ["failed", "held", "skipped"]
 "the parts of a shard's name" = ["count", "index"]
 "the parts of a temporary file's name" = ["machine", "process"]
 "the steps with limits" = ["STEPS"]
+"steps.toml" = ["finally"]
 "HTTP" = ["Content-Length", "request"]
 "a security flaw, as OSV describes it" = ["affected", "events", "fixed", "id"]

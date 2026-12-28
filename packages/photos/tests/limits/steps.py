@@ -21,10 +21,13 @@ from pampa_common.limits import Step
 from pampa_common.made_up import N, numbered, rows_in, text, world, write, write_vectors
 from pampa_common.watch import Limit
 
-from pampa_photos import explorer, hub, index, landscape_embeddings, links, manifest
-from pampa_photos.embed import DIM
+from pampa_photos import hub
+from pampa_photos.embed import landscape_embeddings
+from pampa_photos.embed.images import DIM
+from pampa_photos.fetch import index, links, manifest
 from pampa_photos.hub import Hub, Revision
-from pampa_photos.schema import LANDSCAPE
+from pampa_photos.layout import LANDSCAPE
+from pampa_photos.publish import explorer
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager

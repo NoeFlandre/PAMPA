@@ -8,7 +8,7 @@ them with ``GOLDEN_UPDATE=1 pytest tests/test_golden.py``.
 import os
 from pathlib import Path
 
-from pampa_assessment.folder_readme import folder_readme
+from pampa_assessment.publish.folder_readme import folder_readme
 from test_folder_readme import FILES, pool
 
 GOLDEN = Path(__file__).parent / "golden"

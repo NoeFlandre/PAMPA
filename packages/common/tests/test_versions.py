@@ -96,11 +96,6 @@ def test_a_build_of_the_same_version_is_no_other_version(check):
     assert check({"a": [package("polars", "2.2.0")], "b": [package("polars", "2.2.0+cpu")]})[0] == 0
 
 
-def test_an_exception_excuses_one_version_in_one_folder(check):
-    locks = {"a": [package("polars", "2.2.0")], "b": [package("polars", "2.1.0"), package("polars", "2.2.0")]}
-    assert check(locks, "polars b 2.1.0 the engine needs it\n")[0] == 0
-
-
 @pytest.mark.parametrize("row", ["polars a 2.1.0", "polars b 2.0.0", "vllm b 2.1.0"])
 def test_an_exception_for_something_else_excuses_nothing(check, row):
     status, out = check(
@@ -127,3 +122,9 @@ def test_an_exception_fails_once_the_versions_agree(check, row):
 def test_an_exception_without_a_reason_fails(check):
     with pytest.raises(ValueError, match=r"exceptions.txt: vllm \* \*: give the reason"):
         check({"a": [package("vllm", "1")]}, "vllm * *\n")
+
+
+@pytest.mark.parametrize("reason", ["old", "the engine needs it until its next version"])
+def test_an_exception_excuses_one_version_in_one_folder(check, reason):
+    locks = {"a": [package("polars", "2.2.0")], "b": [package("polars", "2.1.0"), package("polars", "2.2.0")]}
+    assert check(locks, f"polars b 2.1.0 {reason}\n")[0] == 0

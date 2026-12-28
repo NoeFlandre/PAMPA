@@ -6,15 +6,11 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from pampa_common.hub import Hub
 from pampa_common.log import say
 
 from pampa_assessment import settings
-from pampa_assessment.cli.hub_io import commit_to_hub
 from pampa_assessment.cli.options import PullRequest
 from pampa_assessment.cli.runs import experiment_folders
-from pampa_assessment.publish import drawing_operation, legacy_deletions, operations
-from pampa_assessment.record import RunRecord
 
 app = typer.Typer()
 
@@ -24,6 +20,12 @@ def _publish_comparison(
     roots: Annotated[list[Path], typer.Option("--root", help="A run root (repeat for each)")],
     pr: PullRequest = None,
 ) -> None:
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.cli.hub_io import commit_to_hub
+    from pampa_assessment.publish.pools import drawing_operation, legacy_deletions, operations
+    from pampa_assessment.publish.record import RunRecord
+
     # The root card's text is written by hand on the Hub: it is never sent from here.
     uploads = [
         op

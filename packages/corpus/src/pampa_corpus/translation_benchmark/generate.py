@@ -12,11 +12,11 @@ Each function returns the generation columns of the segments it translated, and 
 import os
 import platform
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Any, Protocol
 
 import polars as pl
+from pampa_common import clock
 from pampa_common.layout import code_commit
 
 from pampa_corpus.translate import languages, worker
@@ -175,5 +175,5 @@ def provenance(model: Model, gpu: str, software: Sequence[str]) -> dict[str, Any
         "node": platform.node(),
         "job_id": os.environ.get("OAR_JOB_ID", ""),
         "code_commit": code_commit(),
-        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "generated_at": clock.now().isoformat(timespec="seconds"),
     }

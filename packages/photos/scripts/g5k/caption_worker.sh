@@ -44,5 +44,5 @@ options=()
 [ "$COMMAND" != caption ] || options=(--gpu-memory-gb "$GPU_GB" --code-commit "$CODE_COMMIT")
 # The guard notes the shards the worker crashed on, so that the launcher can give them up.
 in_image python -m pampa_common.dispatch.guard "$WORK" "$JOB" \
-    python -m pampa_photos "$COMMAND" --work-dir "$WORK" --job "$JOB" --model "$ARG" \
+    python -m pampa_photos "$COMMAND" --work "$WORK" --job "$JOB" --model "$ARG" \
     --model-dir "$MODEL" --budget-minutes "$BUDGET" "${options[@]}"

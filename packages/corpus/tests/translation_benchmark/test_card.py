@@ -4,6 +4,7 @@ from pathlib import Path
 
 import polars as pl
 
+from pampa_corpus.publish import figures
 from pampa_corpus.translation_benchmark import card, config, results
 from pampa_corpus.translation_benchmark.score import FLAGS
 
@@ -28,7 +29,7 @@ SNAPSHOT = Path(__file__).parents[1] / "data" / "translation_card_snapshot.md"
 
 def test_the_card_fills_every_placeholder_as_the_snapshot(tmp_path, monkeypatch):
     """Every table and number of the card. Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change."""
-    monkeypatch.setattr(card.figures, "translation_pareto", lambda points, frontiers, higher, path: path)
+    monkeypatch.setattr(figures, "translation_pareto", lambda points, frontiers, higher, path: path)
     scores, models = _scores()
     text = card.write(scores, models, tmp_path).read_text()
     if os.environ.get("UPDATE_SNAPSHOTS"):
@@ -50,7 +51,7 @@ def test_numbers_quote_nllbs_place_and_gap():
 
 def test_the_card_draws_its_figure_with_nllb_ringed(tmp_path, monkeypatch):
     drawn = []
-    monkeypatch.setattr(card.figures, "translation_pareto", lambda *given: drawn.append(given) or given[-1])
+    monkeypatch.setattr(figures, "translation_pareto", lambda *given: drawn.append(given) or given[-1])
     scores, models = _scores()
     assert card.write(scores, models, tmp_path) == tmp_path / "README.md"
     ((points, frontiers, metrics, path),) = drawn
@@ -59,3 +60,17 @@ def test_the_card_draws_its_figure_with_nllb_ringed(tmp_path, monkeypatch):
         name: results.frontier(points, name)["model"].to_list() for name in results.METRICS
     }
     assert (metrics, path) == (results.METRICS, tmp_path / card.FIGURE)
+
+
+def test_models_with_the_same_score_are_in_order_of_their_names():
+    scores, models = _scores()
+    rows = scores.with_columns(chrf_pp=pl.lit(50.0))
+    points = results.points(results.common(rows), models).sort("model", descending=True)
+    first, *_, last = sorted(models["model"])
+    label = dict(models.select("model", "label").iter_rows())
+    by_testset = results.by_testset(results.common(rows))
+    for table in (card.models_table(points), card.testsets_table(by_testset, points)):
+        lines = table.splitlines()
+        assert label[first] in lines[2]
+        assert label[last] in lines[-1]
+    assert card.numbers(rows, results.common(rows), points)["best_label"] == label[first]

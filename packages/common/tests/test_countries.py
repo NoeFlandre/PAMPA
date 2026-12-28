@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import numpy as np
 import polars as pl
@@ -175,3 +176,34 @@ def test_the_borders_are_read_from_the_pinned_file(tmp_path, monkeypatch):
     borders = countries.natural_earth.__wrapped__()  # past its cache
     assert asked == [(countries.URL, countries.SHA256)]
     assert borders.country.tolist() == ["Testland"]
+
+
+def test_a_point_between_two_countries_takes_one(borders):
+    tree = shapely.STRtree(np.array([shapely.box(0, 0, 1, 1), shapely.box(1.2, 0, 2, 1)]))
+    both = replace(borders, tree=tree)
+    near, nearest = countries._nearest(both, np.array([1.1]), np.array([0.5]))
+    assert (len(near), len(nearest)) == (1, 1)
+
+
+def test_a_point_across_the_antimeridian_takes_one_country(borders):
+    boxes = [shapely.box(-179.98, 0, -179, 1), shapely.box(-179.98, 1.02, -179, 2)]
+    both = replace(borders, tree=shapely.STRtree(np.array(boxes)))
+    near, _ = countries._nearest(both, np.array([179.99]), np.array([1.01]))
+    assert near.tolist() == [0]
+
+
+def test_a_point_in_a_hole_or_beside_a_shape_is_not_inside_it():
+    ring = shapely.box(0, 0, 3, 3).difference(shapely.box(1, 1, 2, 2))
+    points = shapely.points([0.5, 1.5, 2.5], [0.5, 1.5, 2.5])
+    point, polygon = countries.holding(points, shapely.STRtree(np.array([ring])))
+    assert (point.tolist(), polygon.tolist()) == ([0, 2], [0, 0])
+
+
+def test_only_the_points_inside_no_country_look_for_the_nearest(borders, monkeypatch):
+    asked = []
+    real = countries._nearest
+    monkeypatch.setattr(
+        countries, "_nearest", lambda held, lon, lat: asked.append(lon.tolist()) or real(held, lon, lat)
+    )
+    countries.locate(np.array([0.5, 0.5]), np.array([0.5, 1.01]), borders)
+    assert asked == [[1.01]]

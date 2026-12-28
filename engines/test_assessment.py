@@ -2,8 +2,10 @@
 
 import numpy as np
 import pytest
-from pampa_assessment import embedding, search, settings
-from pampa_assessment.engine import VllmEngine
+from pampa_assessment import settings
+from pampa_assessment.answer.engine import VllmEngine
+from pampa_assessment.neighbours import embedding, search
+from pampa_common import harrier
 
 import tiny_models
 
@@ -28,8 +30,8 @@ def test_harrier_on_vllm_gives_the_vectors_of_transformers(models, vllm_in_bfloa
     folder = tiny_models.harrier(models / "harrier")
     texts = ["forest", "a lake by the road", "a text over the token limit " * 40]
     vectors = embedding.VllmEncoder(folder)(texts)
-    prompted = [embedding.PROMPT + text for text in texts]
-    expected = tiny_models.harrier_vectors(folder, prompted, embedding.MAX_TOKENS).numpy()
+    prompted = [harrier.PROMPT + text for text in texts]
+    expected = tiny_models.harrier_vectors(folder, prompted, harrier.MAX_TOKENS).numpy()
     assert embedding.canary_passes(embedding.cosines(expected, vectors))
 
 

@@ -10,15 +10,9 @@ nav:
   - Commands: commands.md
   - Development: development.md
   - API reference: reference.md
-  - "Grid'5000":
-      - grid5000.md
-      - abaca.md
+  - "Grid'5000": grid5000.md
   - Decisions:
       - adr/index.md
-      - adr/0001-hub-access-through-hub-py.md
-      - adr/0002-jobs-run-from-container-images.md
       - adr/0003-density-cap.md
-      - adr/0004-frontend-tools-are-standard-library.md
       - adr/0005-closed-licence-images-are-private.md
   - Status: status.md
-  - Tech debt: tech-debt.md

@@ -1,4 +1,6 @@
 import os
+import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, override
 
@@ -18,7 +20,6 @@ LABELS = Agreement(
     lfm_yes=31_777_817,
     gemma_yes=36_187_145,
     lfm_failed=3_619_673,
-    lfm_unlabelled=1_944_885,
     gemma_failed=181,
     both_decided=96_267_323,
     agree=81_173_363,
@@ -63,6 +64,17 @@ def _offline_borders(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 SQUARE = '{"type":"Polygon","coordinates":[[[0,0],[1,0],[1,1],[0,1],[0,0]]]}'
+
+
+@pytest.fixture
+def steps(capsys: pytest.CaptureFixture[str]) -> Callable[[], set[str]]:
+    """What the code said it starts (``pampa_common.log``), each with how many items it has to do."""
+
+    def _steps() -> set[str]:
+        said = "".join(capsys.readouterr())
+        return set(re.findall(r"^\S+Z (.+: started.*)$", said, re.MULTILINE))
+
+    return _steps
 
 
 @pytest.fixture

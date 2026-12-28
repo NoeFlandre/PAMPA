@@ -19,9 +19,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from pampa_assessment.comparison.figures import WHITE, by_k_chart, held_out_panels, texts_chart
-from pampa_assessment.root_card import ROOT_POOLS, SMALL_FILES, hub_variant
-from pampa_assessment.worldmap import split_panels
+from pampa_assessment.layout import ROOT_POOLS
+from pampa_assessment.publish.comparison.figures import WHITE, by_k_chart, held_out_panels, texts_chart
+from pampa_assessment.publish.root_card import SMALL_FILES, hub_variant
+from pampa_assessment.publish.worldmap import split_panels
 from pampa_common import worldmap
 from pampa_common.hub import Hub
 from release import RELEASES, record, revision

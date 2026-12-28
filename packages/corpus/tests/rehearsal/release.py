@@ -13,9 +13,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import shapely
 from huggingface_hub import CommitOperationAdd
+from pampa_common import harrier
 from pampa_common.digest import sha256_text
+from rehearsal.inside import standins
 
-from pampa_corpus import geofabrik, leftovers
+from pampa_corpus import geofabrik
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
 from pampa_corpus.tables import LICENSES
@@ -82,6 +84,9 @@ def fetched_texts() -> dict[str, bytes]:
             "language": ["fr"] * len(PLACES),
             "project": ["wikipedia"] * len(PLACES),
             "revision_id": [100 + i for i in numbers],
+            "wikidata": [f"Q{i + 1}" for i in numbers],
+            "title": [f"Lieu {i}" for i in numbers],
+            "page_id": [10 + i for i in numbers],
             "full_text": ["The rebuild does not read it."] * len(PLACES),
         }
     )
@@ -98,6 +103,11 @@ def fetched_texts() -> dict[str, bytes]:
         "wikivoyage/documents": documents.clear(),
     }
     return {shard(f"texts/{name}"): parquet(table) for name, table in tables.items()}
+
+
+def relevant(text: str) -> str:
+    """The label that both models give: a sentence that names a forest is relevant."""
+    return "yes" if "forest" in text.lower() else "no"
 
 
 def sentence(source: str, language: str, text: str, place: int, *, translated: bool = True) -> dict[str, Any]:
@@ -124,12 +134,14 @@ def sentence(source: str, language: str, text: str, place: int, *, translated: b
         "translation": None,
         "translation_language": None,
         "translation_flags": None,
+        "label_lfm25": relevant(text),
+        "label_gemma4": relevant(text),
     }
     if translated:
         row["text_en"] = text if english else text.upper()
         row["translation"] = "original" if english else "nllb"
         row["translation_language"] = None if english else language
-        row["translation_flags"] = []
+        row["translation_flags"] = [] if english else ["untranslated_copy"]  # what the checks say of it
     return row
 
 
@@ -170,14 +182,14 @@ def new_sentences() -> dict[str, list[dict[str, Any]]]:
 
 
 def decisions(data: dict[str, list[dict[str, Any]]]) -> bytes:
-    """A labelling round's decisions: a sentence that names a forest is relevant."""
+    """A labelling round's decisions."""
     every = [row for part in data.values() for row in part]
     return parquet(
         pl.DataFrame(
             {
                 "id": [row["id"] for row in every],
                 "text_sha256": [sha256_text(row["text"]) for row in every],
-                "decision": ["yes" if "forest" in row["text"].lower() else "no" for row in every],
+                "decision": [relevant(row["text"]) for row in every],
                 "failure": pl.Series([None] * len(every), dtype=pl.String),
                 "answer": ["reasoned"] * len(every),
             }
@@ -186,9 +198,8 @@ def decisions(data: dict[str, list[dict[str, Any]]]) -> bytes:
 
 
 def vectors(key: str, texts: Sequence[str]) -> bytes:
-    """A file of vectors, keyed by the hash of their text."""
-    drawn = np.random.default_rng(len(texts)).normal(size=(len(texts), 1024)).astype(np.float32)
-    drawn /= np.linalg.norm(drawn, axis=1, keepdims=True)
+    """A file of vectors, keyed by the hash of their text: those that the fake model gives."""
+    drawn = np.stack([standins.vector(harrier.PROMPT + text, 1024) for text in texts])
     flat = pa.array(drawn.astype(np.float16).reshape(-1), type=pa.float16())
     column = pa.FixedSizeListArray.from_arrays(flat, 1024)
     return parquet(pa.table({key: [sha256_text(text) for text in texts], "vector": column}))
@@ -229,13 +240,13 @@ def _shapes() -> bytes:
 def files() -> dict[str, bytes]:
     """Every file of the published release."""
     data = published_sentences()
-    relevant = [row for part in data.values() for row in part if "forest" in row["text"].lower()]
-    translated = [row["text_en"] for row in relevant if row["translation"] == "nllb"]
+    kept = [row for part in data.values() for row in part if relevant(row["text"]) == "yes"]
+    translated = [row["text_en"] for row in kept if row["translation"] == "nllb"]
     return {
         **{shard(folder): parquet(rows(part)) for folder, part in data.items()},
         "labels/lfm25/decisions.parquet": decisions(data),
         "labels/gemma4/decisions.parquet": decisions(data),
-        **_vector_files("embeddings", "text_sha256", [row["text"] for row in relevant]),
+        **_vector_files("embeddings", "text_sha256", [row["text"] for row in kept]),
         **_vector_files("embeddings_en", "text_en_sha256", translated),
         shard("polygons/shapes"): _shapes(),
         "README.md": CARD.encode(),
@@ -257,34 +268,33 @@ def publish(hub) -> None:
     hub.publish(
         models.GLOTLID_REPO, {models.GLOTLID_FILE: b"GlotLID"}, "model", tags=(models.GLOTLID_REVISION,)
     )
-    hub.publish(leftovers.XLMR, {"tokenizer.json": b"{}"}, "model", tags=(leftovers.XLMR_REVISION,))
 
 
-def publish_before_the_repair(hub) -> None:
-    """Release v3.0, with what the splitter and LFM2.5 left out of `data/`, and the relevance benchmark."""
-    main = hub.sha(REPO)
-    linked = sentence("wikipedia", "fra_Latn", "[ modifier ] Une forest au nord.", 0)
-    left = [
-        sentence("wikipedia", "fra_Latn", "Une forest sans avis.", 0),
-        sentence("osm_description", "fra_Latn", "petite forest", 1),
-        sentence("website", "fra_Latn", "Une page. Elle parle du lieu.", 2),
+def raw_answers(alias: str) -> dict[str, bytes]:
+    """The published outputs of a model, in two files."""
+    folder = f"labels/{alias}/raw"
+    return {shard(folder, i, 2): parquet(pl.DataFrame({"raw_output": [f"{alias} {i}"]})) for i in range(2)}
+
+
+def propose_unlabelled(hub) -> None:
+    """A pull request with main's sentences, three new ones, and one whose text already has its labels."""
+    data = published_sentences()
+    known = data["data/website/eng_Latn"][0]["text"]
+    texts = ("A forest nobody labelled.", "A menu nobody labelled.", "Another forest, not labelled.", known)
+    data["data/website/eng_Latn"] += [
+        {**sentence("website", "eng_Latn", text, 3), "label_lfm25": None, "label_gemma4": None}
+        for text in texts
     ]
-    unlabelled = rows(left).with_columns(
-        status=pl.Series(["failed", "unsplit", "unsplit"]),
-        failure_reason=pl.Series(["truncated", None, None]),
-    )
-    raw = pl.DataFrame(
-        {
-            "text_sha256": [sha256_text("Horaires du lieu 0."), sha256_text("Horaires du lieu 1.")],
-            "raw_output": ["<|channel>thinking<channel|>no", "no"],
-            "truncated": [False, False],
-        }
-    )
-    before = {
-        shard("data/wikipedia/fra_Latn"): parquet(rows([linked])),
-        shard("unlabelled"): parquet(unlabelled),
-        shard("labels/gemma4/raw"): parquet(raw),
-    }
+    path = "data/website/eng_Latn"
+    added = {shard(path): parquet(rows(data[path])), **raw_answers("lfm25"), **raw_answers("gemma4")}
+    pull = hub.open_pull_request(REPO)
+    operations = [CommitOperationAdd(name, content) for name, content in added.items()]
+    hub.commit(REPO, "dataset", f"refs/pr/{pull}", operations, "New sentences")
+
+
+def publish_benchmark(hub) -> None:
+    """The relevance benchmark, at the revision that the labelling rounds are scored on."""
+    main = hub.sha(REPO)
     items = pl.DataFrame(
         {
             "item_id": ["a", "b", "c"],
@@ -299,6 +309,5 @@ def publish_before_the_repair(hub) -> None:
         f"{repair.BENCHMARK}/items.parquet": parquet(items),
         f"{repair.BENCHMARK}/predictions.parquet": parquet(predictions),
     }
-    hub.publish(REPO, before, tags=(repair.RELEASE,))
     hub.publish(REPO, benchmark, tags=(str(repair.BENCHMARK_REVISION),))
     hub.set_main(REPO, main)

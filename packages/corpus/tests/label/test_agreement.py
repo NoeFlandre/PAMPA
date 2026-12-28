@@ -10,14 +10,12 @@ LFM = pl.DataFrame(
     {
         "id": ["a", "b", "c", "d", "e", "f"],
         "decision": ["yes", "no", "failed", "failed", "yes", "no"],
-        "failure": [None, None, "truncated", None, None, None],
     }
 )
 GEMMA = pl.DataFrame(
     {
         "id": ["a", "b", "c", "d", "e", "f"],
         "decision": ["yes", "yes", "no", "yes", "failed", "no"],
-        "failure": [None, None, None, None, "empty", None],
     }
 )
 
@@ -30,7 +28,6 @@ def test_agreement_counts_each_round_and_the_sentences_both_decided_alike():
         lfm_yes=2,
         gemma_yes=3,
         lfm_failed=2,
-        lfm_unlabelled=1,
         gemma_failed=1,
         both_decided=3,
         agree=2,
@@ -67,7 +64,6 @@ def test_a_sentence_only_one_round_holds_counts_as_a_row_that_round_alone_decide
         lfm_yes=1,
         gemma_yes=1,
         lfm_failed=1,
-        lfm_unlabelled=0,
         gemma_failed=1,
         both_decided=0,
         agree=0,

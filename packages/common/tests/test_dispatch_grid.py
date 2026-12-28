@@ -34,9 +34,10 @@ def test_a_command_runs_on_the_frontend_of_the_site():
 
 
 @pytest.mark.parametrize("error", [failed(255, "no route\n"), subprocess.TimeoutExpired(["ssh"], 300)])
-def test_a_site_that_does_not_answer_raises(error):
-    with pytest.raises(GridError, match=r"no route|timed out"):
-        Grid(Runner(error=error)).jobs("nancy")
+@pytest.mark.parametrize("ask", [lambda grid: grid.jobs("nancy"), lambda grid: grid.submit("nancy", REQUEST)])
+def test_a_site_that_does_not_answer_raises(ask, error):
+    with pytest.raises(GridError, match=r"no route|timed out|no answer to a submission"):
+        ask(Grid(Runner(error=error)))
 
 
 def test_the_jobs_of_a_site_are_read_and_an_unreadable_list_raises():
@@ -78,12 +79,6 @@ def test_a_job_is_submitted_with_its_log_folder():
 def test_a_refused_job_has_no_id_and_is_no_silence():
     assert Grid(Runner(error=failed(1, "not enough resources"))).submit("nancy", REQUEST) is None
     assert Grid(Runner("nothing")).submit("nancy", REQUEST) is None
-
-
-@pytest.mark.parametrize("error", [failed(255), subprocess.TimeoutExpired(["ssh"], 300)])
-def test_a_submission_without_an_answer_raises(error):
-    with pytest.raises(GridError, match="nancy"):
-        Grid(Runner(error=error)).submit("nancy", REQUEST)
 
 
 def test_jobs_are_cancelled_together():
@@ -138,3 +133,53 @@ def test_the_room_left_in_a_home_is_read_and_an_unreadable_answer_raises():
     assert runner.calls[0][0][-1] == "quota -w 2>&1 || true"
     with pytest.raises(GridError, match="nancy: unreadable storage quota"):
         Grid(Runner("bash: quota: command not found")).room_gb("nancy")
+
+
+QUOTA = "nfs:/home/me  9000000  25000000  100000000  12  0  0\n"
+
+
+@pytest.mark.parametrize(
+    ("answer", "ask"),
+    [
+        ("{}", lambda grid: grid.jobs("nancy")),
+        ("", lambda grid: grid.free_gpus("nancy")),
+        ("", lambda grid: grid.passes("nancy", "true")),
+        ("", lambda grid: grid.usage("nancy")),
+        (QUOTA, lambda grid: grid.room_gb("nancy")),
+        ("", lambda grid: grid.submit("nancy", REQUEST)),
+        ("", lambda grid: grid.cancel("nancy", [1])),
+        ("", lambda grid: grid.on("nancy", "true")),
+    ],
+)
+def test_every_question_goes_to_the_frontend_of_its_site_without_input(answer, ask):
+    runner = Runner(answer)
+    ask(Grid(runner))
+    ((argv, stdin),) = runner.calls
+    assert (argv[:-1], stdin) == ([*module.SSH, "nancy.grid5000.fr"], "")
+
+
+def test_the_program_of_the_work_folder_goes_to_the_frontend_of_its_site():
+    runner = Runner("{}")
+    Grid(runner).folder("nancy", "work", "snapshot")
+    assert runner.calls[0][0] == [*module.SSH, "nancy.grid5000.fr", "python3 -"]
+
+
+def test_files_are_copied_without_input_and_only_the_end_of_an_error_is_kept(tmp_path):
+    runner = Runner()
+    Grid(runner).pull("nancy", "work", tmp_path)
+    assert runner.calls[0][1] == ""
+    with pytest.raises(GridError) as stop:
+        Grid(Runner(error=failed(255, "ab" + "c" * 299 + "\n"))).on("nancy", "true")
+    assert str(stop.value) == "b" + "c" * 299
+
+
+def test_a_command_has_a_time_limit(monkeypatch):
+    asked = []
+
+    def run(argv, **options):
+        asked.append(options["timeout"])
+        return subprocess.CompletedProcess(argv, 0, stdout="")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    module.run(["true"], "")
+    assert asked == [module.TIMEOUT_S]

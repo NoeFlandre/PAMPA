@@ -5,7 +5,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import private
+from pampa_photos.curate import private
 from pampa_photos.hub import PRIVATE_REPO
 
 ARR = "All Rights Reserved"
@@ -102,7 +102,7 @@ def _hubs(tmp_path, files: dict[str, pa.Table]) -> tuple[FakeHub, FakeHub]:
     return public, FakeHub(tmp_path / "private", repo=PRIVATE_REPO)
 
 
-def test_move_copies_the_closed_images_to_the_private_repo_before_emptying_them(tmp_path):
+def test_move_copies_the_closed_images_to_the_private_repo_before_emptying_them(tmp_path, steps):
     public, closed = _hubs(
         tmp_path,
         {
@@ -126,6 +126,7 @@ def test_move_copies_the_closed_images_to_the_private_repo_before_emptying_them(
     assert _images(moved) == [b"a"]
     assert not (tmp_path / "private/data/flickr/shard-00001.parquet").exists()
     assert not list((tmp_path / "work").rglob("*.parquet"))
+    assert "files checked: started, 2 to do" in steps()
 
 
 def _recorded(create_commit, order: list[str], name: str):
@@ -167,7 +168,7 @@ def test_move_commits_once_the_private_files_reach_the_limit(tmp_path, monkeypat
     assert order == ["private", "public", "private", "public"]
 
 
-def test_check_finds_the_closed_photos_missing_from_private_and_their_images_left_in_public(tmp_path):
+def test_check_finds_the_closed_photos_missing_from_private_and_their_images_left_in_public(tmp_path, steps):
     public, closed = _hubs(
         tmp_path,
         {"data/flickr/shard-00000.parquet": _shard([("1", ARR, b"a"), ("2", ARR, b"b"), ("3", "CC0", b"c")])},
@@ -186,9 +187,10 @@ def test_check_finds_the_closed_photos_missing_from_private_and_their_images_lef
         "unexpected": 0,
         "public_closed_images": 0,
     }
+    assert "files compared: started, 1 to do" in steps()
 
 
-def test_paths_are_the_data_shards_of_the_closed_photos_across_every_index_part(tmp_path):
+def test_paths_are_the_data_shards_of_the_closed_photos_across_every_index_part(tmp_path, steps):
     parts = {
         f"index/part-{number:05d}.parquet": pa.table(
             {
@@ -211,3 +213,33 @@ def test_paths_are_the_data_shards_of_the_closed_photos_across_every_index_part(
         else f"data/wikimedia/shard-{number:05d}.parquet"
         for number in range(private.READ_BATCH + 1)
     )
+    assert "batches of index parts read: started, 2 to do" in steps()
+
+
+def test_both_commits_of_a_move_say_why(tmp_path):
+    path = "data/flickr/shard-00000.parquet"
+    public, closed = _hubs(tmp_path, {path: _shard([("1", ARR, b"a")])})
+    private.move(public, public, closed, [path], tmp_path / "work")
+    assert public.uploads == closed.uploads == [(path, private.MESSAGE)]
+
+
+def test_the_command_moves_the_files_of_its_part_and_says_how_many(tmp_path, monkeypatch, capsys):
+    index = pa.table(
+        {
+            "platform": ["flickr", "flickr"],
+            "photo_id": ["1", "2"],
+            "license": [ARR, "CC0"],
+            "status": ["ok", "ok"],
+            "shard": ["flickr/shard-00000.parquet", "flickr/shard-00001.parquet"],
+        }
+    )
+    public, _ = _hubs(tmp_path, {"index/part-00000.parquet": index})
+    ran = []
+    monkeypatch.setattr(private.hub, "connect", lambda: (public, public))
+    monkeypatch.setattr(private, "job_work", lambda name: tmp_path / name)
+    monkeypatch.setattr(private, "move", lambda *args: ran.append(args) or "report")
+    private.main()
+    assert ran == [(public, public, public, ["data/flickr/shard-00000.parquet"], tmp_path / "private")]
+    said = capsys.readouterr().out
+    assert "{'closed_photos': 1, 'by_platform': {'flickr': 1}}" in said
+    assert "{'files': 1}" in said

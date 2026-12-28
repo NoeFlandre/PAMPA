@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from pampa_common import retry
+from pampa_common import made_by, retry
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -68,6 +68,7 @@ def fetch(url: str, expected: str, folder: Path) -> Path:
     of its own until it is checked, so two jobs of one machine can fetch the same file at the same moment.
     """
     path = folder / url.rsplit("/", 1)[1]
+    made_by.note(url, expected, sep="#")
     if path.exists():
         _check(path, url, expected)
         return path
@@ -104,4 +105,5 @@ def objects(bucket: str, prefix: str, sha256: str) -> list[str]:
     if found != sha256:
         msg = f"{bucket}/{prefix}: SHA-256 {found} of its list of files, expected {sha256}"
         raise ValueError(msg)
+    made_by.note(f"{bucket}/{prefix}", sha256, sep="#")
     return [name for name, _, _ in listing]

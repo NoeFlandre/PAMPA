@@ -6,7 +6,7 @@ import polars as pl
 import pytest
 import shapely
 
-from pampa_photos import location, shape
+from pampa_photos.curate import location, shape
 
 NOW = datetime(2026, 12, 8, tzinfo=UTC)
 # One square island, 0 to 10 degrees on both axes.
@@ -90,25 +90,49 @@ def test_a_latitude_jump_with_the_longitude_kept_is_bad_too():
     assert all(row["bad_location"] for row in _flags(rows).values())
 
 
-def test_photos_far_apart_in_time_or_on_another_platform_are_not_a_track():
-    rows = [
-        ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
-        ("mapillary", "b", 5.1002, 8.4, "2025-05-05T04:46:30Z"),  # 9 s later
-        ("flickr", "c", 5.1003, 2.4, "2025-05-05T04:46:21Z"),  # same second, other platform
-    ]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
-
-
-def test_photos_with_a_date_alone_get_no_track_check():
-    rows = [("inaturalist", "a", 5.1001, 5.1, "2025-05-05"), ("inaturalist", "b", 5.1002, 8.4, "2025-05-05")]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
-
-
-def test_a_small_shift_along_a_road_is_not_a_jump():
-    rows = [
-        ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
-        ("mapillary", "b", 5.1002, 5.1003, "2025-05-05T04:46:22Z"),
-    ]
+@pytest.mark.parametrize(
+    "rows",
+    [
+        pytest.param(
+            [
+                ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
+                ("mapillary", "b", 5.1002, 8.4, "2025-05-05T04:46:30Z"),  # 9 s later
+                ("flickr", "c", 5.1003, 2.4, "2025-05-05T04:46:21Z"),  # same second, other platform
+            ],
+            id="far-apart-in-time-or-on-another-platform",
+        ),
+        pytest.param(
+            [
+                ("inaturalist", "a", 5.1001, 5.1, "2025-05-05"),
+                ("inaturalist", "b", 5.1002, 8.4, "2025-05-05"),
+            ],
+            id="a-date-alone",
+        ),
+        # Flickr writes the year 0 for a photo without a date: they were not taken in the same second.
+        pytest.param(
+            [
+                ("flickr", "a", 33.8943, 39.6121, "0000-01-01T00:00:00"),
+                ("flickr", "b", 33.9486, 39.6121, "0000-01-01T00:00:00"),
+            ],
+            id="an-impossible-date",
+        ),
+        pytest.param(
+            [
+                ("mapillary", "a", 5.1001, 5.1, "2025-05-05T04:46:21Z"),
+                ("mapillary", "b", 5.1002, 5.1003, "2025-05-05T04:46:22Z"),
+            ],
+            id="a-small-shift-along-a-road",
+        ),
+        pytest.param(
+            [
+                ("mapillary", "a", 5.1001, 179.9999, "2025-05-05T04:46:21Z"),
+                ("mapillary", "b", 5.1002, -179.9999, "2025-05-05T04:46:22Z"),
+            ],
+            id="across-the-antimeridian",
+        ),
+    ],
+)
+def test_photos_that_are_not_a_jump_of_one_track_are_not_bad(rows):
     assert not any(row["bad_location"] for row in _flags(rows).values())
 
 
@@ -341,14 +365,6 @@ def test_a_photo_captioned_twice_has_one_row_of_flags(tmp_path):
     assert location.read_caption_flags(tmp_path).height == 1
 
 
-def test_a_track_across_the_antimeridian_does_not_jump():
-    rows = [
-        ("mapillary", "a", 5.1001, 179.9999, "2025-05-05T04:46:21Z"),
-        ("mapillary", "b", 5.1002, -179.9999, "2025-05-05T04:46:22Z"),
-    ]
-    assert not any(row["bad_location"] for row in _flags(rows).values())
-
-
 def test_a_photo_without_coordinates_has_no_location_flags():
     flags = _flags([("flickr", "a", None, None, None), ("flickr", "b", 5.123456, 10.1, None)])
     assert [flags["a"][name] for name in ("sea_km", "at_sea", "bad_location")] == [None, None, None]
@@ -361,6 +377,32 @@ def test_the_nearest_coast_can_be_across_the_antimeridian():
     tenth = 0.1 * location.KM_PER_DEGREE
     assert location.sea_km(np.array([0.0]), np.array([-179.9]), east)[0] == pytest.approx(tenth, rel=1e-6)
     assert location.sea_km(np.array([0.0]), np.array([179.9]), west)[0] == pytest.approx(tenth, rel=1e-6)
+
+
+def test_the_other_side_of_the_antimeridian_is_nearer_away_from_the_equator():
+    """At 60 degrees north a degree of longitude is half as long. The land on this side is just farther."""
+    land = shapely.MultiPolygon([shapely.box(-180, 59, -178, 61), shapely.box(170, 59, 172.9, 61)])
+    km = location.sea_km(np.array([60.0]), np.array([176.5]), land)[0]
+    assert km == pytest.approx(3.5 * location.KM_PER_DEGREE / 2, rel=1e-3)
+
+
+def test_the_flags_are_made_from_one_download_of_the_index_and_the_captions(tmp_path, monkeypatch):
+    asked = []
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    monkeypatch.setattr(location.hub, "head", lambda: "refs/pr/4")
+    monkeypatch.setattr(location.hub, "download_folders", lambda *args: asked.append(args) or tmp_path)
+    for name in ("stored_photos", "read_caption_flags", "load_land"):
+        monkeypatch.setattr(location, name, lambda given, name=name: (name, given))
+    monkeypatch.setattr(location, "download_land", lambda folder: folder)
+    monkeypatch.setattr(location, "location_flags", lambda *args: args)
+    captions = f"captions/{location.CAPTIONER}"
+    assert location.compute(tmp_path, now) == (
+        ("stored_photos", tmp_path / "index"),
+        ("read_caption_flags", tmp_path / captions),
+        ("load_land", tmp_path / "land"),
+        now,
+    )
+    assert asked == [(["index", captions], tmp_path / "location-hub", "refs/pr/4")]
 
 
 def test_timestamps_written_in_two_ways_are_one_track():

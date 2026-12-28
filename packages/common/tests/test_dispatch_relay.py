@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 import pytest
@@ -140,16 +141,14 @@ def test_a_frontend_that_stays_silent_is_an_error(relay, grid, pauses):
     assert len(pauses) == module.TRIES - 1
 
 
-def test_the_site_is_read_from_the_name_of_the_machine():
-    assert module.this_site() == "nancy"
-
-
 OPTIONS = ["p", "--script", "bash launcher.sh", "--logs", "logs"]
 
 
 def test_the_command_line_starts_the_chain(grid):
     assert module.main(["start", *OPTIONS, "--hours", "1"], grid) == 0
-    assert "core=4,walltime=1:00" in grid.submitted[0][1].argv()
+    argv = grid.submitted[0][1].argv()
+    assert "core=4,walltime=1:00" in argv
+    assert argv[-4:] == ["logs/%jobid%.out", "-E", "logs/%jobid%.err", "bash launcher.sh"]
 
 
 def test_the_command_line_runs_the_launcher_and_reads_its_status(grid, tmp_path):
@@ -157,3 +156,61 @@ def test_the_command_line_runs_the_launcher_and_reads_its_status(grid, tmp_path)
     assert module.main(["run", *OPTIONS, "--", *command], grid) == 1
     assert (tmp_path / module.STATE_DIR / "p.failures").read_text() == "1"
     assert grid.submitted[0][1].after == 5
+
+
+def test_the_name_of_the_machine_is_asked_once_and_not_for_long(monkeypatch):
+    asked = []
+
+    def run(argv, **options):
+        asked.append((argv, options))
+        return subprocess.CompletedProcess(argv, 0, stdout="gres-1.nancy.grid5000.fr\n")
+
+    monkeypatch.setattr(module.subprocess, "run", run)
+    assert module.this_site() == "nancy"
+    options = {"capture_output": True, "text": True, "check": True, "timeout": 60}
+    assert asked == [(["hostname", "-f"], options)]
+
+
+def test_each_step_of_the_chain_is_said(relay, grid, capsys):
+    relay.run(running(grid, 5), lambda: 3)
+    relay.run(running(grid, 6), lambda: 3)
+    assert [line.partition("p: ")[2] for line in capsys.readouterr().out.splitlines()] == [
+        "launcher 5, successor 100",
+        "launcher 5 stopped with status 3",
+        "an older launcher is running, leaving",
+    ]
+
+
+def test_a_silent_frontend_and_the_end_of_the_chain_are_said(relay, grid, capsys, monkeypatch):
+    relay.failures.parent.mkdir(parents=True)
+    relay.failures.write_text(str(MAX_FAILURES - 1))
+    real, silent = grid.jobs, [True, False]
+
+    def jobs(site):
+        if silent.pop(0):
+            raise GridError("busy")
+        return real(site)
+
+    monkeypatch.setattr(grid, "jobs", jobs)
+    relay.run(running(grid, 5), lambda: 1)
+    out = capsys.readouterr().out
+    assert "trying again in 60 s: busy" in out
+    assert f"p: {MAX_FAILURES} launchers in a row failed. Fix the cause above and start it again" in out
+
+
+def test_the_help_says_what_each_option_does(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "200")
+    text = module.parser().format_help()
+    assert text.startswith("usage: python3 -m pampa_common.dispatch.relay [-h]")
+    assert dict(re.findall(r"^  (--[a-z]+) [A-Z]+ +(.+)$", text, re.MULTILINE)) == {
+        "--script": "the job's command line, from the home folder",
+        "--logs": "the folder of the job's logs, from the home folder",
+        "--hours": "the walltime of a launcher job",
+    }
+    assert module.parser().parse_args(["start", *OPTIONS]).hours == 12
+
+
+@pytest.mark.parametrize("argv", [["stop", *OPTIONS], ["start", *OPTIONS[:3]], ["start", "p", *OPTIONS[3:]]])
+def test_an_unknown_action_or_a_missing_option_is_refused(argv):
+    with pytest.raises(SystemExit):
+        module.parser().parse_args(argv)

@@ -42,7 +42,7 @@ _ALLOWED = re.compile(r"^<!-- allowed names: (.*?) -->", re.MULTILINE | re.DOTAL
 _BLOCK = re.compile(r"^ *```[^\n]*\n(.*?)^ *```", re.MULTILINE | re.DOTALL)
 _INLINE = re.compile(r"(?<!`)`([^`]+?)`(?!`)")
 # Where a clone sits on Grid'5000: what follows is a path of the repository.
-_CLONE = re.compile(r"<\w+>/(?:code/)?|~/pampa-(?:repo|src)/|(?<![\w./-])pampa/")
+_CLONE = re.compile(r"<\w+>/(?:code/)?|~/pampa-(?:repo|src)/|~/gr-eval/code/|(?<![\w./-])pampa/")
 _PLACEHOLDER = re.compile(r"<[^<>\n]*>")
 
 _HEADING = re.compile(r"^###? `(pampa-[\w-]+) ([\w -]+)`$", re.MULTILINE)
@@ -198,11 +198,16 @@ def _exceptions(page: str) -> set[str]:
     return {name for names in _ALLOWED.findall(page) for name in re.split(r",\s*", names)}
 
 
+def known_in(listed: Iterable[Path]) -> Known:
+    """The names that exist in a repository, from the paths of its files."""
+    return Known.read({str(path): _text(path) for path in listed})
+
+
 def main() -> int:
     """Check every page of the files listed on standard input; the exit status."""
     listed = list(map(Path, sys.stdin.read().splitlines()))
-    known = Known.read({str(path): _text(path) for path in listed})
-    pages = list(filter(_is_page, listed))
+    known = known_in(listed)
+    pages = list(filter(is_page, listed))
     problems = [
         problem for path in pages for problem in check(str(path), path.read_text(encoding="utf-8"), known)
     ]
@@ -210,7 +215,8 @@ def main() -> int:
     return int(bool(problems))
 
 
-def _is_page(path: Path) -> bool:
+def is_page(path: Path) -> bool:
+    """Whether ``path`` is a page of the documentation written by hand."""
     return path.suffix == ".md" and not NOT_READ.search(str(path)) and not path.is_symlink()
 
 

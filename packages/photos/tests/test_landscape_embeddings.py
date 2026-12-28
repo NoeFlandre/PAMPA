@@ -4,9 +4,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import landscape_embeddings as le
-from pampa_photos.embed import DIM
-from pampa_photos.schema import LANDSCAPE
+from pampa_photos.embed import landscape_embeddings as le
+from pampa_photos.embed.images import DIM
+from pampa_photos.layout import LANDSCAPE
 
 
 def _source(ids, values) -> pa.Table:
@@ -36,11 +36,13 @@ def _files(tmp_path, tables: dict[str, pa.Table]):
     return open_file, opened
 
 
-def test_float_rows_returns_the_requested_rows_as_float32():
-    rows = le.float_rows(_source([1, 2], [1.0, 2.0])["vector"], [1])
+def test_float_rows_returns_the_requested_rows_in_their_order_as_float32():
+    vectors = pa.array(np.arange(3 * 4, dtype=np.float16), pa.float16())
+    column = pa.chunked_array([pa.FixedSizeListArray.from_arrays(vectors, 4)])
+    rows = le.float_rows(column, [2, 0], 4)
     assert rows.dtype == np.float32
-    assert rows.shape == (1, DIM)
-    assert np.allclose(rows, 2.0)
+    assert rows.tolist() == [[8.0, 9.0, 10.0, 11.0], [0.0, 1.0, 2.0, 3.0]]
+    assert le.float_rows(column, [], 4).shape == (0, 4)
 
 
 def test_stored_photos_keeps_the_stored_inaturalist_photos_with_their_shard():
@@ -98,7 +100,7 @@ def test_embedding_table_has_the_pack_schema_and_the_shard_of_each_photo():
 
 
 def test_run_replaces_every_file_of_the_folder_with_packs_of_the_stored_photos(
-    tmp_path, hub_root, monkeypatch
+    tmp_path, hub_root, monkeypatch, steps
 ):
     monkeypatch.setattr(le, "PACK_ROWS", 2)
     old = tmp_path / "old.parquet"
@@ -119,3 +121,4 @@ def test_run_replaces_every_file_of_the_folder_with_packs_of_the_stored_photos(
     first = pq.read_table(hub_root / "embeddings/inaturalist/shards-00000-00000.parquet")
     assert first.schema == le.PACK_SCHEMA
     assert first["photo_id"].to_pylist() == ["1", "2"]
+    assert "packs written: started" in steps()

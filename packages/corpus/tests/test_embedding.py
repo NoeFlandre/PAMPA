@@ -14,8 +14,11 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from pampa_common import harrier
 from pampa_common.digest import sha256_text
+from pampa_common.failures import CannotRunError
 from pampa_common.layout import read_provenance
+from pampa_common.vectors import vector_column
 
 from pampa_corpus import embedding
 from pampa_corpus.hub import Revision
@@ -65,9 +68,7 @@ def test_encoder_loads_the_model_on_the_gpu_with_the_settings_of_embeddings(monk
     FakeModel.made = []
     monkeypatch.setitem(sys.modules, "sentence_transformers", SimpleNamespace(SentenceTransformer=FakeModel))
     encode = embedding.encoder("bfloat16")
-    assert FakeModel.made == [
-        (embedding.themes.MODEL, embedding.themes.MODEL_REVISION, "cuda", {"dtype": "bfloat16"})
-    ]
+    assert FakeModel.made == [(harrier.MODEL, harrier.REVISION, "cuda", {"dtype": "bfloat16"})]
     model = inspect.getclosurevars(encode).nonlocals["model"]
     assert model.max_seq_length == 512
     assert encode(["a", "b"]).shape == (2, 2)
@@ -75,7 +76,7 @@ def test_encoder_loads_the_model_on_the_gpu_with_the_settings_of_embeddings(monk
         (
             ["a", "b"],
             {
-                "prompt": embedding.themes.PROMPT,
+                "prompt": harrier.PROMPT,
                 "batch_size": 256,
                 "normalize_embeddings": True,
                 "convert_to_numpy": True,
@@ -94,11 +95,10 @@ def test_work_runs_a_queue_worker_with_the_dispatchers_dtype(tmp_path, monkeypat
         def run(self):
             return 4
 
-    monkeypatch.setenv("DTYPE", "float16")
     monkeypatch.setattr(embedding, "encoder", lambda dtype: f"encode in {dtype}")
     monkeypatch.setattr(embedding, "Bucket", lambda bucket_id: f"bucket {bucket_id}")
     monkeypatch.setattr(embedding.workqueue, "Worker", Worker)
-    assert embedding.work(tmp_path, 3, 60.0) == 4
+    assert embedding.work(tmp_path, 3, 60.0, "float16") == 4
     ((bucket, transform, *rest),) = made
     assert (bucket, rest) == (f"bucket {embedding.BUCKET}", [tmp_path, 3, 60.0])
     assert (transform.func, transform.args) == (embedding.embed_shard, ("encode in float32",))
@@ -141,7 +141,7 @@ def test_needed_texts_are_the_distinct_relevant_texts_and_their_translations():
 def _vectors(path, keys, column="text_sha256"):
     path.parent.mkdir(parents=True, exist_ok=True)
     table = pa.table({column: pa.array(keys, pa.large_string())})
-    table = table.append_column("vector", embedding.vector_column(np.ones((len(keys), 2), dtype=np.float32)))
+    table = table.append_column("vector", vector_column(np.ones((len(keys), 2), dtype=np.float32)))
     pq.write_table(table, path)
     return path
 
@@ -151,21 +151,6 @@ def test_orphans_are_the_vectors_no_needed_text_has_with_their_file(tmp_path):
     needed = pl.DataFrame({"key": ["k1", "k3", "k4"]})
     orphans = embedding.orphans(files, "text_sha256", needed)
     assert orphans.rows() == [("a.parquet", "k2")]
-
-
-def test_layout_copies_clean_files_rewrites_dirty_ones_and_adds_new_ones():
-    old = ["e/train-00000-of-00002.parquet", "e/train-00001-of-00002.parquet"]
-    layout = embedding.layout("e", old, {"e/train-00001-of-00002.parquet"}, 1)
-    assert layout.copies == {"e/train-00000-of-00003.parquet": "e/train-00000-of-00002.parquet"}
-    assert layout.rewrites == {"e/train-00001-of-00003.parquet": "e/train-00001-of-00002.parquet"}
-    assert layout.added == ["e/train-00002-of-00003.parquet"]
-    assert layout.deletes == old
-
-
-def test_layout_without_new_files_rewrites_in_place_and_deletes_nothing():
-    old = ["e/train-00000-of-00002.parquet", "e/train-00001-of-00002.parquet"]
-    layout = embedding.layout("e", old, {old[1]}, 0)
-    assert (layout.copies, layout.rewrites, layout.added, layout.deletes) == ({}, {old[1]: old[1]}, [], [])
 
 
 def test_embed_shard_keeps_each_texts_folder_and_key():
@@ -193,7 +178,9 @@ def _release(scratch):
     )
 
 
-def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(bucket, tmp_path, monkeypatch):
+def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
+    bucket, tmp_path, monkeypatch, steps
+):
     scratch, calls = tmp_path / "scratch", []
     monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"{repo}#{pr}"))
     monkeypatch.setattr(embedding.hub, "snapshot", lambda *a: calls.append(a) or _release(scratch))
@@ -237,6 +224,7 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(bucket,
     assert not scratch.exists()
     assert embedding.plan(4, scratch, bucket) == summary
     assert len(calls) == 1  # the plans in the bucket are read, not made again
+    assert {"folders of vectors planned: started, 2 to do"} <= steps()
 
 
 def test_plan_of_one_folder_reads_and_queues_only_that_folder(bucket, tmp_path, monkeypatch):
@@ -260,9 +248,7 @@ def _plan_files(bucket, tmp_path, summary, dropped, results):
         bucket.data[f"orphans/{folder}.parquet"] = orphans.read_bytes()
     for i, (folder, keys) in enumerate(results):
         table = pa.table({"folder": [folder] * len(keys), "key": keys})
-        table = table.append_column(
-            "vector", embedding.vector_column(np.ones((len(keys), 2), dtype=np.float32))
-        )
+        table = table.append_column("vector", vector_column(np.ones((len(keys), 2), dtype=np.float32)))
         pq.write_table(table, tmp_path / f"r{i}.parquet")
         bucket.data[f"results/{folder}/{i:05d}.parquet"] = (tmp_path / f"r{i}.parquet").read_bytes()
 
@@ -273,8 +259,11 @@ def _summary(new, orphans, needed, files):
 
 def test_fill_needs_every_shard_of_its_folders_embedded(bucket, tmp_path):
     bucket.data["work/embeddings/00000.parquet"] = b""
-    with pytest.raises(RuntimeError, match=r"^embeddings: work shards are left, embedding is not finished$"):
+    with pytest.raises(
+        CannotRunError, match=r"^embeddings: work shards are left, embedding is not finished"
+    ) as e:
         embedding.fill(1, tmp_path, bucket)
+    assert e.value.do == "Run embed-work until none is left."
 
 
 def test_fill_of_one_folder_leaves_the_other_alone(bucket, tmp_path, monkeypatch):
@@ -328,7 +317,10 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
     monkeypatch.setattr(embedding.hub, "download", download)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", commit)
     embedding.fill(9, tmp_path / "scratch", bucket)
-    assert "embeddings: 2 vectors in, 1 out" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "Z vector files that lose vectors: started, 1 to do\n" in said
+    assert "Z files of new vectors: started, 1 to do\n" in said
+    assert "Z embeddings: 2 vectors in, 1 out\n" in said
     assert commits == [
         (
             9,
@@ -349,11 +341,11 @@ def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
     assert downloads == [old[0], old[1]]  # the first file gives the schema, then the one to rewrite
     assert written == [here / "out" / "embeddings"] * 2  # every file built in scratch, then cleaned up
     for table in added.values():
-        assert read_provenance(table.schema.metadata) == {
-            "model": embedding.themes.MODEL,
-            "model_revision": embedding.themes.MODEL_REVISION,
+        assert {
+            "model": harrier.MODEL,
+            "model_revision": harrier.REVISION,
             "code_commit": os.environ["CODE_COMMIT"],
-        }
+        }.items() <= read_provenance(table.schema.metadata).items()
 
 
 def test_fill_skips_a_folder_an_interrupted_fill_committed(bucket, tmp_path, monkeypatch):
@@ -391,9 +383,7 @@ def test_keyed_texts_are_distinct_in_order_and_typed_even_when_none():
 
 
 def test_new_files_cut_the_vectors_evenly_into_compressed_files_in_new_folders(tmp_path):
-    new = pa.table(
-        {"text_sha256": ["a", "b", "c"], "vector": embedding.vector_column(np.ones((3, 2), np.float32))}
-    )
+    new = pa.table({"text_sha256": ["a", "b", "c"], "vector": vector_column(np.ones((3, 2), np.float32))})
     names = ["embeddings/train-00001-of-00003.parquet", "embeddings/train-00002-of-00003.parquet"]
     files = embedding._new_files(new, names, new.schema, tmp_path / "out" / "deep")
     assert list(files) == names
@@ -405,9 +395,7 @@ def test_new_files_cut_the_vectors_evenly_into_compressed_files_in_new_folders(t
 
 def test_vector_files_are_cut_into_row_groups_the_hub_viewer_can_read(tmp_path, monkeypatch):
     monkeypatch.setattr(embedding, "VECTOR_ROW_GROUP", 1)
-    table = pa.table(
-        {"text_sha256": ["a", "b"], "vector": embedding.vector_column(np.ones((2, 2), np.float32))}
-    )
+    table = pa.table({"text_sha256": ["a", "b"], "vector": vector_column(np.ones((2, 2), np.float32))})
     [new] = embedding._new_files(table, ["e/n.parquet"], table.schema, tmp_path / "n").values()
     kept = embedding._without(new, "text_sha256", pl.Series(["z"]), tmp_path / "k.parquet")
     for path in (new, kept):
@@ -443,7 +431,7 @@ def test_new_vectors_alone_fill_files_the_size_of_the_old_ones(tmp_path, monkeyp
     monkeypatch.setattr(embedding.hub, "download", lambda repo, path, rev, dest: tmp_path / "hub" / path)
     monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda repo, pr, ops, message: committed.extend(ops))
     keys = ["a", "b", "c", "d"]
-    new = pa.table({"key": keys, "vector": embedding.vector_column(np.ones((4, 2), np.float32))})
+    new = pa.table({"key": keys, "vector": vector_column(np.ones((4, 2), np.float32))})
     dropped = pl.DataFrame(schema={"file": pl.String, "key": pl.String})
     (tmp_path / "scratch").mkdir()
     embedding.fill_folder(

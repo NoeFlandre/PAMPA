@@ -21,8 +21,10 @@ from typing import Any
 
 import polars as pl
 import shapely
-from pampa_assessment import knn, pool, settings
-from pampa_photos import cap
+from pampa_assessment import settings
+from pampa_assessment.neighbours import knn
+from pampa_assessment.prepare import pool
+from pampa_photos.curate import cap
 
 HERE = Path(__file__).parent
 with (HERE / "releases.csv").open(encoding="utf-8") as file:

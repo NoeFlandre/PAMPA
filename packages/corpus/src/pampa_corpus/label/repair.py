@@ -1,20 +1,8 @@
-"""Give every corpus sentence a decision from both rounds: re-read or relabel what failed.
+"""Score both labelling rounds on the relevance benchmark, and time them (GPU job).
 
-Each round is repaired in its benchmarked mode, in place, in its folder (``labels/<model>/``):
-
-* Gemma answers given without thinking were read as unclosed thinking: their stored outputs are re-read.
-* Gemma labels every text it has no decision for (its own failures and LFM2.5's) without thinking, greedily:
-  the mode the benchmark scored.
-* LFM2.5's failures are labelled again, sampled, once the benchmark shows that this recovers them.
-
-Reasoning cut at the token budget is not closed for the model: forced that way, LFM2.5's answers scored below
-chance on the benchmark's cut items (ADR 0004).
-
-``answer`` says how each decision was reached: ``reasoned`` or ``direct``.
-
-shard      (GPU job) plan one round's shard from the Hub, run it, stage its results in a pull request
-residual   (GPU job) label again what no staged result decides
-benchmark  (GPU job) score a round's modes on the benchmark, before any run, and time them
+Each round runs in the mode that the label repair of v4.0 chose with these scores (ADR 0004): Gemma as its
+round ran, LFM2.5 sampled on what it failed. Gemma can also be scored greedy, without thinking.
+The repair itself is done, and ADR 0004 links its code in git history.
 """
 
 import asyncio
@@ -26,9 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from pampa_common.files import save
-from pampa_common.retry import Pacer
-from pampa_common.text_keys import text_key
+from pampa_common import parquet
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import REPO
@@ -46,19 +32,7 @@ from pampa_corpus.label.records import Generation
 from pampa_corpus.label.tokenizer import Encoder
 from pampa_corpus.label.worker import AsyncEngine, Item, label
 
-# The shards of a round read the raw outputs file by file, all at once: 2.5 files a second each, well below
-# what pampa_common.hub allows one process, keeps them together under the Hub's limit.
-PACER = Pacer(2.5)
-DECIDED = pl.col("decision").is_in([str(Decision.YES), str(Decision.NO)])
-# The kinds of results of the texts v4.0 adds to ``data/`` (``pampa_corpus.leftovers``), by round.
-LEFTOVER_KINDS = {"lfm25": "lfm25-leftovers", "gemma4": "gemma4-leftovers"}
-# The staged result kinds of each round, oldest first: a later failure replaces an earlier one.
-KINDS = {
-    "lfm25": ("lfm25", LEFTOVER_KINDS["lfm25"], "lfm25-residual"),
-    "gemma4": ("gemma4-reread", "gemma4", LEFTOVER_KINDS["gemma4"], "gemma4-residual"),
-}
 TODO = pl.Schema({"text_sha256": pl.String, "text": pl.String})
-REREAD = pl.Schema(dict.fromkeys(("text_sha256", "decision", "failure", "answer"), pl.String))
 RESULT = pl.Schema(
     {
         "text_sha256": pl.String,
@@ -74,7 +48,7 @@ RESULT = pl.Schema(
 
 @dataclass(frozen=True)
 class Round:
-    """A labelling round as the repair runs it: model, chat template, sampling and thinking markers."""
+    """A labelling round as the benchmark scores it: model, chat template, sampling and thinking markers."""
 
     name: str
     model: str
@@ -136,7 +110,7 @@ def speed(results: pl.DataFrame, seconds: float) -> dict[str, float]:
     }
 
 
-# Every mode the benchmark can score: the repair's rounds, and Gemma greedy without thinking.
+# Every mode the benchmark can score: the rounds, and Gemma greedy without thinking.
 MODES = {
     **ROUNDS,
     "gemma4-direct": Round(
@@ -149,37 +123,6 @@ MODES = {
         markers=GEMMA,
     ),
 }
-
-
-def reread(raw: pl.DataFrame, markers: Markers) -> pl.DataFrame:
-    """Each stored output (``text_sha256``, ``raw_output``, ``truncated``) parsed again: its verdict."""
-    verdicts = [
-        parse_generation(out, truncated=cut, markers=markers)
-        for out, cut in zip(raw["raw_output"], raw["truncated"], strict=True)
-    ]
-    labels = [_labels(verdict) for verdict in verdicts]
-    return pl.DataFrame(
-        [(sha, *rest) for sha, rest in zip(raw["text_sha256"], labels, strict=True)],
-        schema=REREAD,
-        orient="row",
-    )
-
-
-def failed_texts(unlabelled: pl.LazyFrame) -> pl.LazyFrame:
-    """The distinct texts LFM2.5 gave no usable answer for (``status = failed``), keyed by their hash."""
-    failed = unlabelled.filter(pl.col("status") == "failed").unique("text", keep="first")
-    return failed.select("text", "failure_reason", text_sha256=text_key())
-
-
-def todo(texts: pl.LazyFrame) -> pl.LazyFrame:
-    """Rows of ``TODO``: each text and its hash."""
-    return texts.select(TODO.names())
-
-
-def share(frame: pl.LazyFrame, part: int, parts: int) -> pl.LazyFrame:
-    """Part ``part`` of ``parts``, by text hash: the same text always lands in the same part."""
-    bucket = pl.col("text_sha256").str.slice(0, 8).str.to_integer(base=16) % parts
-    return frame.filter(bucket == part)
 
 
 async def resolve(
@@ -218,128 +161,16 @@ def work(todo_path: Path, out: Path, engine: AsyncEngine, rnd: Round, encode: En
     rows = pl.read_parquet(todo_path).to_dicts()
     results = asyncio.run(resolve(engine, rows, rnd, encode))
     out.parent.mkdir(parents=True, exist_ok=True)
-    save(out, results.write_parquet)
+    parquet.save(out, results)
     return results.filter(pl.col("decision") == str(Decision.FAILED)).height
 
 
 # --- Grid'5000 jobs: the Hub I/O around the functions above ---------------------------------------------
 
-RELEASE = "v3.0"  # the release whose failures are repaired
-STAGING = "repair"  # folder of the staging pull request: one file per shard and kind
-LEFTOVERS = f"{STAGING}/leftovers"  # the rows, edits and texts to label that v4.0 adds (leftovers.py)
 # The relevance benchmark the rounds were chosen on, in this dataset, at the revision that holds it.
 BENCHMARK = "benchmarks/relevance"
 BENCHMARK_REVISION = hub.Revision("e2faa73bd86931ce9fe89ceb9bbc6c067be651fc")
 BENCHMARK_RUN = "LiquidAI__LFM2.5-2.6B+DSpark-throughput-b16"
-
-
-def best(results: pl.LazyFrame) -> pl.LazyFrame:
-    """One verdict per text across shards and retries: a decided one, else the latest failure."""
-    ranked = results.with_row_index("order").sort(DECIDED, "order", descending=[True, True])
-    return ranked.unique("text_sha256", keep="first").select("text_sha256", "decision", "failure", "answer")
-
-
-def undecided(texts: pl.LazyFrame, verdicts: pl.LazyFrame) -> pl.LazyFrame:
-    """The ``texts`` (``text_sha256``, ``text``) that no verdict decides: what a residual run labels again."""
-    decided = verdicts.filter(DECIDED).select("text_sha256")
-    return texts.join(decided, on="text_sha256", how="anti").unique("text_sha256", keep="first")
-
-
-def staged_name(kind: str, index: int, count: int) -> str:
-    """Where shard ``index`` of ``count`` stages one kind of result in the staging pull request."""
-    return f"{STAGING}/{kind}/shard-{index:05d}-of-{count:05d}.parquet"
-
-
-def mine[T](items: Sequence[T], index: int, count: int) -> list[T]:
-    """Every ``count``-th item, from ``index``: one shard's files."""
-    return list(items[index::count])
-
-
-# What one shard of a round stages: its labels, and for Gemma its stored outputs read again.
-SHARD_KINDS = {"lfm25": ("lfm25",), "gemma4": ("gemma4", "gemma4-reread")}
-
-
-def shard(key: str, index: int, count: int, pr: int, scratch: Path) -> None:
-    """One GPU job: label a shard of LFM2.5's failed texts in round ``key``, staged in the pull request."""
-    names = {kind: staged_name(kind, index, count) for kind in SHARD_KINDS[key]}
-    if set(names.values()) <= hub.list_files(REPO, hub.Revision(f"refs/pr/{pr}")):
-        return
-    corpus = hub.revision_of(REPO, RELEASE)
-    hub.snapshot(REPO, corpus, scratch / "corpus", ["unlabelled/*"])
-    failed = failed_texts(pl.scan_parquet(scratch / "corpus" / "unlabelled" / "*.parquet"))
-    out = scratch / "out"
-    save(scratch / "todo.parquet", todo(share(failed, index, count)).collect().write_parquet)
-    work_on_gpu(ROUNDS[key], scratch / "todo.parquet", out / f"{key}.parquet")
-    files = {names[key]: out / f"{key}.parquet"}
-    if "gemma4-reread" in names:
-        files[names["gemma4-reread"]] = _reread_gemma(corpus, index, count, scratch, out / "reread.parquet")
-    hub.add_to_pr(REPO, pr, files, f"Repair {key} shard {index}")
-
-
-def residual(pr: int, keys: Sequence[str], index: int, count: int, scratch: Path) -> None:
-    """Shard ``index`` of ``count``, after the shards: label again what no staged verdict decides."""
-    revision = hub.Revision(f"refs/pr/{pr}")
-    names = {key: staged_name(f"{key}-residual", index, count) for key in keys}
-    if set(names.values()) <= hub.list_files(REPO, revision):
-        return
-    hub.snapshot(REPO, revision, scratch / "staged", [f"{STAGING}/*"])
-    corpus = hub.revision_of(REPO, RELEASE)
-    hub.snapshot(REPO, corpus, scratch / "corpus", ["unlabelled/*", "data/*"])
-    failed = failed_texts(pl.scan_parquet(scratch / "corpus" / "unlabelled" / "*.parquet")).select(
-        "text_sha256", "text"
-    )
-    reread_failed = staged(scratch / "staged", ("gemma4-reread",)).filter(~DECIDED).select("text_sha256")
-    texts = pl.scan_parquet(scratch / "corpus" / "data" / "*" / "*" / "*.parquet").select("text").unique()
-    data_texts = texts.with_columns(text_sha256=text_key())
-    added = pl.scan_parquet(scratch / "staged" / LEFTOVERS / "texts.parquet").select("text_sha256", "text")
-    gemma_texts = pl.concat(
-        [
-            failed,
-            added,
-            data_texts.join(reread_failed, on="text_sha256", how="semi").select("text_sha256", "text"),
-        ]
-    )
-    out = scratch / "out"
-    files = {}
-    targets = {"lfm25": pl.concat([failed, added]), "gemma4": gemma_texts}
-    for key in keys:
-        texts_of = targets[key]
-        verdicts = staged(scratch / "staged", KINDS[key])
-        part = share(undecided(texts_of, verdicts), index, count)
-        save(scratch / f"{key}.parquet", todo(part).collect().write_parquet)
-        work_on_gpu(ROUNDS[key], scratch / f"{key}.parquet", out / f"{key}.parquet")
-        files[names[key]] = out / f"{key}.parquet"
-    hub.add_to_pr(REPO, pr, files, f"Repair residual {index}")
-
-
-def staged(folder: Path, kinds: Sequence[str]) -> pl.LazyFrame:
-    """The staged verdicts of ``kinds`` (in that order, the shards of each in name order), one per text."""
-    parts = [
-        pl.scan_parquet(path)
-        for kind in kinds
-        for path in sorted((folder / STAGING / kind).glob("*.parquet"))
-    ] or [pl.LazyFrame(schema=RESULT)]
-    return best(pl.concat([part.select("text_sha256", "decision", "failure", "answer") for part in parts]))
-
-
-def parquet_files(repo: str, rev: str, folder: str) -> list[str]:
-    """The Parquet files under ``folder`` of the dataset ``repo`` at ``rev``, sorted."""
-    files = hub.list_files(repo, hub.Revision(rev))
-    return sorted(f for f in files if f.startswith(folder) and f.endswith(".parquet"))
-
-
-def _reread_gemma(corpus: str, index: int, count: int, scratch: Path, out: Path) -> Path:
-    """Gemma's outputs in this shard's raw files, read again: those not answered after thinking."""
-    files = parquet_files(REPO, corpus, f"{attach.folder(ROUNDS['gemma4'].name)}/raw/")
-    parts = [pl.DataFrame(schema=REREAD)]
-    for name in mine(files, index, count):
-        PACER.wait()
-        path = hub.download(REPO, name, corpus, scratch / "raw")
-        raw = pl.read_parquet(path, columns=["text_sha256", "raw_output", "truncated"])
-        parts.append(reread(raw, GEMMA).filter(pl.col("answer").ne_missing("reasoned")))
-        path.unlink()
-    save(out, pl.concat(parts).write_parquet)
-    return out
 
 
 def work_on_gpu(rnd: Round, todo_path: Path, out: Path) -> int:
@@ -404,7 +235,7 @@ def benchmark(
     predictions = pl.read_parquet(folder / "predictions.parquet", columns=["run", "item_id", "truncated"])
     rows = benchmark_rows(items, predictions).filter(pl.col("cut") | (not cut_only))
     rows = rows.sort("text_sha256").head(limit) if limit else rows
-    save(scratch / "todo.parquet", rows.select(TODO.names()).write_parquet)
+    parquet.save(scratch / "todo.parquet", rows.select(TODO.names()))
     reports = {}
     for key in keys:
         rnd = variant(MODES[key], running=running, draft=draft)

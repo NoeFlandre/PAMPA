@@ -22,6 +22,7 @@ from typing import Any
 
 import polars as pl
 from pampa_common.files import save_text
+from pampa_common.log import counted
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import REPO
@@ -103,10 +104,10 @@ def _texts(folder: Path, unit: Unit) -> pl.LazyFrame:
 
 def table(folder: Path) -> list[dict[str, Any]]:
     """`summary` of every unit whose table is under `folder` (a local copy of ``texts/``)."""
+    units = [unit for unit in UNITS if (folder / unit.table).is_dir()]
     return [
         {"source": unit.source, "unit": unit.name, **summary(measure(_texts(folder, unit), unit.column))}
-        for unit in UNITS
-        if (folder / unit.table).is_dir()
+        for unit in counted(units, "units of text measured")
     ]
 
 

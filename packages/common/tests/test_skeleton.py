@@ -56,28 +56,6 @@ def test_numbers_prose_and_table_rows_leave_the_skeleton_unchanged():
     assert skeleton(changed) == skeleton(CARD)
 
 
-@pytest.mark.parametrize(
-    "edit",
-    [
-        ("## Fields", "## Columns"),  # a renamed heading
-        ("### Rows per source", "## Rows per source"),  # a heading moved up a level
-        ("| Field | Type | Description |", "| Field | Description |"),  # a column dropped
-    ],
-)
-def test_a_structural_edit_changes_the_skeleton(edit):
-    assert skeleton(CARD.replace(*edit)) != skeleton(CARD)
-
-
-def test_a_card_matching_its_snapshot_has_no_changes():
-    assert changes(CARD, skeleton(CARD)) == []
-
-
-def test_changes_are_a_diff_from_the_snapshot_to_the_card():
-    found = changes(CARD.replace("## Fields", "## Columns"), skeleton(CARD))
-    assert "-## Fields" in found
-    assert "+## Columns" in found
-
-
 def test_write_then_check_a_snapshot(tmp_path: Path, capsys):
     card, snapshot = tmp_path / "README.md", tmp_path / "card.skeleton"
     card.write_text(CARD, encoding="utf-8")
@@ -88,7 +66,9 @@ def test_write_then_check_a_snapshot(tmp_path: Path, capsys):
 
     card.write_text(CARD.replace("## Fields", "## Columns"), encoding="utf-8")
     assert module.main(["check", str(card), str(snapshot)]) == 1
-    assert "+## Columns" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "-## Fields" in said
+    assert "+## Columns" in said
 
 
 LEGENDS = """---
@@ -172,13 +152,16 @@ def test_changes_name_the_snapshot_and_the_card():
     assert changes("# New\n", "# Old\n") == ["--- snapshot", "+++ card", "@@ -1 +1 @@", "-# Old", "+# New"]
 
 
-def test_a_table_header_is_trimmed_to_one_form():
-    assert skeleton("|a|  b |\n|---|---|\n") == "| a | b |\n"
-
-
-def test_the_edges_of_a_table_header_are_pipes_only():
-    """A cell that starts or ends with an X keeps it."""
-    assert skeleton("| X | EPSG X |\n|---|---|\n") == "| X | EPSG X |\n"
+@pytest.mark.parametrize(
+    ("header", "kept"),
+    [
+        ("|a|  b |", "| a | b |"),
+        ("| X | EPSG X |", "| X | EPSG X |"),  # a cell that starts or ends with an X keeps it
+        ("|X|b X|", "| X | b X |"),
+    ],
+)
+def test_a_table_header_is_trimmed_to_one_form(header, kept):
+    assert skeleton(f"{header}\n|---|---|\n") == f"{kept}\n"
 
 
 def test_check_says_that_a_card_keeps_its_structure(tmp_path: Path, capsys):

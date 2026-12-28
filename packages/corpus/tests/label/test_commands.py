@@ -1,7 +1,8 @@
+import polars as pl
 from typer.testing import CliRunner
 
 from pampa_corpus import cli
-from pampa_corpus.label import jobs
+from pampa_corpus.label import attach, jobs
 
 runner = CliRunner()
 EMPTY_REPORT = {"rows": 0, "matches": 0, "failed": 0, "mismatches": []}
@@ -29,3 +30,16 @@ def test_label_report_prints_the_summary(monkeypatch):
     monkeypatch.setattr(jobs, "report", lambda *args: EMPTY_REPORT)
     result = runner.invoke(cli.app, ["label-report", "--bucket", "me/b"])
     assert '"rows": 0' in result.output
+
+
+def test_label_columns_writes_the_labels_and_leaves_no_scratch_folder(tmp_path):
+    rows = pl.DataFrame({"id": ["a"], "decision": ["yes"]})
+    data = tmp_path / "data" / "website" / "eng_Latn" / "train-00000-of-00001.parquet"
+    folders = [tmp_path / attach.folder(name) for name in attach.COLUMNS]
+    for path in (data, *(folder / "decisions.parquet" for folder in folders)):
+        path.parent.mkdir(parents=True)
+        rows.write_parquet(path)
+    result = runner.invoke(cli.app, ["label-columns", "--folder", str(tmp_path)])
+    assert (result.exit_code, result.stdout.splitlines()[-1]) == (0, "1 files written")
+    assert pl.read_parquet(data).columns == ["id", "decision", "label_lfm25", "label_gemma4"]
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["data", "labels"]

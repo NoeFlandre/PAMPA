@@ -8,9 +8,11 @@ import re
 import polars as pl
 import pytest
 import world
+from pampa_common import parquet
 
-from pampa_assessment import eunis, settings
-from pampa_assessment.record import RunRecord
+from pampa_assessment import settings
+from pampa_assessment.prepare import eunis
+from pampa_assessment.publish.record import RunRecord
 
 ROUND = settings.DEFAULT_ROUND
 CORPUS = settings.SOURCE_DATASET
@@ -26,7 +28,7 @@ def read(root, name="order"):
 def test_prepare_keeps_the_english_land_use_sentences_with_a_habitat(published, run, tmp_path):
     root = tmp_path / "root"
     printed = run("prepare", "--root", root, "--parts", 2)
-    assert re.fullmatch(rf"{TIME} pool 108 sentences, order 100 rows\n", printed)
+    assert re.fullmatch(rf"{TIME} pool 108 sentences, order 100 rows", printed.splitlines()[-1])
     order = read(root)
     assert (order.height, read(root, "pool").height) == (world.LIMIT, world.LAND_USE)
     assert set(order["text"].str.head(9)) == {"Salt mars"}
@@ -67,7 +69,7 @@ def test_prepare_translated_matches_the_places_of_the_translated_sentences(publi
         (source / path).write_bytes(published.read(CORPUS, path))
     translated, matched = tmp_path / "translated", tmp_path / "matched"
     run(
-        "prepare-translated", "--source", source, "--round", ROUND, "--task", task,
+        "prepare-translated", "--folder", source, "--round", ROUND, "--task", task,
         "--translated", translated, "--matched", matched, "--workers", 1,
     )  # fmt: skip
     ours, theirs = read(translated), read(matched)
@@ -102,11 +104,11 @@ def test_the_corpus_is_labelled_by_file_and_its_labels_proposed(published, web, 
     for task, codes in (("eunis", set(world.EUNIS_CODES)), ("worldcover", {10, 50, 80})):
         out = tmp_path / task
         for part in world.SHAPES:
-            run(f"label-corpus-{task}", "--part", part, "--revision", head, "--out", out, "--workers", 1)
+            run(f"label-corpus-{task}", "--file", part, "--revision", head, "--out", out, "--workers", 1)
         assert "done already" in run(
-            f"label-corpus-{task}", "--part", world.SHAPES[0], "--revision", head, "--out", out
+            f"label-corpus-{task}", "--file", world.SHAPES[0], "--revision", head, "--out", out
         )
-        run("publish-corpus-labels", "--out", out, "--revision", head, "--labels", task)
+        run("publish-corpus-labels", "--folder", out, "--revision", head, "--task", task)
         pull = published.pull_requests(CORPUS)[-1]
         labels = [path for path in published.files(CORPUS, pull) if path.startswith(f"polygons/{task}/")]
         assert sorted(labels) == [path.replace("shapes", task) for path in world.SHAPES]
@@ -119,7 +121,7 @@ def test_labels_of_other_polygons_are_refused(published, run, tmp_path):
     held = {path: published.read(CORPUS, path) for path in published.files(CORPUS)}
     published.publish(CORPUS, {**held, world.SHAPES[0]: held[world.SHAPES[1]]})
     out = tmp_path / "eunis"
-    printed = run("publish-corpus-labels", "--out", out, "--revision", before, "--labels", "eunis", code=2)
+    printed = run("publish-corpus-labels", "--folder", out, "--revision", before, "--task", "eunis", code=2)
     assert "changed since" in printed
     assert published.pull_requests(CORPUS) == []
 
@@ -127,8 +129,8 @@ def test_labels_of_other_polygons_are_refused(published, run, tmp_path):
 def test_the_labels_of_both_maps_can_share_a_pull_request(published, run, tmp_path):
     head = published.sha(CORPUS)
     for path in world.SHAPES:
-        (tmp_path / path.rpartition("/")[2]).write_bytes(published.read(CORPUS, path))
-    options = ("publish-corpus-labels", "--out", tmp_path, "--revision", head, "--labels")
+        parquet.save(tmp_path / path.rpartition("/")[2], pl.read_parquet(published.read(CORPUS, path)))
+    options = ("publish-corpus-labels", "--folder", tmp_path, "--revision", head, "--task")
     assert run(*options, "eunis").splitlines()[-1].endswith("/discussions/1")
     run(*options, "worldcover", "--pr", 1)
     assert published.pull_requests(CORPUS) == ["refs/pr/1"]

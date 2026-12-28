@@ -14,7 +14,7 @@ from pathlib import Path
 
 import polars as pl
 
-from pampa_common.log import say
+from pampa_common.log import say, stage
 
 EXAMPLES = 3  # rows at fault shown per failed check
 PARTS = 16  # the keys of two tables are compared one part at a time, to keep the memory low
@@ -49,7 +49,8 @@ def differences(
     theirs = there.select(*keys, pl.col(shared).name.suffix("_there"), _there=True).filter(mine)
     joined = ours.join(theirs, on=keys, how="left" if subset else "full", coalesce=True)
     rows = joined.collect(engine="streaming").with_columns(found=_found(keys, shared))
-    return rows.filter(pl.col("found").is_not_null()).drop("_here", "_there").unique(keys)
+    wrong = rows.filter(pl.col("found").is_not_null()).drop("_here", "_there")
+    return wrong.sort(pl.all()).unique(keys, keep="first", maintain_order=True)  # the same row at each run
 
 
 def _shared(here: pl.LazyFrame, there: pl.LazyFrame, keys: list[str]) -> list[str]:
@@ -137,7 +138,8 @@ def _report(folder: Path, check: Check) -> str:
     if absent := _absent(folder, check.reads):
         say(f"SKIPPED: {check.promise}: {', '.join(absent)} is not in the folder")
         return "skipped"
-    rows = check.broken(folder)
+    with stage(check.promise):
+        rows = check.broken(folder)
     if rows.is_empty():
         say(f"ok: {check.promise}")
         return "held"

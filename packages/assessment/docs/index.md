@@ -9,5 +9,5 @@ Results are on the Hub: [`NoeFlandre/PAMPA-Assessment`](https://huggingface.co/d
 - [Running on Grid'5000](grid5000.md): how the work is spread over the sites, and the runbook.
 - [Development](development.md): the standards every change must meet and how to check them.
 - [API reference](reference.md): the package's modules.
-- [Grid'5000 jobs](abaca.md): the container images and the queue, site and quota facts all packages share.
+- [Grid'5000 jobs](https://noeflandre.github.io/PAMPA/common/abaca/): the images, settings and rules of the sites that all packages share.
 - [Status](status.md): what is done and what is next.

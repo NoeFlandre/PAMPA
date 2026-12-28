@@ -5,7 +5,7 @@ import polars as pl
 import pystac.validation
 import yaml
 
-from pampa_photos import card, stac
+from pampa_photos.publish import card, stac
 
 NOW = datetime(2026, 12, 9, tzinfo=UTC)
 INDEX = pl.LazyFrame(

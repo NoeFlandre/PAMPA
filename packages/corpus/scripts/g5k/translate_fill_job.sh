@@ -4,4 +4,4 @@
 # Usage: PR=<pull request> translate_fill_job.sh
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
-pampa-corpus translate-fill --pr "${PR:?}" --out "$WORK/out" --scratch "$WORK/scratch"
+pampa-corpus translate-fill --pr "${PR:?}" --out "$WORK/out" --work "$WORK/scratch"

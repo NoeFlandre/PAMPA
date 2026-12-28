@@ -6,12 +6,13 @@
 #   HAS_SPACE       1 when space/ holds a Hugging Face Space with its own environment and checks
 #   TEST_PROCESSES  how many processes share the tests. Unset for one: `check` runs other targets beside the tests, so
 #                   GitHub's 4 processors are already busy, and only a long suite finishes sooner
+#   EXTRAS          the extras whose code the tests run (`oldest`, `newest`): GPU jobs' are for engines/
 #   CLI             the package whose command line docs/commands.md lists (`commands`)
 #   LIBRARY         1 for common: no import contracts, and its API counts the tests as users (`dead-code`)
 # and adds the targets that are its own.
 
-.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse crap mutate limits \
-  docs
+.PHONY: sync format check lint spelling imports deps audit dead-code duplicates type test rehearse test-all oldest newest \
+  other-times crap mutate limits docs
 
 CHECK := lint type test crap rehearse $(if $(CLI),commands-current) $(if $(HAS_SPACE),space) docs
 LINT := spelling dead-code duplicates $(if $(LIBRARY),,imports) deps
@@ -58,9 +59,11 @@ type:
 
 # Each test process keeps to one maths thread: a pool of threads per process would fight over the cores. Hypothesis
 # has its settings of GitHub (`ci`) everywhere: a slow example on a busy machine is not a failure.
-PYTEST := uv run pytest -q --hypothesis-profile=ci
-test rehearse space: export OPENBLAS_NUM_THREADS := 1
-test rehearse space: export OMP_NUM_THREADS := 1
+PYTEST = $(PYTHON) -m pytest -q --hypothesis-profile=ci
+PYTHON := uv run python
+LINUX := $(filter Linux,$(shell uname))
+test rehearse test-all space: export OPENBLAS_NUM_THREADS := 1
+test rehearse test-all space: export OMP_NUM_THREADS := 1
 
 # On an odd machine on purpose: a narrow terminal, a clock far from UTC, a job's number and a wrong token. A test
 # that only passes on a usual machine fails here first.
@@ -73,7 +76,17 @@ test:
 
 # Apart from `test`: the jobs run in processes of their own, where no coverage is measured.
 rehearse:  ## Every Grid'5000 job script, on a fake Grid'5000 with a fake Hub (common/shared/rehearsal)
-	$(PYTEST) -n 4 tests/rehearsal
+	$(if $(LINUX),$(PYTEST) -n 4 tests/rehearsal,@echo 'The job scripts are for Linux: not rehearsed here.')
+
+# Not part of `check`: the Setups workflow runs these every week, and test-all alone on a Mac.
+test-all:  ## The tests and, on Linux, the rehearsals, without coverage (OPTIONS="..." for pytest)
+	$(PYTEST) -n 4 $(if $(LINUX),,--ignore=tests/rehearsal) $(OPTIONS)
+
+oldest newest:  ## The same tests with the oldest or the newest libraries that pyproject.toml accepts (needs the network)
+	bash ../../.github/scripts/library-range.sh $@ $(EXTRAS)
+
+other-times:  ## The same tests at night, at New Year, when the clocks change, in other time zones and languages (needs libfaketime)
+	bash ../../.github/scripts/other-times.sh
 
 crap: test
 	uv run python -m pampa_common.crap coverage.json 6

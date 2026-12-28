@@ -1,17 +1,18 @@
-"""The short card of each pool folder: what it scores, its level-1 results first, then its files."""
+"""The short card of each pool folder. ``test_golden.py`` compares every word of the usual one."""
 
 import re
 from dataclasses import replace
 
 import polars as pl
+import pytest
 
 from pampa_assessment import settings
-from pampa_assessment.card import LEGEND_RECORD, WORLDCOVER_RECORD, KnnResults
-from pampa_assessment.comparison import Variant
-from pampa_assessment.folder_readme import folder_readme
-from pampa_assessment.knn import CARD_K
 from pampa_assessment.layout import FOLDERS
-from pampa_assessment.scoring import Summary
+from pampa_assessment.neighbours.knn import CARD_K
+from pampa_assessment.publish.card import LEGEND_RECORD, WORLDCOVER_RECORD, KnnResults
+from pampa_assessment.publish.comparison import Variant
+from pampa_assessment.publish.folder_readme import folder_readme
+from pampa_assessment.score.scoring import Summary
 from support import gap_table, score_frame
 
 SUMMARY = Summary(
@@ -63,26 +64,6 @@ def prose(card: str) -> list[str]:
     return [line for line in card.splitlines() if line and not line.startswith(("#", "|"))]
 
 
-def test_the_results_come_first_and_name_every_method_on_the_held_out_texts() -> None:
-    card = folder_readme(pool(), FILES)
-
-    assert card.index("## Results") < card.index("## Files")
-    assert "18,530 sentences of the held-out regions" in card
-    assert "| Majority class (`URBAN`) | 0.282 [0.272, 0.292] | 0.038 [0.028, 0.048] |" in card
-    assert "| Nearest neighbours by location only | 0.314 | 0.185 |" in card
-    assert f"| Nearest neighbours by text, k = {CARD_K} | 0.364 [0.354, 0.374] |" in card
-    assert "| Language model, zero-shot | 0.333 [0.323, 0.343] | 0.204 [0.194, 0.214] |" in card
-
-
-def test_the_takeaways_are_computed_from_the_scores() -> None:
-    card = folder_readme(pool(), FILES)
-
-    assert "The language model scores above the majority class on macro F1 (0.204 against 0.038)." in card
-    assert "Nearest neighbours by text score above location only on micro F1 (0.364 against 0.314)." in card
-    worse = pool(location=LOCATION.with_columns(location=pl.lit(0.9)))
-    assert "score below location only on micro F1 (0.364 against 0.900)" in folder_readme(worse, FILES)
-
-
 def test_the_card_is_short_plain_text_without_semicolons_or_colons() -> None:
     for each in (pool(), pool(unit="photo", landuse="photos", captioner="lfm3_vl", balanced=None)):
         card = folder_readme(each, FILES)
@@ -114,28 +95,6 @@ def test_each_kind_of_pool_says_what_it_scores_and_what_it_is_set_against() -> N
     assert photo.startswith("# WorldCover land cover from LFM3-VL-2B photo captions\n")
     assert f"[ESA WorldCover 2021]({WORLDCOVER_RECORD}) class of the map pixel under its photo" in photo
     assert "Against" not in photo
-
-
-def test_the_pair_scores_are_the_balanced_ones() -> None:
-    card = folder_readme(pool(), FILES)
-    assert "the language model scores 0.360 micro F1 on 97,060 sentences" in card
-    assert "The majority class scores 0.347." in card
-
-
-def test_the_file_list_names_only_what_the_folder_holds() -> None:
-    card = folder_readme(pool(), FILES)
-    files = card[card.index("## Files") :]
-
-    for listed in ("`summary.json`", "`llm/`", "`knn/`", "`location/`", "`analyses/balanced/`", "`assets/`"):
-        assert listed in files
-    for absent in ("`knn_places/`", "`location_places/`", "`analyses/filters/`", "README.md"):
-        assert absent not in files
-
-
-def test_the_card_links_the_dataset_card_and_its_sources() -> None:
-    card = folder_readme(pool(), FILES)
-    assert f"https://huggingface.co/datasets/{settings.RESULTS_DATASET}" in card
-    assert f"https://huggingface.co/datasets/{settings.SOURCE_DATASET}" in card
 
 
 def test_the_whole_card_of_a_photo_pool_reads_in_one_minute() -> None:
@@ -190,13 +149,21 @@ def test_a_reading_without_scores_is_left_out() -> None:
     assert "The language model scores above the majority class" in card
 
 
-def test_equal_scores_are_not_above() -> None:
-    same = LOCATION.with_columns(location=pl.lit(0.364))
-    assert "score below location only on micro F1 (0.364 against 0.364)" in folder_readme(
-        pool(location=same), FILES
-    )
+@pytest.mark.parametrize("location", [0.9, 0.364])
+def test_lower_and_equal_scores_are_not_above(location: float) -> None:
+    card = folder_readme(pool(location=LOCATION.with_columns(location=pl.lit(location))), FILES)
+    assert f"score below location only on micro F1 (0.364 against {location:.3f})" in card
 
 
 def test_the_majority_class_is_the_one_of_the_held_out_texts() -> None:
     summary = replace(SUMMARY, baseline_class="FOREST")
     assert "| Majority class (`URBAN`) |" in folder_readme(pool(summary=summary), FILES)
+
+
+def test_two_scores_are_compared_by_themselves_not_by_the_ends_of_their_intervals() -> None:
+    close = {**MODEL, "macro_f1": 0.204, "baseline_macro_f1": 0.200}
+    card = folder_readme(pool(held_out=score_frame(sentences=18_530, **close)), FILES)
+    assert "scores above the majority class on macro F1 (0.204 against 0.200)." in card
+    close |= {"baseline_macro_f1": 0.208}
+    card = folder_readme(pool(held_out=score_frame(sentences=18_530, **close)), FILES)
+    assert "scores below the majority class on macro F1 (0.204 against 0.208)." in card

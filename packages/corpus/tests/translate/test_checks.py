@@ -73,38 +73,3 @@ def test_a_copy_ignores_case_punctuation_and_compatibility_forms():
 
 def test_a_non_empty_output_identified_as_another_language_is_in_a_wrong_language():
     assert checks.failed("Bonjour le monde", "Hello the world", "fra_Latn") == ["wrong_language"]
-
-
-@pytest.mark.parametrize(
-    ("flags", "output", "language", "expected"),
-    [
-        (["empty", "length_ratio_outlier"], "  ", "fra_Latn", ["empty", "length_ratio_outlier"]),
-        (
-            ["length_ratio_outlier", "truncated"],
-            "Bonjour",
-            "fra_Latn",
-            ["length_ratio_outlier", "wrong_language", "truncated"],
-        ),
-        (["wrong_language", "input_truncated"], "Hello", "eng_Latn", ["input_truncated"]),
-        (["wrong_language"], "Hallo", "deu_Latn", ["wrong_language"]),
-        ([], "Hallo", "deu_Latn", ["wrong_language"]),
-    ],
-)
-def test_with_language_sets_wrong_language_in_its_place_and_keeps_the_other_flags(
-    flags, output, language, expected
-):
-    assert checks.with_language(flags, output, language) == expected
-
-
-@pytest.mark.parametrize(
-    ("source", "output"),
-    [("Le chat dort.", "The cat sleeps."), ("Le chat dort.", "  "), ("a b", "a b"), ("x", "y y y y y y")],
-)
-@pytest.mark.parametrize("language", ["eng_Latn", "fra_Latn"])
-def test_with_language_agrees_with_failed(source, output, language):
-    other = "fra_Latn" if language == "eng_Latn" else "eng_Latn"
-    given = [*checks.failed(source, output, other), "truncated"]
-    assert checks.with_language(given, output, language) == [
-        *checks.failed(source, output, language),
-        "truncated",
-    ]

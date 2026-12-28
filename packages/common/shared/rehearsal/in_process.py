@@ -7,8 +7,9 @@ directly: `hugging_face` gives it a Hub to read and to open pull requests on, an
 from __future__ import annotations
 
 import io
+import re
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from email.message import Message
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,6 +17,7 @@ from urllib.error import HTTPError
 
 import huggingface_hub
 import pytest
+from typer.main import get_command
 from typer.testing import CliRunner
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,7 +26,7 @@ import hub
 from cluster import TOKEN
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Collection, Generator
 
     from hub import FakeHub
     from typer import Typer
@@ -39,16 +41,45 @@ FUNCTIONS = {
 }
 
 
-def runner(app: Typer) -> Callable[..., str]:
-    """What runs one command of a package's command line in this process, and returns what it printed."""
+# The line of a stage or a count that starts (`pampa_common.log`). Those of a commit and of a download do not
+# count: they say nothing about the command's own work.
+_STARTS = re.compile(r"^\S+Z (?!commit of |files of ).+(: started| done already)", re.MULTILINE)
+
+
+def runner(app: Typer, quick: Collection[str] = ()) -> Callable[..., str]:
+    """What runs one command of a package's command line in this process, and returns what it printed.
+
+    A command must say where it is, with `stage` or `counted` of `pampa_common.log`, so that nobody takes a
+    slow one for a stuck one. `quick` names those that need not: their work ends within a minute, or something
+    else says where it is.
+    """
+    unknown = set(quick) - set(get_command(app).commands)
+    assert not unknown, f"not commands: {unknown}"
 
     def run(*args: object, code: int = 0) -> str:
         """Run the command `args`, which must end with the exit code `code`."""
         done = CliRunner().invoke(app, [str(arg) for arg in args], catch_exceptions=False)
         assert done.exit_code == code, done.output
+        silent = code == 0 and args[0] not in quick and not _STARTS.search(done.output)
+        assert not silent, f"{args[0]} never says where it is (pampa_common.log.stage):\n{done.output}"
         return done.output
 
     return run
+
+
+def failure(main: Callable[[], None], program: str, *args: object) -> list[str]:
+    """The last lines a user reads when the command `args` of `program` fails at a terminal."""
+    written = io.StringIO()
+    with pytest.MonkeyPatch.context() as patch, redirect_stderr(written):
+        for name in ("OAR_JOB_ID", "CI"):
+            patch.delenv(name, raising=False)
+        patch.setattr(sys, "argv", [program, *map(str, args)])
+        with pytest.raises(SystemExit) as stop:
+            main()
+    assert stop.value.code == 1, written.getvalue()
+    assert "Traceback" not in written.getvalue()
+    lines = written.getvalue().splitlines()
+    return lines[lines.index(f"{program} {args[0]} failed.") :]
 
 
 @pytest.fixture

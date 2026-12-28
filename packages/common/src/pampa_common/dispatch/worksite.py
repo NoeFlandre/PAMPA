@@ -180,6 +180,8 @@ class WorkSite:
             path = self._crash_file(item)
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as crashes:
+                # Standard library only: this file cannot import pampa_common.
+                # ast-grep-ignore: one-clock
                 crashes.write(f"{time.time():.0f}\n")
         self.give_back(job)
 

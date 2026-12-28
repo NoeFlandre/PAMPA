@@ -1,0 +1,28 @@
+id: one-way-to-write-parquet
+valid:
+  - |
+    parquet.save(path, frame, compression="zstd")
+  - |
+    with parquet.writer(path, schema) as file:
+        file.write_table(table, row_group_size=ROWS)
+  - |
+    def _open(self) -> pq.ParquetWriter: ...
+  - |
+    build.write_table(table, path)
+invalid:
+  - |
+    # 24,866 of the 28,076 tables published in December 2026 did not say which code made them
+    frame.write_parquet(path)
+  - |
+    save(path, frame.write_parquet, compression="zstd")
+  - |
+    frame.lazy().sink_parquet(path)
+  - |
+    pq.write_table(table, path)
+  - |
+    with replacing(path) as part:
+        pq.write_table(table, part)
+  - |
+    writer = pq.ParquetWriter(path, schema)
+  - |
+    frame.write_parquet(buffer)

@@ -54,6 +54,13 @@ def test_a_key_repeated_on_one_side_is_a_difference():
     assert found["found"].to_list() == ["repeated"]
 
 
+@pytest.mark.parametrize("values", [[2, 1], [1, 2]])
+def test_a_repeated_key_always_gives_its_smallest_values(values):
+    left = pl.LazyFrame({"id": ["b", "b", "a"], "x": [*values, 0]})
+    found = differences(left, pl.LazyFrame({"id": ["a", "b"], "x": [9, 9]}), on="id")
+    assert found.select("id", "x").rows() == [("a", 0), ("b", 1)]
+
+
 def test_a_key_repeated_with_two_values_is_one_difference():
     right = pl.LazyFrame({"id": ["a", "a", "b", "c"], "x": [1, 9, 2, None]})
     assert differences(LEFT, right, on="id")["id"].to_list() == ["a"]
@@ -84,7 +91,11 @@ def test_the_report_names_what_held_failed_and_was_skipped(tmp_path: Path, capsy
     lines = [line.split(" ", 1)[1] for line in capsys.readouterr().out.splitlines()]
     assert failed == 1
     assert lines == [
+        "one is one: started",
+        "one is one: done in 0 s",
         "ok: one is one",
+        "no row is left: started",
+        "no row is left: done in 0 s",
         "FAILED: no row is left: 5 rows",
         "  {'row': 0}",
         "  {'row': 1}",
@@ -126,3 +137,29 @@ def test_a_release_that_breaks_a_promise_exits_with_status_1(tmp_path: Path):
     with pytest.raises(SystemExit) as stopped:
         crosscheck.crosscheck(tmp_path, [check, check], lambda _: None, embeddings=False)
     assert stopped.value.code == 1
+
+
+def test_a_difference_shows_the_columns_that_the_tables_share():
+    right = pl.LazyFrame({"id": ["a", "b", "c"], "x": [1, 2, 3], "only_right": [0, 0, 0]})
+    found = differences(LEFT, right, on="id")
+    assert found.to_dicts() == [{"id": "c", "x": None, "x_there": 3, "found": "both"}]
+
+
+def test_equal_rows_and_the_extra_keys_of_a_larger_table_are_not_read(monkeypatch):
+    here = pl.LazyFrame({"id": ["a", "b"], "x": [1, 2]})
+    there = pl.LazyFrame({"id": ["a", "b", "c"], "x": [1, 5, 3]})
+    odd = []
+    real = crosscheck._odd_keys
+    monkeypatch.setattr(
+        crosscheck, "_odd_keys", lambda *args, **more: odd.append(real(*args, **more)) or odd[-1]
+    )
+    assert differences(here, there, on="id", subset=True)["id"].to_list() == ["b"]
+    assert len(odd[0]) == 1
+    differences(here, there, on="id")
+    assert len(odd[1]) == 2
+
+
+def test_a_hash_covers_the_key_and_the_shared_columns():
+    table = pl.LazyFrame({"id": ["a", "a", "a"], "x": [1, 1, 2], "own": [1, 2, 3]})
+    hashes = crosscheck._hashes(table, ["id"], ["x"])
+    assert (hashes["key"].n_unique(), hashes["row"].is_duplicated().to_list()) == (1, [True, True, False])

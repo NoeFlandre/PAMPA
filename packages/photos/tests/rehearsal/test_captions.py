@@ -4,11 +4,13 @@ import re
 import signal
 
 import photos
+import pyarrow.parquet as pq
 import pytest
 from pampa_common.dispatch.launcher import GAPS
 from pampa_common.dispatch.worksite import MAX_CRASHES, WorkSite
 
-from pampa_photos import caption, layout
+from pampa_photos import layout
+from pampa_photos.caption import worker as caption
 from pampa_photos.g5k import models
 from pampa_photos.hub import REPO
 
@@ -147,3 +149,21 @@ def test_a_worker_captions_the_photos_of_its_queue(dataset, name):
         assert {(row["code_commit"], row["model"]) for row in found} == {
             (commit, caption.MODEL_SOURCES[name][0])
         }
+
+
+def test_what_a_trial_wrote_is_compared_with_the_dataset(dataset):
+    """The dataset holds what the trial wrote. Then its last caption is lost."""
+    item = "mapillary/shard-00000.parquet"
+    work = dataset.cluster.home() / "pampa-work"
+    work.mkdir()
+    (work / "TRIAL").write_text(f"lfm {item}")
+    assert dataset.cluster.run(launcher(dataset)).status == 0
+    written = work / "trial/lfm" / item
+    dataset.hub.publish(REPO, {f"captions/{layout.LFM}/{item}": written.read_bytes()})
+    check = f"caption-check {item} --folder ~/pampa-work/trial/lfm --model lfm"
+    line = f'oarsub -l host=1,walltime=1:00 {LOGS} "bash pampa/scripts/g5k/cpu_job.sh {check}"'
+    assert "PASS: photos captioned: 1.0000" in dataset.cluster.run(dataset.cluster.submit(line)).output()
+    pq.write_table(pq.read_table(written).slice(1), written)
+    missed = dataset.cluster.run(dataset.cluster.submit(line))
+    assert missed.status == 1
+    assert "FAIL: photos captioned: 0.6667" in missed.output()

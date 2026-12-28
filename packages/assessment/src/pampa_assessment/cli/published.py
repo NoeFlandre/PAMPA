@@ -5,42 +5,23 @@ from __future__ import annotations
 import tempfile
 from itertools import product
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
-import polars as pl
 import typer
-from pampa_common.crosscheck import crosscheck
-from pampa_common.hub import CommitOperationAdd, Hub
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
-from pampa_assessment import root_files, settings
-from pampa_assessment.balanced import PAIRS, balanced_scores, write_balanced
-from pampa_assessment.cli.files import published_record
-from pampa_assessment.cli.hub_io import (
-    commit_to_hub,
-    load_legends,
-    polygon_shapes,
-    snapshot_head,
-    uploads_of,
-)
+from pampa_assessment import settings
 from pampa_assessment.cli.options import PullRequest, Snapshot
-from pampa_assessment.configs import method_tables
-from pampa_assessment.crosscheck import checks
-from pampa_assessment.held_out import held_out_scores, read_answers, write_held_out
 from pampa_assessment.layout import (
     KNN_DIR,
     LLM_PREDICTIONS,
     PREDICTIONS,
+    ROOT_POOLS,
     SUMMARY,
 )
-from pampa_assessment.legend import Legend
-from pampa_assessment.publish import redraw_operations, sample_places
-from pampa_assessment.root_card import (
-    ROOT_POOLS,
-    SMALL_FILES,
-    folder_operations,
-    refresh_operations,
-)
+
+if TYPE_CHECKING:
+    from pampa_assessment.legend import Legend
 
 app = typer.Typer()
 
@@ -50,6 +31,12 @@ def _crosscheck(
     folder: Annotated[Path, typer.Option(help="Where to download the release, or where it already is")],
     revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset")] = "main",
 ) -> None:
+    from pampa_common.crosscheck import crosscheck
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.cli.hub_io import load_legends
+    from pampa_assessment.publish.crosscheck import checks
+
     with tempfile.TemporaryDirectory() as scratch:
         legends = load_legends(Path(scratch))
     crosscheck(
@@ -65,6 +52,11 @@ def _redraw_maps(
     snapshot: Snapshot,
     pr: PullRequest = None,
 ) -> None:
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.cli.hub_io import commit_to_hub, polygon_shapes
+    from pampa_assessment.publish.pools import redraw_operations, sample_places
+
     # One download of the files the maps need, then one pull request of every map, for the owner to merge.
     Hub().snapshot(
         settings.RESULTS_DATASET,
@@ -90,6 +82,11 @@ def _redraw_maps(
 def _refresh_card(
     pr: PullRequest = None,
 ) -> None:
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.cli.hub_io import commit_to_hub
+    from pampa_assessment.publish.root_card import SMALL_FILES, refresh_operations
+
     # Refused if the dataset moved since its small files were read.
     head = Hub().revision(settings.RESULTS_DATASET, pr)
     root = Hub().snapshot(settings.RESULTS_DATASET, SMALL_FILES, revision=head)
@@ -103,6 +100,11 @@ def _refresh_card(
     help="Rewrite every pool folder's short card and delete retired files, as one Hub pull request",
 )
 def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.cli.hub_io import commit_to_hub, snapshot_head
+    from pampa_assessment.publish.root_card import SMALL_FILES, folder_operations
+
     # One download of the small files at the head, one pull request that leaves the root card as it is.
     head = snapshot_head(snapshot, list(SMALL_FILES), pr)
     files = Hub().list_repo_files(settings.RESULTS_DATASET, revision=head)
@@ -116,6 +118,10 @@ def _folder_cards(snapshot: Snapshot, pr: PullRequest = None) -> None:
 def _root_files(
     snapshot: Snapshot, version: Annotated[str, typer.Option(help="The dataset version, as v2.2")]
 ) -> None:
+    import polars as pl
+
+    from pampa_assessment.publish import root_files
+
     folders = [
         *snapshot.glob(f"*/sentences/*/*/{LLM_PREDICTIONS}"),
         *snapshot.glob(f"*/photos/*/{LLM_PREDICTIONS}"),
@@ -132,6 +138,11 @@ def _retag(
     snapshot: Snapshot,
     pr: PullRequest = None,
 ) -> None:
+    from pampa_common.hub import CommitOperationAdd, Hub
+
+    from pampa_assessment.cli.hub_io import commit_to_hub
+    from pampa_assessment.publish.configs import method_tables
+
     # One download of those tables and the summaries, then one commit of the tables tagged again.
     head = Hub().revision(settings.RESULTS_DATASET, pr)
     tables = method_tables(Hub().list_repo_files(settings.RESULTS_DATASET, revision=head))
@@ -158,12 +169,16 @@ def _held_out(
     snapshot: Snapshot,
     pr: PullRequest = None,
 ) -> None:
+    from pampa_assessment.cli.files import published_record
+    from pampa_assessment.cli.hub_io import commit_to_hub, load_legends, snapshot_head, uploads_of
+    from pampa_assessment.score.held_out import held_out_scores, read_answers, write_held_out
+
     # One download of both methods' answers, then one commit of a table per pool.
     patterns = [f"*/{path}" for path in HELD_OUT_INPUTS]
     head = snapshot_head(snapshot, patterns, pr)
     legends = load_legends(snapshot)
     written: list[Path] = []
-    for name in ROOT_POOLS:
+    for name in counted(ROOT_POOLS, "pools scored"):
         folder = snapshot / name
         model, knn = read_answers(folder / LLM_PREDICTIONS, folder / KNN_DIR / PREDICTIONS)
         if knn is not None:
@@ -191,13 +206,16 @@ def _balanced(
     snapshot: Snapshot,
     pr: PullRequest = None,
 ) -> None:
+    from pampa_assessment.cli.hub_io import commit_to_hub, load_legends, snapshot_head, uploads_of
+    from pampa_assessment.score.balanced import PAIRS
+
     # One download of the sentence answers, then one commit of a table per pool.
     patterns = [f"*/sentences/*/*/{path}" for path in (SUMMARY, LLM_PREDICTIONS)]
     head = snapshot_head(snapshot, patterns, pr)
     legends = load_legends(snapshot)
     written = [
         path
-        for task, labeller, pair in product(legends, LABELLERS, PAIRS)
+        for task, labeller, pair in counted(list(product(legends, LABELLERS, PAIRS)), "pairs of pools scored")
         for path in _write_balanced_pair(snapshot / task / "sentences", pair, labeller, legends[task])
     ]
     say(
@@ -212,6 +230,10 @@ def _balanced(
 
 def _write_balanced_pair(sentences: Path, pair: tuple[str, str], labeller: str, legend: Legend) -> list[Path]:
     """Score the pools ``pair`` under ``sentences`` on the cells both hold, at one mix; write each."""
+    import polars as pl
+
+    from pampa_assessment.score.balanced import balanced_scores, write_balanced
+
     folders = [sentences / kind / labeller for kind in pair]
     columns = ["cell", "gold_identifiers", "predicted"]
     first, second = (pl.read_parquet(folder / LLM_PREDICTIONS, columns=columns) for folder in folders)

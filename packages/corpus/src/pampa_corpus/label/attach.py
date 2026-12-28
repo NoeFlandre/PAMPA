@@ -13,9 +13,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import polars as pl
+import pyarrow as pa
 import pyarrow.parquet as pq
-from pampa_common.files import save
+from pampa_common import parquet
+from pampa_common.log import counted
 
+from pampa_corpus.build import write
 from pampa_corpus.label import prompt
 
 
@@ -26,6 +29,7 @@ def _round(slug: str) -> str:
 CURRENT = _round("lfm25-dspark")  # LFM2.5-2.6B with its DSpark draft: the round ``landuse`` reads
 GEMMA = _round("gemma4-e4b")  # Gemma 4 E4B-it, the second round
 ALIASES = {CURRENT: "lfm25", GEMMA: "gemma4"}
+COLUMNS = {name: f"label_{alias}" for name, alias in ALIASES.items()}  # each round's column of ``data/``
 
 
 def folder(round_name: str) -> str:
@@ -73,7 +77,7 @@ def _write_labels(files: list[Path], labels: list[pl.LazyFrame], targets: list[P
     targets[0].parent.mkdir(parents=True, exist_ok=True)
     start = 0
     for part, target in zip(ids, targets, strict=True):
-        save(target, rows.slice(start, part.height).drop("id").write_parquet)
+        parquet.save(target, rows.slice(start, part.height).drop("id"))
         start += part.height
 
 
@@ -85,7 +89,7 @@ def beside(files: Sequence[Path], labels: list[pl.LazyFrame], out: Path) -> pl.L
     ids in each query does not fit in 16 GB.
     """
     targets = {file: out / f"{i:05d}.parquet" for i, file in enumerate(files)}
-    for group in _groups(files):
+    for group in counted(_groups(files), "groups of files matched with their labels"):
         _write_labels(group, labels, [targets[file] for file in group])
     rows = [pl.scan_parquet(list(files)), pl.scan_parquet(list(targets.values()))]
     return pl.concat(rows, how="horizontal")
@@ -107,3 +111,32 @@ def corpus(release: Path, scratch: Path) -> pl.LazyFrame:
     data = pl.scan_parquet(files)
     labels = _labels(release, landuse="landuse" not in data.collect_schema().names())
     return beside(files, labels, scratch / "labels") if labels else data
+
+
+def _with_labels(path: Path, labels: pl.DataFrame) -> None:
+    """Rewrite the data file at ``path`` with ``labels`` as its last columns, and as it was otherwise."""
+    missing = labels.null_count().row(0, named=True)
+    if any(missing.values()):
+        raise ValueError(f"{path}: sentences without a decision: {missing}")
+    table = pq.read_table(path)
+    table = table.select([name for name in table.column_names if name not in labels.columns])
+    for column in labels:
+        table = table.append_column(column.name, column.to_arrow().cast(pa.string()))
+    write.write_table(table, path, row_group_size=pq.read_metadata(path).row_group(0).num_rows)
+
+
+def label_columns(release: Path, scratch: Path) -> list[Path]:
+    """Write each round's decision beside the sentences of ``release``: the columns ``COLUMNS`` of ``data/``.
+
+    The labels stay in each round's ``decisions.parquet``. The columns repeat them, so that a reader needs no
+    join. ``scratch`` holds the labels of a few files at a time. Raises ``ValueError`` when a sentence has no
+    decision; the files written before it are complete. Returns the files, all rewritten.
+    """
+    labels = [_decisions(release, name).select("id", **{c: "decision"}) for name, c in COLUMNS.items()]
+    files = data_files(release)
+    for group in counted(_groups(files), "groups of files given their labels"):
+        targets = [scratch / f"{i:05d}.parquet" for i in range(len(group))]
+        _write_labels(group, labels, targets)
+        for file, target in zip(group, targets, strict=True):
+            _with_labels(file, pl.read_parquet(target))
+    return files

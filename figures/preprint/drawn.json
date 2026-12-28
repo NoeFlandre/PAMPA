@@ -1,8 +1,8 @@
 {
   "areas.pdf": {
     "dataset": "corpus",
-    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
-    "sha256": "8da660b9e526c35ea9dfb39ed608ff7c2b69274bfea5ec36324450752a53e2fa"
+    "revision": "922ed7581b93d6247367beea85f2db397ab10a8b",
+    "sha256": "b6ee437e1a473e0894eb5c34bd99225426d593f305e8ae20ace88f2eeb456fef"
   },
   "evals_heldout_regions.pdf": {
     "dataset": "assessment",
@@ -26,23 +26,23 @@
   },
   "languages.pdf": {
     "dataset": "corpus",
-    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
-    "sha256": "7c7c3d80651172d899d8ef6bbea7751d54ef75cbb5aaec3a234eab774d9037e2"
+    "revision": "922ed7581b93d6247367beea85f2db397ab10a8b",
+    "sha256": "8000048c3110df7ab36e944f5db934c00b722a4111868d2a91e1071af7c1b10e"
   },
   "map_landuse_LFM.pdf": {
     "dataset": "corpus",
-    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
-    "sha256": "565e724f1502b13d01939a47a7445689618e9846e9baec1dd81315d725ffa609"
+    "revision": "922ed7581b93d6247367beea85f2db397ab10a8b",
+    "sha256": "a64e4bc8a081f4b5da1f9ab21a3189994692b366ade943a2976d2e0f1ee0c27d"
   },
   "map_with_text_regardless_labels.pdf": {
     "dataset": "corpus",
-    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
-    "sha256": "139af0653f31a6b155097dd17bd902a55348b3973f6bfd1425544b96e5740d8c"
+    "revision": "922ed7581b93d6247367beea85f2db397ab10a8b",
+    "sha256": "366542c0f2977524506619e58d29652b71f376f2bc0a592af84dd6326c4a4cb1"
   },
   "pareto-frontier.pdf": {
     "dataset": "corpus",
-    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
-    "sha256": "209a2679434b49cd444da9903c3a7b5cfcd94463461971ecf587e633d5ab9546"
+    "revision": "922ed7581b93d6247367beea85f2db397ab10a8b",
+    "sha256": "bcfc5e56a9753897a9de03949171cda04abc800fb68b897e9469c90e13c6bfd9"
   },
   "pbf_extracts_polygons_map.pdf": {
     "dataset": "extracts",
@@ -56,7 +56,7 @@
   },
   "translation_pareto.pdf": {
     "dataset": "corpus",
-    "revision": "f43b018a5d93b13f1895604f7f89da8d9a621c86",
-    "sha256": "e0901feb229fb0f35174f4a3fa05684230000f089f73ca8bc617a4b2ce512af8"
+    "revision": "922ed7581b93d6247367beea85f2db397ab10a8b",
+    "sha256": "174c45835fd527f59800ca96598c00137b13ab830cc8b34ce2539f2e73b3d302"
   }
 }

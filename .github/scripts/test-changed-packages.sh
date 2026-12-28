@@ -15,7 +15,6 @@ expect '["assessment","photos"]' packages/photos/README.md packages/assessment/M
 # common: what the other packages install, link to or inherit runs every package, the rest runs common alone
 expect "$all" packages/common/src/pampa_common/retry.py
 expect "$all" packages/common/shared/image.sh
-expect "$all" packages/common/docs/abaca.md
 expect "$all" packages/common/mkdocs.base.yml
 expect "$all" packages/common/a-new-file
 expect "$all" packages/corpus/a packages/common/pyproject.toml
@@ -25,6 +24,7 @@ expect '["common","corpus"]' packages/common/scripts/dispatch_job.sh
 expect '["common","corpus","photos"]' packages/common/tools/visitors/crowd.py
 # files that no package reads: the `repository` job of ci.yml checks them on every change
 expect '[]' README.md PROVENANCE.md docs/index.html figures/preprint/build.py Makefile .github/workflows/audit.yml
+expect '[]' .github/workflows/setups.yml .github/scripts/library-range.sh .github/scripts/other-times.sh
 expect '[]' engines/environments.json engines/test_assessment.py
 expect '[]' biome.json package.json package-lock.json tsconfig.json
 expect '["photos"]' README.md packages/photos/src/a.py

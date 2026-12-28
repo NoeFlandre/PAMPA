@@ -23,7 +23,7 @@ const RAMP = [
 const MATCH = [232, 194, 90];
 const ALIKE = [243, 235, 181];
 const FIRST = [156, 207, 106];
-const SECOND = [232, 194, 90];
+const SECOND = [199, 125, 255];
 const GLOW = { blend: true, blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" };
 
 const box = element.querySelector(".gx-map");
@@ -37,6 +37,7 @@ const map = new maplibregl.Map({
   maxZoom: 9,
   attributionControl: { compact: true },
   renderWorldCopies: false,
+  locale: { "Map.Title": "World map. Arrow keys move it, plus and minus zoom, Enter opens the place in the middle." },
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
@@ -198,7 +199,7 @@ function offerPca() {
 function switchLayer(name) {
   layer = name;
   element.querySelectorAll(".gx-layers button").forEach((b) => {
-    b.classList.toggle("on", b.dataset.layer === name);
+    b.ariaPressed = String(b.dataset.layer === name);
   });
 }
 
@@ -304,13 +305,45 @@ element.querySelector(".gx-alike").addEventListener("click", () => trigger("simi
 // bigger than its cell. Else it picks the cell at its coordinates, without deck.gl: deck.gl picks on the press and
 // drops the click when that takes longer than a tap, as on a slow phone or over a few hundred thousand cells.
 const DOTS = ["matches-dots", "similar-dots", "compare-dots"];
-map.on("click", ({ lngLat, point }) => {
-  if (!cells.length) return;
+/** @type {(click: maplibregl.Click, reach: number) => boolean} */
+function openPlace({ lngLat, point }, reach) {
+  if (!cells.length) return false;
   const dot = overlay.pickObject({ x: point.x, y: point.y, radius: 2, layerIds: DOTS });
-  if (dot) return trigger("pick", { cell: dot.object[0] });
-  const cell = h3.latLngToCell(lngLat.lat, lngLat.lng, h3.getResolution(cells[0][0]));
-  if (cells.some((d) => d[0] === cell)) trigger("pick", { cell });
+  const cell = dot?.object[0] ?? nearest(h3.latLngToCell(lngLat.lat, lngLat.lng, h3.getResolution(cells[0][0])), reach);
+  if (cell) trigger("pick", { cell });
+  return Boolean(cell);
+}
+map.on("click", (click) => openPlace(click, 0));
+
+// The cell of the map closest to `cell`, at most `reach` cells away.
+/** @type {(cell: string, reach: number) => string | undefined} */
+function nearest(cell, reach) {
+  const known = new Set(cells.map((d) => d[0]));
+  for (let steps = 0; steps <= reach; steps++) {
+    const found = h3.gridDisk(cell, steps).find((near) => known.has(near));
+    if (found) return found;
+  }
+  return undefined;
+}
+
+// The keyboard has no pointer: Enter opens the place nearest to the middle of the map.
+const REACH = 10;
+const said = element.querySelector(".gx-said");
+map.getCanvas().addEventListener("keydown", ({ key }) => {
+  const lngLat = map.getCenter();
+  if (key === "Enter" && !openPlace({ lngLat, point: map.project(lngLat) }, REACH)) {
+    said.textContent = "No place near the middle of the map. Move it with the arrow keys.";
+  }
 });
+
+// Screen readers say what the reading panel starts with, each time it changes.
+/** @type {(panel: Element) => void} */
+function sayChanges(panel) {
+  new MutationObserver(() => {
+    const parts = panel.querySelector(".gx-head")?.children ?? panel.querySelectorAll(".gx-empty");
+    said.textContent = Array.from(parts, (part) => part.textContent).join(". ");
+  }).observe(panel, { childList: true, subtree: true });
+}
 
 // Draws the map for `differences` (see `app`), once it has loaded and at every new state.
 /** @type {(differences: Omit<App, "layers"> & Partial<App>) => void} */
@@ -322,5 +355,6 @@ function start(differences) {
     labels = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
     refresh();
     watch("value", refresh);
+    sayChanges(/** @type {Element} */ (document.querySelector("#gx-panel")));
   });
 }

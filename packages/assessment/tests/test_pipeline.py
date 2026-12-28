@@ -1,14 +1,14 @@
 import pytest
 
-from pampa_assessment.legend import Legend
-from pampa_assessment.pipeline import (
+from pampa_assessment.answer.pipeline import (
     RESULT_SCHEMA,
     Generation,
     build_prompts,
     build_rows,
     interpret,
 )
-from pampa_assessment.prompt import PROMPT_VERSION, build_messages, candidates
+from pampa_assessment.answer.prompt import PROMPT_VERSION, build_messages, candidates
+from pampa_assessment.legend import Legend
 from support import CONFIG, make_order
 
 

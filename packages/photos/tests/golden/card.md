@@ -453,9 +453,16 @@ The columns of the configs:
 | `status` | `ok`, or why there is no photo (`http_404`, ...) |
 | `bytes` | size of the image |
 | `caption`, `finish_reason`, `n_new_tokens` | captions: the paragraph, why it stopped, its length in tokens |
+| `prompt_version`, `prompt_sha256` | captions: the name and the SHA-256 of the prompt |
+| `model`, `model_revision` | captions: the caption model and its commit on the Hub |
+| `code_commit` | captions: the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first runs |
+| `temperature`, `top_p`, `top_k`, `seed` | captions: the sampling settings |
+| `image_budget`, `max_new_tokens` | captions: the visual tokens per photo, and the most tokens a caption could have |
+| `generated_at` | captions: when the caption was written (UTC), in text |
 | `vector` | `embeddings`: 768 numbers; caption embeddings: 1,024 numbers |
 | `score_landscape` | `scores`: the landscape score |
-| `shard` | `index`, `flags`: the file that holds the photo |
+| `shard` | every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried |
+| `embedded` | `index`: whether the photo has an image embedding |
 | `width`, `height`, `edge_score`, `is_360` | `flags`: image size, how well its edges join (filled only for the 360° candidates, photos at least 400 px wide and twice as wide as high; empty otherwise), 360° panorama |
 | `bad_location`, `coarse_location`, `stacked_location`, `at_sea`, `aircraft_view`, `not_photo`, `bad_timestamp` | `flags`: location artifacts |
 | `sea_km`, `pile` | `flags`: distance to the coast in km (0 on land), photos of the platform on the same point |

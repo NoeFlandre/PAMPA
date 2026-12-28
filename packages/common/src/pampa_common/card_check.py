@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import NotRequired, TypedDict, cast
 
 import polars as pl
 from polars.datatypes import DataTypeClass
@@ -47,26 +47,46 @@ _CODE = re.compile(
 )  # a fenced block: its language, its code
 
 
+class Split(TypedDict):
+    """The files of one split of a config."""
+
+    split: NotRequired[str]
+    path: str | list[str]
+
+
+# A pattern, a list of patterns or of splits, or the patterns of each split by its name.
+DataFiles = str | list[str | Split] | dict[str, str | list[str]]
+
+
+class Config(TypedDict):
+    """One config of a dataset card's header."""
+
+    config_name: str
+    data_files: DataFiles
+    default: NotRequired[bool]
+
+
 def _listed(value: str | list[str]) -> list[str]:
     """``value`` as a list: a lone string is a list of one."""
     return [value] if isinstance(value, str) else value
 
 
-def _paths(entry: str | list[str] | dict[str, Any]) -> list[str]:
+def _paths(entry: str | list[str] | Split) -> list[str]:
     """The patterns of one ``data_files`` entry: a pattern, a list of them, or a split with its ``path``."""
-    return _listed(entry["path"] if isinstance(entry, dict) else entry)
+    return _listed(entry if isinstance(entry, str | list) else entry["path"])
 
 
-def patterns(config: dict[str, Any]) -> list[str]:
-    """The file patterns of one config, whichever form its ``data_files`` takes."""
-    files = config["data_files"]
-    entries = list(files.values()) if isinstance(files, dict) else _listed(files)
+def patterns(files: DataFiles) -> list[str]:
+    """The file patterns of a config's ``data_files``, whichever form it takes."""
+    if isinstance(files, str):
+        return [files]
+    entries = list(files.values()) if isinstance(files, dict) else files
     return [path for entry in entries for path in _paths(entry)]
 
 
-def unmatched(configs: list[dict[str, Any]], files: list[str]) -> list[str]:
+def unmatched(configs: list[Config], files: list[str]) -> list[str]:
     """The patterns of ``configs`` that no file of ``files`` matches (``*`` stays within a folder)."""
-    pairs = [(config["config_name"], pattern) for config in configs for pattern in patterns(config)]
+    pairs = [(c["config_name"], pattern) for c in configs for pattern in patterns(c["data_files"])]
     return [
         f"config {name}: no file matches {pattern}" for name, pattern in pairs if not _matched(pattern, files)
     ]
@@ -129,7 +149,7 @@ def snippets(card: str, repo: str, files: list[str]) -> list[str]:
     return found
 
 
-def _python(code: str, repo: str, configs: list[dict[str, Any]], files: list[str]) -> list[str]:
+def _python(code: str, repo: str, configs: list[Config], files: list[str]) -> list[str]:
     try:
         tree = ast.parse(code)
     except SyntaxError as error:
@@ -147,7 +167,7 @@ def _loads(call: ast.Call, repo: str) -> bool:
     return called and bool(call.args) and _literal(call.args[0]) == repo
 
 
-def _loaded(call: ast.Call, configs: list[dict[str, Any]], files: list[str]) -> list[str]:
+def _loaded(call: ast.Call, configs: list[Config], files: list[str]) -> list[str]:
     """The problems of one ``load_dataset`` call; an argument the snippet computes is not checked."""
     keywords = {keyword.arg: keyword.value for keyword in call.keywords}
     if "data_files" in keywords:
@@ -157,16 +177,19 @@ def _loaded(call: ast.Call, configs: list[dict[str, Any]], files: list[str]) -> 
 
 
 def _read(data_files: object, files: list[str]) -> list[str]:
-    return [] if data_files is None else _unread(patterns({"data_files": data_files}), files)
+    if data_files is None:
+        return []
+    named = cast("DataFiles", data_files)  # pragma: no mutate (types only)
+    return _unread(patterns(named), files)
 
 
-def _default(configs: list[dict[str, Any]]) -> list[str]:
+def _default(configs: list[Config]) -> list[str]:
     """A lone config is the default; of several, the one marked ``default: true`` is."""
     defaults = [config for config in configs if config.get("default")] if len(configs) > 1 else configs
     return [] if defaults else ["a snippet loads the default config, which the card does not declare"]
 
 
-def _declared(name: object, configs: list[dict[str, Any]]) -> list[str]:
+def _declared(name: object, configs: list[Config]) -> list[str]:
     declared = {config["config_name"] for config in configs}
     return (
         []
@@ -191,17 +214,18 @@ def _unread(read: list[str], files: list[str]) -> list[str]:
     ]
 
 
-def _configs(card: str) -> list[dict[str, Any]]:
-    return DatasetCard(card).data.to_dict().get("configs", [])
+def _configs(card: str) -> list[Config]:
+    found = DatasetCard(card).data.to_dict().get("configs", [])
+    return cast("list[Config]", found)  # pragma: no mutate (types only)
 
 
-def undescribed(configs: list[dict[str, Any]], files: list[str], dataset: Dataset) -> list[str]:
+def undescribed(configs: list[Config], files: list[str], dataset: Dataset) -> list[str]:
     """The configs whose files do not all belong to one described table."""
     owned = [_matches(table.files, files) for table in dataset.tables]
     return [
         f"config {config['config_name']}: tables.py describes no table with its files"
         for config in configs
-        if not _within(_matches(patterns(config), files), owned)
+        if not _within(_matches(patterns(config["data_files"]), files), owned)
     ]
 
 

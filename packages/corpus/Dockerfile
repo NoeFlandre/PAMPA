@@ -1,7 +1,8 @@
 # Runtime images of the Grid'5000 jobs (scripts/g5k), pushed by CI (.github/workflows/image.yml) to
 # cr.hf.co/noeflandre/pampa-corpus, tagged with the commit they were built from. Three flavours, as the
-# label and vllm extras cannot share an environment with the others (see the conflicts in pyproject.toml):
-#   FLAVOUR=jobs   (tag <sha>)        the translate, embed, split, tokenize and explorer extras
+# label and vllm extras cannot share an environment with the others (see the conflicts in pyproject.toml). All three
+# also hold the figures and benchmark extras, for the cards:
+#   FLAVOUR=jobs   (tag <sha>)        the translate, embed, tokenize and explorer extras
 #   FLAVOUR=label  (tag label-<sha>)  the label extra (SGLang), on the CUDA toolkit that its kernels compile
 #                                     against at run time
 #   FLAVOUR=vllm   (tag vllm-<sha>)   the vllm extra (the translation benchmark's LLMs), on the same CUDA toolkit
@@ -44,7 +45,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT
 # runs again whenever pyproject.toml changes (a lint setting, the version), but its output changes only with
 # the dependencies.
 FROM base AS lock
-ARG EXTRAS="--extra translate --extra embed --extra split --extra tokenize --extra explorer"
+ARG EXTRAS="--extra figures --extra benchmark --extra translate --extra embed --extra tokenize --extra explorer"
 RUN --mount=type=bind,source=corpus/pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=corpus/uv.lock,target=uv.lock \
     uv export --frozen --no-dev --no-emit-project --no-emit-local --no-header $EXTRAS -o /pylock.toml
@@ -92,7 +93,7 @@ ARG FLAVOUR
 RUN --network=none set -e; case "$FLAVOUR" in \
       jobs) \
         python /check_image.py pampa_corpus ctranslate2 faiss fasttext jinja2 sentencepiece torch \
-          sentence_transformers:SentenceTransformer transformers:AutoTokenizer wtpsplit:SaT \
+          sentence_transformers:SentenceTransformer transformers:AutoTokenizer \
           libcublas.so.12 libcudnn.so.9; \
         osmium --version; ct2-transformers-converter --help > /dev/null ;; \
       label) \

@@ -11,6 +11,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 
 **Options**:
 
+* `--details`: Show the full details of an error. Goes before the command.
 * `--help`: Show this message and exit.
 
 **Commands**:
@@ -26,6 +27,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `photo-root`: Set up one captioner's run
 * `work`: Answer queued items on one GPU
 * `dispatch`: Run the launcher of a run, then score and...
+* `answers-check`: Compare a run's answers with a pool's...
 * `knn-vectors`: Keep the sample's vectors
 * `sample-shapes`: Keep the polygons of the sample, for its...
 * `knn-embed`: Embed the sample sentences with no stored...
@@ -80,7 +82,7 @@ $ pampa-assessment prepare-translated [OPTIONS]
 
 **Options**:
 
-* `--source <path>`: [required]
+* `--folder <path>`: [required]
 * `--round lfm25-dspark-p2fb4856|gemma4-e4b-p2fb4856`: [required]
 * `--task eunis|worldcover`: [required]
 * `--translated <path>`: [required]
@@ -119,7 +121,7 @@ $ pampa-assessment label-corpus-worldcover [OPTIONS]
 
 **Options**:
 
-* `--part <str>`: A file of polygons/shapes/, as named on the Hub  [required]
+* `--file <str>`: A file of polygons/shapes/, as named on the Hub  [required]
 * `--revision <str>`: The corpus commit to read  [required]
 * `--out <path>`: [required]
 * `--workers <int>`: [default: 64]
@@ -137,7 +139,7 @@ $ pampa-assessment label-corpus-eunis [OPTIONS]
 
 **Options**:
 
-* `--part <str>`: A file of polygons/shapes/, as named on the Hub  [required]
+* `--file <str>`: A file of polygons/shapes/, as named on the Hub  [required]
 * `--revision <str>`: The corpus commit to read  [required]
 * `--out <path>`: [required]
 * `--workers <int>`: [default: 8]
@@ -155,10 +157,10 @@ $ pampa-assessment publish-corpus-labels [OPTIONS]
 
 **Options**:
 
-* `--out <path>`: [required]
+* `--folder <path>`: [required]
 * `--revision <str>`: The corpus commit the labels were read from  [required]
-* `--labels <str>`: eunis or worldcover  [required]
-* `--pr <int>`: Add to this corpus pull request (its number) instead of opening one
+* `--task eunis|worldcover`: [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment prepare-photos-worldcover`
@@ -210,9 +212,9 @@ $ pampa-assessment photo-root [OPTIONS]
 
 **Options**:
 
-* `--prepared <path>`: [required]
+* `--folder <path>`: [required]
 * `--root <path>`: The run root  [required]
-* `--captioner gemma4|lfm3_vl`: [required]
+* `--model gemma4|lfm3_vl`: [required]
 * `--legend <path>`
 * `--task eunis|worldcover`: [default: eunis]
 * `--revision <str>`: [default: f5e6790298c97426c132489d1e5489139421cbc9]
@@ -234,7 +236,7 @@ $ pampa-assessment work [OPTIONS]
 * `--job <str>`: [required]
 * `--model-dir <path>`: [required]
 * `--walltime-minutes <int>`: [required]
-* `--memory-mib <int>`: [required]
+* `--gpu-memory-mib <int>`: [required]
 * `--gpu <str>`: [required]
 * `--help`: Show this message and exit.
 
@@ -257,6 +259,22 @@ $ pampa-assessment dispatch [OPTIONS]
 * `--publish / --no-publish`: Publish when every item is in, else only score (COLLECTED)  [default: publish]
 * `--help`: Show this message and exit.
 
+## `pampa-assessment answers-check`
+
+Compare a run's answers with a pool's published ones (exit 1 on a miss)
+
+**Usage**:
+
+```console
+$ pampa-assessment answers-check [OPTIONS]
+```
+
+**Options**:
+
+* `--root <path>`: The run root  [required]
+* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
+* `--help`: Show this message and exit.
+
 ## `pampa-assessment knn-vectors`
 
 Keep the sample's vectors
@@ -270,7 +288,7 @@ $ pampa-assessment knn-vectors [OPTIONS]
 **Options**:
 
 * `--root <path>`: The run root  [required]
-* `--files <int>`: Read only the first files of the folder: enough for knn-compare, not for knn
+* `--limit <int>`: Read only the first files of the folder: enough for knn-compare, not for knn
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment sample-shapes`
@@ -351,6 +369,8 @@ $ pampa-assessment knn-root [OPTIONS]
 
 * `--root <path>`: The run root  [required]
 * `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
+* `--limit <int>`: Keep only the first rows of the sample  [default: 100000]
+* `--broken`: Take the true classes of the last row away: its item crashes
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment knn-compare`
@@ -383,7 +403,7 @@ $ pampa-assessment knn-geo [OPTIONS]
 
 * `--root <path>`: The run root  [required]
 * `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: The run's published pool folder  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment location-gap`
@@ -398,8 +418,8 @@ $ pampa-assessment location-gap [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment fetch`
@@ -445,7 +465,7 @@ $ pampa-assessment publish [OPTIONS]
 **Options**:
 
 * `--root <path>`: The run root  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment crosscheck`
@@ -476,8 +496,8 @@ $ pampa-assessment redraw-maps [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment refresh-card`
@@ -492,7 +512,7 @@ $ pampa-assessment refresh-card [OPTIONS]
 
 **Options**:
 
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment folder-cards`
@@ -507,8 +527,8 @@ $ pampa-assessment folder-cards [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment root-files`
@@ -523,7 +543,7 @@ $ pampa-assessment root-files [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
+* `--folder <path>`: Local copy of the published files  [required]
 * `--version <str>`: The dataset version, as v2.2  [required]
 * `--help`: Show this message and exit.
 
@@ -539,8 +559,8 @@ $ pampa-assessment retag [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment held-out`
@@ -555,8 +575,8 @@ $ pampa-assessment held-out [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment balanced`
@@ -571,8 +591,8 @@ $ pampa-assessment balanced [OPTIONS]
 
 **Options**:
 
-* `--snapshot <path>`: Local copy of the published files  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment publish-comparison`
@@ -588,6 +608,6 @@ $ pampa-assessment publish-comparison [OPTIONS]
 **Options**:
 
 * `--root <list[Path]>`: A run root (repeat for each)  [required]
-* `--pr <str>`: Add to this open Hub pull request (refs/pr/N) instead of opening one
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
 * `--help`: Show this message and exit.
 

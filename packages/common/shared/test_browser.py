@@ -7,24 +7,19 @@ stand-in. Any error in the browser fails the visit.
 It needs Chromium: ``uv run playwright install chromium``, or ``CHROMIUM=/path/to/chromium``.
 """
 
-import functools
 import re
-import urllib.request
 from collections.abc import Iterator
-from typing import Any
 
 import live
 import pytest
+from accessible import problems, stops
+from downloads import download
 from playwright.sync_api import Browser, Route, expect, sync_playwright
 from serving import served
-from visitor import KEEP_THE_MAP, Visitor, chromium
+from visitor import KEEP_THE_MAP, SCREENS, Visitor, chromium
 
 PARIS = (48.85, 2.35)
 BASEMAP = {"version": 8, "sources": {}, "layers": [{"id": "sea", "type": "background"}]}
-SCREENS: dict[str, dict[str, Any]] = {
-    "computer": {"viewport": {"width": 1280, "height": 900}},
-    "phone": {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True},
-}
 # The buttons of the map that something else covers, or that stick out of the screen.
 OUT_OF_REACH = """() => [...document.querySelectorAll("#gx-world button")].filter((button) => {
   if (!button.checkVisibility()) return false;
@@ -33,18 +28,11 @@ OUT_OF_REACH = """() => [...document.querySelectorAll("#gx-world button")].filte
 }).map((button) => button.textContent || button.title)"""
 
 
-@functools.cache
-def library(url: str) -> tuple[str, bytes]:
-    """A library of the page, from its real address: its content type and content, downloaded once."""
-    with urllib.request.urlopen(url, timeout=60) as answer:  # noqa: S310  an address of the page's own
-        return answer.headers["content-type"], answer.read()
-
-
 def outside(route: Route) -> None:
     """Answer a request that leaves the machine."""
     url = route.request.url
     if url.startswith("https://unpkg.com/"):
-        kind, body = library(url)
+        kind, body = download(url)
         route.fulfill(content_type=kind, body=body, headers={"access-control-allow-origin": "*"})
     elif "basemaps.cartocdn.com" in url:
         route.fulfill(json=BASEMAP, headers={"access-control-allow-origin": "*"})
@@ -74,7 +62,8 @@ def visitor(everywhere, browser: Browser, request, monkeypatch) -> Iterator[Visi
 def test_every_button_of_the_map_is_in_reach_and_nothing_is_wider_than_the_screen(visitor):
     for layer in visitor.page.locator(".gx-layers button").all():
         visitor.press(layer)
-        expect(layer).to_have_class(re.compile("on"))
+        expect(layer).to_have_attribute("aria-pressed", "true")
+        expect(visitor.page.locator(".gx-layers [aria-pressed=true]")).to_have_count(1)
     visitor.press_on(PARIS)
     expect(visitor.alike).to_be_visible()
     visitor.search("a park")
@@ -125,6 +114,16 @@ def test_the_pictures_of_a_search_come_when_they_are_on_the_screen(visitor):
         picture.scroll_into_view_if_needed()
         expect(picture).to_have_js_property("complete", True)
         assert picture.evaluate("(image) => image.naturalWidth") > 0
+
+
+def test_a_card_opens_a_report_on_hugging_face_in_a_new_tab(visitor):
+    visitor.press_on(PARIS)
+    link = visitor.panel.locator(".gx-report").first
+    with visitor.page.expect_popup() as opened:
+        visitor.press(link)
+    expect(opened.value).to_have_url(
+        re.compile(r"^https://huggingface\.co/datasets/.+/discussions/new\?title=")
+    )
 
 
 def test_a_comparison_stays_when_the_map_zooms_and_its_places_can_be_read(visitor):
@@ -179,13 +178,100 @@ def test_the_cells_are_downloaded_once_for_each_size(visitor):
     assert len(visitor.maps) == 2
 
 
+def test_no_step_of_a_visit_has_a_barrier(visitor):
+    assert problems(visitor.page) == []
+    visitor.press_on(PARIS)
+    expect(visitor.panel).to_contain_text("in this cell")
+    assert problems(visitor.page) == []
+    visitor.press(visitor.alike)
+    expect(visitor.panel).to_contain_text("that read alike")
+    assert problems(visitor.page) == []
+    visitor.search("a park")
+    expect(visitor.panel).to_contain_text("“a park”")
+    assert problems(visitor.page) == []
+    visitor.search("a mine", box=1)
+    expect(visitor.panel).to_contain_text("matched either")
+    visitor.press(visitor.page.locator("#gx-about button").first)
+    expect(visitor.page.locator("#gx-about pre")).to_be_visible()
+    assert problems(visitor.page) == []
+
+
+def test_the_keyboard_reaches_every_control_and_is_seen_there(visitor):
+    reached = stops(visitor.page)
+    names = [name for name, _ in reached]
+    assert len(names) == len(set(names))  # no two controls have the same name
+    for control in ("Describe a landscape", "Compare with", "Detail", "World map", "Zoom in", "Density"):
+        assert any(name.startswith(control) for name in names), control
+    assert [name for name, seen in reached if not seen] == []
+
+
+def test_the_keyboard_opens_the_place_nearest_to_the_middle_of_the_map(visitor):
+    world = visitor.page.locator(".gx-map canvas")
+    said = visitor.page.locator("#gx-world").get_by_role("status")
+    visitor.look_at((-60, -150), 3)
+    visitor.still()
+    world.press("Enter")
+    expect(said).to_contain_text("No place near the middle of the map")
+    visitor.look_at((PARIS[0] + 1.5, PARIS[1]), 3)  # beside the cell, not on it
+    visitor.still()
+    world.press("Enter")
+    expect(visitor.panel).to_contain_text("in this cell")
+    expect(said).to_contain_text("in this cell")
+
+
+# How much lighter the example text of the search box is than the box, as WCAG measures it. axe-core skips it.
+CONTRAST = """() => {
+  const box = document.querySelector("#gx-search textarea");
+  const colours = [getComputedStyle(box, "::placeholder").color, getComputedStyle(box).backgroundColor];
+  const light = colours.map((colour) => {
+    const [r, g, b] = colour.match(/\\d+/g).map((value) => value / 255)
+      .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+  });
+  return light[0] / light[1];
+}"""
+
+
+def test_the_example_text_of_the_search_box_can_be_read(visitor):
+    assert visitor.page.evaluate(CONTRAST) >= 4.5
+
+
+def test_a_comparison_has_the_same_two_colours_on_the_map_and_in_the_panel(visitor):
+    visitor.search("a park")
+    expect(visitor.panel).to_contain_text("“a park”")
+    visitor.search("a mine", box=1)
+    expect(visitor.legend).to_contain_text("second query")
+    swatches = visitor.page.locator(".gx-legend .gx-round")
+    for swatch, name, colour in (
+        (swatches.first, ".gx-first", "rgb(156, 207, 106)"),
+        (
+            swatches.last,
+            ".gx-second",
+            "rgb(199, 125, 255)",
+        ),  # not gold: colour-blind people see it as the green
+    ):
+        expect(swatch).to_have_css("background-color", colour)
+        expect(visitor.panel.locator(name)).to_have_css("color", colour)
+
+
+def test_what_a_search_finds_is_said(visitor):
+    said = visitor.page.locator("#gx-world").get_by_role("status")
+    visitor.search("a park")
+    expect(said).to_contain_text("“a park”. ")
+    expect(said).to_contain_text("best first")
+    visitor.press(visitor.page.locator("#gx-clear"))
+    expect(said).to_contain_text("Click a cell")
+
+
 def test_the_daily_visit_works_on_the_explorer(visitor):
     page = live.Live("Explorer", visitor.page.url, live.explorer)
     assert live.failure(visitor.page, page) is None
 
 
 def test_the_daily_visit_names_the_step_that_fails(visitor, monkeypatch):
-    monkeypatch.setattr(live, "PATIENCE", 3)
+    # Only the wait for the answer that never comes is short: every other step can be slow on a busy machine.
+    monkeypatch.setattr(live, "ANSWER", 1)
+    monkeypatch.setattr(live, "CLICKS", 1)
     page = live.Live("Explorer", visitor.page.url, live.explorer)
     visitor.page.route("**/queue/join*", lambda route: route.abort())
     found = live.failure(visitor.page, page)

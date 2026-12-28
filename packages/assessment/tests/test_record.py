@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from pampa_assessment import settings
-from pampa_assessment.record import RunRecord, write_record
+from pampa_assessment.publish.record import RunRecord, write_record
 
 GEMMA = "gemma4-e4b-p2fb4856"
 

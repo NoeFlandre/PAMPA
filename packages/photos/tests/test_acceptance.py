@@ -3,7 +3,9 @@ from fakes import FakeHub
 from tables import manifest
 from typer.testing import CliRunner, Result
 
-from pampa_photos import cli, fetch, verify
+from pampa_photos import cli
+from pampa_photos.fetch import photos
+from pampa_photos.publish import verify
 
 
 def _download(item, tmp_dir):
@@ -19,7 +21,7 @@ def dataset(tmp_path, monkeypatch, hub_root):
     manifest(tmp_path, ["flickr", "flickr", "flickr"], ["1", "2", "bad"])
     hub = FakeHub(hub_root)
     monkeypatch.setattr("pampa_photos.hub.connect", lambda: (hub, hub))
-    monkeypatch.setattr(fetch, "download_one", _download)
+    monkeypatch.setattr(photos, "download_one", _download)
     return hub
 
 
@@ -51,7 +53,7 @@ def test_fetching_again_does_not_retry_photos_stored_or_refused_for_good(dataset
         attempts.append(item["photo_id"])
         return _download(item, tmp_dir)
 
-    monkeypatch.setattr(fetch, "download_one", download)
+    monkeypatch.setattr(photos, "download_one", download)
     _fetch()
     assert sorted(attempts) == ["1", "2", "bad"]
     attempts.clear()

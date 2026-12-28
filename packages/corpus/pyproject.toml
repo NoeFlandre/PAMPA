@@ -19,15 +19,13 @@ classifiers = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "pampa-common[hub,maps,places]",
+    "pampa-common[hub,places]",
     "h3>=4.5.0",
     "langcodes>=3.5.1",
     "language-data>=1.4.0",
-    "matplotlib>=3.11.2",
     "numpy>=2.3",
     "polars>=2.0.0",
     "pyarrow>=26.0.0",
-    "sacrebleu>=2.6",
     "shapely>=2.2.0",
     "typer>=0.27.3",
 ]
@@ -39,17 +37,28 @@ Issues = "https://github.com/NoeFlandre/PAMPA/issues"
 Dataset = "https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus"
 
 [project.optional-dependencies]
+# The maps and figures of the cards.
+figures = ["pampa-common[maps]", "matplotlib>=3.11.2"]
+# The scores of the translation benchmark (chrF++).
+benchmark = ["sacrebleu>=2.6"]
 # Grid'5000 job environments only: NLLB on CTranslate2 and GlotLID.
 translate = [
-    "ctranslate2>=4.6",
+    "ctranslate2>=4.7",
     "transformers>=5.20",
-    "sentencepiece>=0.2",
+    "sentencepiece>=0.2.1",
     "fasttext-turbo==0.1.1",
     "nvidia-cublas-cu12; sys_platform == 'linux'",
     "nvidia-cudnn-cu12>=9,<10; sys_platform == 'linux'",
 ]
-# Grid'5000 job environments only: the sentence embedder.
-embed = ["sentence-transformers>=5.1", "torch>=2.8"]
+# Grid'5000 job environments only: the sentence embedder. PyTorch has a limit because uv moves it whenever another
+# extra changes, and only a run on a GPU can check a new version.
+embed = ["sentence-transformers>=5.4", "torch>=2.8,<2.16"]
+# New texts: the reader of web pages, the sentence splitter (SaT) and GlotLID. The models run on a processor, so
+# PyTorch comes without CUDA. Its limit keeps uv from moving the version of the `embed` jobs too.
+grow = [
+    "lxml>=6", "protego>=0.4", "trafilatura>=2.1,<3", "pysocks>=1.7", "w3lib>=2.6",
+    "wtpsplit==2.2.3", "torch>=2.8", "fasttext-turbo==0.1.1",
+]
 # Grid'5000 CPU jobs only: the explorer Space's search index.
 explorer = ["faiss-cpu>=1.12"]
 # Grid'5000 GPU jobs only: the benchmark's runtime, SGLang with the DSpark draft (pins as in the benchmark).
@@ -60,22 +69,22 @@ label = [
 ]
 # Grid'5000 GPU jobs only: the translation benchmark's LLMs, on the vLLM and transformers of its runs.
 vllm = ["vllm==0.33.0", "transformers==5.20.2"]
-# Grid'5000 job environments only: SaT, the upstream sentence splitter (with torch from embed, GlotLID from translate).
-split = ["wtpsplit>=2.2"]
 # Grid'5000 CPU jobs only: the chat template, to tokenize the prompts before the GPU job.
-tokenize = ["transformers>=5.12.1", "jinja2>=3.1"]
+tokenize = ["transformers>=5.12.1", "jinja2>=3.1.6"]
 
 [tool.uv]
 # SGLang and vLLM pin their own torch and transformers, so these environments cannot share a lock.
 conflicts = [
     [{ extra = "label" }, { extra = "translate" }],
     [{ extra = "label" }, { extra = "embed" }],
-    [{ extra = "label" }, { extra = "split" }],
     [{ extra = "vllm" }, { extra = "label" }],
     [{ extra = "vllm" }, { extra = "translate" }],
     [{ extra = "vllm" }, { extra = "embed" }],
-    [{ extra = "vllm" }, { extra = "split" }],
     [{ extra = "vllm" }, { extra = "tokenize" }],
+    [{ extra = "grow" }, { extra = "label" }],
+    [{ extra = "grow" }, { extra = "vllm" }],
+    [{ extra = "grow" }, { extra = "translate" }],
+    [{ extra = "grow" }, { extra = "embed" }],
 ]
 
 [tool.uv.audit]
@@ -94,9 +103,15 @@ ignore = [
 [tool.uv.sources]
 # The code and tooling shared by the PAMPA packages, from this repository's packages/common.
 pampa-common = { path = "../common", editable = true }
+torch = { index = "pytorch-cpu", extra = "grow" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [project.scripts]
-pampa-corpus = "pampa_corpus.cli:app"
+pampa-corpus = "pampa_corpus.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]
@@ -105,7 +120,13 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pampa-common[tools]",
+    "pampa-corpus[benchmark,figures]",
     "faiss-cpu>=1.12",
+    "lxml>=6",
+    "protego>=0.4",
+    "pysocks>=1.7",
+    "trafilatura>=2.1,<3",
+    "w3lib>=2.6",
     "hypothesis>=6.170.15",
     "mkdocs>=1.6,<2",
     "mkdocs-material>=9.8.1",
@@ -147,7 +168,8 @@ nd = "nd"  # a way's node reference in OSM XML (tests/data/extract.osm)
 
 [tool.ruff]
 extend = "../ruff.toml"
-extend-exclude = ["tests/fake_hub.py"]  # a link to a file of packages/common, which checks it
+# Links to files of packages/common, which checks them.
+extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py"]
 
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true  # **kwargs passed through to matplotlib
@@ -158,11 +180,12 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 # Gradio hands an event's inputs to its handler positionally.
 "space/corpus_explorer/ui.py" = ["PLR0917", "FBT001"]
 # Typer reads the options from the signature; the scratch folders are node-local /tmp on Grid'5000.
-"src/pampa_corpus/cli.py" = ["FBT001", "FBT002", "PLR0917", "S108"]
+# Each command imports its step when it runs.
+"src/pampa_corpus/cli.py" = ["FBT001", "FBT002", "PLR0917", "S108", "PLC0415"]
 # Grid'5000 jobs: progress goes to the job's output.
 "src/pampa_corpus/{translate/jobs,workqueue}.py" = ["T201"]
-# Optional extras (GPU libraries, FAISS) are imported where they are used, so the base install runs.
-"src/pampa_corpus/{embedding,explorer,leftovers,label/engine,label/tokenizer,translate/models,translate/worker,translation_benchmark/generate,translation_benchmark/jobs}.py" = ["PLC0415"]
+# Optional extras (figures, sacrebleu, GPU libraries, FAISS) are imported where they are used, so the base install runs.
+"src/pampa_corpus/{embedding,explorer,geofabrik,grow/article,grow/page,grow/split,grow/web,label/engine,label/tokenizer,publish/report,publish/themes,translate/models,translate/worker,translation_benchmark/card,translation_benchmark/generate,translation_benchmark/jobs,translation_benchmark/score}.py" = ["PLC0415"]
 # Wrappers of untyped GPU libraries (transformers, CTranslate2, fastText): their objects are Any.
 "src/pampa_corpus/label/tokenizer.py" = ["ANN401"]
 "src/pampa_corpus/translate/models.py" = ["ANN401"]
@@ -174,10 +197,11 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 extra-paths = ["tests/rehearsal"]  # the rehearsals' data serve the command tests too
 
 [tool.ty.analysis]
-# Imported only inside the GPU and CPU job steps, from their extras (`label`, `tokenize`, `translate`, `embed`,
-# `split`): ty passes with or without them installed.
+# Imported only inside the GPU and CPU job steps, from their extras (`label`, `tokenize`, `translate`,
+# `embed`): ty passes with or without them installed.
 allowed-unresolved-imports = [
-    "ctranslate2", "fasttext", "sentence_transformers", "sglang", "torch", "transformers", "vllm", "wtpsplit",
+    "ctranslate2", "fasttext", "sentence_transformers", "sglang", "torch", "transformers", "vllm",
+    "wtpsplit",
 ]
 
 [tool.ty.rules]
@@ -190,7 +214,7 @@ truthiness-test-of-none-union = "ignore"
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@app.command"]  # the CLI's commands, reached by name
+ignore_decorators = ["@app.command", "@app.callback"]  # the CLI's commands, reached by name
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use is
 # reported too. Names reached from outside the code:
 ignore_names = [
@@ -200,6 +224,10 @@ ignore_names = [
     "generated_tokens", "accepted_drafts", "proposed_drafts", "finish_reason", "verify_steps", "latency_s",
     # settings of library objects (sentence-transformers, the NLLB tokenizer) and enum values parsed from text
     "max_seq_length", "src_lang", "YES", "NO",
+    # columns of what `grow` reads, written from named tuples
+    "text_status", "section_index",
+    # what the standard library calls when a site answers, or when a server of the tests does
+    "redirect_request", "do_GET", "log_message",
     # settings of FAISS's rotation, which it reads itself
     "max_points_per_centroid", "train_type", "is_orthonormal", "is_trained",
     # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
@@ -209,6 +237,7 @@ ignore_names = [
     # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
     "_offline_borders",
     # keys of the TypedDict classes: vulture does not see `row["comet22"]`, the type check does
+    "region_changed", "moved_p99", "moved_max",
     "max_tokens", "matches", "completion_tokens", "e2e_latency", "spec_verify_ct", "spec_num_correct_drafts",
     "spec_num_proposed_drafts", "meta_info", "config_name", "default", "chrf_pp", "comet22", "metricx24",
     "best_languages", "failures", "id",
@@ -262,11 +291,12 @@ name = "Layers: the command line on top, the Hub and the bucket at the bottom"
 type = "layers"
 layers = [
     "pampa_corpus.cli",
-    "pampa_corpus.crosscheck | pampa_corpus.rebuild_check",
+    "pampa_corpus.grow",
+    "pampa_corpus.crosscheck | pampa_corpus.gpu_check | pampa_corpus.rebuild_check",
     "pampa_corpus.rebuild",
     "pampa_corpus.extract",
     "pampa_corpus.embedding | pampa_corpus.explorer | pampa_corpus.geofabrik | pampa_corpus.pca",
-    "pampa_corpus.next_release | pampa_corpus.leftovers",
+    "pampa_corpus.next_release",
     "pampa_corpus.publish",
     "pampa_corpus.label | pampa_corpus.translate",
     "pampa_corpus.workqueue",
@@ -274,6 +304,7 @@ layers = [
     "pampa_corpus.normalize",
     "pampa_corpus.bucket | pampa_corpus.hub",
     "pampa_corpus.contracts",
+    "pampa_corpus.defaults",
 ]
 
 [[tool.importlinter.contracts]]
@@ -307,10 +338,11 @@ pystac-core = "pystac"
 [tool.deptry.per_rule_ignores]
 # Needed at run time by a library we call, never imported by our code: language-data (langcodes' names),
 # torch (sentence-transformers), sentencepiece (NLLB's tokenizer), the CUDA libraries (CTranslate2), cuda-tile
-# and flash-attn-4 (SGLang's kernels) and jinja2 (the chat template of transformers).
+# and flash-attn-4 (SGLang's kernels), jinja2 (the chat template of transformers) and pysocks (Trafilatura, which
+# warns at each start without it).
 DEP002 = [
     "language-data", "torch", "sentencepiece", "nvidia-cublas-cu12", "nvidia-cudnn-cu12", "cuda-tile",
-    "flash-attn-4", "jinja2",
+    "flash-attn-4", "jinja2", "pysocks",
 ]
 
 # --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
@@ -325,11 +357,17 @@ datasets = ["pampa_corpus.tables"]
     "lower_m2", "n", "p25", "p50", "p75", "regions", "thresholds", "upper_m2", "words",
 ]
 "the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
+"the outputs of the two labellers" = ["generated_tokens", "raw_output"]
 "the texts of a rebuild" = [
-    "carried", "doc_key", "document_id", "documents", "position", "problems", "project", "revision_id",
+    "doc_key", "document_id", "position", "project", "revision_id",
     "wikipedia", "wikivoyage",
 ]
-"the texts of the Hub's texts/ folder" = ["fetch_status", "text_status"]
+"the texts of the Hub's texts/ folder" = ["fetch_status", "section_index", "text_status", "title", "wikidata"]
+"the header of a web page" = ["content-type"]
+"an entity of Wikidata" = ["entities", "sitelinks"]
+"the settings of a page of Wikipedia" = ["ArticleId", "RevisionId"]
+"the web pages that grow read" = ["reason"]
+"the index of Common Crawl" = ["filename", "offset"]
 "a staged extract" = ["file", "stem", "tags", "wkb"]
 "the parts of a split polygon id" = ["field_0", "field_1"]
 "the keys of an OpenStreetMap object" = [
@@ -343,8 +381,8 @@ datasets = ["pampa_corpus.tables"]
 ]
 "the manifest of an extract" = ["counts", "emitted_features"]
 "the STAC collection" = ["bbox", "extent", "spatial"]
-"the rows without a label, up to v3.1" = ["failure_reason", "status"]
-"the rounds of the repair" = ["gemma4-reread", "truncated"]
+"the rows without a label, up to v3.1" = ["status"]
+"the rounds of the repair" = ["truncated"]
 "the checks of a translation" = [
     "empty", "length_ratio_outlier", "repetition_loop", "untranslated_copy", "wrong_language",
 ]

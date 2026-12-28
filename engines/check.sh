@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# check.sh NAME: build the environment NAME of environments.json, then run its tests on a normal processor.
+# check.sh NAME [oldest|newest]: build the environment NAME of environments.json, then run its tests on a normal
+# processor.
 # The virtualenv (engines/.venv-NAME) holds what the job environment's uv.lock pins, with two changes:
 # - PyTorch, vLLM and Triton come from their builds for processors, at the locked versions.
 # - The CUDA libraries are left out: they only drive a GPU, and weigh several gigabytes.
+# With oldest or newest, it holds that end of what pyproject.toml accepts, not the lock file's versions.
 #   bash engines/check.sh corpus-jobs
 set -euo pipefail
-NAME="${1:?usage: check.sh NAME (a name of engines/environments.json)}"
+NAME="${1:?usage: check.sh NAME [oldest|newest] (a name of engines/environments.json)}"
+case "${2:-locked}" in
+  locked) resolution=highest ;;  # among the locked versions: one each
+  oldest) resolution=lowest-direct ;;
+  newest) resolution=highest ;;
+  *) echo "check.sh: oldest or newest, not $2" >&2; exit 1 ;;
+esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VENV="$ROOT/engines/.venv-$NAME"
 field() { jq -er --arg name "$NAME" ".[] | select(.name == \$name) | .$1" "$ROOT/engines/environments.json"; }
@@ -32,11 +40,14 @@ if [ -n "$vllm" ]; then
   sed -i -E '/^(triton|setuptools)==/d' "$WORK/constraints.txt"
   echo "triton @ https://github.com/triton-lang/triton-cpu/releases/download/v$triton/$wheel" >> "$WORK/constraints.txt"
 fi
+[ $# -eq 1 ] || : > "$WORK/constraints.txt"
 
 uv venv --quiet --clear --python 3.13 "$VENV"
-uv pip install --quiet --python "$VENV" -r pyproject.toml "${OPTIONS[@]}" --constraint "$WORK/constraints.txt" \
-  --override "$WORK/cuda.txt" --torch-backend cpu "${indexes[@]}" pytest
+uv pip install --quiet --python "$VENV" -r pyproject.toml "${OPTIONS[@]}" --resolution "$resolution" \
+  --constraint "$WORK/constraints.txt" --override "$WORK/cuda.txt" --torch-backend cpu "${indexes[@]}" "pytest>=9.2.0"
 
 cd "$ROOT/engines"
 # The kernels vLLM compiles fit the processor that compiled them, so they are not kept.
-ENGINE="$NAME" PYTHONPATH="$ROOT/packages/$PACKAGE/src" TRITON_CACHE_DIR="$WORK/triton" "$VENV/bin/python" -m pytest "${TESTS[@]}"
+# A worker sometimes dies on GitHub: the log then names the processor, and the line it died on.
+grep -m 1 "model name" /proc/cpuinfo || true
+ENGINE="$NAME" PYTHONFAULTHANDLER=1 PYTHONPATH="$ROOT/packages/$PACKAGE/src" TRITON_CACHE_DIR="$WORK/triton" "$VENV/bin/python" -m pytest "${TESTS[@]}"

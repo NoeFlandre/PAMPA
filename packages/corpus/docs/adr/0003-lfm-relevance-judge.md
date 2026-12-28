@@ -24,4 +24,4 @@ reproducible.
 - Settings that only change speed (`MAX_RUNNING_REQUESTS`) are kept apart from those that change the output.
 - A better model means a new round, not an edit of the current one; `label.attach.CURRENT` names the round
   that `landuse` reads.
-- The engine and tokenizer need a GPU, so they are outside the unit tests' coverage (see [Tech debt](../tech-debt.md)).
+- The engine and tokenizer need a GPU, so they are outside the unit tests' coverage (see [Tech debt](https://noeflandre.github.io/PAMPA/common/tech-debt/)).

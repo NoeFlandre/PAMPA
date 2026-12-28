@@ -52,7 +52,7 @@ GEMMA_SAMPLING = {
     "max_new_tokens": MAX_NEW_TOKENS,
     "skip_special_tokens": False,
 }
-# The mode the benchmark scored Gemma in, which the label repair uses: greedy, without thinking.
+# The other mode the benchmark scores Gemma in: greedy, without thinking.
 GEMMA_DIRECT_TEMPLATE: dict[str, object] = {}
 GEMMA_DIRECT_SAMPLING = {"temperature": 0.0, "max_new_tokens": MAX_NEW_TOKENS, "skip_special_tokens": False}
 GEMMA_ENGINE = {"dtype": "bfloat16", "random_seed": 0}  # as its round ran

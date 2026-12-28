@@ -17,14 +17,17 @@ import polars as pl
 import rasterio
 import shapely
 from corpus import parquet
+from pampa_common import harrier
 from pampa_common.digest import sha256_text
 from rasterio.transform import from_origin
 from rasterio.warp import transform
 from rasterio.windows import Window
 from rehearsal.inside import standins
 
-from pampa_assessment import embedding, eunis, settings, worldcover
-from pampa_assessment.photos import CAPTIONERS, caption_folder
+from pampa_assessment import settings
+from pampa_assessment.prepare import eunis, worldcover
+from pampa_assessment.prepare.photos import caption_folder
+from pampa_assessment.settings import CAPTIONERS
 from tests.conftest import LEGEND_ROWS
 
 if TYPE_CHECKING:
@@ -96,7 +99,7 @@ def eunis_labels() -> pl.DataFrame:
 
 
 def _vectors(key: str, texts: list[str]) -> bytes:
-    made = np.stack([standins.vector(embedding.PROMPT + text, 1024) for text in texts])
+    made = np.stack([standins.vector(harrier.PROMPT + text, 1024) for text in texts])
     return parquet(pl.DataFrame({key: [sha256_text(text) for text in texts], "vector": pl.Series(made)}))
 
 

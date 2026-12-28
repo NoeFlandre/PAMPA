@@ -13,24 +13,24 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, cast
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import retry
-from pampa_common.files import replacing
 from pampa_common.hub import CommitOperationAdd, CommitOperationDelete, EntryNotFoundError, Hub, Revision
+from pampa_common.log import unattended
 
 from pampa_photos import contracts
 from pampa_photos.config import pull_request
 from pampa_photos.download import FINAL_STATUSES
+from pampa_photos.layout import READ_WORKERS, REPO
 from pampa_photos.schema import shard_name, shard_number
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
     from pathlib import Path
 
-REPO = "NoeFlandre/PAMPA-Photos"
 PRIVATE_REPO = "NoeFlandre/PAMPA-Photos-private"  # the images that may not be shared
 MAIN = Revision("main")
 COMMIT_BYTES = 1_000_000_000
-READ_WORKERS = 8
 READ_ATTEMPTS = 12
+READ_ATTEMPTS_ATTENDED = 3  # at a terminal: a person is told after a minute and a half of waits
 READ_FIRST_WAIT_S = 30
 READ_BATCH = 8
 
@@ -180,7 +180,7 @@ class CommitBuffer:
         self._staged, self._size = [], 0
 
 
-def _entries(api: HubApi, prefix: str, repo: str) -> list[Any]:
+def _entries(api: HubApi, prefix: str, repo: str, revision: Revision | None = None) -> list[Any]:
     """The entries under the folder of `prefix` whose path starts with it (none if the folder is missing).
 
     Only that folder is listed: a listing of the whole repo costs one Hub API request per page of entries,
@@ -188,15 +188,17 @@ def _entries(api: HubApi, prefix: str, repo: str) -> list[Any]:
     """
     folder = prefix.rsplit("/", 1)[0] if "/" in prefix else None
     try:
-        entries = api.list_repo_tree(repo, path_in_repo=folder, recursive=True, repo_type="dataset")
+        entries = api.list_repo_tree(
+            repo, path_in_repo=folder, recursive=True, repo_type="dataset", revision=revision
+        )
         return [e for e in entries if e.path.startswith(prefix)]
     except EntryNotFoundError:
         return []
 
 
-def list_files(api: HubApi, prefix: str, repo: str = REPO) -> list[str]:
-    """Parquet files of the dataset repo (or of `repo`) under `prefix`."""
-    return sorted(e.path for e in _entries(api, prefix, repo) if e.path.endswith(".parquet"))
+def list_files(api: HubApi, prefix: str, repo: str = REPO, revision: Revision | None = None) -> list[str]:
+    """Parquet files of the dataset repo (or of `repo`) under `prefix`, at `revision` if given."""
+    return sorted(e.path for e in _entries(api, prefix, repo, revision) if e.path.endswith(".parquet"))
 
 
 def list_shards(api: HubApi, source: str | None = None) -> list[str]:
@@ -212,19 +214,6 @@ def repo_path(source: str, number: int) -> str:
 def next_shard_number(paths: list[str]) -> int:
     """First shard number not used yet, so a new file never overwrites a shard."""
     return max((shard_number(p) for p in paths), default=-1) + 1
-
-
-def write_parquet(table: pa.Table, path: Path) -> Path:
-    """Write `table` as a zstd Parquet file at `path`, creating its folder first. Returns `path`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with replacing(path) as part:
-        pq.write_table(table, part, compression="zstd")
-    return path
-
-
-def stage(table: pa.Table, work: Path, folder: str, name: str) -> Path:
-    """Write `table` as a zstd Parquet file under work/folder, ready to commit. Returns the file."""
-    return write_parquet(table, work / folder / name)
 
 
 def read_columns(
@@ -262,7 +251,8 @@ def each[T](paths: list[str], one: Callable[[str], T], workers: int = READ_WORKE
     """
 
     def read(path: str) -> T:
-        return retry.retry(lambda: one(path), attempts=READ_ATTEMPTS, first_s=READ_FIRST_WAIT_S)
+        attempts = READ_ATTEMPTS if unattended() else READ_ATTEMPTS_ATTENDED
+        return retry.retry(lambda: one(path), attempts=attempts, first_s=READ_FIRST_WAIT_S)
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(read, paths))

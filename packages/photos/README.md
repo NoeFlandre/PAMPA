@@ -39,6 +39,16 @@ uv run pampa-photos card
 uv run pampa-photos verify
 ```
 
+`uv sync` also installs the development tools. `uv sync --no-dev` installs only what most commands need, about
+460 MB on Linux. Each extra adds the libraries of a few commands, for example `uv sync --no-dev --extra figures`
+(then `uv run --no-dev --extra figures`):
+
+| Extra | Adds | Size |
+| --- | --- | --- |
+| `figures` | the maps and figures: `maps`, `landscape-mosaic`, `caption-agreement`, `caption-counts`, `caption-pca` | 60 MB |
+
+The steps that embed photos or captions also need the `embed` group.
+
 ## Development
 
 ```bash

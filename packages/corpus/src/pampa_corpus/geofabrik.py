@@ -7,13 +7,14 @@ geometries, ``area_tags`` and ``linear_tags`` on, see ``OSMIUM_CONFIG``):
 
 1. ``count`` (one Grid'5000 job per batch of extracts): each polygon's centroid, as its H3 cell of
    ``geo.CELL_RESOLUTION``, with its OSM type and id, in one Parquet file per extract;
-2. ``cell_counts``: polygons per cell over all those files, each OSM object counted once (an object that
-   crosses an extract's border is in several extracts), drawn with the Corpus map code.
+2. ``write_counts``: polygons per cell over all those files, each OSM object counted once (an object that
+   crosses an extract's border is in several extracts), in one small file. ``draw`` draws it with the Corpus
+   map code.
 
     pampa-corpus geofabrik-fetch --out pbf/ --region andorra-latest  # the inputs, checked (all by default)
     pampa-corpus geofabrik-index --pbf pbf/ --manifests manifests/ --out extracts.csv  # the dataset's index
-    pampa-corpus geofabrik-count --out cells/ --shard 0 --shards 40
-    pampa-corpus geofabrik-map --cells cells/ --out polygons_map.png
+    pampa-corpus geofabrik-count --out cells/ --part 0/40
+    pampa-corpus geofabrik-map --folder cells/ --counts polygons_per_cell.parquet --out polygons_map.png
 """
 
 import io
@@ -27,12 +28,12 @@ from typing import IO
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common import worldmap
-from pampa_common.files import replacing
-from pampa_common.log import say
+from pampa_common import parquet
+from pampa_common.log import counted, say
 from pampa_common.pinned import checksum
 
 from pampa_corpus import hub
+from pampa_corpus.defaults import EXTRACTS_INDEX as INDEX
 from pampa_corpus.publish import geo
 
 EXTRACTS = "NoeFlandre/osm-geofabrik-raw-pbf-extracts"
@@ -42,7 +43,7 @@ CHUNK_BYTES = 1 << 26  # osmium's output is parsed 64 MiB at a time
 OSM_TYPE = pl.Enum(["way", "relation"])  # an area is a closed way or a multipolygon relation
 SCHEMA = {"osm_type": OSM_TYPE, "osm_id": pl.Int64, "cell": pl.UInt64}
 MAP = "assets/polygons_map.png"  # the map of the extracts' card, as draw writes it
-INDEX = "extracts.csv"  # one row per extract, as INDEX_SCHEMA
+COUNTS = "assets/polygons_per_cell.parquet"  # the counts it is drawn from: cell and polygons
 INDEX_SCHEMA = {
     "file": pl.String, "geofabrik_region": pl.String, "continent": pl.String, "size_bytes": pl.Int64,
     "sha256": pl.String, "osm_timestamp": pl.String, "replication_sequence": pl.Int64,
@@ -67,7 +68,8 @@ def fetch(dest: Path, stems: Iterable[str] = ()) -> list[Path]:
 def check(paths: Iterable[Path], index: Path) -> None:
     """Fail unless each file's SHA-256 is the one ``index`` (``extracts.csv``) gives for its name."""
     expected = dict(pl.read_csv(index).select("file", "sha256").iter_rows())
-    if bad := [path.name for path in paths if checksum(path) != expected.get(path.name)]:
+    read = counted(paths, "extracts checked")
+    if bad := [path.name for path in read if checksum(path) != expected.get(path.name)]:
         raise ValueError(f"SHA-256 differs from {INDEX}: {', '.join(bad)}")
 
 
@@ -98,7 +100,7 @@ def index(pbfs: Iterable[Path], manifests: Path) -> pl.DataFrame:
     Each file's SHA-256 must be the one its manifest recorded: the index lists only what the Corpus read.
     """
     rows, bad = [], []
-    for pbf in sorted(pbfs):
+    for pbf in counted(sorted(pbfs), "extracts indexed"):
         manifest = json.loads(
             (manifests / f"{pbf.name.removesuffix('.osm.pbf')}.manifest.json").read_text(encoding="utf-8")
         )
@@ -177,8 +179,7 @@ def count(pbf: Path, out: Path) -> int:
     frames = [parse(chunk) for chunk in export(pbf)]
     cells = pl.concat(frames) if frames else pl.DataFrame(schema=SCHEMA)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with replacing(out) as tmp:  # a file in place counts as done: a killed job must not leave half of one
-        cells.write_parquet(tmp)
+    parquet.save(out, cells)
     return cells.height
 
 
@@ -220,7 +221,7 @@ def cell_counts(paths: Iterable[Path], parts: int = PARTS) -> tuple[np.ndarray, 
         .group_by("cell")
         .agg(n=pl.len())
         .collect(engine="streaming")
-        for part in range(parts)
+        for part in counted(range(parts), "parts of the polygons counted")
     )
     counts = counts.group_by("cell").agg(pl.col("n").sum()).sort("cell")
     return counts["cell"].to_numpy(), counts["n"].to_numpy()
@@ -229,11 +230,16 @@ def cell_counts(paths: Iterable[Path], parts: int = PARTS) -> tuple[np.ndarray, 
 MAP_LABEL = f"Polygons per H3 cell (resolution {geo.CELL_RESOLUTION}). Light grey: land with no polygon."
 
 
-def draw(cells_dir: Path, path: Path, *, label: str = MAP_LABEL) -> int:
-    """The map of every polygon counted in ``cells_dir``, with ``label`` under its key.
-
-    Returns the number of distinct polygons.
-    """
+def write_counts(cells_dir: Path, path: Path) -> int:
+    """Write the polygons per H3 cell counted in ``cells_dir`` to ``path``; return the number of polygons."""
     cells, values = cell_counts(sorted(cells_dir.glob("*.parquet")))
-    worldmap.counts_map(cells, values, path, label)
+    parquet.save(path, pl.DataFrame({"cell": cells, "polygons": values}))
     return int(values.sum())
+
+
+def draw(counts: Path, path: Path, *, label: str = MAP_LABEL) -> None:
+    """The map of the polygons per H3 cell in ``counts``, with ``label`` under its key."""
+    from pampa_common import worldmap
+
+    table = pl.read_parquet(counts)
+    worldmap.counts_map(table["cell"].to_numpy(), table["polygons"].to_numpy(), path, label)

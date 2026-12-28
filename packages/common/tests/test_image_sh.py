@@ -2,10 +2,12 @@
 and the image is named by the last commit that touched the job's code."""
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.skipif(sys.platform != "linux", reason="a job script: the nodes run Linux")
 IMAGE_SH = Path(__file__).parents[1] / "shared" / "image.sh"
 
 

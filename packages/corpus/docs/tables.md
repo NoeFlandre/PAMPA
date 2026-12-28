@@ -28,6 +28,8 @@ One row per sentence. Files: `data/*/*/*.parquet`.
 | `translation` | string | no | `original` (already English), `nllb` (translated) or `unsupported` | `original`, `nllb`, `unsupported` |
 | `translation_language` | string | yes | The NLLB code of the source language, for example `fra_Latn` | any |
 | `translation_flags` | list[string] | yes | The checks that the translation failed, for example `wrong_language` | `empty`, `repetition_loop`, `length_ratio_outlier`, `untranslated_copy`, `wrong_language`, `truncated`, `input_truncated` |
+| `label_lfm25` | string | no | Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no usable answer. The same as `decision` in `labels/` | `yes`, `no`, `failed` |
+| `label_gemma4` | string | no | Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no usable answer. The same as `decision` in `labels/` | `yes`, `no`, `failed` |
 
 ## `labels_lfm25`
 
@@ -38,7 +40,7 @@ One row per sentence, with the label of LFM2.5. Files: `labels/lfm25/decisions.p
 | `id` | string | no | The `id` of the sentence | any |
 | `text_sha256` | string | no | The SHA-256 of `text` | any |
 | `decision` | string | no | `yes`, `no`, or `failed` when the model gave no usable answer | `yes`, `no`, `failed` |
-| `failure` | string | yes | Why the answer is not usable, else null | `input_too_long`, `truncated`, `unclosed_think`, `empty`, `ambiguous`, `non_english_token`, `no_label` |
+| `failure` | string | yes | Why the answer is not usable. Null when it is usable, or when the model never labelled the sentence | `input_too_long`, `truncated`, `unclosed_think`, `empty`, `ambiguous`, `non_english_token`, `no_label` |
 | `answer` | string | yes | `reasoned` (after thinking) or `direct`, null when `failed` | `reasoned`, `direct` |
 
 ## `labels_gemma4`
@@ -50,7 +52,7 @@ One row per sentence, with the label of Gemma. Files: `labels/gemma4/decisions.p
 | `id` | string | no | The `id` of the sentence | any |
 | `text_sha256` | string | no | The SHA-256 of `text` | any |
 | `decision` | string | no | `yes`, `no`, or `failed` when the model gave no usable answer | `yes`, `no`, `failed` |
-| `failure` | string | yes | Why the answer is not usable, else null | `input_too_long`, `truncated`, `unclosed_think`, `empty`, `ambiguous`, `non_english_token`, `no_label` |
+| `failure` | string | yes | Why the answer is not usable. Null when it is usable, or when the model never labelled the sentence | `input_too_long`, `truncated`, `unclosed_think`, `empty`, `ambiguous`, `non_english_token`, `no_label` |
 | `answer` | string | yes | `reasoned` (after thinking) or `direct`, null when `failed` | `reasoned`, `direct` |
 
 ## `shapes`

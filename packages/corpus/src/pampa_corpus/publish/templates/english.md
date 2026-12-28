@@ -1,3 +1,6 @@
+<!-- download -->
+
+| Vectors of the English translations | `$english_path/*` | 35 GB |
 <!-- files -->
 
 $english_path/train-*.parquet              English translations, one vector each
