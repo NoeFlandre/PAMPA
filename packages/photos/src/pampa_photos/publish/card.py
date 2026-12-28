@@ -420,6 +420,14 @@ def caption_text_stats(lengths: pl.DataFrame) -> dict[str, str]:
     }
 
 
+def caption_sentences(*, gemma: pl.DataFrame, lfm: pl.DataFrame) -> str:
+    """One sentence on how many sentences the captions hold, in all and per model."""
+    per_gemma, per_lfm = int(gemma["sentences"].sum()), int(lfm["sentences"].sum())
+    return (
+        f"The captions hold {per_gemma + per_lfm:,} sentences: {per_gemma:,} by Gemma and {per_lfm:,} by LFM."
+    )
+
+
 def agreement_placeholders(data: DatedAgreement | None) -> dict[str, str]:
     """The caption-agreement placeholders, from dataset/caption_agreement.json (see `caption_agreement`).
 
@@ -490,6 +498,7 @@ def render(sources: Sources, template: str, generated: date) -> str:
         **caption_stats(index, set(sources.captioned)),
         **caption_text_stats(lengths),
         **{f"lfm_{key}": value for key, value in caption_text_stats(lfm_lengths).items()},
+        caption_sentences=caption_sentences(gemma=lengths, lfm=lfm_lengths),
         **agreement_placeholders(sources.agreement),
         ne_sha256=countries.SHA256,
         summary_table=summary_table(index, shape, lengths, lfm_lengths),

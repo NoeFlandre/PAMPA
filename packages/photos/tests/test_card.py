@@ -407,6 +407,13 @@ def test_caption_text_stats_sum_and_average_the_lengths():
     assert "| **all** | 4.3 | 19.7 | 1.0 | 20 | 1 |" in table
 
 
+def test_caption_sentences_are_counted_in_all_and_per_model():
+    lengths = card.caption_lengths(CAPTIONS.lazy()).collect()
+    assert card.caption_sentences(gemma=lengths, lfm=lengths.head(1)) == (
+        "The captions hold 5 sentences: 3 by Gemma and 2 by LFM."
+    )
+
+
 def test_caption_text_stats_without_captions_are_zero():
     stats = card.caption_text_stats(card.NO_LENGTHS)
     assert stats["caption_words_total"] == "0"

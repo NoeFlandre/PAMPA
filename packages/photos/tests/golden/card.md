@@ -92,7 +92,8 @@ how well the captions recover the habitat and land cover under each photo.
 
 *Table: one row per platform, then all. The links and the photos stored, as counts, with the share stored, the 360° panoramas flagged, as a count, the median words per caption of each model.*
 
-Of the 2 stored photos, 1 have an image embedding, 3 a Gemma caption and 2 an LFM caption. Statistics updated 2026-01-01.
+Of the 2 stored photos, 1 have an image embedding, 3 a Gemma caption and 2 an LFM caption. The captions hold 6 sentences: 3 by Gemma and 3 by LFM.
+Statistics updated 2026-01-01.
 
 Here is a world map of where the captioned photos are, all platforms pooled:
 
@@ -301,8 +302,8 @@ LFM, per platform:
 
 *Table: LFM captions, one row per platform, then all; words, characters, sentences and tokens per caption (means); the captions cut at their last token budget, as a count. The summary table gives the median words.*
 
-Words are counted between spaces, sentences end with `.`, `!` or `?`. A caption that reached its token budget
-(`max_new_tokens`) has `finish_reason` `length`.
+Words are counted between spaces. A sentence ends with `.`, `!` or `?` before a capital letter, a quote or the end of
+the caption. A caption that reached its token budget (`max_new_tokens`) has `finish_reason` `length`.
 
 Caption embeddings: microsoft/harrier-oss-v1-0.6b, 1,024 numbers, last-token pooling, L2-normalised, float16,
 computed behind the PAMPA Corpus instruction `Instruct: Identify the land use or land cover described`.
