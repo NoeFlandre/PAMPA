@@ -35,15 +35,10 @@ def test_an_empty_site_has_an_empty_snapshot(site):
     }
 
 
-def test_enqueued_shards_are_listed_in_the_queue(site):
+def test_the_queue_is_listed_in_order_with_each_shard_once(site):
     site.enqueue([B, A, C])
+    site.enqueue([A])
     assert site.snapshot()["queue"] == [A, B, C]
-
-
-def test_enqueue_keeps_a_shard_once(site):
-    site.enqueue([A])
-    site.enqueue([A])
-    assert site.snapshot()["queue"] == [A]
 
 
 def test_claim_moves_one_shard_from_the_queue_to_the_job(site):
@@ -51,10 +46,6 @@ def test_claim_moves_one_shard_from_the_queue_to_the_job(site):
     assert site.claim("7", random.Random(0)) == A
     assert site.snapshot()["queue"] == []
     assert site.snapshot()["claimed"] == {"7": [A]}
-
-
-def test_claim_on_an_empty_queue_gives_nothing(site):
-    assert site.claim("7") is None
 
 
 def test_every_shard_is_claimed_once(site):
@@ -163,12 +154,6 @@ def test_partial_outbox_files_are_not_listed(site):
     assert site.snapshot()["outbox"] == []
 
 
-def test_a_stats_file_that_is_not_a_number_counts_zero(site):
-    (site.root / "stats").mkdir(parents=True)
-    (site.root / "stats" / "9").write_text("")
-    assert site.snapshot()["stats"] == {"9": 0}
-
-
 def test_an_item_is_a_name_of_one_or_two_plain_parts(site):
     for bad in ["", "../x/shard.parquet", "a/b/c.parquet", "a/.hidden", "/x", "a//b"]:
         with pytest.raises(ValueError, match="bad item"):
@@ -271,3 +256,39 @@ def test_items_given_up_do_not_hide_the_others(site, monkeypatch):
     os.utime(site.root / "queue" / A, (1, 1))
     site.enqueue([B])
     assert site.claim("4") == B
+
+
+def test_a_result_is_kept_when_its_claim_was_taken_back(site):
+    site.complete("7", A, _write("x"))
+    snapshot = site.snapshot()
+    assert (snapshot["outbox"], snapshot["stats"]) == ([A], {"7": 1})
+
+
+def test_a_worker_that_fails_before_it_writes_says_its_own_error(site):
+    def fail(_path):
+        raise OSError("no GPU")
+
+    with pytest.raises(OSError, match="no GPU"):
+        site.complete("7", A, fail)
+
+
+def test_an_empty_count_of_a_worker_reads_as_none(site):
+    (site.root / "stats").mkdir(parents=True)
+    (site.root / "stats/7").write_text("")
+    assert site.snapshot()["stats"] == {"7": 0}
+
+
+def test_the_folders_of_a_claim_are_removed_from_the_deepest(site):
+    folder = site.root / "claimed/7"
+    (folder / "a/b/c").mkdir(parents=True)
+    site.give_back("7")
+    assert not folder.exists()
+
+
+def test_a_claim_goes_back_to_a_queue_that_has_no_folder_yet(site):
+    site.enqueue([A])
+    site.claim("7")
+    for folder in (site.root / "queue" / A).parents[:2]:
+        folder.rmdir()
+    site.release("7", A)
+    assert site.snapshot()["queue"] == [A]

@@ -16,12 +16,12 @@ def test_text_is_the_vendored_file():
     assert prompt.text() == PROMPT_FILE.read_text(encoding="utf-8")
 
 
-def test_render_inserts_the_sentence_at_the_placeholder():
-    assert prompt.render("S: {} end", "a {} b {x}") == "S: a {} b {x} end"
-
-
-def test_render_replaces_only_the_first_placeholder():
-    assert prompt.render("{} and {}", "x") == "x and {}"
+@pytest.mark.parametrize(
+    ("template", "sentence", "rendered"),
+    [("S: {} end", "a {} b {x}", "S: a {} b {x} end"), ("{} and {}", "x", "x and {}")],
+)
+def test_render_puts_the_sentence_at_the_first_placeholder(template, sentence, rendered):
+    assert prompt.render(template, sentence) == rendered
 
 
 def test_render_requires_the_placeholder():

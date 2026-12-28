@@ -31,15 +31,16 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from urllib.parse import ParseResult, unquote, urlparse
 
 import polars as pl
 import shapely
-from pampa_common.files import save
+from pampa_common import parquet
+from pampa_common.log import counted
 
 from pampa_corpus import geofabrik
+from pampa_corpus.defaults import Source
 
 # What ``extract`` writes: the polygon table of the ``sources/`` adapters, the geometry as 2D WKB.
 SCHEMA = {
@@ -96,10 +97,18 @@ def wiki(tags: Tags) -> bool:
     ``wikipedia:<lang>=<title>``, or a ``https://<lang>.wikipedia.org/wiki/<title>`` URL). Those imply the
     reader's filter, ``io/pbf_reader.py`` ``_has_relevant_tag`` (``include_wikipedia_tagged``).
     """
+    return bool(wikidata_ids(tags) or wikipedia_pages(tags))
+
+
+def wikidata_ids(tags: Tags) -> list[str]:
+    """The Wikidata ids of the ``wikidata`` tag: none when one of its parts is not an id."""
     qids = [part.strip() for part in tags.get("wikidata", "").split(";")]
-    return all(_QID.fullmatch(qid) for qid in qids) or any(
-        _wikipedia(key, value) for key, value in tags.items()
-    )
+    return qids if all(_QID.fullmatch(qid) for qid in qids) else []
+
+
+def wikipedia_pages(tags: Tags) -> list[tuple[str, str]]:
+    """The language and the title of each valid reference to a Wikipedia page."""
+    return [page for key, value in tags.items() for page in _wikipedia(key, value)]
 
 
 def _language(text: str) -> str | None:
@@ -107,35 +116,41 @@ def _language(text: str) -> str | None:
     return code if _LANGUAGE.fullmatch(code) else None
 
 
-def _wikipedia(key: str, value: str) -> bool:
-    """A ``wikipedia`` or ``wikipedia:<lang>`` tag with at least one valid reference among its parts."""
+def _wikipedia(key: str, value: str) -> list[tuple[str, str]]:
+    """The valid references among the parts of a ``wikipedia`` or ``wikipedia:<lang>`` tag."""
     if key == "wikipedia":
         return _references(None, value)
     language = _language(key.removeprefix("wikipedia:"))
-    return key.startswith("wikipedia:") and language is not None and _references(language, value)
+    return _references(language, value) if key.startswith("wikipedia:") and language else []
 
 
-def _references(language: str | None, value: str) -> bool:
-    return any(_reference(language, part.strip()) for part in value.split(";"))
+def _references(language: str | None, value: str) -> list[tuple[str, str]]:
+    found = (_reference(language, part.strip()) for part in value.split(";"))
+    return [page for page in found if page]
 
 
-def _reference(language: str | None, value: str) -> bool:
+def _reference(language: str | None, value: str) -> tuple[str, str] | None:
     """``_normalize_value``: a Wikipedia URL in the key's language, else a title."""
     if not value:
-        return False
+        return None
     if (url := _url_language(value)) is not None:
-        return language in {None, url}
+        title = _parsed(value).path.removeprefix("/wiki/")
+        return (url, _spaced(title)) if language in {None, url} else None
     return _title(language, value)
 
 
-def _title(language: str | None, value: str) -> bool:
+def _title(language: str | None, value: str) -> tuple[str, str] | None:
     """``_normalize_title_reference``: a non-blank title, after a language prefix unless the key has one."""
     if language is None:
-        prefix, colon, value = value.partition(":")
-        if not colon or _language(prefix) is None:
-            return False
-    title = unquote(value).replace("_", " ").strip()
-    return bool(title) and not title.startswith(":")
+        prefix, _, value = value.partition(":")
+        language = _language(prefix)
+    title = _spaced(value)
+    return (language, title) if language and title and not title.startswith(":") else None
+
+
+def _spaced(title: str) -> str:
+    """A title as an address or a tag writes it, with its spaces and letters."""
+    return unquote(title).replace("_", " ").strip()
 
 
 def _parsed(url: str) -> ParseResult:
@@ -212,14 +227,6 @@ def wiki_shape(osm_type: str, geometry: shapely.Geometry) -> bool:
 # --- the driver ------------------------------------------------------------------------------------------
 
 
-class Source(StrEnum):
-    """The upstream datasets of the Corpus."""
-
-    DESCRIPTION = "description"
-    WEBSITE = "website"
-    WIKI = "wiki"
-
-
 @dataclass(frozen=True)
 class Rule:
     """A source's tag rule and shape rule, with a text every kept polygon's tags JSON contains."""
@@ -260,7 +267,7 @@ def select(polygons: pl.DataFrame, rule: Rule) -> pl.DataFrame:
 def extract_all(pbf: Path) -> dict[Source, pl.DataFrame]:
     """The polygons of ``pbf`` each source kept, as ``SCHEMA``, from one ``osmium export``."""
     frames: dict[Source, list[pl.DataFrame]] = {source: [pl.DataFrame(schema=SCHEMA)] for source in Source}
-    for chunk in geofabrik.export(pbf):
+    for chunk in counted(geofabrik.export(pbf), f"pieces of {pbf.name} read"):
         polygons = geofabrik.rows(chunk)
         for source, rule in RULES.items():
             frames[source].append(select(polygons, rule))
@@ -271,5 +278,5 @@ def extract(pbf: Path, source: Source, out: Path) -> int:
     """Write the polygons of ``pbf`` that ``source`` kept to ``out`` (Parquet); return how many."""
     polygons = extract_all(pbf)[source]
     out.parent.mkdir(parents=True, exist_ok=True)
-    save(out, polygons.write_parquet)
+    parquet.save(out, polygons)
     return polygons.height

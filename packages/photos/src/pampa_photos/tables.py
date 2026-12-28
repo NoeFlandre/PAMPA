@@ -63,7 +63,14 @@ CAPTION = Field(
 IMAGE_VECTOR = Field(_SIDES, Column("vector", "list[float16, 768]", required=True))
 CAPTION_VECTOR = Field(_SIDES, Column("vector", "list[float16, 1024]", required=True))
 SCORE = Field("`scores`: the landscape score", Column("score_landscape", "float64", required=True))
-SHARD = Field("`index`, `flags`: the file that holds the photo", Column("shard", "string"))
+_FILE = (
+    "every config but `photos`: the file of the photo in `data/`. In `index`, empty for the links never tried"
+)
+INDEX_SHARD = Field(_FILE, Column("shard", "string"))
+SHARD = Field(_FILE, Column("shard", "string", required=True))
+EMBEDDED = Field(
+    "`index`: whether the photo has an image embedding", Column("embedded", "bool", required=True)
+)
 SHAPE = Field(
     "`flags`: image size, how well its edges join (filled only for the 360° candidates, photos at least 400 "
     "px wide and twice as wide as high; empty otherwise), 360° panorama",
@@ -96,6 +103,39 @@ SIMILARITY = Field(
     "`flags`: cosine of the photo's two caption embeddings",
     Column("caption_similarity", "float32", required=True),
 )
+RUN = (
+    Field(
+        "captions: the name and the SHA-256 of the prompt",
+        Column("prompt_version", "string", required=True),
+        Column("prompt_sha256", "string", required=True),
+    ),
+    Field(
+        "captions: the caption model and its commit on the Hub",
+        Column("model", "string", required=True),
+        Column("model_revision", "string", required=True),
+    ),
+    Field(
+        "captions: the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first "
+        "runs",
+        Column("code_commit", "string", required=True),
+    ),
+    Field(
+        "captions: the sampling settings",
+        Column("temperature", "float64", required=True),
+        Column("top_p", "float64", required=True),
+        Column("top_k", "int32", required=True),
+        Column("seed", "int64", required=True),
+    ),
+    Field(
+        "captions: the visual tokens per photo, and the most tokens a caption could have",
+        Column("image_budget", "int32", required=True),
+        Column("max_new_tokens", "int32", required=True),
+    ),
+    Field(
+        "captions: when the caption was written (UTC), in text",
+        Column("generated_at", "string", required=True),
+    ),
+)
 # The card's column table, in its order.
 CARD_FIELDS = (
     KEY,
@@ -108,10 +148,13 @@ CARD_FIELDS = (
     STATUS,
     BYTES,
     CAPTION,
+    *RUN,
     IMAGE_VECTOR,
     CAPTION_VECTOR,
     SCORE,
+    INDEX_SHARD,
     SHARD,
+    EMBEDDED,
     SHAPE,
     LOCATION,
     DISTANCES,
@@ -119,51 +162,7 @@ CARD_FIELDS = (
 )
 
 # What the card leaves out.
-_SHARD_OF_ROW = Field(
-    "the file of `data/` that holds the photo", Column("shard", "string", required=True), on_card=False
-)
 _LINK = Field("public link of the photo, as in `photos`", Column("url", "string"), on_card=False)
-_EMBEDDED = Field(
-    "whether the photo has an image embedding", Column("embedded", "bool", required=True), on_card=False
-)
-_RUN = (
-    Field(
-        "the name and the SHA-256 of the prompt",
-        Column("prompt_version", "string", required=True),
-        Column("prompt_sha256", "string", required=True),
-        on_card=False,
-    ),
-    Field(
-        "the caption model and its commit on the Hub",
-        Column("model", "string", required=True),
-        Column("model_revision", "string", required=True),
-        on_card=False,
-    ),
-    Field(
-        "the commit of the code that wrote the caption, `unknown` or `smoke` for some of the first runs",
-        Column("code_commit", "string", required=True),
-        on_card=False,
-    ),
-    Field(
-        "the sampling settings",
-        Column("temperature", "float64", required=True),
-        Column("top_p", "float64", required=True),
-        Column("top_k", "int32", required=True),
-        Column("seed", "int64", required=True),
-        on_card=False,
-    ),
-    Field(
-        "the visual tokens per photo, and the most tokens a caption could have",
-        Column("image_budget", "int32", required=True),
-        Column("max_new_tokens", "int32", required=True),
-        on_card=False,
-    ),
-    Field(
-        "when the caption was written (UTC), in text",
-        Column("generated_at", "string", required=True),
-        on_card=False,
-    ),
-)
 
 DATASET = Dataset(
     "NoeFlandre/PAMPA-Photos",
@@ -178,15 +177,15 @@ DATASET = Dataset(
             "index",
             ("index/*.parquet",),
             "One row per link of the source table, with a photo or not",
-            (KEY, PLACE, COUNTRY, CAPTURED, LICENSE, _LINK, STATUS, BYTES, SHARD, _EMBEDDED),
+            (KEY, PLACE, COUNTRY, CAPTURED, LICENSE, _LINK, STATUS, BYTES, INDEX_SHARD, EMBEDDED),
         ),
         Table(
             "embeddings",
             ("embeddings/*/*.parquet",),
             "One row per photo, with its SigLIP2 embedding",
-            (KEY, IMAGE_VECTOR, _SHARD_OF_ROW),
+            (KEY, IMAGE_VECTOR, SHARD),
         ),
-        Table("scores", ("scores/*/*.parquet",), "One row per photo", (KEY, SCORE, _SHARD_OF_ROW)),
+        Table("scores", ("scores/*/*.parquet",), "One row per photo", (KEY, SCORE, SHARD)),
         Table(
             "flags",
             ("flags/*/*.parquet",),
@@ -198,7 +197,7 @@ DATASET = Dataset(
                 f"captions_{alias}",
                 (f"captions/{alias}/*/*.parquet",),
                 f"One row per photo, with the caption of {model}",
-                (KEY, CAPTION, *_RUN, _SHARD_OF_ROW),
+                (KEY, CAPTION, *RUN, SHARD),
             )
             for alias, model in (("gemma4", "Gemma 4 E4B"), ("lfm3_vl", "LFM3-VL-2B"))
         ),
@@ -207,7 +206,7 @@ DATASET = Dataset(
                 f"caption_embeddings_{alias}",
                 (f"caption_embeddings/{alias}/*/*.parquet",),
                 f"One row per caption of {model}, with its Harrier embedding",
-                (KEY, CAPTION_VECTOR, _SHARD_OF_ROW),
+                (KEY, CAPTION_VECTOR, SHARD),
             )
             for alias, model in (("gemma4", "Gemma 4 E4B"), ("lfm3_vl", "LFM3-VL-2B"))
         ),

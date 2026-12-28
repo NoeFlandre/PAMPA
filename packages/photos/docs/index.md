@@ -9,5 +9,5 @@ and describes each one: SigLIP2 embeddings, a landscape score, and a one-paragra
 - [Running on Grid'5000](grid5000.md): settings, the caption launcher and the other heavy jobs.
 - [Development](development.md): the standards every change must meet, and the layout of the code.
 - [API reference](reference.md): the package's modules.
-- [Grid'5000 jobs](abaca.md): the container images and the queue, site and quota facts all packages share.
+- [Grid'5000 jobs](https://noeflandre.github.io/PAMPA/common/abaca/): the images, settings and rules of the sites that all packages share.
 - [Status](status.md): what is done and what is next.

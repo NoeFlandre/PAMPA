@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from importlib.resources import files
 
 import polars as pl
+from pampa_common.failures import CannotRunError
 
 ASSETS = files("pampa_corpus").joinpath("translation_benchmark/assets")
 NLLB = "nllb-200-3.3b"
@@ -53,7 +54,8 @@ def model(name: str) -> Model:
     """The settings of the model ``name``."""
     rows = read_models().filter(pl.col("model") == name).to_dicts()
     if not rows:
-        raise ValueError(f"no model {name!r} in the benchmark")
+        names = ", ".join(read_models()["model"])
+        raise CannotRunError(f"No model {name!r} in the benchmark.", f"Pick one of: {names}.")
     return Model(**rows[0])
 
 

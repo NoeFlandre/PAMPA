@@ -20,8 +20,9 @@ from itertools import chain
 from pathlib import Path
 
 import polars as pl
-from pampa_common.files import save
-from pampa_common.log import say
+from pampa_common import parquet
+from pampa_common.failures import CannotRunError
+from pampa_common.log import counted, say, stage
 
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
@@ -66,6 +67,7 @@ def todo(segments: pl.DataFrame, kept_keys: pl.DataFrame, model: str) -> pl.Data
     return segments.join(done, on=list(results.KEY), how="anti")
 
 
+@stage("published segments compared with the test sets")
 def mismatches(segments: pl.DataFrame, published: pl.LazyFrame) -> pl.DataFrame:
     """Published segments the test sets do not hold, or hold with another source or reference."""
     columns = [*results.KEY, "source", "reference"]
@@ -122,7 +124,7 @@ def shards(segments: pl.DataFrame, folder: str, existing: set[str], scratch: Pat
             continue
         local = scratch / path
         local.parent.mkdir(parents=True, exist_ok=True)
-        save(local, part.write_parquet)
+        parquet.save(local, part)
         pairs.append((local, path))
     return pairs
 
@@ -144,7 +146,7 @@ def translate(name: str, scratch: Path, offset: int, budget_s: float, nllb: Path
     gpu = torch.cuda.get_device_name() if gpus == 1 else f"{gpus} x {torch.cuda.get_device_name()}"
     if name == config.NLLB:
         if nllb is None:
-            raise ValueError("NLLB runs from its CTranslate2 conversion: pass its folder")
+            raise CannotRunError("NLLB runs from its CTranslate2 conversion.", "Pass its folder with --nllb.")
         run = partial(generate.with_nllb, corpus_models.Nllb(nllb))
         software = NLLB_SOFTWARE
     else:
@@ -199,7 +201,7 @@ def new_rows(paths: Sequence[Path]) -> pl.DataFrame:
     lid = corpus_models.GlotLid()
     parts = [
         score.check(pl.read_parquet(path), lid.labels).with_columns(model=pl.lit(path.parent.name))
-        for path in paths
+        for path in counted(paths, "scored files checked")
     ]
     return pl.concat(parts, how="diagonal_relaxed")
 
@@ -211,7 +213,7 @@ def write_scores(rows: pl.DataFrame, out: Path) -> list[Path]:
         path = out / "scores" / str(model) / f"{benchmark}.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         ordered = part.drop("model").sort("corpus_lang", pl.col("segment_id").cast(pl.Int64))
-        save(path, ordered.write_parquet, compression="zstd")
+        parquet.save(path, ordered, compression="zstd")
         written.append(path)
     return written
 

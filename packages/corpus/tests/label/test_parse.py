@@ -33,7 +33,7 @@ def test_parses_answer_after_last_think_close(raw, decision, mode):
     ("raw", "truncated", "failure"),
     [
         ("</think>yes", True, Failure.TRUNCATED),
-        ("still thinking about yes", False, Failure.UNCLOSED_THINK),
+        ("Answer yes for ... answer no for ...", False, Failure.UNCLOSED_THINK),
         ("x</think>   ", False, Failure.EMPTY),
         ("x</think>The answer is yes or no.", False, Failure.AMBIGUOUS),
         ("x</think>oui", False, Failure.NON_ENGLISH_TOKEN),
@@ -54,12 +54,6 @@ def test_failures_are_explicit(raw, truncated, failure):
     assert verdict.decision is Decision.FAILED
     assert verdict.failure is failure
     assert verdict.mode is None
-
-
-def test_rubric_mentions_in_reasoning_never_decide():
-    assert (
-        parse_generation("Answer yes for ... answer no for ...", truncated=False).decision is Decision.FAILED
-    )
 
 
 def test_label_inside_word_is_not_a_label():
@@ -83,6 +77,7 @@ def test_gemma_answers_with_or_without_thinking(raw, decision, answer):
     ("raw", "failure"),
     [
         ("<|channel>thought\nstill weighing yes against no", Failure.UNCLOSED_THINK),
+        ("\n<|channel>thought\nyes", Failure.UNCLOSED_THINK),  # blank space before the marker
         ("izangizangizang", Failure.NO_LABEL),
         ("", Failure.EMPTY),
     ],
@@ -95,8 +90,3 @@ def test_gemma_failures(raw, failure):
 def test_lfm_answers_are_always_reasoned_since_its_template_opens_the_thinking():
     assert parse_generation("x</think>yes", truncated=False).answer is Answer.REASONED
     assert parse_generation("no", truncated=False, markers=LFM).failure is Failure.UNCLOSED_THINK
-
-
-def test_blank_space_before_the_opening_marker_is_still_unclosed_thinking():
-    verdict = parse_generation("\n<|channel>thought\nyes", truncated=False, markers=GEMMA)
-    assert (verdict.decision, verdict.failure) == (Decision.FAILED, Failure.UNCLOSED_THINK)

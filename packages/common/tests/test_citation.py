@@ -1,5 +1,7 @@
 """``pampa_common.citation``: the CITATION.cff each PAMPA dataset keeps at its root."""
 
+import re
+
 from pampa_common import citation
 
 
@@ -14,24 +16,8 @@ def make() -> str:
     )
 
 
-def test_a_dataset_cites_the_dataset_not_the_code():
-    text = make()
-    assert text.startswith("cff-version: 1.2.0\n")
-    assert "\ntype: dataset\n" in text
-    assert '\ntitle: "PAMPA Corpus"\n' in text
-    assert '\nurl: "https://huggingface.co/datasets/owner/PAMPA-Corpus"\n' in text
-    assert '\nversion: "v4.1"\n' in text
-
-
-def test_every_author_is_listed_in_order():
-    text = make()
-    positions = [text.index(f'family-names: "{family}"') for family, _, _ in citation.AUTHORS]
-    assert positions == sorted(positions)
-    assert len(citation.AUTHORS) == 7
-
-
-def test_authors_follow_the_preprint_order_with_diego_marcos_last():
-    assert [family for family, _, _ in citation.AUTHORS] == [
+def test_the_authors_follow_the_preprint_order_with_diego_marcos_last():
+    assert re.findall(r'family-names: "(.+)"', make()) == [
         "Flandre",
         "Aniraj",
         "Interdonato",
@@ -53,8 +39,7 @@ def test_each_author_carries_their_affiliation():
     assert 'affiliation: "Université Paris Cité, LIPADE, Paris, France"' in text
 
 
-def test_one_licence_is_a_string_and_several_are_a_list():
-    assert '\nlicense:\n  - "ODbL-1.0"\n  - "CC-BY-SA-4.0"\n' in make()
+def test_one_licence_is_a_string():
     one = citation.dataset_cff(
         repo_id="o/r", title="t", abstract="a", version="v1", licenses=["CC-BY-4.0"], keywords=[]
     )

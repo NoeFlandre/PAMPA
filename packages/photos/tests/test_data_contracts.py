@@ -3,6 +3,7 @@ from typing import Any
 
 import polars as pl
 import pytest
+from pampa_common.contracts import ContractError
 
 from pampa_photos import contracts
 
@@ -60,14 +61,15 @@ def test_only_stored_photos_must_be_on_the_globe(tmp_path):
     assert contracts.problems(index) == []
 
 
-def test_without_a_status_every_row_must_be_on_the_globe(tmp_path):
-    table = _table(tmp_path / "t.parquet", {"lat": [91.0], "lon": [0.0]})
-    assert contracts.problems(table) == ["lat: 1 outside [-90, 90]"]
-
-
-def test_a_photo_id_alone_is_unique_in_a_table_of_one_platform(tmp_path):
-    table = _table(tmp_path / "t.parquet", {"photo_id": ["1", "1"]})
-    assert contracts.problems(table) == ["photo_id: 1 repeated"]
+@pytest.mark.parametrize(
+    ("columns", "problem"),
+    [
+        pytest.param({"lat": [91.0], "lon": [0.0]}, "lat: 1 outside [-90, 90]", id="no-status-to-excuse-it"),
+        pytest.param({"photo_id": ["1", "1"]}, "photo_id: 1 repeated", id="one-platform-without-its-name"),
+    ],
+)
+def test_a_table_with_few_columns_still_has_its_rules(tmp_path, columns, problem):
+    assert contracts.problems(_table(tmp_path / "t.parquet", columns)) == [problem]
 
 
 def test_columns_without_a_rule_are_free(tmp_path):
@@ -77,10 +79,10 @@ def test_columns_without_a_rule_are_free(tmp_path):
 def test_enforce_raises_every_problem_of_every_table(tmp_path):
     first = _table(tmp_path / "a.parquet", PHOTOS | {"license": [None, None]})
     second = _table(tmp_path / "b.parquet", {"photo_id": ["1", "1"]})
-    with pytest.raises(contracts.ContractError) as error:
+    with pytest.raises(ContractError) as error:
         contracts.enforce([first, second])
     assert str(error.value) == (
-        "tables break their data contract, nothing was sent:\n"
+        "the tables break their data contracts, nothing was sent:\n"
         f"{first}: license: 2 null\n{second}: photo_id: 1 repeated"
     )
 
@@ -107,5 +109,5 @@ def test_a_closed_photo_without_its_image_may_be_shared(tmp_path):
 def test_enforce_lets_the_private_repo_hold_closed_images(tmp_path):
     table = _table(tmp_path / "t.parquet", CLOSED | {"image": [IMAGE, IMAGE, IMAGE]})
     contracts.enforce([table], shared=False)
-    with pytest.raises(contracts.ContractError, match="does not allow sharing"):
+    with pytest.raises(ContractError, match="does not allow sharing"):
         contracts.enforce([table])

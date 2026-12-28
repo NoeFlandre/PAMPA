@@ -211,7 +211,7 @@ def test_extract_writes_the_polygons_a_source_keeps(tmp_path, monkeypatch):
     assert shapely.from_wkb(polygons["geometry"][0]).equals(SQUARE)
 
 
-def test_extract_all_applies_every_rule_to_one_export(monkeypatch):
+def test_extract_all_applies_every_rule_to_one_export(monkeypatch, steps):
     runs = []
     output = _rows(
         ("way", 1, {"description": "d", "website": "https://a.org", "wikidata": "Q1"}, _hex(SQUARE)),
@@ -229,6 +229,7 @@ def test_extract_all_applies_every_rule_to_one_export(monkeypatch):
         extract.Source.WIKI: [1],
     }
     assert all(frame.schema == pl.Schema(extract.SCHEMA) for frame in kept.values())
+    assert {"pieces of x.osm.pbf read: started"} <= steps()
 
 
 def test_extract_writes_a_source_without_polygons(tmp_path, monkeypatch):
@@ -250,7 +251,7 @@ def test_the_extract_command(tmp_path, monkeypatch):
     out = tmp_path / "wiki.parquet"
     result = CliRunner().invoke(cli.app, ["extract", "--source", "wiki", "x.osm.pbf", str(out)])
     assert result.exit_code == 0, result.output
-    assert result.output == "1 wiki polygons\n"
+    assert result.output.splitlines()[-1] == "1 wiki polygons"
     assert pl.read_parquet(out)["osm_id"].to_list() == [1]
 
 

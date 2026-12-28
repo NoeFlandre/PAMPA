@@ -52,4 +52,5 @@ def test_the_image_is_tested_with_every_library_that_only_its_jobs_import() -> N
 
     libraries = pyproject["tool"]["ty"]["analysis"]["allowed-unresolved-imports"]
 
-    assert {name.split(".")[0] for name in checked} >= set(libraries)
+    no_job = {"wtpsplit"}  # the `grow` extra splits texts on any computer
+    assert {name.split(".")[0] for name in checked} >= set(libraries) - no_job

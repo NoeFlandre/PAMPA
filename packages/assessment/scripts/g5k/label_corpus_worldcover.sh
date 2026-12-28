@@ -3,7 +3,7 @@
 # home site's ~/gr-wc-corpus/<REVISION>. PARTS names the files of polygons/shapes/ (space-separated), REVISION
 # the corpus commit to read. GDAL's block cache is capped per process. The map is read over HTTP from ESA's
 # public bucket, so the job is bound by the network: it runs two processes per core. Files already there are skipped, so a job can be submitted again. The home site then
-# runs publish-corpus-labels --labels worldcover.
+# runs publish-corpus-labels --task worldcover.
 #   oarsub -q abaca -p gpu_count=0 -l nodes=1,walltime=4:00 -n gr-wc-corpus \
 #     -O pampa-logs/PAMPA-Assessment/%jobid%.out -E pampa-logs/PAMPA-Assessment/%jobid%.err \
 #     "PARTS='polygons/shapes/train-00000-of-00015.parquet' REVISION=<sha> bash gr-eval/code/scripts/g5k/label_corpus_worldcover.sh"
@@ -25,7 +25,7 @@ done_files="$(at_home ls "$HOME_OUT")"
 for part in $PARTS; do
   name="$(basename "$part")"
   if grep -qxF "$name" <<< "$done_files"; then echo "$name done already"; continue; fi
-  pampa-assessment label-corpus-worldcover --part "$part" --revision "$REVISION" --out "$B/out" \
+  pampa-assessment label-corpus-worldcover --file "$part" --revision "$REVISION" --out "$B/out" \
     --workers "$((2 * $(nproc)))"
   rsync -a -e "ssh -o ConnectTimeout=20" "$B/out/$name" "$HOME_SITE.grid5000.fr:$HOME_OUT/"
   echo "copied $name"

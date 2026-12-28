@@ -16,11 +16,12 @@ from pampa_common.limits import Step
 from pampa_common.made_up import N, numbered, rows_in, text, write, write_vectors
 from pampa_common.watch import Limit
 
-from pampa_assessment import photos, settings, worldcover
+from pampa_assessment import settings
 from pampa_assessment.cli import hub_io, neighbours, prepare
-from pampa_assessment.labelling import Label
-from pampa_assessment.pool import add_cells
-from pampa_assessment.record import write_record
+from pampa_assessment.prepare import photos, worldcover
+from pampa_assessment.prepare.labelling import Label
+from pampa_assessment.prepare.pool import add_cells
+from pampa_assessment.publish.record import write_record
 
 FILES = 32  # files of sentences, as many or more than the parts that a step reads
 POLYGON_ROWS = 20  # sentences of a polygon
@@ -86,10 +87,7 @@ def prepare_corpus(folder: Path) -> int:
     def local(names: list[str], _revision: str) -> nullcontext[list[Path]]:
         return nullcontext([folder / name for name in names])
 
-    with (
-        patch.multiple(prepare, source_files=files, downloaded=local, eunis_legend=lambda _: _legend()),
-        patch.object(hub_io, "downloaded", local),
-    ):
+    with patch.multiple(hub_io, source_files=files, downloaded=local, eunis_legend=lambda _: _legend()):
         prepare._prepare(folder / "root", landuse="no")
     return rows_in(folder / "root" / "order.parquet")
 
@@ -101,7 +99,7 @@ def _legend() -> pl.DataFrame:
 def prepare_translated(folder: Path) -> int:
     """``prepare-translated --task worldcover``, on the local copy of the Corpus that it asks for."""
     translated, matched = folder / "translated", folder / "matched"
-    with patch.object(prepare, "label_wkb", _one_class):
+    with patch.multiple(worldcover, label_wkb=_one_class, tile_keys=list):
         prepare._prepare_translated(folder, settings.DEFAULT_ROUND, "worldcover", translated, matched)
     return min(rows_in(root / "order.parquet") for root in (translated, matched))
 

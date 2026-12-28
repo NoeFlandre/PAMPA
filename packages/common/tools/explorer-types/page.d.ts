@@ -6,7 +6,7 @@
 // --- Gradio: the element of the map's component, its values, and its events ------------------------------------------
 declare const element: {
   // The parts of the map that page.py writes.
-  querySelector(part: ".gx-map" | ".gx-legend"): HTMLElement;
+  querySelector(part: ".gx-map" | ".gx-legend" | ".gx-said"): HTMLElement;
   querySelector(button: ".gx-alike" | '.gx-layers button[data-layer="pca"]'): HTMLButtonElement;
   querySelectorAll(buttons: ".gx-layers button"): NodeListOf<HTMLButtonElement & { dataset: { layer: string } }>;
 };
@@ -32,6 +32,7 @@ declare namespace maplibregl {
     maxZoom: number;
     attributionControl: { compact: boolean };
     renderWorldCopies: boolean;
+    locale: { "Map.Title": string };
   }
   interface Click {
     lngLat: { lng: number; lat: number };
@@ -43,8 +44,11 @@ declare namespace maplibregl {
     addControl(control: NavigationControl | deck.MapboxOverlay, position?: "bottom-right"): void;
     flyTo(options: { center: Place; zoom: number; speed: number }): void;
     getBounds(): { contains(place: Place): boolean };
+    getCanvas(): HTMLCanvasElement;
+    getCenter(): Click["lngLat"];
     getStyle(): { layers: { id: string; type: string }[] };
     getZoom(): number;
+    project(place: Click["lngLat"]): Click["point"];
     on(event: "click", listener: (click: Click) => void): void;
     on(event: "load" | "moveend" | "zoomend", listener: () => void): void;
   }
@@ -108,6 +112,7 @@ declare namespace deck {
 declare namespace h3 {
   function cellToLatLng(cell: string): Place;
   function latLngToCell(lat: number, lng: number, resolution: number): string;
+  function gridDisk(cell: string, steps: number): string[];
   function getResolution(cell: string): number;
 }
 

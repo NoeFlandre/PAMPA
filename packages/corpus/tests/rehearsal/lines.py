@@ -1,4 +1,4 @@
-"""The oarsub lines of the Corpus jobs, as docs/pipeline.md gives them."""
+"""The oarsub lines of the Corpus jobs, as docs/grid5000.md gives them."""
 
 LOGS = "-O pampa-logs/PAMPA-Corpus/%jobid%.out -E pampa-logs/PAMPA-Corpus/%jobid%.err"
 SCRIPTS = "~/pampa-src/scripts/g5k"

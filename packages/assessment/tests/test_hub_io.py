@@ -133,16 +133,20 @@ def test_the_head_of_a_pull_request_is_downloaded_and_named(fake: FakeHub, tmp_p
     assert (tmp_path / "pr" / "b" / "README.md").read_bytes() == b"pull request"
 
 
+NEWER = "newer"
+
+
 @pytest.fixture
 def shapes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Polygon shapes published at the pinned corpus revision only; returns the revisions read."""
+    """Polygon shapes published at the pinned corpus revision and a newer one; returns the revisions read."""
     table = pl.DataFrame({"polygon_id": ["way/1", "way/2"], "geometry": [b"a", b"b"], "x": [1, 2]})
     read: list[str] = []
 
     def files(prefix: str, revision: str) -> list[str]:
-        return [f"{prefix}part-0.parquet"] if revision == settings.SOURCE_DATASET_REVISION else []
+        return [f"{prefix}part-0.parquet"] if revision in (settings.SOURCE_DATASET_REVISION, NEWER) else []
 
-    def kept(_names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
+    def kept(names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
+        assert names == ["polygons/shapes/part-0.parquet"]
         read.append(revision)
         return table.filter(pl.col(key).is_in(wanted.implode()))
 
@@ -183,3 +187,16 @@ def test_a_commit_is_refused_when_the_dataset_moved(fake: FakeHub) -> None:
     with pytest.raises(MovedError):
         hub_io.commit_to_hub([CommitOperationAdd("a.txt", b"a")], "Add a", parent=parent)
     assert fake.pulls(settings.RESULTS_DATASET) == []
+
+
+def test_source_files_are_those_of_the_revision_asked(fake: FakeHub) -> None:
+    first = fake.publish(settings.SOURCE_DATASET, {"data/a.parquet": b""})
+    fake.publish(settings.SOURCE_DATASET, {"data/b.parquet": b""})
+
+    assert hub_io.source_files("data/", first) == ["data/a.parquet"]
+
+
+def test_polygon_shapes_are_read_at_the_revision_asked_when_it_has_them(shapes: list[str]) -> None:
+    hub_io.polygon_shapes(pl.Series(["way/2"]), NEWER)
+
+    assert shapes == [NEWER]

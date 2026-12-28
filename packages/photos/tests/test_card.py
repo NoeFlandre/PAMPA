@@ -11,8 +11,10 @@ from pampa_common.skeleton import CardStructureError, changes, missing_legends, 
 from tables import card_index
 from test_card_landscape import SCORES, THRESHOLDS
 
-from pampa_photos import caption, card, layout, stac
 from pampa_photos import hub as hub_module
+from pampa_photos import layout
+from pampa_photos.caption import worker
+from pampa_photos.publish import card, stac
 
 INDEX = pl.DataFrame(
     {
@@ -141,7 +143,7 @@ def test_landscape_stats_are_zero_without_the_subset():
 
 
 def test_render_fills_every_placeholder_from_the_index():
-    text = card.render(INDEX, TEMPLATE, date(2026, 11, 13))
+    text = card.render(card.Sources(INDEX), TEMPLATE, date(2026, 11, 13))
     assert text.startswith("2026-11-13 5 2 5 40.0% 1")
     assert "| flickr | 2 KB |" in text
     assert "\n- cc-by-2.0\n- other\n" in text
@@ -149,7 +151,7 @@ def test_render_fills_every_placeholder_from_the_index():
 
 def test_render_with_an_empty_index_has_no_share():
     empty = INDEX.head(0)
-    assert card.render(empty, TEMPLATE, date(2026, 1, 1)).startswith("2026-01-01 0 0 0 0.0%")
+    assert card.render(card.Sources(empty), TEMPLATE, date(2026, 1, 1)).startswith("2026-01-01 0 0 0 0.0%")
 
 
 def test_read_index_keeps_its_text_columns_as_categories(tmp_path):
@@ -172,7 +174,7 @@ def test_write_card_reads_every_index_part(tmp_path):
     assert "5 2 5 40.0%" in target.read_text(encoding="utf-8")
 
 
-def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, template=TEMPLATE):
+def _main(tmp_path, monkeypatch, hub_root, *, publish, frozen=TEMPLATE, template=TEMPLATE):
     """Run `card.main` on a fake Hub whose card folders hold one index part; returns the fake Hub.
 
     The card is rendered from `template`, and its skeleton frozen from the `frozen` one.
@@ -181,7 +183,7 @@ def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, templa
     (dataset / "assets").mkdir(parents=True)
     (dataset / "TEMPLATE.md").write_text(template, encoding="utf-8")
     (dataset / card.SKELETON).write_text(
-        skeleton(card.render(INDEX, frozen, date(2026, 1, 1))), encoding="utf-8"
+        skeleton(card.render(card.Sources(INDEX), frozen, date(2026, 1, 1))), encoding="utf-8"
     )
     for asset in card.ASSETS:
         (dataset / asset).parent.mkdir(parents=True, exist_ok=True)
@@ -200,14 +202,14 @@ def _main(tmp_path, monkeypatch, hub_root, *, no_upload, frozen=TEMPLATE, templa
     monkeypatch.setattr(card, "CARD_DIR", dataset)
     monkeypatch.setattr(hub_module, "connect", lambda: (hub, hub))
     monkeypatch.setattr(hub_module, "download_folders", download_folders)
-    card.main(no_upload=no_upload)
+    card.main(publish=publish)
     assert downloads == [(card.CARD_FOLDERS, hub_module.head())]
     assert "5 2 5 40.0%" in (dataset / "README.md").read_text(encoding="utf-8")
     return hub
 
 
 def test_main_downloads_the_card_folders_once_and_uploads_the_card(tmp_path, monkeypatch, hub_root):
-    hub = _main(tmp_path, monkeypatch, hub_root, no_upload=False)
+    hub = _main(tmp_path, monkeypatch, hub_root, publish=True)
     message = "Update the dataset card"
     uploads = [
         ("README.md", message),
@@ -225,7 +227,7 @@ def test_main_downloads_the_card_folders_once_and_uploads_the_card(tmp_path, mon
 
 def test_main_makes_the_card_from_the_files_of_the_pull_request(tmp_path, monkeypatch, hub_root):
     monkeypatch.setenv("PHOTOS_PR", "refs/pr/3")
-    _main(tmp_path, monkeypatch, hub_root, no_upload=False)
+    _main(tmp_path, monkeypatch, hub_root, publish=True)
     assert hub_module.head() == "refs/pr/3"  # what `_main` checks the card's files are read from
 
 
@@ -247,30 +249,37 @@ def test_the_citation_is_at_the_version_of_the_real_cards_newest_row():
     assert f'\nversion: "{newest.split(" | ")[0][2:]}"\n' in card.citation(template)
 
 
-def test_main_without_upload_writes_the_card_only(tmp_path, monkeypatch, hub_root):
-    assert _main(tmp_path, monkeypatch, hub_root, no_upload=True).uploads == []
+def test_main_without_upload_writes_the_card_only(tmp_path, monkeypatch, hub_root, steps):
+    assert _main(tmp_path, monkeypatch, hub_root, publish=False).uploads == []
+    assert "STAC Collection: started" in steps()
 
 
 def test_main_refuses_to_upload_a_card_whose_structure_changed(tmp_path, monkeypatch, hub_root):
     with pytest.raises(CardStructureError, match=r"\+\| platform \|"):
-        _main(tmp_path, monkeypatch, hub_root, no_upload=False, frozen="{generated}\n")
+        _main(tmp_path, monkeypatch, hub_root, publish=True, frozen="{generated}\n")
 
 
 def test_main_refuses_to_upload_a_table_without_a_legend(tmp_path, monkeypatch, hub_root):
     bare = f"{TEMPLATE}\n{{status_table}}\n"
     with pytest.raises(CardStructureError, match=r"no legend: \| status \| photos \|"):
-        _main(tmp_path, monkeypatch, hub_root, no_upload=False, frozen=bare, template=bare)
+        _main(tmp_path, monkeypatch, hub_root, publish=True, frozen=bare, template=bare)
 
 
 def test_every_table_and_figure_of_the_card_has_a_legend():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert missing_legends(card.render(INDEX, template, DAY, shape=SHAPE, agreement=AGREEMENT)) == []
+    assert (
+        missing_legends(card.render(card.Sources(INDEX, shape=SHAPE, agreement=AGREEMENT), template, DAY))
+        == []
+    )
 
 
 def test_the_template_renders_the_frozen_structure_of_the_live_card():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
     snapshot = (card.CARD_DIR / card.SKELETON).read_text(encoding="utf-8")
-    assert changes(card.render(INDEX, template, DAY, shape=SHAPE, agreement=AGREEMENT), snapshot) == []
+    assert (
+        changes(card.render(card.Sources(INDEX, shape=SHAPE, agreement=AGREEMENT), template, DAY), snapshot)
+        == []
+    )
 
 
 SHAPE = pl.DataFrame(
@@ -299,7 +308,9 @@ def test_shape_table_shows_the_candidates_and_share_the_summary_lacks():
 
 
 def test_render_fills_the_shape_placeholders():
-    text = card.render(INDEX, "{shape_checked} {shape_flagged}\n{shape_table}", date(2026, 1, 1), shape=SHAPE)
+    text = card.render(
+        card.Sources(INDEX, shape=SHAPE), "{shape_checked} {shape_flagged}\n{shape_table}", date(2026, 1, 1)
+    )
     assert text.startswith("3 1\n")
 
 
@@ -327,7 +338,9 @@ def test_caption_stats_count_the_stored_photos_of_the_captioned_shards():
 
 def test_render_fills_the_caption_placeholders():
     template = "{captioned_photos} of {stored}, {captioned_shards} shards\n{caption_table}"
-    text = card.render(INDEX, template, date(2026, 11, 17), captioned={"kartaview/shard-00001.parquet"})
+    text = card.render(
+        card.Sources(INDEX, captioned={"kartaview/shard-00001.parquet"}), template, date(2026, 11, 17)
+    )
     assert text.startswith("1 of 2, 1 shards")
 
 
@@ -381,7 +394,7 @@ def test_caption_text_stats_without_captions_are_zero():
     assert "| **all** | n/a |" in stats["caption_length_table"]
 
 
-def test_write_card_reads_the_caption_files_beside_the_index(tmp_path):
+def test_write_card_reads_the_caption_files_beside_the_index(tmp_path, steps):
     work = tmp_path / "work"
     (work / "index").mkdir(parents=True)
     (work / "captions" / "gemma4" / "flickr").mkdir(parents=True)
@@ -393,12 +406,15 @@ def test_write_card_reads_the_caption_files_beside_the_index(tmp_path):
     dataset.mkdir()
     (dataset / "TEMPLATE.md").write_text("{caption_words_range} {caption_words_total}", encoding="utf-8")
     assert card.write_card(work, dataset).read_text(encoding="utf-8") == "2 to 6 13"
+    assert "caption files measured: started, 1 to do" in steps()
 
 
 def test_the_card_fills_the_lfm_caption_statistics_from_its_own_captions():
     lfm = card.caption_lengths(CAPTIONS.lazy()).collect()
     index = card_index(license=["x"], lat=[0.0], lon=[0.0])
-    text = card.render(index, "{lfm_caption_words_total} LFM words", date(2026, 1, 1), lfm_lengths=lfm)
+    text = card.render(
+        card.Sources(index, lfm_lengths=lfm), "{lfm_caption_words_total} LFM words", date(2026, 1, 1)
+    )
     assert text.startswith("13 LFM words")
 
 
@@ -424,25 +440,16 @@ def test_the_card_front_matter_opens_with_every_photo_as_its_default_config():
     assert sorted(first["data_files"]) == [config["data_files"] for config in platforms]
 
 
-def test_the_card_links_the_assessment_and_ends_with_its_citation():
-    template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    text = card.render(INDEX, template, DAY, agreement=AGREEMENT)
-    assert "(https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment)" in text
-    assert "\n## Citation\n\n```bibtex\n@misc{flandre2026pampaphotos," in text
-    assert text.rstrip().endswith("}}\n}\n```")
-    assert "No{\\'e}" in text
-
-
 def test_code_names_the_repository_outside_an_image(monkeypatch):
     monkeypatch.delenv("PAMPA_IMAGE", raising=False)
-    text = card.render(INDEX, "{code}", date(2026, 1, 1))
+    text = card.render(card.Sources(INDEX), "{code}", date(2026, 1, 1))
     assert text == f"[`packages/photos`]({card.CODE_URL})"
 
 
 def test_code_names_the_image_a_job_ran_from(monkeypatch):
     image = "cr.hf.co/noeflandre/pampa-photos@sha256:" + "c" * 64
     monkeypatch.setenv("PAMPA_IMAGE", image)
-    text = card.render(INDEX, "{code}", date(2026, 1, 1))
+    text = card.render(card.Sources(INDEX), "{code}", date(2026, 1, 1))
     assert text.endswith(f", run from the container image `{image}`")
 
 
@@ -482,19 +489,8 @@ def test_the_location_table_counts_each_flag_over_the_photos_it_checked():
 def test_the_card_fills_the_location_table_from_the_flags():
     flags = pl.DataFrame({"platform": ["flickr"], "edge_score": [None], "is_360": [False], "at_sea": [True]})
     flags = flags.with_columns(pl.col("edge_score").cast(pl.Float64))
-    text = card.render(INDEX, "{location_table}", date(2026, 1, 1), shape=flags)
+    text = card.render(card.Sources(INDEX, shape=flags), "{location_table}", date(2026, 1, 1))
     assert "| `at_sea` | 1 | 100.00% |" in text
-
-
-def test_template_names_the_explorer_folder():
-    """The Space's sample is a folder of the dataset, so the card says what it is."""
-    text = (Path(__file__).parents[1] / "dataset" / "TEMPLATE.md").read_text()
-    assert "`explorer/` the sample the" in text
-
-
-def test_template_points_at_the_inaturalist_copy():
-    text = (Path(__file__).parents[1] / "dataset" / "TEMPLATE.md").read_text()
-    assert "tree/main/sources/inaturalist)" in text
 
 
 def test_the_card_says_how_to_have_a_photo_removed():
@@ -527,23 +523,12 @@ def test_the_card_has_considerations_for_using_the_data_before_its_licenses():
     assert "Some photos show people." not in template  # said once, under Considerations
 
 
-def test_the_inaturalist_subset_says_how_it_was_preselected_and_embedded():
-    template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    section = " ".join(
-        template[
-            template.index("### iNaturalist landscape subset") : template.index("## How it was built")
-        ].split()
-    )
-    for fact in ("`score_contrast`", "0.04", "1,000 per H3 cell", "240 px", "only platform"):
-        assert fact in section
-
-
 def test_the_caption_settings_table_names_the_revisions_and_budgets_the_captioner_pins():
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert f"revision `{caption.MODEL_REVISION}`" in template
-    assert f"revision `{caption.LFM_REVISION}`" in template
-    assert f"{caption.IMAGE_BUDGET} visual tokens per photo |" in template
-    assert f"| new tokens | {caption.MAX_NEW_TOKENS:,} |" in template
+    assert f"revision `{worker.MODEL_REVISION}`" in template
+    assert f"revision `{worker.LFM_REVISION}`" in template
+    assert f"{worker.IMAGE_BUDGET} visual tokens per photo |" in template
+    assert f"| new tokens | {worker.MAX_NEW_TOKENS:,} |" in template
     assert "4,096-token budget" not in template
 
 
@@ -554,16 +539,18 @@ def test_the_whole_card_is_unchanged():
     """The real template with every table filled. Rewrite with ``GOLDEN_UPDATE=1`` after a review."""
     lengths = card.caption_lengths(CAPTIONS.lazy()).collect()
     text = card.render(
-        INDEX,
+        card.Sources(
+            INDEX,
+            shape=SHAPE.with_columns(null_island=pl.Series([True, None, False])),
+            scores=SCORES,
+            thresholds=THRESHOLDS,
+            captioned={"flickr/shard-00000.parquet"},
+            lengths=lengths,
+            lfm_lengths=lengths.head(2),
+            agreement=AGREEMENT,
+        ),
         (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8"),
         DAY,
-        shape=SHAPE.with_columns(null_island=pl.Series([True, None, False])),
-        scores=SCORES,
-        thresholds=THRESHOLDS,
-        captioned={"flickr/shard-00000.parquet"},
-        lengths=lengths,
-        lfm_lengths=lengths.head(2),
-        agreement=AGREEMENT,
     )
     if os.environ.get("GOLDEN_UPDATE"):
         SNAPSHOT.write_text(text, encoding="utf-8")
@@ -589,19 +576,24 @@ def test_summary_table_gives_each_platform_its_links_stored_360s_and_caption_wor
     assert table.splitlines()[-1] == "| **all** | 5 | 2 (40.0%) | 1 | 5 | 5 |"
 
 
-def test_coverage_says_every_stored_photo_has_its_tables_when_it_does():
-    assert card.coverage(stored=4, embedded=4, gemma=4, lfm=4) == (
-        "Every stored photo has an image embedding and both captions."
-    )
+@pytest.mark.parametrize(
+    ("embedded", "lfm", "says"),
+    [
+        (4, 4, "Every stored photo has an image embedding and both captions."),
+        (3, 2, "Of the 4 stored photos, 3 have an image embedding, 4 a Gemma caption and 2 an LFM caption."),
+    ],
+)
+def test_coverage_counts_the_missing_tables_if_any(embedded, lfm, says):
+    assert card.coverage(stored=4, embedded=embedded, gemma=4, lfm=lfm) == says
 
 
-def test_coverage_counts_what_is_missing_otherwise():
-    assert card.coverage(stored=4, embedded=3, gemma=4, lfm=2) == (
-        "Of the 4 stored photos, 3 have an image embedding, 4 a Gemma caption and 2 an LFM caption."
-    )
-
-
-def test_the_assessment_evaluations_of_the_flags_stay_with_the_assessment_results():
-    template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert "in the Assessment evaluations" not in template
-    assert "assessment_flags.json" not in template
+def test_the_caption_table_goes_from_the_platform_with_the_most_photos_and_ties_by_name():
+    stored = [("flickr", "f/1"), ("kartaview", "k/1"), ("wikimedia", "w/1"), ("wikimedia", "w/2")]
+    index = pl.DataFrame(stored, schema=["platform", "shard"], orient="row").with_columns(status=pl.lit("ok"))
+    lines = card.caption_stats(index, {"w/1"})["caption_table"].splitlines()
+    assert lines[0] == "| platform | stored photos | captioned | share |"
+    assert lines[2:] == [
+        "| wikimedia | 2 | 1 | 50.0% |",
+        "| flickr | 1 | 0 | 0.0% |",
+        "| kartaview | 1 | 0 | 0.0% |",
+    ]

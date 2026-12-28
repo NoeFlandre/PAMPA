@@ -1,0 +1,122 @@
+# Every week, run the tests where the other checks do not look:
+# - libraries: with the oldest and the newest versions that each pyproject.toml accepts, on the oldest and the newest
+#   Python. The lock files and ci.yml hold one version of each.
+# - gpu-code: the same for the libraries of the GPU jobs, on tiny models. The other environments accept one version.
+# - times: at night, at New Year, when the clocks change, in other time zones and languages.
+# - mac: on a Mac, all but the Grid'5000 job scripts, which are for Linux. GitHub's standard Macs are free for a
+#   public repository.
+# A new version of a library can turn `newest` red on its own: that is what it is for. A pull request that changes these
+# checks runs them too.
+name: Setups
+
+on:
+  schedule:
+    - cron: "41 4 * * 3"  # Wednesdays, 04:41 UTC
+  pull_request:
+    paths:
+      - .github/workflows/setups.yml
+      - .github/scripts/library-range.sh
+      - .github/scripts/other-times.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setups-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  libraries:
+    name: ${{ matrix.versions }} libraries (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [assessment, common, corpus, photos]
+        versions: [oldest, newest]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false  # versions that no other job uses
+      - name: osmium-tool (corpus), for the pampa-corpus extract tests that run the real osmium
+        if: matrix.package == 'corpus'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends osmium-tool
+      - run: make ${{ matrix.versions }}
+
+  gpu-code:
+    name: ${{ matrix.versions }} libraries of the GPU code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        versions: [oldest, newest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false
+      - run: make engines ENGINES="photos-embed corpus-jobs" VERSIONS=${{ matrix.versions }}
+
+  times:
+    name: other times (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [assessment, common, corpus, photos]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
+      - name: The fake clock, the languages, and osmium-tool for the tests of corpus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfaketime locales osmium-tool
+          sudo locale-gen fr_FR.UTF-8 tr_TR.UTF-8
+      - run: uv sync --locked
+      - run: make other-times
+
+  # One Mac for the four packages: GitHub has few of them, and gives up on a job that waits 15 minutes for one.
+  mac:
+    name: Mac
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/*/uv.lock
+      - run: brew install osmium-tool  # the pampa-corpus extract tests run it
+      - run: make -C packages/common test-all
+      - if: '!cancelled()'
+        run: make -C packages/assessment test-all
+      - if: '!cancelled()'
+        run: make -C packages/corpus test-all
+      - if: '!cancelled()'
+        run: make -C packages/photos test-all

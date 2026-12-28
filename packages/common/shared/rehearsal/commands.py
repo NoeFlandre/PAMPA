@@ -304,14 +304,22 @@ def _digest(url: str) -> None:
     print(f"HTTP/2 200\r\ndocker-content-digest: sha256:{digest}\r\n\r")
 
 
+def _whoami() -> None:
+    """Whether the Hub knows the token of the curl configuration on the standard input."""
+    if f'"Authorization: Bearer {TOKEN}"' not in sys.stdin.read():
+        fail("curl: (22) The requested URL returned error: 401", 22)
+
+
 def curl(args: list[str]) -> None:
-    """The registry's token and digests, and uv's installer. Any other request fails."""
-    options, rest = split(args, "-u -H")
+    """The registry's token and digests, the Hub's `whoami`, and uv's installer. Any other request fails."""
+    options, rest = split(args, "-u -H -K")
     url = next(arg for arg in [*rest, *options] if "://" in arg)
     if "/api/registry/token" in url:
         _registry_token(options.get("-u"))
     elif "/manifests/" in url:
         _digest(url)
+    elif url.endswith("/api/whoami-v2"):
+        _whoami()
     elif url.startswith("https://astral.sh/uv/"):
         print(f'mkdir -p "$UV_INSTALL_DIR" && ln -sf "{CLUSTER.bin("uv") / "uv"}" "$UV_INSTALL_DIR/uv"')
     else:

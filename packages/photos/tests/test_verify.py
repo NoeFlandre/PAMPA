@@ -1,7 +1,8 @@
 import pytest
 from fakes import FakeHub
 
-from pampa_photos import landscape, verify
+from pampa_photos.fetch import landscape
+from pampa_photos.publish import verify
 
 
 def _shard(write_table, path, rows):
@@ -28,7 +29,7 @@ def test_a_clean_dataset_passes(hub_root, write_table, tmp_path):
     assert report.clashes == []
 
 
-def test_a_file_over_the_limit_fails_the_check(hub_root, write_table, tmp_path):
+def test_a_file_over_the_limit_fails_the_check(hub_root, write_table, tmp_path, steps):
     hub = FakeHub(
         hub_root,
         {
@@ -40,6 +41,7 @@ def test_a_file_over_the_limit_fails_the_check(hub_root, write_table, tmp_path):
     report = verify.check_dataset(hub, hub, max_bytes=1)
     assert not report.ok
     assert report.too_big == ["data/flickr/shard-00000.parquet"]
+    assert "file sizes read: started, 1 to do" in steps()
 
 
 def test_only_the_files_named_as_large_may_be_over_the_limit(hub_root, write_table, tmp_path):
@@ -123,7 +125,11 @@ def test_main_exits_zero_on_a_clean_dataset(hub_root, write_table, tmp_path, mon
     with pytest.raises(SystemExit) as exit_info:
         verify.main()
     assert exit_info.value.code == 0
-    assert "OK" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    size = (hub_root / "data/flickr/shard-00000.parquet").stat().st_size
+    assert "OK" in said
+    assert "read 1 of 1 shards" in said
+    assert f"parquet files: 1, largest {size / 1e6:.1f} MB" in said
 
 
 def test_main_exits_one_and_names_the_big_file(hub_root, write_table, tmp_path, monkeypatch, capsys):

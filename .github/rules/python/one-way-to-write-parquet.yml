@@ -1,0 +1,17 @@
+id: one-way-to-write-parquet
+language: python
+severity: error
+message: This table would not say which code made it.
+note: |
+  A Parquet file names its code, its command and its inputs in its footer, and appears whole or not at all.
+  Write it with pampa_common.parquet: save(path, table), or `with writer(path, schema) as file` for a table too
+  large for the memory. to_bytes(table) gives the file in memory.
+files: ["packages/*/src/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/src/pampa_common/parquet.py"]
+rule:
+  any:
+    - kind: attribute
+      regex: '\.(write_parquet|sink_parquet|to_parquet|ParquetWriter|write_to_dataset|write_dataset)$'
+      not: {inside: {kind: type}}  # an annotation writes nothing
+    - kind: call
+      has: {field: function, regex: '^(pq|parquet|pyarrow\.parquet)\.write_table$'}

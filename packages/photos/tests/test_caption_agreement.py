@@ -1,4 +1,5 @@
 import json
+import re
 
 import numpy as np
 import polars as pl
@@ -6,7 +7,8 @@ import pytest
 from matplotlib.colors import to_hex, to_rgb
 from tables import caption_embeddings
 
-from pampa_photos import caption_agreement, card, layout
+from pampa_photos import layout
+from pampa_photos.publish import caption_agreement, card
 
 
 def _write(root, model: str, platform: str, name: str, frame: pl.DataFrame) -> None:
@@ -46,7 +48,7 @@ def test_pair_draws_the_same_random_pairs_for_the_same_seed():
     assert first["photo_id"].to_list() == [str(i) for i in range(50)]  # the Gemma file's order
 
 
-def test_measure_reads_every_platform_and_skips_photos_without_both_captions(tmp_path):
+def test_measure_reads_every_platform_and_skips_photos_without_both_captions(tmp_path, steps):
     _write(
         tmp_path,
         layout.GEMMA,
@@ -75,6 +77,7 @@ def test_measure_reads_every_platform_and_skips_photos_without_both_captions(tmp
     found = caption_agreement.measure(tmp_path / "caption_embeddings")
     assert found.select("platform", "photo_id").rows() == [("flickr", "a"), ("wikimedia", "w")]
     assert found["random_pair"].to_list() == pytest.approx([1.0, 1.0], abs=1e-3)
+    assert "caption files compared: started" in steps()
 
 
 def test_measure_is_empty_without_files(tmp_path):
@@ -269,3 +272,46 @@ def test_the_summary_is_readable_json_in_a_new_folder(tmp_path):
 def test_the_summary_of_no_photos_is_zero():
     empty = caption_agreement.summary(_scores([], []))
     assert empty == {"photos": 0, "mean": 0.0, "random_mean": 0.0, "platforms": []}
+
+
+def test_the_command_measures_one_revision_and_says_which(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    class Hub:
+        def revision(self, repo, name):
+            asked.append((repo, name))
+            return "abc123"
+
+    def download(work, revision):
+        asked.append((work, revision))
+        return tmp_path
+
+    def download_folders(folders, into, revision):
+        asked.append((folders, into, revision))
+        (tmp_path / "index").mkdir()
+        points = {"platform": ["flickr"], "photo_id": ["0"], "lat": [1.0], "lon": [2.0]}
+        pl.DataFrame(points).write_parquet(tmp_path / "index" / "part-00000.parquet")
+        return tmp_path
+
+    module, work = caption_agreement, tmp_path / "work"
+    monkeypatch.setattr(module.hub, "Hub", Hub)
+    monkeypatch.setattr(module.hub, "head", lambda: "refs/pr/4")
+    monkeypatch.setattr(module.hub, "download_folders", download_folders)
+    monkeypatch.setattr(module.caption_similarity, "download", download)
+    monkeypatch.setattr(module, "work_root", lambda: work)
+    monkeypatch.setattr(module, "measure", lambda _: _scores(["flickr"], [0.9], [0.5]))
+    monkeypatch.setattr(module.maps, "ASSETS", tmp_path / "card" / "assets")
+    for drawing in ("histogram", "similarity_map"):
+        monkeypatch.setattr(module, drawing, lambda *_: None)
+    module.main()
+    assert asked == [
+        (module.hub.REPO, "refs/pr/4"),
+        (work, "abc123"),
+        (["index"], work / "caption-agreement-hub", "abc123"),
+    ]
+    written = json.loads((tmp_path / "card" / layout.CAPTION_AGREEMENT).read_text(encoding="utf-8"))
+    assert written["revision"] == "abc123"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d", written["measured"])
+    said = capsys.readouterr().out
+    assert "caption agreement: 1 photos, mean 0.900, random pairs 0.500" in said
+    assert "figures of the agreement: started" in said

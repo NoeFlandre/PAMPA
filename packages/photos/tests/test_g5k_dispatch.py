@@ -108,6 +108,7 @@ def test_a_large_publication_is_split_into_several_commits(grid, hub, make, monk
     store.collect("nancy", caption(grid.site("nancy"), *ITEMS), 0)
     store.close()
     assert [message for _, message in hub.uploads] == ["Captions: 2 shards"] * 2 + ["Captions: 1 shards"]
+    assert store.finished == set(ITEMS)
 
 
 def test_captions_already_on_the_hub_only_leave_the_outbox(grid, hub, make):
@@ -117,25 +118,29 @@ def test_captions_already_on_the_hub_only_leave_the_outbox(grid, hub, make):
     assert (outbox(site), hub.uploads) == ([], [])
 
 
-def test_an_outbox_that_cannot_be_copied_is_copied_later(grid, hub, make):
+def test_an_outbox_that_cannot_be_copied_is_copied_later(grid, hub, make, capsys):
     store, site = make(), grid.site("nancy")
     caption(site, ITEMS[0])
     grid.down = {"pull"}
     store.collect("nancy", outbox(site), 0)
     store.close()
     assert (outbox(site), hub.uploads) == (ITEMS[:1], [])
+    assert "nancy: outbox not copied: " in capsys.readouterr().out
     grid.down = set()
     store.collect("nancy", outbox(site), 60)
     store.close()
     assert (outbox(site), len(hub.uploads)) == ([], 1)
 
 
-def test_an_outbox_that_cannot_be_cleared_is_cleared_later(grid, hub, make):
+def test_an_outbox_that_cannot_be_cleared_is_cleared_later(grid, hub, make, capsys):
     store, site = make(), grid.site("nancy")
     store.collect("nancy", caption(site, ITEMS[0]), 0)
     grid.down = {"folder"}
     store.close()
     assert (outbox(site), store.finished) == (ITEMS[:1], {ITEMS[0]})
+    said = capsys.readouterr().out
+    assert "published 1 caption shards" in said
+    assert "nancy: outbox not cleared: " in said
     grid.down = set()
     store.collect("nancy", outbox(site), 60)
     assert (outbox(site), len(hub.uploads)) == ([], 1)
@@ -162,6 +167,9 @@ def test_order_puts_the_sources_with_the_fewest_shards_left_first():
 def test_the_workers_of_a_captioner_run_the_image_of_the_code():
     project = dispatch.project(models.PROFILES["gemma"], "abc")
     assert project.worker(240) == "bash pampa/scripts/g5k/caption_worker.sh 220 abc gemma"
+    assert (project.name, project.root, project.logs) == ("pampa-photos", dispatch.ROOT, dispatch.LOGS)
+    assert (project.pools, project.limits) == (pools.POOLS, pools.LIMITS)
+    assert (project.walltime, project.item_gb) == (dispatch.WALLTIME, dispatch.ITEM_GB)
 
 
 def test_the_code_reaches_every_site_but_the_own_one(grid, tmp_path, capsys):
@@ -204,7 +212,7 @@ def main(grid, hub, tmp_path, monkeypatch):
         "model": "gemma",
         "home": tmp_path,
     }
-    return lambda **more: (dispatch.main(**options, **more), *seen)
+    return lambda **more: (dispatch.main(options=dispatch.Options(**options, **more)), *seen)
 
 
 def test_main_runs_the_launcher_on_the_shards_without_a_caption(main, hub, tmp_path):
@@ -234,3 +242,15 @@ def test_a_trial_runs_its_shards_and_keeps_their_captions_in_the_home(main, grid
 def test_every_pool_is_an_abaca_cluster_with_at_least_24_gb():
     assert all(pool.memory_gb >= 24 and pool.queue == "abaca" for pool in pools.POOLS)
     assert len({pool.place for pool in pools.POOLS}) == len(pools.POOLS)
+
+
+def test_the_launcher_publishes_the_captions_of_a_whole_run(main, grid, hub, tmp_path):
+    hub._store(f"data/{ITEMS[0]}", b"x")
+    _, (_, _, planner, *_), _ = main()
+    assert grid.pushed == [(site, tmp_path / "code", "pampa") for site in ("grenoble", "rennes", "sophia")]
+    assert planner.project.worker(240) == "bash pampa/scripts/g5k/caption_worker.sh 220 abc gemma"
+    site = grid.site("nancy")
+    planner.store.collect("nancy", caption(site, ITEMS[0]), 0)
+    planner.store.close()
+    assert hub.uploads == [(f"{FOLDER}/{ITEMS[0]}", "Captions: 1 shards")]
+    assert outbox(site) == []

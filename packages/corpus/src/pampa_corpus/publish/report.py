@@ -10,14 +10,14 @@ from typing import TypedDict, cast
 
 import numpy as np
 import polars as pl
-from pampa_common import worldmap
 from pampa_common.card import code_reference
 from pampa_common.files import save, save_text
+from pampa_common.log import stage
 
 from pampa_corpus.build.pipeline import Layout
 from pampa_corpus.build.release import CODE_URL
 from pampa_corpus.label import agreement, attach
-from pampa_corpus.publish import card, citation, figures, geo, stac, stats, themes
+from pampa_corpus.publish import card, citation, geo, stac, stats, themes
 
 # Sentence maps after the full dataset (map.png): file name -> rows drawn.
 SENTENCE_MAPS = {
@@ -43,8 +43,11 @@ def cell_counts(points: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:
 MAP_LABEL = f"Sentences per H3 cell (resolution {geo.CELL_RESOLUTION}). Light grey: land with no sentence."
 
 
+@stage("maps of the sentences")
 def draw_maps(data: pl.LazyFrame, out: Path) -> None:
     """The map of every sentence (map.png), then one map per subset of SENTENCE_MAPS."""
+    from pampa_common import worldmap
+
     maps = out / "assets"
     worldmap.counts_map(*cell_counts(stats.points(data)), maps / "map.png", MAP_LABEL)
     for name, rows in SENTENCE_MAPS.items():
@@ -135,6 +138,7 @@ def english_context(work: Path) -> card.English | None:
     return card.English(embedded=embedded) if embedded else None
 
 
+@stage("comparison of the labelling rounds")
 def labels_context(out: Path) -> agreement.Agreement | None:
     """Both labelling rounds compared, written to ``labels/agreement.json``, if the release has both."""
     rounds = [attach.folder(name) for name in (attach.CURRENT, attach.GEMMA)]
@@ -145,8 +149,11 @@ def labels_context(out: Path) -> agreement.Agreement | None:
     return labels
 
 
+@stage("figures, statistics and card")
 def build_card(layout: Layout, repo_id: str) -> Path:
     """Draw the figures, compute the statistics, write the STAC Collection and the card; return its path."""
+    from pampa_corpus.publish import figures
+
     data = attach.corpus(layout.out, layout.work)
     draw_maps(data, layout.out)
     figures.language_bars(

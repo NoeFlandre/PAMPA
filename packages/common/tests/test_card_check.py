@@ -7,9 +7,9 @@ import pytest
 from fake_hub import CUT, serve
 
 from pampa_common import card_check as module
-from pampa_common.card_check import column_tables, patterns, snippets, table_files, types, unmatched
+from pampa_common.card_check import Config, column_tables, patterns, snippets, table_files, types, unmatched
 from pampa_common.skeleton import skeleton
-from pampa_common.tables import WITH_TYPE, Column, Dataset, Field, Table, card_table
+from pampa_common.tables import Column, Dataset, Field, Table
 
 CARD = """---
 configs:
@@ -70,7 +70,13 @@ DATASET = Dataset(
         Table("all", ("data/*/*.parquet",), "One row per sentence", (ROW, PLACE)),
         Table("labels", ("labels/*.parquet",), "One row per label", (ROW, DECISION)),
     ),
-    (card_table((ROW, PLACE), WITH_TYPE), card_table((DECISION,), ("column", "meaning"))),
+    (
+        (
+            "| Field | Type | Description |\n|---|---|---|\n"
+            "| `id` | string | the row |\n| `lat`, `lon` | float | where (`way/1`) |"
+        ),
+        "| column | meaning |\n|---|---|\n| `decision` | `yes` or `no` |",
+    ),
 )
 
 
@@ -100,31 +106,21 @@ def hub(monkeypatch):
 
 
 def test_patterns_read_every_form_of_data_files() -> None:
-    assert patterns({"data_files": "a/*.parquet"}) == ["a/*.parquet"]
-    assert patterns({"data_files": ["a/*", "b/*"]}) == ["a/*", "b/*"]
-    assert patterns(
-        {"data_files": [{"split": "train", "path": "a/*"}, {"split": "test", "path": ["b/*", "c/*"]}]}
-    ) == [
+    assert patterns("a/*.parquet") == ["a/*.parquet"]
+    assert patterns(["a/*", "b/*"]) == ["a/*", "b/*"]
+    assert patterns([{"split": "train", "path": "a/*"}, {"split": "test", "path": ["b/*", "c/*"]}]) == [
         "a/*",
         "b/*",
         "c/*",
     ]
-    assert patterns({"data_files": {"train": "a/*", "test": ["b/*"]}}) == ["a/*", "b/*"]
+    assert patterns({"train": "a/*", "test": ["b/*"]}) == ["a/*", "b/*"]
 
 
-def test_a_star_stays_within_one_folder() -> None:
-    configs = [
-        {"config_name": "one", "data_files": "data/*.parquet"},
-        {"config_name": "deep", "data_files": "data/**/*.parquet"},
-        {"config_name": "two", "data_files": "data/*/*.parquet"},
-    ]
-
-    assert unmatched(configs, FILES) == ["config one: no file matches data/*.parquet"]
-
-
-def test_a_double_star_matches_any_depth_and_question_marks_one_character() -> None:
+def test_a_star_stays_in_its_folder_a_double_star_does_not_and_a_question_mark_is_one_character() -> None:
     files = ["top.csv", "x/y/z.parquet", "v1/a.json"]
-    configs = [
+    configs: list[Config] = [
+        {"config_name": "shallow", "data_files": "x/*.parquet"},
+        {"config_name": "two", "data_files": "x/*/*.parquet"},
         {"config_name": "deep", "data_files": "**/*.parquet"},
         {"config_name": "root", "data_files": "**/top.csv"},
         {"config_name": "anything", "data_files": "x/**"},
@@ -132,7 +128,10 @@ def test_a_double_star_matches_any_depth_and_question_marks_one_character() -> N
         {"config_name": "dot", "data_files": "v1.a.json"},
     ]
 
-    assert unmatched(configs, files) == ["config dot: no file matches v1.a.json"]
+    assert unmatched(configs, files) == [
+        "config shallow: no file matches x/*.parquet",
+        "config dot: no file matches v1.a.json",
+    ]
 
 
 def test_column_tables_are_those_whose_first_header_is_field_or_column() -> None:
@@ -156,10 +155,6 @@ def test_table_files_reads_one_file_per_table() -> None:
         "labels/d.parquet",
         "p/shard-00001.parquet",
     ]
-
-
-def test_a_card_that_matches_its_files_has_no_problem() -> None:
-    assert problems(CARD) == []
 
 
 def test_a_line_of_the_card_that_the_description_does_not_make_is_a_problem() -> None:
@@ -262,10 +257,6 @@ def test_main_compares_the_card_with_its_skeleton_snapshot(hub, capsys, tmp_path
     out = capsys.readouterr().out
     assert "me/data: the card's structure changed: -### Fields" in out
     assert "me/data: the card's structure changed: +### Columns" in out
-
-
-def test_the_card_snippets_name_its_configs_and_files() -> None:
-    assert snippets(CARD, REPO, FILES) == []
 
 
 def test_a_snippet_that_loads_an_undeclared_config_is_a_problem() -> None:
@@ -377,3 +368,18 @@ def test_main_reports_file_and_structure_problems_together(hub, capsys, tmp_path
         "me/data: the card's structure changed: -# A dataset",
         "me/data: the card's structure changed: +# A corpus",
     ]
+
+
+def test_the_first_line_of_a_difference_is_kept_and_only_changed_lines_are_shown() -> None:
+    first, *rest = "\n".join(DATASET.card_tables).splitlines()
+    card = CARD.replace(first, f"{first} X |", 1)
+    lines = [line.partition("tables.py: ")[2] for line in module.redescribed(card, DATASET)]
+    assert lines[:2] == [f"-{first}", f"+{first} X |"]
+    assert len(rest) > 1
+    changed = module.restructured("# New\n## Same\n", "# Old\n## Same\n")
+    assert [line.partition("changed: ")[2] for line in changed] == ["-# Old", "+# New"]
+
+
+def test_a_letter_n_and_a_number_do_not_make_one_table() -> None:
+    files = ["a/shard-1.parquet", "a/shard-n.parquet", "a/shard-XNX.parquet"]
+    assert table_files(files) == sorted(files)

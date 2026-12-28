@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,7 @@ def steps(tmp_path: Path) -> Path:
     return path
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="memory is read from /proc")
 def test_every_step_runs_and_the_table_names_those_that_fail(steps: Path, tmp_path: Path, capfd):
     assert limits.main([str(steps), "--folder", str(tmp_path / "very/new")]) == 1
     out, err = capfd.readouterr()
@@ -118,3 +120,28 @@ def test_a_child_makes_the_data_then_runs_the_step(steps: Path, tmp_path: Path, 
     assert limits.main([*argv, "light", "--run"]) == 0
     assert limits.main([*argv, "empty", "--run"]) == 1
     assert capsys.readouterr().err == "empty: the step gave no row\n"
+
+
+def test_the_table_fails_when_any_step_fails_not_only_the_last(monkeypatch, tmp_path: Path):
+    step = limits.Step("Reads", lambda *_: None, lambda _: 1, 1, limits.Limit(1, 1))
+    results = {"bad": (False, "row"), "good": (True, "row")}
+    monkeypatch.setattr(limits, "check", lambda _path, name, *_: results[name])
+    assert limits._table(tmp_path, {"bad": step, "good": step}, tmp_path / "work") == 1
+
+
+def test_the_options_have_the_type_that_the_steps_expect():
+    options = limits._parser().parse_args(["steps.py", "--make", "7"])
+    assert (options.steps, options.make) == (Path("steps.py"), 7)
+
+
+def test_a_step_without_data_used_nothing(monkeypatch, tmp_path: Path):
+    class Failed:
+        def wait(self):
+            return 1
+
+    used = []
+    monkeypatch.setattr(limits, "_child", lambda *_: Failed())
+    monkeypatch.setattr(limits, "_row", lambda _name, _step, use, _result: used.append(use) or "row")
+    step = limits.Step("Reads", lambda *_: None, lambda _: 1, 1, limits.Limit(1, 1))
+    assert limits.check(tmp_path, "read", step, tmp_path) == (False, "row")
+    assert used == [limits.Use(0, 0, None)]

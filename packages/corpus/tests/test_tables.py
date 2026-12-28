@@ -4,12 +4,12 @@ from pathlib import Path
 
 import polars as pl
 import pytest
-from pampa_common.tables import page
+from pampa_common.tables import Dataset, page
 
 from pampa_corpus.build import assemble
 from pampa_corpus.contracts import problems
 from pampa_corpus.label.parse import Answer, Decision, Failure
-from pampa_corpus.tables import CONTINENTS, DATASET, LICENSES
+from pampa_corpus.tables import CONTINENTS, DATASET, LICENSES, _map_labels
 from pampa_corpus.translate.assemble import NEW_COLUMNS
 
 TABLES = {table.config: table for table in DATASET.tables}
@@ -87,9 +87,19 @@ def test_each_item_of_a_list_is_checked(tmp_path):
         "area_m2": 1.0,
         "polygon_ids": ["way/1"],
         "translation": "nllb",
+        "label_lfm25": "yes",
+        "label_gemma4": "failed",
     }
     flags = [["truncated", "odd"], [], None]
     rows = [row | {"id": str(i), "translation_flags": flag} for i, flag in enumerate(flags)]
     pl.DataFrame(rows).write_parquet(tmp_path / "train-00000-of-00001.parquet")
     [found] = problems(tmp_path)
     assert found.startswith(".: translation_flags: 1 not in empty, ")
+
+
+@pytest.mark.parametrize(("prefix", "name"), [("eunis", "EUNIS"), ("worldcover", "ESA WorldCover")])
+def test_the_labels_of_a_land_map_are_described_as_the_docs_show_them(prefix, name):
+    table = _map_labels(prefix, name)
+    docs = (Path(__file__).parents[1] / "docs" / "tables.md").read_text(encoding="utf-8")
+    assert page(Dataset(DATASET.repo, (table,))).split("\n## ")[1].strip() in docs
+    assert table.files == (f"polygons/{prefix}/*.parquet",)

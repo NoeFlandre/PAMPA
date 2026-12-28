@@ -68,11 +68,12 @@ def test_unknown_content_type_is_stored_as_jpg(tmp_path):
     assert download.fetch(_item(), tmp_path, runner=runner)["ext"] == "jpg"
 
 
-def test_not_found_is_final_and_not_retried(tmp_path):
-    runner = ScriptedRunner([(0, "404", "text/html", b"gone")])
+@pytest.mark.parametrize("code", ["404", "403"])
+def test_a_refusal_is_final_and_not_retried(tmp_path, code):
+    runner = ScriptedRunner([(0, code, "text/html", b"gone")])
     sleeps, sleep = _sleeps()
     out = download.fetch(_item(), tmp_path, runner=runner, sleep=sleep)
-    assert (out["status"], out["content"], out["ext"]) == ("http_404", None, None)
+    assert (out["status"], out["content"], out["ext"]) == (f"http_{code}", None, None)
     assert runner.calls == 1
     assert sleeps == []
 
@@ -101,11 +102,6 @@ def test_transport_errors_exhaust_the_attempts(tmp_path):
     assert out["status"] == "curl_6"
     assert runner.calls == 3
     assert sleeps == [2, 4]
-
-
-def test_forbidden_is_final(tmp_path):
-    runner = ScriptedRunner([(0, "403", "", b"")])
-    assert download.fetch(_item(), tmp_path, runner=runner)["status"] == "http_403"
 
 
 @pytest.fixture

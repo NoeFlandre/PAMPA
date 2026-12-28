@@ -34,13 +34,16 @@ header h1{margin-bottom:.2rem}
 .aff{font-size:.85rem;margin:0;text-indent:0}
 .aff span{white-space:nowrap;margin:0 .45rem}
 p{text-indent:0}
+h2{font-size:1.4rem;line-height:1.625rem;margin-top:2.5rem}
+#cite{font-size:1.2rem;margin-top:2rem}
 .logo{float:left;width:190px;margin:.35rem 18px 6px 0;border:1px solid #ddd}
 .stats{clear:both}
 dl.ds dt{font-weight:bold;margin-top:.9rem}
 dl.ds dd{margin:0 0 0 1.5rem;text-align:left}
 .filters{margin:0 0 .8rem}
-.filters input{display:none}
+.filters input{position:absolute;opacity:0}
 .filters label{display:inline-block;padding:2px 10px;margin:2px;border:1px solid #bbb;border-radius:3px;cursor:pointer;font-size:.9rem}
+.filters input:focus-visible+label,pre:focus-visible{outline:2px solid var(--link-focus-outline);outline-offset:2px}
 .filters input:checked+label{background:var(--g);border-color:var(--g);color:#fff}
 .tl{list-style:none;padding:0;margin:0}
 .tl li{margin:.25rem 0}
@@ -61,11 +64,12 @@ pre.bib{font-size:.75rem;overflow-x:auto;padding:.8rem 1rem}
 <p class="aff"><span><sup>1</sup>EVERGREEN, Inria, Univ. Montpellier</span> <span><sup>2</sup>CIRAD, UMR TETIS, Montpellier</span> <span><sup>3</sup>MIT CSAIL, Cambridge, MA</span> <span><sup>4</sup>Université Paris Cité, LIPADE, Paris</span></p>
 </header>
 
+<main>
 <p><a href="assets/corpus-map-grid.webp"><img class="logo" src="assets/corpus-map-grid.webp" alt="World map of corpus sentences per H3 cell"></a>PAMPA is a corpus of geolocated text and photos that describe the Earth's surface, in 88 languages. Each sentence and each photo is tied to the place it describes.</p>
 <p>Text comes from websites, OpenStreetMap descriptions and Wikipedia or Wikivoyage, each linked to its OpenStreetMap polygon. Photos come from eight platforms, each with two independent captions. A third dataset measures how much a text tells about its place.</p>
 <p class="stats">99.9M sentences, 88 languages, 2.6M places, 8.9M photos. All data is on <a href="https://huggingface.co/collections/NoeFlandre/pampa-6b191e5f89a667f7cd52688e">Hugging Face</a> and all code is on <a href="https://github.com/NoeFlandre/PAMPA">GitHub</a>.</p>
 
-<h3>Datasets</h3>
+<h2>Datasets</h2>
 <dl class="ds">
 <dt>Corpus</dt>
 <dd>Sentences tied to OpenStreetMap polygons, labelled for land use, translated to English and embedded. <a href="https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus">Dataset</a>, <a href="https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer">Explorer</a>.</dd>
@@ -75,23 +79,23 @@ pre.bib{font-size:.75rem;overflow-x:auto;padding:.8rem 1rem}
 <dd>Nearest neighbours and a language model predict the EUNIS habitat and WorldCover land cover of each place from its text, scored by F1. <a href="https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment">Dataset</a>.</dd>
 </dl>
 
-<h3>Contact</h3>
+<h2>Contact</h2>
 <p>Questions, bugs or takedown requests: open an issue on <a href="https://github.com/NoeFlandre/PAMPA/issues">GitHub</a>.</p>
 
-<h3>Timeline</h3>
-<div class="filters">
+<h2>Timeline</h2>
+<div class="filters" role="group" aria-label="Show only">
 <input type="checkbox" id="f-data"><label for="f-data">Data</label><input type="checkbox" id="f-tool"><label for="f-tool">Tools</label>
 </div>
 <ul class="tl">
-<li class="data"><b>12.2026</b>: 🗂️ <a href="https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v5.3">PAMPA Corpus</a> v5.3 on Hugging Face</li>
+<li class="data"><b>12.2026</b>: 🗂️ <a href="https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus/tree/v5.4">PAMPA Corpus</a> v5.4 on Hugging Face</li>
 <li class="data"><b>12.2026</b>: 🗂️ <a href="https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos/tree/v4.1.3">PAMPA Photos</a> v4.1.3 on Hugging Face</li>
 <li class="data"><b>12.2026</b>: 🗂️ <a href="https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment/tree/v2.2">PAMPA Assessment</a> v2.2 on Hugging Face</li>
 <li class="tool"><b>12.2026</b>: ⚙️ <a href="https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer">Corpus Explorer</a> and <a href="https://huggingface.co/spaces/NoeFlandre/PAMPA-Photos-Explorer">Photos Explorer</a> Spaces</li>
 <li class="tool"><b>12.2026</b>: ⚙️ <a href="https://github.com/NoeFlandre/PAMPA/releases/tag/v3.1.0">Code</a> v3.1.0, one monorepo for every dataset</li>
 </ul>
 
-<h4>Cite</h4>
-<pre class="bib">@misc{flandre2026pampa,
+<h2 id="cite">Cite</h2>
+<pre class="bib" tabindex="0" role="region" aria-labelledby="cite">@misc{flandre2026pampa,
   title        = {PAMPA: geolocated text and photos that
                   describe the Earth's surface},
   author       = {Flandre, No{\'e} Y. and Aniraj, Ananthu and
@@ -100,7 +104,7 @@ pre.bib{font-size:.75rem;overflow-x:auto;padding:.8rem 1rem}
   year         = {2026},
   howpublished = {\url{https://noeflandre.github.io/PAMPA/}}
 }</pre>
-
+</main>
 
 </body>
 </html>

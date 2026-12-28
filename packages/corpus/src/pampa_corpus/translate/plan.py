@@ -11,7 +11,8 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import polars as pl
-from pampa_common.files import save, save_text
+from pampa_common import parquet
+from pampa_common.files import save_text
 
 from pampa_corpus.translate import route
 
@@ -127,6 +128,6 @@ _ROUTE_SCHEMA = {"id": pl.String, "detected": pl.String}
 
 def _parquet(frame: pl.DataFrame, local: Path, remote: str) -> tuple[Path, str]:
     # pragma: no mutate start (zstd is the default)
-    save(local, frame.write_parquet, compression="zstd")
+    parquet.save(local, frame, compression="zstd")
     # pragma: no mutate end
     return local, remote

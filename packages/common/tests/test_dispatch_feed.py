@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -380,3 +381,92 @@ def test_no_worker_is_added_beyond_those_whose_results_fit(make, grid):
     grid.start("nancy", next(iter(grid.queue["nancy"])))
     launcher.cycle(NIGHT + minutes(1))
     assert [job.state for job in grid.queue["nancy"].values()] == ["Running"]
+
+
+def test_a_worker_that_finished_items_is_no_failure_when_work_is_left(make, grid):
+    launcher = make(pools=(GRES,))
+    launcher.cycle(NIGHT)
+    grid.start("nancy", 100)
+    launcher.cycle(NIGHT)
+    finish(grid, "nancy", 100)
+    grid.end("nancy", 100)
+    launcher.cycle(NIGHT)
+    assert launcher.state.health.strikes == {}
+
+
+@pytest.mark.parametrize("left", ["queued", "claimed"])
+def test_a_worker_that_ends_without_an_item_while_work_is_left_is_a_failure(make, grid, left):
+    launcher = make(pools=(GRES,), limits=Limits(waiting_per_cluster=1, items_per_worker=1))
+    launcher.cycle(NIGHT)
+    grid.start("nancy", 100)
+    launcher.cycle(NIGHT)
+    work = grid.site("nancy")
+    if left == "claimed":
+        work.claim("100")
+        work.dequeue(ITEMS)
+    grid.end("nancy", 100)
+    launcher.cycle(NIGHT)
+    assert launcher.state.health.strikes == {"nancy/gres": 1}
+
+
+def test_the_groups_of_deep_folders_are_counted_apart(make):
+    launcher = make(["a/b/1"], store=Store(["a/b/2", "a/c/1"]))
+    assert launcher.planner.progress() == {"a/b": (1, 2), "a/c": (1, 1)}
+
+
+def test_the_plan_lists_the_full_sites_and_the_store_gets_the_time(make, grid, monkeypatch):
+    grid.room = {"nancy": 0.5}
+    launcher = make()
+    times, plans = [], []
+    plan = launcher.planner.plan
+    monkeypatch.setattr(launcher.planner.store, "collect", lambda _site, _outbox, now: times.append(now))
+    monkeypatch.setattr(launcher.planner, "plan", lambda *args: plans.append(plan(*args)) or plans[-1])
+    launcher.cycle(NIGHT)
+    assert (plans[0].full, plans[0].done) == (["nancy"], False)
+    assert times == [NIGHT.timestamp()] * 2
+
+
+def test_nothing_is_cleared_before_every_result_is_collected(make, grid):
+    grid.site("nancy").enqueue(ITEMS[:1])
+    finish(grid, "nancy", 7)
+    grid.site("nancy").enqueue(ITEMS[:1])
+    assert not make(ITEMS[:1], store=Store(slow=True)).cycle(NIGHT)
+    assert grid.site("nancy").snapshot()["queue"] == ITEMS[:1]
+
+
+def test_finished_items_leave_the_queues_at_the_end(make, grid):
+    grid.site("nancy").enqueue(ITEMS[:1])
+    assert make(ITEMS[:1], store=Store(ITEMS[:1])).cycle(NIGHT)
+    assert grid.site("nancy").snapshot()["queue"] == []
+
+
+def test_a_home_with_exactly_the_room_of_one_worker_gets_one(make, grid):
+    grid.room = {"nancy": 1.5}
+    launcher = make(pools=(GRES,))
+    launcher.planner.project = replace(launcher.planner.project, item_gb=0.25)
+    launcher.cycle(NIGHT)
+    assert set(grid.clusters()) == {"nancy/gres"}
+
+
+def test_an_exotic_cluster_and_a_short_night_shape_the_job(make, grid):
+    make(pools=(replace(CHUC, exotic=True),)).cycle(
+        NIGHT.replace(hour=6, minute=15, second=40) + minutes(1440)
+    )
+    request = grid.submitted[0][1]
+    assert (request.exotic, request.queue, request.command) == (True, "default", "bash worker.sh 134")
+
+
+def test_a_cluster_gets_no_more_waiting_workers_than_its_cap(make, grid):
+    make(pools=(GRES, GRES, GRES)).cycle(NIGHT)
+    assert grid.clusters() == ["nancy/gres"] * 2
+
+
+def test_only_dead_workers_give_their_items_back(make, grid, monkeypatch):
+    grid.add("nancy", Job(7, "p.gres", "Running", "abaca", 60))
+    grid.site("nancy").enqueue(ITEMS[:1])
+    grid.site("nancy").claim("7")
+    commands = []
+    real = grid.folder
+    monkeypatch.setattr(grid, "folder", lambda *args: commands.append(args[2]) or real(*args))
+    make().cycle(NIGHT)
+    assert "reclaim" not in commands

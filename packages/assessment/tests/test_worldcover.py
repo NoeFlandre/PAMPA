@@ -8,10 +8,11 @@ import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import box
 
-from pampa_assessment.labelling import Label, read_shape
+from pampa_assessment.answer.prompt import build_messages
 from pampa_assessment.legend import load_legend
-from pampa_assessment.prompt import build_messages
-from pampa_assessment.worldcover import (
+from pampa_assessment.prepare import worldcover
+from pampa_assessment.prepare.labelling import Label, read_shape
+from pampa_assessment.prepare.worldcover import (
     gold_codes,
     label_polygons,
     legend_table,
@@ -79,7 +80,7 @@ def test_polygons_are_labelled_through_the_vrt(tmp_path: Path) -> None:
 
 
 def test_gold_keeps_classes_at_a_tenth_or_more() -> None:
-    label = Label(codes=(10, 30, 50), shares=(0.6, 0.35, 0.05), method="polygon")
+    label = Label(codes=(10, 30, 50), shares=(0.85, 0.1, 0.05), method="polygon")
     assert gold_codes(label) == [10, 30]
 
 
@@ -92,7 +93,7 @@ def test_read_shape_scales_large_windows_down() -> None:
 def test_with_gold_keeps_labelled_rows_and_renumbers_positions() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import with_gold
+    from pampa_assessment.prepare.worldcover import with_gold
 
     order = pl.DataFrame({"id": ["a", "b", "c"], "position": [0, 1, 2]})
     labels = [
@@ -109,7 +110,7 @@ def test_with_gold_keeps_labelled_rows_and_renumbers_positions() -> None:
 def test_label_wkb_gives_the_same_labels_in_one_or_two_processes(
     tmp_path: Path,
 ) -> None:
-    from pampa_assessment.worldcover import label_wkb
+    from pampa_assessment.prepare.worldcover import label_wkb
 
     tile = write_tile(tmp_path / "a.tif", 45, 3)
     path = tmp_path / "map.vrt"
@@ -122,7 +123,7 @@ def test_label_wkb_gives_the_same_labels_in_one_or_two_processes(
 
 
 def test_label_points_reads_the_class_under_each_point(tmp_path: Path) -> None:
-    from pampa_assessment.worldcover import label_points
+    from pampa_assessment.prepare.worldcover import label_points
 
     tile = write_tile(tmp_path / "a.tif", 45, 3)
     path = tmp_path / "map.vrt"
@@ -133,7 +134,7 @@ def test_label_points_reads_the_class_under_each_point(tmp_path: Path) -> None:
 
 
 def test_worldcover_folder_names_the_no_pool_apart() -> None:
-    from pampa_assessment.publish import worldcover_folder
+    from pampa_assessment.publish.pools import worldcover_folder
 
     assert worldcover_folder("yes", "gemma4-e4b-p2fb4856") == "worldcover/sentences/yes/gemma4"
     assert worldcover_folder("no", "lfm25-dspark-p2fb4856") == "worldcover/sentences/no/lfm25"
@@ -142,7 +143,7 @@ def test_worldcover_folder_names_the_no_pool_apart() -> None:
 def test_label_corpus_keeps_the_shapes_order_and_names_each_class(tmp_path: Path) -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import label_corpus
+    from pampa_assessment.prepare.worldcover import label_corpus
 
     west, east = write_tile(tmp_path / "a.tif", 45, 3), write_tile(tmp_path / "b.tif", 45, 6)
     path = tmp_path / "map.vrt"
@@ -160,17 +161,6 @@ def test_label_corpus_keeps_the_shapes_order_and_names_each_class(tmp_path: Path
     assert table["polygon_id"].to_list() == ["way/east", "way/west", "way/sea"]
     assert table["max_worldcover_share_label"].to_list() == ["Grassland", "Tree cover", None]
     assert table["unlabelled_reason"].to_list() == [None, None, "all_nodata"]
-
-
-def test_tile_key_groups_points_by_three_degree_tile() -> None:
-    import polars as pl
-
-    from pampa_assessment.worldcover import tile_key
-
-    frame = pl.DataFrame({"lat": [47.9, 45.0, 44.99, -0.5], "lon": [3.0, 5.9, 3.1, -0.5]})
-    keys = frame.select(tile_key()).to_series().to_list()
-    assert keys[0] == keys[1]
-    assert len(set(keys)) == 3
 
 
 def test_the_legend_table_has_the_columns_and_types_of_the_eunis_one() -> None:
@@ -196,10 +186,6 @@ def test_vrt_puts_each_tile_at_whole_pixels_of_the_world_map() -> None:
     assert "</SimpleSource><SimpleSource>" in text
 
 
-def test_gold_keeps_a_class_at_exactly_a_tenth() -> None:
-    assert gold_codes(Label(codes=(10, 30), shares=(0.9, 0.1), method="polygon")) == [10, 30]
-
-
 def test_read_shape_keeps_one_row_and_one_column() -> None:
     assert read_shape(5, 0, None) == (5, 1)
     assert read_shape(100, 100, 10_000) == (100, 100)
@@ -210,7 +196,7 @@ def test_read_shape_keeps_one_row_and_one_column() -> None:
 def test_with_gold_numbers_positions_as_the_order_does() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import with_gold
+    from pampa_assessment.prepare.worldcover import with_gold
 
     order = pl.DataFrame({"id": ["a"], "position": [7]})
     kept = with_gold(order, [Label(codes=(10,), shares=(1.0,), method="polygon")], limit=1)
@@ -220,7 +206,7 @@ def test_with_gold_numbers_positions_as_the_order_does() -> None:
 def test_tile_key_is_the_row_then_the_column_of_the_tile() -> None:
     import polars as pl
 
-    from pampa_assessment.worldcover import tile_key
+    from pampa_assessment.prepare.worldcover import tile_key
 
     frame = pl.DataFrame({"lat": [0.0, 2.9, 3.0, -0.5], "lon": [-180.0, -177.1, -177.0, 179.9]})
     keys = frame.select(tile_key())
@@ -231,7 +217,7 @@ def test_tile_key_is_the_row_then_the_column_of_the_tile() -> None:
 def test_label_corpus_reads_the_polygons_tile_by_tile(monkeypatch: pytest.MonkeyPatch) -> None:
     import polars as pl
 
-    from pampa_assessment import worldcover
+    from pampa_assessment.prepare import worldcover
 
     asked: list[tuple[list[bytes], int]] = []
 
@@ -251,3 +237,14 @@ def test_label_corpus_reads_the_polygons_tile_by_tile(monkeypatch: pytest.Monkey
     table = worldcover.label_corpus(shapes, "map.vrt", workers=3)
     assert asked == [([b"c", b"a", b"b", b"d"], 3)]
     assert table["polygon_id"].to_list() == ["d", "c", "b", "a"]
+
+
+def test_a_very_large_polygon_is_read_at_a_coarser_scale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+    monkeypatch.setattr(worldcover, "label_polygon", lambda _polygon, _map, *limits: asked.append(limits))
+
+    label_polygons([box(3.2, 45.5, 4.3, 47.5)], write_tile(tmp_path / "a.tif", 45, 3))
+
+    assert asked == [(worldcover.NODATA, worldcover.MAX_PIXELS)]

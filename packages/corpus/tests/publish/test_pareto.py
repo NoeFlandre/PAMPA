@@ -49,18 +49,12 @@ def test_the_frontier_breaks_a_tie_in_size_by_accuracy_then_name():
     assert pareto.frontier(points)["model_id"].to_list() == ["c"]
 
 
-def test_the_published_sizes_cover_every_benchmarked_checkpoint():
+def test_the_published_sizes_are_those_of_the_checkpoints_that_ran_the_whole_benchmark():
     models = pareto.read_models()
     assert models.height == models["model_id"].n_unique() == 44
     assert models.filter(pl.col("parameters") <= 0).is_empty()
     assert models.filter(pl.col("model_id").str.contains(r"@sglang|\+DSpark")).is_empty()
-
-
-def test_a_size_is_every_parameter_the_checkpoint_stores_not_its_effective_size():
-    models = pareto.read_models()
+    assert "LiquidAI/LFM2.5-Encoder-350M" not in models["model_id"].to_list()
+    # Every parameter the checkpoint stores, not its effective size.
     gemma = models.filter(pl.col("model_id") == "google/gemma-4-E4B-it")["parameters"].item()
     assert gemma == 7_996_156_490
-
-
-def test_every_sized_checkpoint_ran_the_whole_benchmark():
-    assert "LiquidAI/LFM2.5-Encoder-350M" not in pareto.read_models()["model_id"].to_list()

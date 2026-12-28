@@ -26,6 +26,7 @@ dispatch              caption workers on Grid'5000 GPUs until every shard is don
 caption               one caption worker (run by dispatch, one GPU)
 caption-embed         Harrier embedding of each caption                           -> caption_embeddings/<model>/<source>/
 caption-embed-queue   the same, for the shards of a site queue (GPU)
+caption-check         a worker's captions or embeddings against the published ones, after a library update
 caption-similarity    cosine of each photo's two caption embeddings               -> caption_similarity in the flags table
 caption-agreement     the same cosine against random pairs: card numbers, figures -> dataset/caption_agreement.json, dataset/assets/
 caption-counts        captioned photos per H3 cell, all platforms pooled          -> dataset/assets/maps/caption_counts.png
@@ -40,63 +41,47 @@ crosscheck            the tables, card and STAC file of a version agree with eac
 private               the images whose license does not allow sharing them, to the private repo -> the private dataset
 ```
 
-Every step is a command of one command line: `pampa-photos <command>` (or `python -m pampa_photos <command>`).
-The [Commands](commands.md) page lists them with their options. `pampa-photos --help` lists them too, and `pampa-photos <command> --help` shows the options of one. The exit status
-is 0 when the step finished, 1 when it failed (or `verify` or `crosscheck` found a problem), 2 on a usage error (an unknown command
-or option, a bad value), and for `dispatch` 3 when its time budget is spent.
-Inputs and work files come from the environment:
-`PHOTOS_PR` (see below), `PHOTOS_INPUTS` (folder with `raw/`, `ananthu/`, `data/photos/`), `PHOTOS_WORK` (work folder), `HF_TOKEN` (write
-token, never committed).
+Every step is a command, `pampa-photos <command>`, and the [Commands](commands.md) page lists their options. The exit
+status is 0 when the step finished, 1 when it failed or found a problem, 2 on a wrong option, and for `dispatch` 3
+when its time is up.
 
-No step writes to the main branch of the dataset. The first commit of a step opens a pull request, its later
-commits join it, and the log names it (`refs/pr/N`). To put several steps or jobs in one pull request, set
-`PHOTOS_PR=refs/pr/N`: each step then reads that pull request instead of main, so it finds what the steps
-before it wrote, and adds to it. `pampa-photos open-pr "<title>"` opens an empty one for jobs that start together.
-A pull request opened that way is a draft until you publish it on the Hub.
+Many steps share three options, which can also be set once for all in the environment:
 
-A step that reads main does not see an open pull request. Set `PHOTOS_PR` to continue a job that was stopped, or
-merge first. `private` writes to two datasets: merge its pull request on the private one first.
+| Option | Variable | What |
+|---|---|---|
+| `--inputs` | `PHOTOS_INPUTS` | the folder with `raw/`, `ananthu/` and `data/photos/` |
+| `--work` | `PHOTOS_WORK` | the work folder |
+| `--pr` | `PHOTOS_PR` | the pull request that the steps share, see below |
+| | `HF_TOKEN` | the Hub token, with write access |
 
-Parquet files on the Hub are kept under 50 MB so the Hub can preview them, and no folder holds more than 10,000 files.
-Five files are larger, and `verify` accepts them by name, with the reasons in its code (`LARGE_FILES`): the copied
-iNaturalist source table, the Mapillary scores and three files the explorer Space reads. The Hub allows 128 commits
-per hour, so writes are batched: `CommitBuffer` sends about 1 GB per commit, and the caption launcher is the only
-writer of the captions, at most one commit of up to 1,000 files every 10 minutes. A rate-limited commit (429) waits
-and tries again.
+## How it writes to the Hub
 
-`fetch` resumes: photos already on the Hub with status `ok`, or refused for good (`http_403`, `http_404`,
-`http_410`), are skipped. The captions resume from the Hub: a shard with a caption file is never captioned again.
+No step writes to the main branch of the dataset. The first commit of a step opens a pull request, its later commits
+join it, and the log names it (`refs/pr/N`). With `--pr N`, a step reads that pull request instead of main and adds
+to it, so use it to put several steps in one or to go on with a job that was stopped. `pampa-photos open-pr "<title>"` opens an
+empty one, a draft until you publish it on the Hub. `private` writes to two datasets: merge its pull request on the private one
+first.
+
+Files are kept under 50 MB so that the Hub can show them, and folders under 10,000 files. `verify` accepts five larger ones by
+name, with the reasons in its code (`LARGE_FILES`). The Hub allows 128 commits per hour, so writes are grouped: about 1 GB per
+commit, and for the captions one commit every 10 minutes, by the launcher alone.
+
+`fetch` skips the photos already on the Hub and those refused for good (`http_403`, `http_404`, `http_410`). A shard
+with a caption file is never captioned again.
 
 ## Memory
 
-Every step that needs no GPU runs on a computer with 16 GB of memory. The highest use of memory, on the tables of
-all 8.9 million photos:
+Every step that needs no GPU runs on a computer with 16 GB of memory. The highest use, on the tables of all 8.9 million photos:
 
 | Step | Memory |
 |---|---|
-| `landscape-embeddings` | 8.3 GB |
-| `index` | 8.1 GB |
-| `explorer assemble` | 7.6 GB |
-| `explorer thumbs`, 8 processes at once | 7.3 GB |
-| `explorer plan` | 7.1 GB |
-| `cap` | 6.8 GB |
-| `explorer means` | 6.5 GB |
-| `explorer counts` | 5.9 GB |
-| `location` | 5.7 GB |
-| | `manifest` | 4.4 GB |
-| `caption-similarity` | 4.3 GB |
-| `landscape-mosaic` | 4.3 GB |
-| `landscape` | 3.4 GB |
-| `card` | 3.2 GB |
-| `caption-counts` | 3.2 GB |
-| `maps` | 2.8 GB |
-| `explorer captions` | 2.6 GB |
-| `verify` | 2.1 GB |
+| `landscape-embeddings`, `index` | 8.3 GB |
+| `explorer assemble`, `explorer plan`, `explorer thumbs` with 8 processes | 7.6 GB |
+| `cap`, `explorer means` | 6.8 GB |
+| `explorer counts`, `location` | 5.9 GB |
+| `manifest`, `caption-similarity`, `landscape-mosaic` | 4.4 GB |
+| the others | 3.4 GB or less |
 
-Every week, `make limits` runs `index`, `landscape-embeddings` and three steps of the explorer on made-up data, and
-fails when one needs more memory or time than its limit (`tests/limits/steps.py`).
-
-The steps of the explorer hold a part of their result at a time. `explorer means` reads the caption embeddings
-(35 GB) four times, once for each 300,000 sums, so keep them on a local disk. `explorer all` makes the thumbnails and
-reads the captions together: add the two numbers. `--workers` and `--parts` set how many image shards are in memory
-at once, about 100 MB each: 8 and 8, the defaults, fit 16 GB.
+`explorer means` reads the caption embeddings (35 GB) four times, so keep them on a local disk. `explorer all` makes the
+thumbnails and reads the captions (2.6 GB) together. `--workers` and `--processes` set how many image shards are in memory at once,
+about 100 MB each: 8 and 8, the defaults, fit 16 GB.

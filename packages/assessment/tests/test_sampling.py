@@ -2,7 +2,7 @@ from hashlib import sha256
 
 import polars as pl
 
-from pampa_assessment.sampling import matched_order, round_robin, stable_key
+from pampa_assessment.prepare.sampling import matched_order, round_robin, stable_key
 
 
 def make_pool() -> pl.DataFrame:

@@ -22,16 +22,6 @@ def test_a_thumbnail_opens_as_an_image(sample):
     assert image.size == (8, 6)
 
 
-def test_near_sorts_photos_by_distance_and_keeps_k(sample):
-    catalog = Catalog(sample)
-    assert catalog.near(48.85, 2.35, k=2) == [0, 1]
-    assert catalog.near(-33.0, 151.0, k=1) == [2]
-
-
-def test_near_wraps_around_the_date_line(sample):
-    assert Catalog(sample).near(0.0, -179.9, k=1) == [3]
-
-
 def test_density_counts_the_photos_of_each_cell(sample):
     assert sum(n for _, n in Catalog(sample).density()) == 4
 

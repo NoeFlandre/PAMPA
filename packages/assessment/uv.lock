@@ -3140,22 +3140,29 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "h3" },
-    { name = "matplotlib" },
     { name = "numpy" },
-    { name = "pampa-common", extra = ["hub", "maps"] },
-    { name = "polars", extra = ["rtcompat"] },
-    { name = "scipy" },
+    { name = "pampa-common", extra = ["hub"] },
+    { name = "polars" },
     { name = "typer" },
 ]
 
 [package.optional-dependencies]
+figures = [
+    { name = "matplotlib" },
+    { name = "pampa-common", extra = ["maps"] },
+    { name = "shapely" },
+]
 gpu = [
+    { name = "polars", extra = ["rtcompat"] },
     { name = "vllm", marker = "sys_platform == 'linux'" },
 ]
 labelling = [
     { name = "affine" },
     { name = "rasterio" },
     { name = "shapely" },
+]
+location = [
+    { name = "scipy" },
 ]
 
 [package.dev-dependencies]
@@ -3167,6 +3174,7 @@ dev = [
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
     { name = "mutmut" },
+    { name = "pampa-assessment", extra = ["figures", "location"] },
     { name = "pampa-common", extra = ["tools"] },
     { name = "pylint" },
     { name = "pyproj" },
@@ -3183,19 +3191,22 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "affine", marker = "extra == 'labelling'", specifier = ">=2.4" },
+    { name = "affine", marker = "extra == 'labelling'", specifier = ">=3.0" },
     { name = "h3", specifier = ">=4.5.0" },
-    { name = "matplotlib", specifier = ">=3.10" },
+    { name = "matplotlib", marker = "extra == 'figures'", specifier = ">=3.10" },
     { name = "numpy", specifier = ">=2.3" },
-    { name = "pampa-common", extras = ["hub", "maps"], editable = "../common" },
-    { name = "polars", extras = ["rtcompat"], specifier = ">=2.1.0" },
+    { name = "pampa-common", extras = ["hub"], editable = "../common" },
+    { name = "pampa-common", extras = ["maps"], marker = "extra == 'figures'", editable = "../common" },
+    { name = "polars", specifier = ">=2.1.0" },
+    { name = "polars", extras = ["rtcompat"], marker = "extra == 'gpu'", specifier = ">=2.1.0" },
     { name = "rasterio", marker = "extra == 'labelling'", specifier = ">=1.4" },
-    { name = "scipy", specifier = ">=1.16" },
-    { name = "shapely", marker = "extra == 'labelling'", specifier = ">=2.0" },
-    { name = "typer", specifier = ">=0.27.3" },
+    { name = "scipy", marker = "extra == 'location'", specifier = ">=1.16" },
+    { name = "shapely", marker = "extra == 'figures'", specifier = ">=2.0.6" },
+    { name = "shapely", marker = "extra == 'labelling'", specifier = ">=2.0.6" },
+    { name = "typer", specifier = ">=0.29.0" },
     { name = "vllm", marker = "sys_platform == 'linux' and extra == 'gpu'", specifier = "==0.34.0" },
 ]
-provides-extras = ["gpu", "labelling"]
+provides-extras = ["figures", "location", "gpu", "labelling"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3206,15 +3217,16 @@ dev = [
     { name = "mkdocs-material", specifier = ">=9.8.1" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mutmut", specifier = ">=3.10.0" },
+    { name = "pampa-assessment", extras = ["figures", "location"] },
     { name = "pampa-common", extras = ["tools"], editable = "../common" },
     { name = "pylint", specifier = ">=4.1.4" },
-    { name = "pyproj", specifier = ">=3.6" },
+    { name = "pyproj", specifier = ">=3.7" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-xdist", specifier = ">=3.8" },
     { name = "rasterio", specifier = ">=1.4" },
     { name = "ruff", specifier = ">=0.17.6" },
-    { name = "shapely", specifier = ">=2.0" },
+    { name = "shapely", specifier = ">=2.0.6" },
     { name = "ty", specifier = ">=1.3.0" },
     { name = "typos", specifier = ">=1.53.0" },
     { name = "vulture", specifier = ">=2.16" },
@@ -3244,19 +3256,21 @@ tools = [
 requires-dist = [
     { name = "datasets", marker = "extra == 'examples'", specifier = ">=5.2.0" },
     { name = "duckdb", marker = "extra == 'examples'", specifier = ">=1.4.0" },
-    { name = "h3", marker = "extra == 'maps'", specifier = ">=4.1.0" },
-    { name = "huggingface-hub", marker = "extra == 'examples'", specifier = ">=1.5.0" },
-    { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=1.5.0" },
-    { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.5.0" },
+    { name = "h3", marker = "extra == 'maps'", specifier = ">=4.1.2" },
+    { name = "huggingface-hub", marker = "extra == 'examples'", specifier = ">=1.27.0" },
+    { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=1.27.0" },
+    { name = "huggingface-hub", marker = "extra == 'tools'", specifier = ">=1.27.0" },
     { name = "matplotlib", marker = "extra == 'maps'", specifier = ">=3.10.0" },
-    { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.0.0" },
-    { name = "numpy", marker = "extra == 'places'", specifier = ">=2.0.0" },
+    { name = "numpy", marker = "extra == 'maps'", specifier = ">=2.1.0" },
+    { name = "numpy", marker = "extra == 'places'", specifier = ">=2.1.0" },
+    { name = "polars", marker = "extra == 'parquet'", specifier = ">=2.0.0" },
     { name = "polars", marker = "extra == 'places'", specifier = ">=2.0.0" },
     { name = "polars", marker = "extra == 'tools'", specifier = ">=2.0.0" },
+    { name = "pyarrow", marker = "extra == 'parquet'", specifier = ">=26.0.0" },
     { name = "radon", marker = "extra == 'tools'", specifier = ">=6.0.1" },
     { name = "shapely", marker = "extra == 'places'", specifier = ">=2.2.0" },
 ]
-provides-extras = ["hub", "tools", "examples", "maps", "places"]
+provides-extras = ["hub", "tools", "parquet", "examples", "maps", "places"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3268,7 +3282,7 @@ dev = [
     { name = "mkdocs-material", specifier = ">=9.8.1" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.8" },
     { name = "mutmut", specifier = ">=3.10.0" },
-    { name = "pampa-common", extras = ["examples", "maps", "places", "tools"] },
+    { name = "pampa-common", extras = ["examples", "maps", "parquet", "places", "tools"] },
     { name = "pylint", specifier = ">=4.1.4" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },

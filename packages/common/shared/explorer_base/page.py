@@ -62,6 +62,7 @@ THEME = gr.themes.Base(
     border_color_primary_dark="#232a36",
     body_text_color_dark="#e6e8ee",
     body_text_color_subdued_dark="#8b93a4",
+    input_placeholder_color_dark="#b9bfcc",
     button_primary_background_fill_dark="#9ccf6a",
     button_primary_text_color_dark="#0b0e14",
 )
@@ -134,13 +135,17 @@ def citation(title: str, url: str) -> str:
 
 def _map(layers: dict[str, str]) -> str:
     """The map's HTML, with a button for each of the app's ``layers``."""
-    buttons = "".join(f'<button data-layer="{layer}">{name}</button>' for layer, name in layers.items())
+    buttons = "".join(
+        f'<button data-layer="{layer}" aria-pressed="false">{name}</button>' for layer, name in layers.items()
+    )
     return f"""<div class="gx-wrap"><div class="gx-map" data-zoom="{START_ZOOM}"></div>
 <div class="gx-layers" role="group" aria-label="Map colours">
-<button data-layer="density" class="on">Density</button><button data-layer="pca">PCA</button>
+<button data-layer="density" aria-pressed="true">Density</button>
+<button data-layer="pca" aria-pressed="false">PCA</button>
 {buttons}</div>
 <button class="gx-alike" hidden>Places like this</button>
-<div class="gx-legend"></div></div>"""
+<div class="gx-legend"></div>
+<p class="gx-said" role="status"></p></div>"""
 
 
 def _search_on_click(chip: gr.Button, query: gr.Textbox, search: tuple) -> None:
@@ -188,7 +193,7 @@ def blocks(
 ) -> gr.Blocks:
     """The whole page.
 
-    ``run`` is the search, as the page's one API endpoint names its inputs: the two queries, the filters, the
+    ``run`` is the search, as the ``/search`` endpoint names its inputs: the two queries, the filters, the
     detail and the number of matches. ``controls`` makes the filters, and ``wire`` the app's own events.
     """
     with gr.Blocks(title=page.title, fill_width=True) as demo:
@@ -200,9 +205,16 @@ def blocks(
             gr.Markdown(f"# {page.title}\n{page.tagline}")
             surprise_button = gr.Button("🎲 Surprise me", elem_id="gx-surprise", scale=0, variant="secondary")
         with gr.Row(elem_id="gx-search"):
-            query = gr.Textbox(placeholder=page.placeholder, show_label=False, submit_btn="Search", scale=3)
+            query = gr.Textbox(
+                placeholder=page.placeholder,
+                label="Describe a landscape",  # for screen readers
+                show_label=False,
+                submit_btn="Search",
+                scale=3,
+            )
             other = gr.Textbox(
                 placeholder="Compare with… (optional): “open-pit mine”",
+                label="Compare with",
                 show_label=False,
                 submit_btn="Compare",
                 elem_id="gx-other",
@@ -231,9 +243,11 @@ def blocks(
         filters, k = list(made.filters), made.k
         shown = [world, panel, scores]
         search = (run, [query, other, *filters, current, k], shown)
-        query.submit(
-            *search, api_name="search"
-        )  # the one API endpoint. The page's other events stay private.
+        # Programs can still call the page's search, but it answers with the page's HTML. So the API shown to
+        # people and to AI assistants is the tools.
+        query.submit(*search, api_name="search", api_visibility="undocumented")
+        for tool in explorer.tools():
+            gr.api(tool)
         other.submit(*search, api_visibility=PRIVATE)
         for chip in chips:
             _search_on_click(chip, query, search)
@@ -262,7 +276,11 @@ def blocks(
 
 
 def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
-    """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``."""
+    """Serve ``demo`` with the explorers' dark theme and style, then the app's own ``style``.
+
+    Not rendered on the server (SSR), which Hugging Face turns on by default: that puts Gradio's own style
+    after ours, so the map's buttons and the colours of the panel would be lost.
+    """
     demo.queue(default_concurrency_limit=TOGETHER)
     demo.launch(
         theme=THEME,
@@ -270,4 +288,6 @@ def launch(demo: gr.Blocks, explorer: Explorer, style: str) -> None:
         js=DARK,
         head=PRELOADS,
         app_kwargs={"routes": explorer.routes()},
+        ssr_mode=False,
+        mcp_server=True,  # AI assistants can call the explorer's tools, at /gradio_api/mcp/
     )

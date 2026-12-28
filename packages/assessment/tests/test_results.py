@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 
 import polars as pl
+from pampa_common import harrier
 
 from pampa_assessment import settings
-from pampa_assessment.configs import TAGS
-from pampa_assessment.embedding import MODEL_ID as EMBEDDING_MODEL
-from pampa_assessment.results import COLUMNS, results
+from pampa_assessment.publish.configs import TAGS
+from pampa_assessment.publish.results import COLUMNS, results
 
 POOL = "eunis/sentences/yes/lfm25"
 SUMMARY = {
@@ -63,8 +63,8 @@ def test_results_stack_the_three_methods_of_each_pool_led_by_its_tags(tmp_path: 
     assert rows["pool"].unique().to_list() == ["yes"]
     assert rows.select("method", "model").unique(maintain_order=True).rows() == [
         ("llm", settings.MODEL_ID),
-        ("knn", EMBEDDING_MODEL),  # the neighbours answer by the embedding model
-        ("knn_places", EMBEDDING_MODEL),
+        ("knn", harrier.MODEL),  # the neighbours answer by the embedding model
+        ("knn_places", harrier.MODEL),
     ]
 
 

@@ -1,24 +1,26 @@
 # pampa-common
 
-The code and tooling that the PAMPA packages share, written once and used, as a path dependency, by
-[`packages/corpus`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus),
-[`packages/assessment`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/assessment) and
-[`packages/photos`](https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos).
+The code and tooling that the [Corpus](https://noeflandre.github.io/PAMPA/corpus/),
+[Photos](https://noeflandre.github.io/PAMPA/photos/) and [Assessment](https://noeflandre.github.io/PAMPA/assessment/) share,
+written once. The [reference](reference.md) documents every function.
 
-- **The Hub**, with the `[hub]` extra: `hub`, the one door to the Hugging Face Hub
-  ([decision](adr/0001-one-door-to-the-hub.md)).
-- **Runtime**, stdlib only, so the jobs' images gain no dependency: `retry` (the Hub retry policy), `files` (write a
-  file whole or not at all), `log` (the jobs' progress lines and log folder), `pinned` (files from outside the Hub,
-  checked by SHA-256), `dispatch` (the [Grid'5000 launcher](dispatch.md), see also [Grid'5000 jobs](abaca.md)), `stac` and
-  `citation` (each dataset's STAC Collection and `CITATION.cff`), `front_matter` (each card's YAML header), `tables` (the
-  one description of each dataset's tables), `card` (the tables of the three dataset cards, the version they describe and the image the job ran from), `rows` (table rows as typed dictionaries), `skeleton` (a card's frozen structure), `layout` (the shard
-  file names and footer metadata of the [column vocabulary](vocabulary.md)), `digest` (the SHA-256 of a text that keys
-  texts, prompts and vectors) and `cli` (the option parsers the command lines share).
-- **Places and maps**, with the `[places]` and `[maps]` extras: `countries` (the country and continent of a point),
-  `world` (land, projection, H3 cells), `cells` (the H3 cell of each row of a table), `vectors` (averages by group of
-  more vectors than the memory holds) and `worldmap` (the look of every static map).
-- **Development checks**: `columns` (the code reads only columns that exist), `doc_names` (the docs name only what
-  exists), with the `[tools]` extra `crap`, `mutation`, `card_check`, `inputs`, `page_flaws`, `links` and the `pages`
-  it reads, and with `[examples]` `examples`.
+| Modules of `pampa_common` | What they do | Extra |
+|---|---|---|
+| `hub`, `retry` | read and write on the Hub: paced, retried, and only to pull requests ([decision](adr/0001-one-door-to-the-hub.md)) | `hub` |
+| `files` | write a file or a folder whole, or not at all | none |
+| `parquet`, `made_by` | the one way to write a Parquet file, with [what made it](vocabulary.md#what-made-a-table) in its footer | `parquet` |
+| `tables`, `rows`, `layout`, `contracts` | the description of the published tables, their rows as typed dictionaries, the names of their files, what they must hold before they are sent | none |
+| `harrier` | the model that embeds every text, its revision and its instruction | none |
+| `digest`, `text_keys` | the SHA-256 of a text, which keys texts, prompts and vectors | none |
+| `card`, `front_matter`, `skeleton`, `citation`, `stac` | what the dataset cards share, and the files beside them | none |
+| `cli`, `failures` | the options that the command lines share, and what they say when they fail | none |
+| `log`, `clock` | the [progress lines](development.md#saying-where-a-long-step-is) and the logs of the jobs, the time of day | none |
+| `dispatch`, `marks` | the [Grid'5000 launcher](dispatch.md), and the pass marks of the [checks of the real models](real-check.md) | none |
+| `pinned` | files from outside the Hub, refused if they changed | none |
+| `countries` | the country and continent of a point | `places` |
+| `world`, `worldmap`, `cells`, `vectors` | the look and the geometry of the maps, the H3 cell of each row, averages of more vectors than the memory holds | `maps` |
+| `card_check`, `crosscheck`, `steps`, `next_steps` | check a dataset, and say what a new version needs | `tools` |
+| `links`, `examples`, `pages`, `inputs`, `page_flaws`, `versions` | check what comes from outside, and the links and examples of the pages | `tools`, `examples` |
+| `columns`, `doc_names`, `doc_length`, `option_names`, `crap`, `mutation`, `limits`, `made_up`, `watch` | check the code and the docs | `tools` for `crap` and `mutation` |
 
-The [reference](reference.md) documents every function from its docstring.
+[Development](development.md) says which command runs each check.

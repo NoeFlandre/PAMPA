@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING, Any
 
 import polars as pl
 import pytest
+from pampa_common.dispatch import grid
 from pampa_common.dispatch.grid import GridError
 from pampa_common.dispatch.launcher import HAND_OVER
 from pampa_common.dispatch.relay import STATE_DIR
 from pools import root_of
 
 from pampa_assessment import settings
-from pampa_assessment.cli import answering
 from pampa_assessment.layout import LLM_METRICS, LLM_PREDICTIONS
 
 if TYPE_CHECKING:
@@ -76,7 +76,7 @@ class Sites:
 def sites(root, monkeypatch):
     """`Sites` in place of ssh and rsync."""
     made = Sites(root)
-    monkeypatch.setattr(answering, "Grid", lambda: made)
+    monkeypatch.setattr(grid, "Grid", lambda: made)
     return made
 
 
@@ -119,3 +119,26 @@ def test_fetch_takes_the_published_answers_back_to_be_scored_again(results, root
     run("finalize", "--root", root)
     scored = pl.read_parquet(root / "final" / LLM_METRICS)
     assert scored.equals(published.select(scored.columns))  # the published table also names its inputs
+
+
+def test_a_run_like_the_published_one_passes_the_check(results, root, run):
+    said = run("answers-check", "--root", root, "--pool", POOL)
+    assert said.count("PASS") == 2
+    assert "NOTE: answers with the published words: 1.0000" in said
+
+
+def test_a_shorter_sample_has_the_first_texts_of_the_published_one(results, root, tmp_path, run):
+    run("knn-root", "--root", tmp_path / "short", "--pool", POOL, "--limit", 5)
+    whole = pl.read_parquet(root / "order.parquet")
+    assert pl.read_parquet(tmp_path / "short" / "order.parquet")["id"].to_list() == whole["id"].to_list()[:5]
+
+
+def test_a_broken_sample_only_lacks_the_classes_of_its_last_text(results, tmp_path, run):
+    order = tmp_path / "short" / "order.parquet"
+    run("knn-root", "--root", order.parent, "--pool", POOL, "--limit", 5)
+    whole = pl.read_parquet(order)
+    run("knn-root", "--root", order.parent, "--pool", POOL, "--limit", 5, "--broken")
+    broken = pl.read_parquet(order)
+    assert broken["gold_codes"].is_null().to_list() == [False] * 4 + [True]
+    assert broken.head(4).equals(whole.head(4))
+    assert broken.drop("gold_codes").equals(whole.drop("gold_codes"))

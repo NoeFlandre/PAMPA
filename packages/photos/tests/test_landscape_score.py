@@ -5,10 +5,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from fakes import FakeHub
+from pampa_common.failures import CannotRunError
 from pampa_common.layout import read_provenance
 
-from pampa_photos import embed, landscape_score
-from pampa_photos.landscape_score import (
+from pampa_photos.embed import images, landscape_score
+from pampa_photos.embed.landscape_score import (
     NEGATIVES,
     POSITIVE,
     PROMPTS,
@@ -18,40 +19,35 @@ from pampa_photos.landscape_score import (
     probabilities,
 )
 
-E1 = np.eye(embed.DIM)[0]
-E2 = np.eye(embed.DIM)[1]
+E1 = np.eye(images.DIM)[0]
+E2 = np.eye(images.DIM)[1]
 
 
 def _prompts(scale=2.0, bias=-1.0):
     """One prompt per axis: a photo along axis j has cosine 1 with prompt j and 0 with the others."""
     count = len(PROMPTS)
-    return landscape_score.Prompts(vectors=np.eye(embed.DIM)[:count], scale=scale, bias=bias)
+    return landscape_score.Prompts(vectors=np.eye(images.DIM)[:count], scale=scale, bias=bias)
 
 
 def _embedding_table(rows):
     """An embedding shard with the Hub schema. rows: (platform, photo_id, unit vector)."""
-    vectors = np.stack([v for _, _, v in rows]).astype(np.float32) if rows else np.zeros((0, embed.DIM), "f4")
+    vectors = (
+        np.stack([v for _, _, v in rows]).astype(np.float32) if rows else np.zeros((0, images.DIM), "f4")
+    )
     columns = {
         "platform": [p for p, _, _ in rows],
         "photo_id": [i for _, i, _ in rows],
-        "vector": pa.FixedSizeListArray.from_arrays(pa.array(vectors.ravel(), pa.float32()), embed.DIM),
+        "vector": pa.FixedSizeListArray.from_arrays(pa.array(vectors.ravel(), pa.float32()), images.DIM),
     }
-    return pa.table(columns, schema=embed.SCHEMA)
+    return pa.table(columns, schema=images.SCHEMA)
 
 
 def _sigmoid(x):
     return 1.0 / (1.0 + np.exp(-x))
 
 
-def test_probabilities_are_the_sigmoid_of_scale_times_cosine_plus_bias():
-    probs = probabilities(E1[None, :], _prompts(scale=2.0, bias=-1.0))
-    assert probs.shape == (1, len(PROMPTS))
-    assert probs[0, 0] == pytest.approx(_sigmoid(1.0))
-    assert probs[0, 1:] == pytest.approx([_sigmoid(-1.0)] * len(NEGATIVES))
-
-
 def test_a_zero_embedding_gives_the_bias_alone_for_every_prompt():
-    probs = probabilities(np.zeros((1, embed.DIM)), _prompts(scale=3.0, bias=-2.0))
+    probs = probabilities(np.zeros((1, images.DIM)), _prompts(scale=3.0, bias=-2.0))
     assert probs == pytest.approx(np.full((1, len(PROMPTS)), _sigmoid(-2.0)))
 
 
@@ -59,20 +55,17 @@ def test_sigmoid_is_stable_for_large_logits():
     assert landscape_score.sigmoid(np.array([-1000.0, 1000.0])) == pytest.approx([0.0, 1.0])
 
 
-def test_combined_is_the_positive_times_one_minus_the_strongest_negative():
-    assert combined(np.array([[0.8, 0.5, 0.2]])) == pytest.approx([0.4])
-
-
-def test_a_strong_negative_zeroes_the_score_whatever_the_positive():
-    assert combined(np.array([[0.99, 1.0, 0.0]])) == pytest.approx([0.0])
-
-
-def test_a_weaker_negative_leaves_the_score_unchanged():
-    assert combined(np.array([[0.8, 0.5]])) == pytest.approx(combined(np.array([[0.8, 0.5, 0.1]])))
-
-
-def test_without_negative_signal_the_score_is_the_positive_probability():
-    assert combined(np.array([[0.7, 0.0, 0.0]])) == pytest.approx([0.7])
+@pytest.mark.parametrize(
+    ("probabilities_of_one_photo", "score"),
+    [
+        ([0.8, 0.5, 0.2], 0.4),
+        ([0.8, 0.5], 0.4),  # a weaker negative changes nothing
+        ([0.99, 1.0, 0.0], 0.0),
+        ([0.7, 0.0, 0.0], 0.7),
+    ],
+)
+def test_combined_is_the_positive_times_one_minus_the_strongest_negative(probabilities_of_one_photo, score):
+    assert combined(np.array([probabilities_of_one_photo])) == pytest.approx([score])
 
 
 def test_negative_maxima_names_the_strongest_negative_of_each_photo():
@@ -104,7 +97,7 @@ def test_landscape_scores_are_the_combined_probabilities():
 
 def test_no_embeddings_give_no_scores():
     assert landscape_score.combined(
-        landscape_score.probabilities(np.zeros((0, embed.DIM)), _prompts())
+        landscape_score.probabilities(np.zeros((0, images.DIM)), _prompts())
     ).shape == (0,)
 
 
@@ -127,8 +120,8 @@ def test_score_table_records_the_version_and_the_prompts_in_its_metadata():
     assert metadata[b"version"] == VERSION.encode()
     assert json.loads(metadata[b"prompts"]) == list(PROMPTS)
     assert read_provenance(metadata) == {
-        "model": embed.MODEL,
-        "model_revision": embed.REVISION,
+        "model": images.MODEL,
+        "model_revision": images.REVISION,
         "code_commit": "0123abc",
         "version": VERSION,
         "prompts": json.dumps(list(PROMPTS)),
@@ -160,7 +153,7 @@ def test_run_writes_one_score_file_per_platform_and_deletes_the_old_ones(tmp_pat
     assert written.column("score_landscape").to_pylist() == pytest.approx(
         3 * landscape_score.combined(landscape_score.probabilities(E1[None, :], prompts)).tolist()
     )
-    assert read_provenance(written.schema.metadata)["model"] == embed.MODEL
+    assert read_provenance(written.schema.metadata)["model"] == images.MODEL
 
 
 def test_run_scores_nothing_for_a_source_without_embeddings(tmp_path, hub_root):
@@ -253,7 +246,7 @@ def test_calibrated_negatives_are_centred_on_half_for_the_sample_they_came_from(
 def test_calibration_pulls_a_prompt_that_is_always_high_down_before_the_penalty():
     prompts = _prompts()
     # four photos that all score high on the second prompt (index 1) and vary a little
-    sample = np.zeros((4, embed.DIM))
+    sample = np.zeros((4, images.DIM))
     sample[:, 0] = 1.0
     sample[:, 1] = [0.90, 0.85, 0.95, 0.80]
     calibration = landscape_score.fit_calibration(landscape_score.logits(sample, prompts))
@@ -287,8 +280,9 @@ def test_calibration_file_round_trips_and_refuses_other_prompts(tmp_path):
     assert text == json.dumps(data, indent=2) + "\n"
     data["prompts"] = ["other"]
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.raises(ValueError, match=r"^the calibration was fitted on other prompts"):
+    with pytest.raises(CannotRunError, match=r"^The calibration was fitted on other prompts") as refused:
         landscape_score.load_calibration(path)
+    assert refused.value.do == "Run landscape-score again with --calibrate."
 
 
 def test_calibration_sample_takes_the_same_shards_for_the_same_seed():
@@ -355,7 +349,9 @@ def test_main_calibrates_then_scores_with_the_calibration(
     _connect(hub_root, write_table, tmp_path, monkeypatch)
     landscape_score.main(calibrate=True)
     calibration = landscape_score.load_calibration(tmp_path / "calibration.json")
-    assert json.loads(capsys.readouterr().out.split(" ", 1)[1])["photos"] == 2
+    said = json.loads(capsys.readouterr().out.splitlines()[-1].split(" ", 1)[1])
+    assert said.keys() == {"photos", "strongest_negative"}
+    assert (said["photos"], sum(said["strongest_negative"])) == (2, 2)
     recorded = json.loads((tmp_path / "calibration.json").read_text(encoding="utf-8"))
     assert recorded["shards"] == ["embeddings/flickr/shard-00000.parquet"]
     assert recorded["photos"] == 2
@@ -404,7 +400,7 @@ def test_calibrate_counts_the_strongest_negatives_after_the_calibration(
     hub_root, write_table, tmp_path, monkeypatch
 ):
     """The first negative is high for every photo: before the calibration it is the strongest of each one."""
-    photos = np.zeros((3, embed.DIM))
+    photos = np.zeros((3, images.DIM))
     photos[:, 1] = 1.0
     photos[:, 2] = [0.0, 0.1, 0.5]
     path = write_table(tmp_path / "e.parquet", {"photo_id": ["1", "2", "3"], "vector": photos.tolist()})

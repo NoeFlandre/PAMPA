@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from pampa_assessment import search
-from pampa_assessment.search import CpuNearest
+from pampa_assessment.neighbours import search
+from pampa_assessment.neighbours.search import CpuNearest
 from support import nearest_by_dot
 
 

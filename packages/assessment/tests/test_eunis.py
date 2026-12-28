@@ -10,9 +10,9 @@ from rasterio.transform import from_origin
 from rasterio.warp import transform
 from shapely.geometry import box
 
-from pampa_assessment import eunis
 from pampa_assessment.cli.prepare import label_operations
-from pampa_assessment.labelling import NODATA
+from pampa_assessment.prepare import eunis
+from pampa_assessment.prepare.labelling import NODATA
 
 LEGEND = {8602: "U62 - Volcanic field", 9101: "V11 - Arable land"}
 

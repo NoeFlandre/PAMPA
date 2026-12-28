@@ -20,9 +20,8 @@ from pathlib import Path
 
 import polars as pl
 import pyarrow as pa
-import pyarrow.parquet as pq
+from pampa_common import parquet
 from pampa_common.dispatch.worksite import MAX_CRASHES
-from pampa_common.files import replacing
 from pampa_common.log import say
 
 from pampa_corpus.bucket import Bucket
@@ -146,6 +145,7 @@ class Worker:
         started = int(began)
         claim = f"claims/{shard}.{started}"
         self.bucket.put([(b"", claim)])
+        say(f"{shard}: started")
         local = self.scratch / "work.parquet"
         self.bucket.get([(f"work/{shard}.parquet", local)])
         result = self.scratch / "result.parquet"
@@ -156,8 +156,7 @@ class Worker:
             self.bucket.delete([claim])
             raise
         table = made.to_arrow() if isinstance(made, pl.DataFrame) else made
-        with replacing(result) as part:
-            pq.write_table(table, part, compression="zstd")  # pragma: no mutate (ZSTD is the same codec)
+        parquet.save(result, table, compression="zstd")  # pragma: no mutate (ZSTD is the same codec)
         self.bucket.put([(result, f"results/{shard}.parquet")])
         self.bucket.delete([f"work/{shard}.parquet", claim])
         seconds = self.clock() - started

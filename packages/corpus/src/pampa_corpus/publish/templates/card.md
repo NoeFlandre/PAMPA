@@ -107,39 +107,50 @@ downloads only the columns you name, and skips the parts of the files that canno
 ```python
 import polars as pl
 
-# The sentences of one region
-sentences = (
+# The sentences of one region that describe land use, as LFM2.5 labelled them
+relevant = (
     pl.scan_parquet("hf://datasets/$repo_id/data/*/*/*.parquet")
-    .filter(pl.col("region") == "portugal")
-    .select("text", "language", "lat", "lon")
+    .filter(pl.col("region") == "afghanistan", pl.col("label_lfm25") == "yes")
+    .select("text", "language", polygon_id=pl.col("polygon_ids").list.first())
     .collect()
 )
-```
 
-Join the relevant sentences of a region to their labels and polygon shapes:
-
-```python
-here = pl.col("region") == "afghanistan"
-sentences = (
-    pl.scan_parquet("hf://datasets/$repo_id/data/wikipedia/*/*.parquet")
-    .filter(here)
-    .select("id", "text", polygon_id=pl.col("polygon_ids").list.first())
-)
-relevant = (
-    pl.scan_parquet("hf://datasets/$repo_id/$labels_dir/decisions.parquet")
-    .filter(pl.col("decision") == "yes")
-    .select("id")
-)
+# The shapes of their polygons
 shapes = (
     pl.scan_parquet("hf://datasets/$repo_id/$polygons_dir/*.parquet")
-    .filter(here)
+    .filter(pl.col("region") == "afghanistan")
     .select("polygon_id", "osm_tag", "geometry")
+    .collect()
 )
-places = sentences.join(relevant, on="id").join(shapes, on="polygon_id").collect()
+places = relevant.join(shapes, on="polygon_id")
 ```
 
-The labels are not sorted by region, so this reads the `id` and `decision` of every sentence. To ask many questions,
-download the tables once with `hf download`, and give Polars the local paths.
+To ask many questions, download the tables once and give Polars the local paths.
+
+The whole corpus is 230 GB. Half of it is the full replies of the two labelling models, which few uses need. So download only the part you need, with [`hf download`](https://huggingface.co/docs/huggingface_hub/guides/cli):
+
+```bash
+# The sentences, 9 GB
+hf download $repo_id --repo-type dataset --local-dir pampa-corpus --include "data/*"
+
+# Everything but the full replies, 115 GB
+hf download $repo_id --repo-type dataset --local-dir pampa-corpus --exclude "labels/*/raw/*"
+```
+
+For another part, put its pattern after `--include`:
+
+| Part | Pattern | Size |
+|---|---|---|
+| Sentences, with their places, labels and English translations | `data/*` | 9 GB |
+| Sentences of one language, for example French | `data/*/fra_Latn/*` | 0.7 GB |
+| Shapes of the polygons, with their EUNIS and WorldCover labels | `polygons/*` | 3 GB |
+| Labels, with the reason of each failure | `labels/*/decisions.parquet` | 9 GB |
+| Full replies of the labelling models | `labels/*/raw/*` | 115 GB |
+| Vectors of the relevant sentences | `embeddings/*` | 44 GB |$english_download
+| Fetched pages and articles | `texts/*` | 13 GB |
+| Benchmarks that chose the models | `benchmarks/*` | 2 GB |
+
+*Table: the parts of the corpus and what each one downloads.*
 $translation_quickstart
 ## Data fields
 
@@ -151,7 +162,7 @@ $sentence_fields
 
 The `shapes` config has one row per polygon, with its `geometry` ([GeoParquet](https://geoparquet.org), WGS 84) and the fields of the place.
 
-Each labelling model has its folder in `labels/` ($models). Its `decisions.parquet` has one row per sentence:
+Each labelling model has its folder in `labels/` ($models). Its `decisions.parquet` has one row per sentence, and `data/` repeats its `decision`:
 
 $decision_fields
 
@@ -233,6 +244,7 @@ The changes per version, newest first:
 
 | Hub tag | Date | Change | Code release |
 |---|---|---|---|
+| v5.4 | 2026-12-27 | Each sentence has its two land-use labels beside it, in the new columns `label_lfm25` and `label_gemma4`, so filtering on them needs no join ([#643](https://github.com/NoeFlandre/PAMPA/issues/643)). `labels/` stays as it was. 60 polygons have the centre and area of their geometry, 2 have their full `osm_tag`, and their 2,411 sentences follow ([#607](https://github.com/NoeFlandre/PAMPA/issues/607)). Nothing else changes in the data. | [PR 608](https://github.com/NoeFlandre/PAMPA/pull/608) |
 | v5.3 | 2026-12-23 | The country and continent of a place come from its coordinates and the Natural Earth v5.1.2 borders, as in PAMPA Photos ([#549](https://github.com/NoeFlandre/PAMPA/issues/549)). `sentences` and `shapes` have a new `country` column. `continent` takes the names of Natural Earth, for example `North America`. There, a country has one continent: Russia and the French overseas regions are in Europe, Turkey is in Asia, and Central America is in North America. Nothing else changes. | [PR 550](https://github.com/NoeFlandre/PAMPA/pull/550) |
 | v5.2 | 2026-12-19 | `benchmarks/relevance/` keeps the 52 runs that completed it ([#491](https://github.com/NoeFlandre/PAMPA/issues/491)). `benchmarks/translation/` is rerun and rescored, every model on the same 730,445 segments ([#496](https://github.com/NoeFlandre/PAMPA/issues/496)). Card charts on white. The data is the same as in v5.1. | [`v3.0.0`](https://github.com/NoeFlandre/PAMPA/releases/tag/v3.0.0) |
 | v5.1 | 2026-12-15 | `texts/` has one folder per source and one row per key. The sentence tables, the first LFM2.5 labels and build-only columns left it (all still at v5.0). `provenance/` keeps only the v5.0 rebuild report. The old source cards and the code bundles stay at v4.0.2 ([#399](https://github.com/NoeFlandre/PAMPA/issues/399)). | corpus-v5.1 |

@@ -15,8 +15,9 @@ from pathlib import Path
 from typing import TypedDict
 
 import polars as pl
+from pampa_common import parquet
 from pampa_common.digest import sha256_text
-from pampa_common.files import save
+from pampa_common.log import stage
 from pampa_common.rows import rows
 
 from pampa_corpus import hub
@@ -45,12 +46,10 @@ def plan(rows: pl.DataFrame, bucket: Bucket, scratch: Path, encode: Encoder) -> 
             "landuse": rows["landuse"],
         }
     )
+    with stage("prompts cut into tokens"):
+        input_ids = encode([prompt.render(template, text) for text in texts])
     distinct = pl.DataFrame(
-        {
-            "text_sha256": [sha256_text(text) for text in texts],
-            "text": texts,
-            "input_ids": encode([prompt.render(template, text) for text in texts]),
-        }
+        {"text_sha256": [sha256_text(text) for text in texts], "text": texts, "input_ids": input_ids}
     )
     _put(bucket, scratch, sample, SAMPLE)
     _put(bucket, scratch, distinct, TEXTS)
@@ -169,7 +168,7 @@ def _results(generations: list[Generation]) -> pl.DataFrame:
 def _put(bucket: Bucket, scratch: Path, frame: pl.DataFrame, path: str) -> None:
     local = scratch / path
     local.parent.mkdir(parents=True, exist_ok=True)
-    save(local, frame.write_parquet)
+    parquet.save(local, frame)
     bucket.put([(local, path)])
 
 

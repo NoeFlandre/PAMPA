@@ -6,8 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
-from pampa_assessment import embedding
+from pampa_common import harrier
 
 G5K = Path(__file__).parents[2] / "scripts" / "g5k"
 # A stand-in for common.sh: no image, a copy for rsync (not installed everywhere the tests run), and each
@@ -16,7 +15,7 @@ FAKE_COMMON = f"""
 start_image() {{ :; }}
 in_image() {{  # python: the embedding model; hf download ID --revision REV --local-dir DIR: logs, makes DIR
   case "$1" in
-    python) echo "{embedding.MODEL_ID} {embedding.MODEL_REVISION}" ;;
+    python) echo "{harrier.MODEL} {harrier.REVISION}" ;;
     hf) echo "$3 $5 $(basename "$7")" >> "$LOG.models" && mkdir -p "$7" ;;
   esac
 }}
@@ -73,8 +72,8 @@ def test_knn_sh_runs_both_searches_by_default(home: Path) -> None:
 def test_knn_sh_downloads_the_embedding_model_at_its_pinned_revision(home: Path) -> None:
     knn_sh(home)
     assert (home / "log.models").read_text().split() == [
-        embedding.MODEL_ID,
-        embedding.MODEL_REVISION,
+        harrier.MODEL,
+        harrier.REVISION,
         "harrier",
     ]
 

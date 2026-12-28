@@ -6,7 +6,7 @@ note: |
   An empty text or a broken photo gives a vector of zeros, and one NaN spreads to means, searches and
   maps. Use pampa_common.vectors.unit_rows, which keeps a zero row at zero.
 files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
-ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**", "packages/common/src/pampa_common/vectors.py", "packages/photos/src/pampa_photos/embed.py"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/shared/explorer_base/**", "packages/common/src/pampa_common/vectors.py", "packages/photos/src/pampa_photos/embed/images.py"]
 rule:
   kind: binary_operator
   has: {field: operator, regex: '^/$'}

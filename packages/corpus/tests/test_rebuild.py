@@ -1,14 +1,17 @@
 import hashlib
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pyarrow.parquet as pq
 import pytest
 import shapely
 from hypothesis import example, given
 from hypothesis import strategies as st
+from pampa_common.failures import CannotRunError
 from typer.testing import CliRunner
 
 from pampa_corpus import cli, rebuild
@@ -849,3 +852,76 @@ def test_run_commits_nothing_when_a_row_lost_its_places(inputs, monkeypatch):
     with pytest.raises(SystemExit, match=r"^v5.0 rebuild: data/wikipedia/eng_Latn: 1 rows without places"):
         rebuild.run(5, work, 2)
     assert commits == []
+
+
+def test_a_run_says_where_it_is(inputs, monkeypatch, capsys):
+    _fake_hub(monkeypatch, inputs)
+    assert rebuild.run(5, inputs[0], 2)["pr"] == 5
+    said = "".join(capsys.readouterr())
+    for line in (
+        "polygons kept and documents placed: started",
+        "folders of data/ rewritten: started, 3 to do",
+        "pieces of the polygon table: started",
+        "extracts staged; downloading texts/ and the release",
+        "texts/ and the release downloaded; reading links",
+        "3 polygons, 6 documents placed; rewriting data/",
+        "data/wikipedia/eng_Latn: 4 rows, 0 carried with their release polygons",
+        "data/website/eng_Latn: 3 rows, 1 carried with their release polygons",
+    ):
+        assert f"Z {line}\n" in said
+
+
+def test_the_rows_of_a_region_keep_the_order_of_the_files_of_the_release(inputs):
+    work, texts, release = inputs
+    folder = release / "data/wikipedia/eng_Latn"
+    alone = [_release_rows([(name, "wikipedia", ALONE)]) for name in ("p1", "p2", "p3", "p4")]
+    pl.concat(alone[:3]).write_parquet(folder / "0.parquet")
+    alone[3].write_parquet(folder / "1.parquet")
+    rebuild.build(5, work, texts, release)
+    assert pl.read_parquet(work / "out/data/wikipedia/eng_Latn")["id"].to_list() == ["p1", "p2", "p3", "p4"]
+
+
+def test_an_unknown_source_is_reported_from_any_file(inputs):
+    work, texts, release = inputs
+    odd = _release_rows([("g1", "geograph", "https://g")])
+    odd.write_parquet(release / "data/wikipedia/eng_Latn/00.parquet")  # not the last file
+    problems = rebuild.build(5, work, texts, release)["problems"]
+    assert "data/wikipedia/eng_Latn: unknown sources ['geograph']" in problems
+
+
+def test_the_polygon_table_is_a_geoparquet_file_in_small_row_groups(inputs, monkeypatch):
+    work, texts, release = inputs
+    monkeypatch.setattr(rebuild, "SHAPE_ROW_GROUP", 3)
+    rebuild.build(5, work, texts, release)
+    [path] = (work / "out/polygons/shapes").iterdir()
+    written = pq.ParquetFile(path)
+    assert written.metadata.num_row_groups == 2
+    assert json.loads(written.metadata.metadata[b"geo"])["primary_column"] == "geometry"
+
+
+def test_extracts_are_staged_from_one_commit_by_new_processes(tmp_path, monkeypatch):
+    asked = []
+
+    class Pool(ThreadPoolExecutor):
+        def __init__(self, workers, *, mp_context):
+            asked.append((workers, mp_context.get_start_method()))
+            super().__init__(workers)
+
+    def download(repo, name, revision, dest):
+        asked.append((repo, name, revision, dest))
+        (tmp_path / "index.csv").write_text("file\na-latest.osm.pbf\nb-latest.osm.pbf\n")
+        return tmp_path / "index.csv"
+
+    monkeypatch.setattr(rebuild, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(rebuild.hub, "download", download)
+    monkeypatch.setattr(rebuild, "_stage_extract", _staged_nothing)
+    rebuild.stage_all(tmp_path, 2, ["a"])
+    source = rebuild.geofabrik
+    assert asked == [(source.EXTRACTS, source.INDEX, source.EXTRACTS_REVISION, tmp_path), (2, "spawn")]
+    with pytest.raises(CannotRunError, match=r"^No such region: y-latest, z-latest\.$") as e:
+        rebuild.stage_all(tmp_path, 2, ["z", "a", "y"])
+    assert e.value.do == f"Pick a name from {source.INDEX}, such as andorra."
+
+
+def _staged_nothing(stem: str, work: Path, index: Path) -> None:
+    assert (stem, index) == ("a-latest", work / "index.csv")

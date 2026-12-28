@@ -1,13 +1,13 @@
 # Runtime images of the Grid'5000 jobs, pushed by CI (.github/workflows/image.yml) to
 # cr.hf.co/noeflandre/pampa-photos, tagged with the commit they were built from. Three flavours, as each captioner
 # needs its own vLLM (see the conflicts in pyproject.toml):
-#   FLAVOUR=jobs   (tag <sha>)        CPU jobs (scripts/g5k/cpu_job.sh): the embed (SigLIP2 on CPU torch), maps, card,
-#                                     explorer and location groups
+#   FLAVOUR=jobs   (tag <sha>)        CPU jobs (scripts/g5k/cpu_job.sh): the embed group (SigLIP2 on CPU torch)
 #   FLAVOUR=gemma  (tag gemma-<sha>)  GPU jobs (scripts/g5k/caption_worker.sh): the Gemma captions
 #   FLAVOUR=lfm    (tag lfm-<sha>)    GPU jobs (the same script): the LFM captions, and the caption embeddings
+# All three also hold the figures extra, for the maps.
 # Model weights are not included: jobs download them at the revisions pinned in the code.
 #   docker build -t pampa-photos -f packages/photos/Dockerfile packages   # from the repository root
-#   docker build --build-arg FLAVOUR=lfm --build-arg GROUPS="--group lfm" -t pampa-photos:lfm -f packages/photos/Dockerfile packages
+#   docker build --build-arg FLAVOUR=lfm --build-arg EXTRAS="--extra figures --group lfm" -t pampa-photos:lfm -f packages/photos/Dockerfile packages
 FROM ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c AS uv
 
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS system
@@ -30,10 +30,10 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT
 # runs again whenever pyproject.toml changes (a lint setting, the version), but its output changes only with
 # the dependencies.
 FROM base AS lock
-ARG GROUPS="--group embed --group maps --group card --group explorer --group location"
+ARG EXTRAS="--extra figures --group embed"
 RUN --mount=type=bind,source=photos/pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=photos/uv.lock,target=uv.lock \
-    uv export --frozen --no-dev --no-emit-project --no-emit-local --no-header $GROUPS -o /pylock.toml
+    uv export --frozen --no-dev --no-emit-project --no-emit-local --no-header $EXTRAS -o /pylock.toml
 
 # The dependencies installed from that file, a layer that BuildKit keys on its content: it is rebuilt only
 # when a dependency changes.

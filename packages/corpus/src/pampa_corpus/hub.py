@@ -20,7 +20,7 @@ from pampa_common.hub import (
     Hub,
     Revision,
 )
-from pampa_common.log import say
+from pampa_common.log import counted, say
 
 from pampa_corpus import contracts
 
@@ -71,8 +71,9 @@ def count_rows(repo: str, rev: Revision, folder: str) -> int:
 
     Only each file's footer is read, not its data.
     """
-    names = [name for name in sorted(list_files(repo, rev)) if name.startswith(f"{folder}/")]
-    return sum(_rows_of(f"datasets/{repo}@{rev}/{name}") for name in names if name.endswith(".parquet"))
+    files = sorted(list_files(repo, rev))
+    names = [name for name in files if name.startswith(f"{folder}/") and name.endswith(".parquet")]
+    return sum(_rows_of(f"datasets/{repo}@{rev}/{name}") for name in counted(names, f"files of {folder}"))
 
 
 def _rows_of(path: str) -> int:
@@ -155,7 +156,7 @@ def publish_snapshot(
 
     ``path_in_repo`` puts the files in that folder of the repo. Files of that folder that match ``replaces``
     and are not in ``folder`` are deleted. A folder that breaks its data contracts (each file a table of its
-    own with ``per_file``) raises ``contracts.ContractError`` before anything is sent.
+    own with ``per_file``) raises ``pampa_common.contracts.ContractError`` before anything is sent.
     """
     contracts.enforce(folder, per_file=per_file)
     hub = Hub()
@@ -235,7 +236,8 @@ def add_to_pr(repo: str, pr: int, files: Mapping[str, Path], message: str) -> No
     commit_to_pr(repo, pr, operations(files, []), message)
 
 
-def publish_file(repo: str, path: str, file: Path, message: str) -> str:
-    """Open a pull request that puts ``file`` at ``path`` of the dataset ``repo``; returns its URL."""
-    info = Hub().create_commit(repo, [CommitOperationAdd(path, file)], commit_message=message)
+def publish_files(repo: str, files: Mapping[str, Path], message: str) -> str:
+    """Open a pull request that puts ``files`` (path -> local file) in ``repo``; returns its URL."""
+    adds = [CommitOperationAdd(path, file) for path, file in files.items()]
+    info = Hub().create_commit(repo, adds, commit_message=message)
     return info.pr_url or info.commit_url

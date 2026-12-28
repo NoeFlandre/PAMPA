@@ -15,67 +15,34 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import polars as pl
+from pampa_common.contracts import COORDINATES, applied, broken, not_null, one_row_per, refuse, within
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Iterable
     from pathlib import Path
 
-NOT_NULL = ("id", "position", "cell", "lat", "lon")
-ON_THE_GLOBE = {"lat": 90, "lon": 180}  # the bound of each coordinate, either side of zero
 KEY = ("id", "k")  # an answer is counted once: one row per id, and per k for the KNN
 # Shares between 0 and 1. The F1 scores come with a bootstrap interval (``<score>_low`` to ``<score>_high``),
 # which a macro F1 may lie outside of (its resamples lean one way), but whose ends are in order.
 SHARES = ("share", "share_of_texts", "precision", "recall", "f1")
 SCORES = ("micro_f1", "macro_f1", "baseline_micro_f1", "baseline_macro_f1")
+RULES = (*not_null("id", "position", "cell", "lat", "lon"), *COORDINATES, *within(0, 1, *SHARES, *SCORES))
 
 
-# Each rule: the columns it needs, what breaks it, and the count of the rows that do (from the first column).
-RULES: tuple[tuple[tuple[str, ...], str, Callable[[pl.Expr], pl.Expr]], ...] = (
-    *(((name,), "null", pl.Expr.null_count) for name in NOT_NULL),
-    *(
-        ((name,), f"outside [-{bound}, {bound}]", lambda c, bound=bound: (c.abs() > bound).sum())
-        for name, bound in ON_THE_GLOBE.items()
-    ),
-    *(((name,), "outside [0, 1]", lambda c: ((c < 0) | (c > 1)).sum()) for name in (*SHARES, *SCORES)),
-    *(
-        (
-            (f"{name}_low", f"{name}_high"),
-            f"above {name}_high",
-            lambda c, high=f"{name}_high": (c > pl.col(high)).sum(),
-        )
+def _intervals(columns: list[str]) -> dict[str, pl.Expr]:
+    """The rule that the ends of each interval of a table of ``columns`` are in order."""
+    return {
+        f"{name}_low: {{}} above {name}_high": (pl.col(f"{name}_low") > pl.col(f"{name}_high")).sum()
         for name in SCORES
-    ),
-)
-
-
-class ContractError(ValueError):
-    """Results break their data contracts: they must not be pushed."""
-
-
-def _rules(columns: list[str]) -> dict[str, pl.Expr]:
-    """The rules that apply to a table of ``columns``: ``"<column>: {} <what breaks it>"`` to its count."""
-    rules = {
-        f"{needs[0]}: {{}} {what}": count(pl.col(needs[0]))
-        for needs, what, count in RULES
-        if set(needs) <= set(columns)
+        if {f"{name}_low", f"{name}_high"} <= set(columns)
     }
-    return rules | _key([name for name in KEY if name in columns])
-
-
-def _key(key: list[str]) -> dict[str, pl.Expr]:
-    """The rule that the rows of a table with ``key`` columns are one per key, when ``id`` is one of them."""
-    return {f"{', '.join(key)}: {{}} repeated": pl.len() - pl.struct(key).n_unique()} if "id" in key else {}
 
 
 def problems(file: Path) -> list[str]:
     """What is wrong with the Parquet ``file``; empty when it keeps its contract."""
-    rules = _rules(list(pl.read_parquet_schema(file)))
-    if not rules:
-        return []
-    counts = pl.scan_parquet(file).select(pl.concat_list(*rules.values()).alias("broken")).collect()
-    # pragma: no mutate start (one count per rule: strict or not, the pairs are the same)
-    return [rule.format(n) for rule, n in zip(rules, counts["broken"][0], strict=True) if n]
-    # pragma: no mutate end
+    columns = list(pl.read_parquet_schema(file))
+    key = one_row_per(*(name for name in KEY if name in columns)) if "id" in columns else {}
+    return broken(file, applied(RULES, columns) | _intervals(columns) | key)
 
 
 def _parquet(folders: Iterable[Path]) -> list[Path]:
@@ -85,7 +52,4 @@ def _parquet(folders: Iterable[Path]) -> list[Path]:
 
 def enforce(folders: Iterable[Path]) -> None:
     """Raise ``ContractError`` with every problem of the Parquet files under ``folders``, if any."""
-    if found := [f"{file}: {problem}" for file in _parquet(folders) for problem in problems(file)]:
-        raise ContractError(
-            "the results break their data contracts, nothing was pushed:\n" + "\n".join(found)
-        )
+    refuse(f"{file}: {problem}" for file in _parquet(folders) for problem in problems(file))

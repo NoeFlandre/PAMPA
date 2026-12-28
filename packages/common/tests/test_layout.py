@@ -34,17 +34,14 @@ def test_shard_index_rejects_other_names():
 
 
 def test_provenance_is_parquet_footer_metadata():
-    footer = layout.provenance(model="google/gemma-4-E4B-it", model_revision=COMMIT, code_commit="30271d9")
-    assert footer == {
-        b"model": b"google/gemma-4-E4B-it",
-        b"model_revision": COMMIT.encode(),
-        b"code_commit": b"30271d9",
-    }
-
-
-def test_provenance_keeps_extra_keys_after_the_shared_ones():
-    footer = layout.provenance(model="m/m", model_revision=COMMIT, code_commit="30271d9", normalised="true")
-    assert list(footer) == [b"model", b"model_revision", b"code_commit", b"normalised"]
+    model = "google/gemma-4-E4B-it"
+    footer = layout.provenance(model=model, model_revision=COMMIT, code_commit="30271d9", normalised="true")
+    assert list(footer.items()) == [  # the shared keys first
+        (b"model", b"google/gemma-4-E4B-it"),
+        (b"model_revision", COMMIT.encode()),
+        (b"code_commit", b"30271d9"),
+        (b"normalised", b"true"),
+    ]
 
 
 @pytest.mark.parametrize(

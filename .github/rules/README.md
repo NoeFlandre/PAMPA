@@ -7,6 +7,7 @@ code, a message, and what to write in its place.
 | Rule | What broke |
 |---|---|
 | `whole-files` | a killed job left half a file, and the next run took it for a finished one |
+| `one-way-to-write-parquet` | nobody could tell which code had made a published table |
 | `one-temporary-name` | two jobs wrote in the same temporary file |
 | `timeouts` | a server that did not answer held a job until its time was up |
 | `one-way-to-the-network` | each script had its own download, and its own missing retry |
@@ -17,6 +18,7 @@ code, a message, and what to write in its place.
 | `dates-with-a-format` | a guessed format turned dates into nulls |
 | `no-division-by-a-norm` | a vector of zeros became NaN |
 | `middle-of-two-longitudes` | a polygon across the 180th meridian landed in Africa |
+| `one-clock` | a test failed for one hour, twice a day, and a difference of two times is wrong on the night the clocks change |
 | `one-photo-reader` | one damaged photo stopped a job |
 | `ties-are-settled`, `rows-in-order` | a card or a map changed at each run |
 | `no-markup-by-regex` | eighteen fixes to one expression that read the charset of web pages |

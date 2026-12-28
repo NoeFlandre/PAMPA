@@ -32,7 +32,7 @@ EXTRAS_PARTS = ("files", "section", "license")
 WORLDCOVER_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/worldcover.md")
 WORLDCOVER_PARTS = ("files", "section", "license")
 ENGLISH_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/english.md")
-ENGLISH_PARTS = ("files", "method")
+ENGLISH_PARTS = ("download", "files", "method")
 THEMES_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/themes.md")
 THEME_PARTS = ("files", "method")
 _PART = re.compile(r"^<!-- (\w+) -->\n", re.MULTILINE)
@@ -169,7 +169,6 @@ class Corpus:
     unit: str  # what a hexagon's texts are counted in
     selection: str  # which texts, for the methodology
     min_texts: int  # per hexagon
-    placement: str  # where a text counts on the map, for the card
     suffix: str = ""  # of its maps
     coverage: str = ""  # which texts the vectors folder holds, where it differs from the maps' selection
 
@@ -393,13 +392,9 @@ def _theme_values(themes: Themes, step: int) -> dict[str, str]:
         "themes_model": themes.model,
         "themes_prompt": themes.prompt.replace("\n", "\\n"),
         "themes_vectors": fmt(themes.vectors),
-        "themes_min": fmt(corpus.min_texts),
         "themes_what": corpus.what,
-        "themes_unit": corpus.unit,
         "themes_selection": corpus.selection,
-        "themes_placement": corpus.placement,
         "themes_coverage": corpus.coverage,
-        "themes_resolution": str(geo.CELL_RESOLUTION),
         "themes_folder": corpus.folder,
         "themes_files": _files_cell(f"{corpus.folder}/train-*.parquet"),
         "themes_step": str(step),
@@ -460,7 +455,6 @@ def flags_table(flags: pl.DataFrame) -> str:
 def _translation_values(ctx: Context, translation: Translation) -> dict[str, str]:
     return {
         "repo_id": ctx.repo_id,
-        "code_url": ctx.code_url,
         "translated": fmt(_kind(translation, "nllb")),
         "original": fmt(_kind(translation, "original")),
         "distinct": fmt(translation.distinct),
@@ -627,10 +621,8 @@ LABEL_COUNTS = (
     "lfm_relevant",
     "gemma_relevant",
     "lfm_failed",
-    "lfm_unlabelled",
     "gemma_failed",
     "both_decided",
-    "agree",
     "agree_share",
 )
 
@@ -651,19 +643,16 @@ def label_counts(labels: Agreement | None) -> dict[str, str]:
         "lfm_relevant": counted(labels.lfm_yes),
         "gemma_relevant": counted(labels.gemma_yes),
         "lfm_failed": counted(labels.lfm_failed),
-        "lfm_unlabelled": fmt(labels.lfm_unlabelled),
         "gemma_failed": fmt(labels.gemma_failed),
         "both_decided": fmt(labels.both_decided),
-        "agree": fmt(labels.agree),
         "agree_share": pct(labels.agree / labels.both_decided),
     }
 
 
 def _sentence_fields(ctx: Context) -> str:
     """The table of the ``sentences`` columns, with the translation's when the release has one."""
-    return card_table(
-        (*tables.SENTENCE_FIELDS, *(tables.TRANSLATION_FIELDS if ctx.translation else ())), WITH_TYPE
-    )
+    translation = tables.TRANSLATION_FIELDS if ctx.translation else ()
+    return card_table((*tables.SENTENCE_FIELDS, *translation, *tables.LABEL_FIELDS), WITH_TYPE)
 
 
 def _render(ctx: Context) -> str:

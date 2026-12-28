@@ -39,7 +39,9 @@ from typing import TYPE_CHECKING, Any, TypedDict, cast
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common.files import replacing, save, save_text
+from pampa_common import harrier, parquet
+from pampa_common.files import replacing, save_text
+from pampa_common.log import counted, stage
 from pampa_common.vectors import unit_rows
 from pampa_common.world import EXPLORER_RESOLUTION, EXPLORER_RESOLUTIONS
 
@@ -52,6 +54,7 @@ from pampa_common.vectors import Sums, prefetched
 
 from pampa_corpus import hub
 from pampa_corpus.build.release import EXPLORER_SPACE, REPO
+from pampa_corpus.defaults import EXPLORER_SAMPLE
 from pampa_corpus.hub import Revision
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
@@ -60,7 +63,6 @@ from pampa_corpus.publish import geo, stats, themes
 RESOLUTION = EXPLORER_RESOLUTION  # the map opens at cells of about 1,770 km²: coarser than the card maps
 RESOLUTIONS = EXPLORER_RESOLUTIONS  # the cells the map can show: its own, and coarser and finer ones
 MIN_PLACES = 2  # a PCA of the places needs at least two
-SAMPLE = 1_500_000  # sentences in the sample
 FACTORY = "OPQ128,IVF4096,PQ128"  # 128 bytes per vector, rotated for PQ; about 3M vectors in 4096 lists
 TRAIN = 262_144  # vectors the index is trained on
 MIN_CHARS = 40  # shorter texts are mostly names and fragments ("Rice paddies."): counted, not sampled
@@ -108,6 +110,7 @@ def with_resolutions(sentences: pl.DataFrame) -> pl.DataFrame:
     return sentences
 
 
+@stage("sentences per cell")
 def cell_counts(rows: pl.LazyFrame) -> pl.DataFrame:
     """Per cell: the relevant sentences, in total (``relevant``) and per source; its top ``language``."""
     per_source = [(pl.col("source") == s).sum().cast(pl.Int64).alias(s) for s in SOURCES]
@@ -134,7 +137,10 @@ def cap(sizes: np.ndarray, target: int) -> int:
     return low
 
 
-def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SAMPLE) -> pl.DataFrame:
+@stage("sample of the sentences")
+def sample(
+    rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = EXPLORER_SAMPLE
+) -> pl.DataFrame:
     """At most ``cap`` texts with a vector per (cell, source), the smallest ``id``s; sorted by ``id``.
 
     A text written more than once counts once, at the row with its smallest ``id``; texts shorter than
@@ -150,7 +156,7 @@ def sample(rows: pl.LazyFrame, embeddings: Path, scratch: Path, target: int = SA
     keep = cap(pool.group_by("cell", "source").len()["len"].to_numpy(), target)
     chosen = pool.filter(pl.col("id").rank("ordinal").over("cell", "source") <= keep).select("id", "cell")
     path = scratch / "sample.parquet"
-    save(path, rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS).sink_parquet)
+    parquet.save(path, rows.join(chosen.lazy(), on="id").select(SENTENCE_COLUMNS))
     return pl.read_parquet(path).sort("id")
 
 
@@ -182,6 +188,7 @@ def on_disk(path: Path, rows: int, dims: int) -> np.ndarray:
     return np.lib.format.open_memmap(path, mode="w+", dtype=np.float32, shape=(rows, dims))
 
 
+@stage("vectors of the sample")
 def vectors(sentences: pl.DataFrame, release: Path, path: Path) -> tuple[np.ndarray, np.ndarray]:
     """Index ids and vectors of the sample: each row's text vector, then the translated ones' translation's.
 
@@ -222,7 +229,7 @@ def _train_rotation(opq: "faiss.OPQMatrix", vectors: np.ndarray) -> None:
     codec: Any = faiss.ProductQuantizer(dims, opq.M, 8)
     codec.cp.max_points_per_centroid = 1000
     codec.cp.niter = opq.niter_pq_0
-    for _ in range(opq.niter):
+    for _ in counted(range(opq.niter), "rounds of training of the rotation of the search index"):
         rotated = centred @ rotation.T
         codec.train(rotated)
         codec.train_type, codec.cp.niter = faiss.ProductQuantizer.Train_hot_start, opq.niter_pq
@@ -242,8 +249,9 @@ def index(vectors: np.ndarray, ids: np.ndarray, factory: str = FACTORY) -> "fais
         first := faiss.downcast_VectorTransform(built.chain.at(0)), faiss.OPQMatrix
     ):
         _train_rotation(first, vectors[np.sort(picks[:ROTATION_VECTORS])])
-    built.train(vectors[np.sort(picks)])
-    for start in range(0, len(vectors), ADDED):
+    with stage("training of the search index"):
+        built.train(vectors[np.sort(picks)])
+    for start in counted(range(0, len(vectors), ADDED), "parts of the search index"):
         part = slice(start, start + ADDED)
         built.add_with_ids(vectors[part], ids[part].astype(np.int64))
     return built
@@ -256,6 +264,7 @@ def read_index(path: Path) -> "faiss.Index":
     return faiss.read_index(str(path))
 
 
+@stage("principal axes")
 def principal_axes(vectors: np.ndarray, path: Path) -> tuple[np.ndarray, np.ndarray]:
     """The mean of ``vectors`` and their first ``REDUCED_DIMS`` principal axes, as columns.
 
@@ -392,7 +401,8 @@ def place_means(
     resolutions = groups["resolution"].unique(maintain_order=True)
     levels = {r: _level(spots, numbered, r, dims) for r in resolutions}
     reduced = Sums(groups.height, REDUCED_DIMS, np.float32)
-    for keys, held in prefetched(themes.read_vectors, shards):
+    read = prefetched(themes.read_vectors, shards)
+    for keys, held in counted(read, "vector files averaged per place", total=len(shards)):
         rows = keys.to_frame().select(short_key(keys.name).alias("key")).with_row_index("at")
         _add_shard(rows.join(placed, on="key"), held, projection, levels.values(), reduced)
     means = {}
@@ -429,6 +439,7 @@ def _add_shard(
             reduced.add(level.group_of[spot], projected)
 
 
+@stage("colours of the places")
 def full_places(
     places: dict[int, tuple[list[str], np.ndarray]],
 ) -> dict[int, tuple[pl.DataFrame, np.ndarray]]:
@@ -439,6 +450,7 @@ def full_places(
     return {r: _pca_places(*places.pop(r)) for r in list(places)}
 
 
+@stage("sentences per source and language")
 def breakdown(rows: pl.LazyFrame) -> pl.DataFrame:
     """The relevant sentences per resolution, cell, source and language.
 
@@ -478,7 +490,7 @@ class Manifest(TypedDict):
 
 
 def build(
-    release: Path, out: Path, revision: Revision, target: int = SAMPLE, factory: str = FACTORY
+    release: Path, out: Path, revision: Revision, target: int = EXPLORER_SAMPLE, factory: str = FACTORY
 ) -> Manifest:
     """Every file of the explorer's data into ``out``, from the release downloaded in ``release``.
 
@@ -498,10 +510,10 @@ def _build(
     rows = relevant(release, scratch)
     sentences = sample(rows, release / "embeddings", scratch, target)
     sentences = with_resolutions(sentences)
-    save(out / "sentences.parquet", sentences.write_parquet)
+    parquet.save(out / "sentences.parquet", sentences)
     sampled = sentences.group_by("cell").agg(sampled=pl.len().cast(pl.Int64))
     cells = cell_counts(rows).join(sampled, on="cell", how="left").fill_null(0)
-    save(out / "cells.parquet", cells.write_parquet)
+    parquet.save(out / "cells.parquet", cells)
     ids, matrix = vectors(sentences, release, scratch / "vectors.npy")
     faiss.write_index(index(matrix, ids, factory), str(out / "index.faiss"))
     texts = matrix[: np.count_nonzero(ids % 2 == TEXT)]  # they come first
@@ -520,9 +532,9 @@ def _build(
         )
         alikes.append(alike)
     colours = pl.concat(parts)
-    save(out / "breakdown.parquet", means.groups.write_parquet)
+    parquet.save(out / "breakdown.parquet", means.groups)
     _save_array(out / "breakdown.npy", means.reduced)
-    save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at").write_parquet)
+    parquet.save(out / "places.parquet", colours.select("resolution", "cell", "r", "g", "b", "at"))
     _save_array(out / "places.npy", np.concatenate(alikes))
     manifest: Manifest = {
         "revision": revision,
@@ -533,9 +545,9 @@ def _build(
         "resolutions": list(RESOLUTIONS),
         "areas": {str(r): geo.cell_area_km2(r) for r in RESOLUTIONS},
         "factory": factory,
-        "model": themes.MODEL,
-        "prompt": themes.PROMPT,
-        "max_tokens": themes.MAX_TOKENS,
+        "model": harrier.MODEL,
+        "prompt": harrier.PROMPT,
+        "max_tokens": harrier.MAX_TOKENS,
     }
     save_text(out / "manifest.json", json.dumps(manifest, indent=1))
     return manifest

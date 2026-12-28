@@ -6,4 +6,4 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 df -h /tmp | tail -1
-pampa-corpus embed-plan --pr "${PR:?}" --scratch "$WORK/scratch" ${FOLDER:+--folder "$FOLDER"}
+pampa-corpus embed-plan --pr "${PR:?}" --work "$WORK/scratch" ${FOLDER:+--vectors "$FOLDER"}

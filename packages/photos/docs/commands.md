@@ -11,6 +11,7 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 
 **Options**:
 
+* `--details`: Show the full details of an error. Goes before the command.
 * `--help`: Show this message and exit.
 
 **Commands**:
@@ -32,6 +33,7 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 * `dispatch`: Keep caption workers running on Grid'5000...
 * `caption-embed`: Harrier embeddings of the captions (GPU if...
 * `caption-embed-queue`: Harrier embeddings of the caption shards...
+* `caption-check`: A worker's captions or embeddings against...
 * `caption-similarity`: Cosine of each photo's Gemma and LFM...
 * `caption-agreement`: Caption similarity against random pairs:...
 * `caption-counts`: The captioned photos per H3 cell, all...
@@ -46,7 +48,7 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 
 ## `pampa-photos open-pr`
 
-Open an empty pull request on the dataset and print its name, for jobs to share as PHOTOS_PR.
+Open an empty pull request on the dataset and print its name, for jobs to share with `--pr`.
 
 **Usage**:
 
@@ -74,6 +76,8 @@ $ pampa-photos manifest [OPTIONS]
 
 **Options**:
 
+* `--inputs FOLDER`: the folder of the inputs (default: this folder)  [env var: PHOTOS_INPUTS]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos landscape`
@@ -88,6 +92,7 @@ $ pampa-photos landscape [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos fetch`
@@ -104,6 +109,8 @@ $ pampa-photos fetch [OPTIONS]
 
 * `--source mapillary|flickr|inaturalist`: the platform  [required]
 * `--workers <int>`: downloads at once  [default: 8]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos mapillary-fetch`
@@ -119,6 +126,9 @@ $ pampa-photos mapillary-fetch [OPTIONS]
 **Options**:
 
 * `--limit <int>`: photos to ask for in this run  [default: 2000]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
+* `--token-file FILE`: the file of the Mapillary key (default: ~/.config/pampa/mapillary_token)  [env var: MLY_TOKEN_FILE]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos cap`
@@ -133,7 +143,9 @@ $ pampa-photos cap [OPTIONS]
 
 **Options**:
 
-* `--out <path>`: default: cap/ in PHOTOS_WORK
+* `--out <path>`: default: cap/ in the work folder
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos rewrite-cap`
@@ -150,6 +162,8 @@ $ pampa-photos rewrite-cap [OPTIONS]
 
 * `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
 * `--only-index / --no-only-index`: rewrite the index parts and the flags only  [default: no-only-index]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos private`
@@ -166,6 +180,8 @@ $ pampa-photos private [OPTIONS]
 
 * `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
 * `--check / --no-check`: compare the public files with the private repo (no change)  [default: no-check]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos shape`
@@ -180,6 +196,8 @@ $ pampa-photos shape [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos location`
@@ -194,6 +212,8 @@ $ pampa-photos location [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos embed`
@@ -212,6 +232,8 @@ $ pampa-photos embed [OPTIONS]
 * `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
 * `--budget-minutes <float>`: no new shard after this many minutes
 * `--reverse / --no-reverse`: take the shards from the last one back  [default: no-reverse]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos landscape-embeddings`
@@ -226,6 +248,8 @@ $ pampa-photos landscape-embeddings [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos landscape-score`
@@ -243,6 +267,8 @@ $ pampa-photos landscape-score [OPTIONS]
 * `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform
 * `--thresholds / --no-thresholds`: give every source its quantile thresholds  [default: no-thresholds]
 * `--calibrate / --no-calibrate`: fit the calibration of the negatives  [default: no-calibrate]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption`
@@ -257,7 +283,7 @@ $ pampa-photos caption [OPTIONS]
 
 **Options**:
 
-* `--work-dir <path>`: the work folder of the site  [required]
+* `--work <path>`: the work folder of the site  [required]
 * `--job <str>`: the OAR job id of this worker  [required]
 * `--model-dir <path>`: local model files (the weights are deleted once loaded)  [required]
 * `--gpu-memory-gb <float>`: memory of the GPU, sizes vLLM  [required]
@@ -266,6 +292,7 @@ $ pampa-photos caption [OPTIONS]
 * `--prompt-version caption-v1|caption-v2`: the prompt  [default: caption-v2]
 * `--max-new-tokens <int>`: token budget of the first try  [default: 1024]
 * `--code-commit <str>`: commit of the code, recorded per row  [default: unknown]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos dispatch`
@@ -282,12 +309,13 @@ $ pampa-photos dispatch [OPTIONS]
 
 * `--site <str>`: the site this launcher runs on  [required]
 * `--budget-minutes <float>`: stop after this many minutes  [required]
-* `--stage <path>`: local folder for the collected captions  [required]
+* `--work <path>`: local folder for the collected captions  [required]
 * `--code-commit <str>`: commit of the code  [env var: CODE_COMMIT; required]
 * `--model gemma|lfm|lfm-embed`: the captioner  [default: lfm]
 * `--poll-seconds <float>`: seconds between two cycles  [default: 60.0]
 * `--code-dir <path>`: the code checkout (default: ~/pampa)
 * `--trial <str>`: only these shards, published or not, their captions kept in ~/pampa-work/trial
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-embed`
@@ -306,6 +334,8 @@ $ pampa-photos caption-embed [OPTIONS]
 * `--model gemma4|lfm3_vl`: the captions  [default: gemma4]
 * `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
 * `--budget-minutes <float>`: no new shard after this many minutes
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-embed-queue`
@@ -320,11 +350,33 @@ $ pampa-photos caption-embed-queue [OPTIONS]
 
 **Options**:
 
-* `--work-dir <path>`: the work folder of the site  [required]
+* `--work <path>`: the work folder of the site  [required]
 * `--job <str>`: the OAR job id of this worker  [required]
 * `--model gemma4|lfm3_vl`: the captions  [required]
 * `--model-dir <path>`: local copy of the embedding model  [required]
 * `--budget-minutes <float>`: claim no shard after this  [required]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
+* `--help`: Show this message and exit.
+
+## `pampa-photos caption-check`
+
+A worker's captions or embeddings against the published ones (exit 1 when they are too far).
+
+**Usage**:
+
+```console
+$ pampa-photos caption-check [OPTIONS] {item}
+```
+
+**Arguments**:
+
+* `item <str>`: the item of the queue: <source>/<shard or pack>  [required]
+
+**Options**:
+
+* `--folder <path>`: the outbox of the site: ~/pampa-work/outbox  [required]
+* `--model gemma|lfm|lfm-embed`: the worker's model  [default: gemma]
+* `--revision <str>`: tag or commit of the dataset to compare with  [default: main]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-similarity`
@@ -339,6 +391,8 @@ $ pampa-photos caption-similarity [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-agreement`
@@ -353,6 +407,8 @@ $ pampa-photos caption-agreement [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-counts`
@@ -367,6 +423,8 @@ $ pampa-photos caption-counts [OPTIONS]
 
 **Options**:
 
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos caption-pca`
@@ -383,6 +441,8 @@ $ pampa-photos caption-pca [OPTIONS]
 
 * `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform  [required]
 * `--model gemma4|lfm3_vl`: the captions  [default: gemma4]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos index`
@@ -397,6 +457,9 @@ $ pampa-photos index [OPTIONS]
 
 **Options**:
 
+* `--inputs FOLDER`: the folder of the inputs (default: this folder)  [env var: PHOTOS_INPUTS]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos maps`
@@ -412,6 +475,8 @@ $ pampa-photos maps [OPTIONS]
 **Options**:
 
 * `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos card`
@@ -426,7 +491,9 @@ $ pampa-photos card [OPTIONS]
 
 **Options**:
 
-* `--no-upload / --no-no-upload`: write dataset/README.md only  [default: no-no-upload]
+* `--publish / --no-publish`: send the card, or only write dataset/README.md  [default: publish]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos verify`
@@ -441,6 +508,7 @@ $ pampa-photos verify [OPTIONS]
 
 **Options**:
 
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos crosscheck`
@@ -455,9 +523,10 @@ $ pampa-photos crosscheck [OPTIONS]
 
 **Options**:
 
-* `--folder <path>`: where to download the release, or where it already is  [required]
+* `--folder <path>`: where the release is, or goes (default: crosscheck/ in PHOTOS_WORK)
 * `--revision <str>`: tag, commit or refs/pr/N of the dataset  [default: main]
 * `--embeddings`: check the vectors too (tens of GB)
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos explorer`
@@ -477,13 +546,17 @@ $ pampa-photos explorer [OPTIONS] {counts|means|plan|thumbs|captions|assemble|pu
 **Options**:
 
 * `--revision <str>`: commit of the dataset to read  [required]
-* `--out <path>`: work folder of the steps (default: explorer/ in PHOTOS_WORK)
+* `--out <path>`: work folder of the steps (default: explorer/ in the work folder)
 * `--part K/N`: only the shards whose number is K mod N  [default: 0, 1]
 * `--workers <int>`: files read at once  [default: 8]
-* `--parts <int>`: all: thumbnail processes at once  [default: 8]
+* `--processes <int>`: all: thumbnail processes at once  [default: 8]
 * `--space <str>`: publish: the Space to update  [default: NoeFlandre/PAMPA-Photos-Explorer]
 * `--sample-repo <str>`: publish: the dataset repo of the sample  [default: NoeFlandre/PAMPA-Photos]
 * `--code-only / --no-code-only`: publish: send the code, not the sample  [default: no-code-only]
+* `--publish / --no-publish`: all: open the pull requests at the end  [default: publish]
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
+* `--requests-per-second NUMBER`: the most requests that one process sends to the Hub in a second (default: 10)  [env var: EXPLORER_REQUESTS_PER_SECOND]
 * `--help`: Show this message and exit.
 
 ## `pampa-photos landscape-mosaic`
@@ -517,7 +590,9 @@ $ pampa-photos landscape-mosaic preview [OPTIONS]
 
 **Options**:
 
-* `--out <path>`: default: preview/ in PHOTOS_WORK
+* `--out <path>`: default: preview/ in the work folder
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 
 ### `pampa-photos landscape-mosaic publish`
@@ -533,5 +608,7 @@ $ pampa-photos landscape-mosaic publish [OPTIONS]
 **Options**:
 
 * `--source mapillary|flickr|inaturalist|wikimedia|iwildcam|snapshotusa|wildobs|wildlife_insights`: the platform
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.
 

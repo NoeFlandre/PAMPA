@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-from pampa_photos import manifest
+from pampa_photos.fetch import manifest
 
 JS = (
     'var CLUSTER_DATA = [{"id": 7, "samples": ['
@@ -96,7 +96,9 @@ def test_main_writes_the_manifest(audit_tree, tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PHOTOS_WORK", str(work))
     manifest.main()
     manifest.main()  # again, into the same folder
-    assert "total candidates: 3" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "total candidates: 3" in said
+    assert "photos placed in their countries: started" in said
     written = pl.read_parquet(work / "manifest.parquet")
     assert written.columns == manifest.MANIFEST_COLUMNS
     assert sorted(written["platform"].unique().to_list()) == ["flickr", "kartaview", "mapillary"]

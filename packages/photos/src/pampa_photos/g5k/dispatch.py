@@ -7,7 +7,7 @@ the Hub. It commits the collected captions at most every PUBLISH_S seconds, COMM
 within the Hub's 128 commits per hour. The captions go to one pull request, PHOTOS_PR. A trial runs a few
 named shards, published or not, and keeps their captions in a folder: it writes nothing to the Hub.
 
-  python -m pampa_photos dispatch --site nancy --budget-minutes 700 --stage /tmp/stage --code-commit abc
+  python -m pampa_photos dispatch --site nancy --budget-minutes 700 --work /tmp/stage --code-commit abc
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import shutil
 from collections import Counter
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -192,32 +193,38 @@ def trial_run(grid: Grid, names: Sequence[str], folder: Path, stage: Path) -> tu
     return items, CaptionStore(grid, to_folder(folder, stage), finished, stage)
 
 
-def main(
-    *,
-    site: str,
-    budget_minutes: float,
-    stage: Path,
-    model: str,
-    poll_seconds: float,
-    code_dir: Path,
-    home: Path,
-    code_commit: str,
-    trial: str = "",
-) -> int:
+@dataclass(frozen=True)
+class Options:
+    """The options of the launcher (`pampa-photos dispatch --help`), and the home folder of its site."""
+
+    site: str
+    budget_minutes: float
+    stage: Path
+    model: str
+    poll_seconds: float
+    code_dir: Path
+    home: Path
+    code_commit: str
+    trial: str = ""
+
+
+def main(*, options: Options) -> int:
     """Run the workers of a captioner or of its embeddings. The exit status is the one `relay` reads."""
     grid = Grid()
-    profile = models.PROFILES[model]
-    if trial:
-        items, store = trial_run(grid, trial.split(), home / ROOT / "trial" / model, stage)
+    profile = models.PROFILES[options.model]
+    state = options.home / STATE_DIR
+    if options.trial:
+        kept = options.home / ROOT / "trial" / options.model
+        items, store = trial_run(grid, options.trial.split(), kept, options.stage)
     else:
-        items, store = whole_run(grid, profile, stage)
-    push_code(grid, code_dir, own=site)
+        items, store = whole_run(grid, profile, options.stage)
+    push_code(grid, options.code_dir, own=options.site)
     launcher = Launcher(
         NAME,
         [pool.site for pool in POOLS],
-        Feeder(project(profile, code_commit), items, store),
+        Feeder(project(profile, options.code_commit), items, store),
         grid,
-        state_file=home / STATE_DIR / f"{NAME}.json",
-        status_file=home / STATE_DIR / f"{NAME}.status.json",
+        state_file=state / f"{NAME}.json",
+        status_file=state / f"{NAME}.status.json",
     )
-    return launcher.run(budget_s=budget_minutes * 60, poll_s=poll_seconds)
+    return launcher.run(budget_s=options.budget_minutes * 60, poll_s=options.poll_seconds)

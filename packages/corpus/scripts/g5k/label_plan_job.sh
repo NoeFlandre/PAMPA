@@ -4,4 +4,4 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 pampa-corpus label-plan \
-  --bucket "${LABEL_BUCKET:?set LABEL_BUCKET}" --scratch "$WORK/scratch" --sample "${LABEL_SAMPLE:-48}"
+  --bucket "${LABEL_BUCKET:?set LABEL_BUCKET}" --work "$WORK/scratch" --sample "${LABEL_SAMPLE:-48}"

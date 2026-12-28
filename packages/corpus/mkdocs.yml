@@ -5,17 +5,15 @@ repo_url: https://github.com/NoeFlandre/PAMPA/tree/main/packages/corpus
 nav:
   - Home: index.md
   - How it's built: pipeline.md
+  - New texts: new-texts.md
   - Tables: tables.md
   - Commands: commands.md
   - Development: development.md
   - API reference: reference.md
-  - "Grid'5000": abaca.md
+  - "Grid'5000": grid5000.md
   - Decisions:
       - adr/index.md
-      - adr/0001-hub-access-through-hub-py.md
-      - adr/0002-jobs-run-from-container-images.md
       - adr/0003-lfm-relevance-judge.md
       - adr/0004-repair-failed-labels.md
       - adr/0005-unsplit-texts.md
   - Status: status.md
-  - Tech debt: tech-debt.md

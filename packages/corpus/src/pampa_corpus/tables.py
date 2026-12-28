@@ -85,6 +85,16 @@ TRANSLATION_FIELDS = (
         ),
     ),
 )
+LABEL_FIELDS = (
+    Field(
+        "Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no "
+        "usable answer. The same as `decision` in `labels/`",
+        *(
+            Column(f"label_{alias}", "string", values=("yes", "no", "failed"), required=True)
+            for alias in ("lfm25", "gemma4")
+        ),
+    ),
+)
 DECISION_FIELDS = (
     Field("The `id` of the sentence", Column("id", "string", required=True)),
     Field("The SHA-256 of `text`", Column("text_sha256", "string", required=True)),
@@ -93,7 +103,7 @@ DECISION_FIELDS = (
         Column("decision", "string", values=("yes", "no", "failed"), required=True),
     ),
     Field(
-        "Why the answer is not usable, else null",
+        "Why the answer is not usable. Null when it is usable, or when the model never labelled the sentence",
         Column(
             "failure",
             "string",
@@ -178,7 +188,7 @@ DATASET = Dataset(
             "sentences",
             ("data/*/*/*.parquet",),
             "One row per sentence",
-            (*SENTENCE_FIELDS, *TRANSLATION_FIELDS),
+            (*SENTENCE_FIELDS, *TRANSLATION_FIELDS, *LABEL_FIELDS),
         ),
         *(
             Table(
@@ -212,7 +222,7 @@ DATASET = Dataset(
         ),
     ),
     (
-        card_table((*SENTENCE_FIELDS, *TRANSLATION_FIELDS), WITH_TYPE),
+        card_table((*SENTENCE_FIELDS, *TRANSLATION_FIELDS, *LABEL_FIELDS), WITH_TYPE),
         card_table(DECISION_FIELDS, WITH_TYPE),
     ),
 )

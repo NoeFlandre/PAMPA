@@ -3,16 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import polars as pl
 import typer
-from pampa_common.hub import Hub
 from pampa_common.log import say
 
 from pampa_assessment import settings
-from pampa_assessment.card import KnnResults
-from pampa_assessment.cli.files import read_shapes, run_pool
-from pampa_assessment.cli.hub_io import commit_to_hub
 from pampa_assessment.cli.options import PullRequest, Root
 from pampa_assessment.layout import (
     KNN_DIR,
@@ -20,9 +16,9 @@ from pampa_assessment.layout import (
     METRICS,
     PLACES_DIR,
 )
-from pampa_assessment.legend import load_legend
-from pampa_assessment.publish import RunInputs, finalize, operations
-from pampa_assessment.record import RunRecord
+
+if TYPE_CHECKING:
+    from pampa_assessment.publish.card import KnnResults
 
 app = typer.Typer()
 
@@ -37,6 +33,10 @@ def finish(root: Path, *, publish: bool) -> None:
 
 @app.command("fetch", help="Download the published results")
 def _fetch(root: Root) -> None:
+    from pampa_common.hub import Hub
+
+    from pampa_assessment.publish.record import RunRecord
+
     # The published answers become the one result item that finalize reads.
     path = f"{RunRecord.read(root).prefix}{LLM_PREDICTIONS}"
     Hub().snapshot(settings.RESULTS_DATASET, [path], dest=root / "published")
@@ -46,6 +46,15 @@ def _fetch(root: Root) -> None:
 
 @app.command("finalize", help="Score the answers and draw the maps")
 def _finalize(root: Root) -> None:
+    import polars as pl
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.files import read_shapes, run_pool
+    from pampa_assessment.legend import load_legend
+    from pampa_assessment.publish.pools import RunInputs, finalize
+    from pampa_assessment.publish.record import RunRecord
+
+    parquet.reads(root.glob("*.parquet"))
     legend = load_legend(pl.read_parquet(root / "legend.parquet"))
     record = RunRecord.read(root)
     pool = record.pool or run_pool(root, ["id"]).height
@@ -73,6 +82,10 @@ def _finalize(root: Root) -> None:
 
 def _knn(root: Path) -> KnnResults | None:
     """Return the nearest neighbours of a run root, or ``None`` before their job ran."""
+    import polars as pl
+
+    from pampa_assessment.publish.card import KnnResults
+
     folder = root / KNN_DIR
     if not (folder / METRICS).exists():
         return None
@@ -81,6 +94,10 @@ def _knn(root: Path) -> KnnResults | None:
 
 @app.command("publish", help="Upload one pool to the Hub, in one pull request")
 def _publish(root: Root, pr: PullRequest = None) -> None:
+    from pampa_assessment.cli.hub_io import commit_to_hub
+    from pampa_assessment.publish.pools import operations
+    from pampa_assessment.publish.record import RunRecord
+
     record = RunRecord.read(root)
     uploads = operations(root / "final", experiment_folders(root), prefix=record.prefix)
     say(commit_to_hub(uploads, record.commit_message, pr=pr))

@@ -13,7 +13,12 @@ PLACE = Field("Where", Column("lat", "float64", required=True), Column("lon", "f
 KIND = Field("`a` or `b`", Column("kind", "list[string]", values=("a", "b", "")))
 SECRET = Field("Only for the docs", Column("run", "int32"), on_card=False)
 ROWS = Table("rows", ("data/*/*.parquet",), "One row per thing", (ID, PLACE, KIND, SECRET))
-DATASET = Dataset("me/data", (ROWS,), (tables.card_table(ROWS.fields, tables.WITH_TYPE),))
+CARD_TABLE = """| Field | Type | Description |
+|---|---|---|
+| `id` | string | The id |
+| `lat`, `lon` | float | Where |
+| `kind` | list[string] | `a` or `b` |"""
+DATASET = Dataset("me/data", (ROWS,), (CARD_TABLE,))
 
 
 def _module(monkeypatch, dataset: object = DATASET):
@@ -34,6 +39,10 @@ def test_a_card_table_with_types_leaves_the_size_of_the_numbers_out():
         "| Field | Type | Description |\n|---|---|---|\n"
         "| `lat`, `lon` | float | Where |\n| `kind` | list[string] | `a` or `b` |"
     )
+
+
+def test_a_card_table_with_types_of_a_whole_table():
+    assert tables.card_table(ROWS.fields, tables.WITH_TYPE) == CARD_TABLE
 
 
 def test_a_card_table_leaves_out_the_fields_kept_off_the_card():
@@ -107,10 +116,6 @@ One row per thing. Files: `data/*/*.parquet`.
 """
 
 
-def test_the_docs_page_lists_every_column():
-    assert tables.page(DATASET) == PAGE
-
-
 def test_the_docs_page_drops_links_to_sections_of_the_card():
     linked = Field("See [Photos](#photos) or [x](https://x.org)", Column("id", "string"))
     table = Table("rows", ("a/*.parquet", "b/*.parquet"), "One row", (linked,))
@@ -123,11 +128,6 @@ def test_the_command_writes_the_page(monkeypatch, tmp_path):
     _module(monkeypatch)
     assert tables.main(["described", str(tmp_path / "tables.md")]) == 0
     assert (tmp_path / "tables.md").read_text(encoding="utf-8") == PAGE
-
-
-def test_a_module_gives_its_dataset(monkeypatch):
-    _module(monkeypatch)
-    assert tables.load("described") is DATASET
 
 
 def test_a_module_without_a_dataset_is_refused(monkeypatch):

@@ -11,7 +11,8 @@ from pampa_common.hub import Hub
 
 from pampa_assessment import settings
 from pampa_assessment.cli import hub_io, prepare
-from pampa_assessment.labelling import Label
+from pampa_assessment.prepare import worldcover
+from pampa_assessment.prepare.labelling import Label
 
 ROUND = settings.DEFAULT_ROUND
 FILES = 3
@@ -91,13 +92,12 @@ def outside(corpus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     def source_files(prefix: str, _revision: str = "") -> list[str]:
         return [name for name in names if name.startswith(prefix)]
 
-    monkeypatch.setattr(prepare, "source_files", source_files)
     monkeypatch.setattr(hub_io, "source_files", source_files)
-    monkeypatch.setattr(prepare, "label_wkb", _labels)
-    monkeypatch.setattr("pampa_assessment.photos.point_codes", _codes)
-    monkeypatch.setattr(prepare, "label_points", _codes)
+    monkeypatch.setattr(worldcover, "label_wkb", _labels)
+    monkeypatch.setattr("pampa_assessment.prepare.photos.point_codes", _codes)
+    monkeypatch.setattr(worldcover, "label_points", _codes)
     monkeypatch.setattr(prepare, "_write_worldcover_vrt", lambda folder: folder)
-    monkeypatch.setattr(prepare, "eunis_legend", lambda _folder: pl.DataFrame({"code": [1101]}))
+    monkeypatch.setattr(hub_io, "eunis_legend", lambda _folder: pl.DataFrame({"code": [1101]}))
 
 
 def _read(root: Path, table: str) -> pl.DataFrame:
@@ -142,7 +142,7 @@ def test_prepare_leaves_no_pool_when_a_later_step_fails(
     def fails(_folder: Path) -> None:
         raise OSError("no network")
 
-    monkeypatch.setattr(prepare, "eunis_legend", fails)
+    monkeypatch.setattr(hub_io, "eunis_legend", fails)
     with pytest.raises(OSError, match="no network"):
         prepare._prepare(tmp_path / "root")
     assert not (tmp_path / "root" / "pool.parquet").exists()

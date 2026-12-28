@@ -10,8 +10,8 @@ import shapely
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
-from pampa_corpus import cli, crosscheck, rebuild
-from pampa_corpus.build import assemble
+from pampa_corpus import cli, crosscheck, hub, rebuild
+from pampa_corpus.build.release import REPO
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement
 from pampa_corpus.publish import stac
@@ -21,7 +21,7 @@ ONE = "train-00000-of-00001.parquet"
 LFM, GEMMA = crosscheck.DECISIONS
 VIEW = "https://www.openstreetmap.org/way/3"
 WIKI = "https://{}.org/w/index.php?oldid={}"
-DESCRIPTION = pl.DataFrame({"source": ["osm_description"], "doc_key": ["d"], "position": [0]})
+TAG = "820c03d0627289c3a06118f7378070e3"  # the row id of sentence 0 of the description "d"
 # id, source, language, polygons, url, text, English text (null when unsupported), decisions of each model.
 SENTENCES = [
     ("w0", "website", "eng_Latn", ["way/1"], "https://a.org", "A meadow.", "A meadow.", "yes", "yes"),
@@ -29,8 +29,7 @@ SENTENCES = [
     ("p0", "wikipedia", "fra_Latn", ["way/2", "way/1"], WIKI.format("fr.wikipedia", 7), "Un pré.", "A field.",
      "failed", "yes"),
     ("v0", "wikivoyage", "xxx_Latn", ["way/2"], WIKI.format("fr.wikivoyage", 8), "Zzz.", None, "yes", "no"),
-    (DESCRIPTION.select(assemble.row_id()).item(), "osm_description", "eng_Latn", ["way/3"], VIEW, "A lake.",
-     "A lake.", "yes", "failed"),
+    (TAG, "osm_description", "eng_Latn", ["way/3"], VIEW, "A lake.", "A lake.", "yes", "failed"),
 ]  # fmt: skip
 
 
@@ -74,6 +73,8 @@ def _data(shapes: pl.DataFrame) -> pl.DataFrame:
         translation=kind,
         translation_language=pl.when(kind == "nllb").then("language"),
         translation_flags=pl.when(kind == "nllb").then(pl.lit(["length_ratio_outlier"])),
+        label_lfm25=pl.Series([row[7] for row in SENTENCES]),
+        label_gemma4=pl.Series([row[8] for row in SENTENCES]),
     )
     places = shapes.select("polygon_id", *crosscheck.PLACE)
     return rows.join(places, on="polygon_id", how="left", maintain_order="left").drop("polygon_id")
@@ -109,8 +110,12 @@ def _habitat(name: str) -> pl.DataFrame:
 def _texts(root: Path) -> None:
     """The pages, articles and descriptions of the sentences, and the links of the articles."""
     for n, wiki in enumerate(crosscheck.WIKIS):
-        document = {"document_id": [wiki], "language": ["fr"], "project": [wiki], "revision_id": [7 + n]}
-        _write(root, f"texts/{wiki}/documents/{ONE}", pl.DataFrame(document))
+        document = pl.DataFrame(
+            {"document_id": [wiki], "language": ["fr"], "project": [wiki], "revision_id": [7 + n]}
+        )
+        if wiki == "wikipedia":  # the two tables of articles do not have the same columns
+            document = document.with_columns(thumbnail_url=None, license=pl.lit("CC BY-SA 4.0"))
+        _write(root, f"texts/{wiki}/documents/{ONE}", document)
         _write(
             root, f"texts/{wiki}/sections/{ONE}", pl.DataFrame({"section_id": [wiki], "document_id": [wiki]})
         )
@@ -183,6 +188,71 @@ def test_a_sound_release_keeps_every_promise(release):
         assert check.broken(release).is_empty(), check.promise
 
 
+def test_the_labels_are_counted_per_source_and_language_whatever_the_part_of_the_ids(release):
+    counted = crosscheck._said(release).sort("source")
+    names = ["source", "language", "sentences", "landuse", "gemma", "lfm_failed", "gemma_failed"]
+    assert counted.select(names).rows() == [
+        ("osm_description", "eng_Latn", 1, 1, 0, 0, 1),
+        ("website", "eng_Latn", 2, 1, 2, 0, 0),
+        ("wikipedia", "fra_Latn", 1, 0, 1, 1, 0),
+        ("wikivoyage", "xxx_Latn", 1, 1, 0, 0, 0),
+    ]
+
+
+def test_the_shares_of_a_source_are_of_its_own_sentences(release):
+    counted = crosscheck._by_source(release)
+    shares = {row["source"]: row for row in counted.iter_rows(named=True)}
+    assert (shares["website"]["landuse"], shares["website"]["gemma"]) == (0.5, 1.0)
+    assert (shares["total"]["sentences"], shares["total"]["landuse"]) == (5, 0.6)
+    assert (shares["total"]["lfm_failed"], shares["total"]["gemma_failed"]) == (0.2, 0.2)
+
+
+def test_the_benchmark_s_answers_are_counted_by_what_they_say_and_what_is_true(release):
+    cases = {("yes", "yes"): 1, ("yes", "no"): 2, ("no", "no"): 3, ("no", "yes"): 4, (None, "yes"): 5}
+    rows = [case for case, times in cases.items() for _ in range(times)]
+    keys = {"language": ["en"] * len(rows), "item_id": [str(n) for n in range(len(rows))]}
+    folder = crosscheck.BENCHMARK
+    _write(release, f"{folder}/items.parquet", pl.DataFrame({**keys, "label": [truth for _, truth in rows]}))
+    said = pl.DataFrame({"run": ["m"] * len(rows), **keys, "predicted": [answer for answer, _ in rows]})
+    _write(release, f"{folder}/predictions.parquet", said)
+    counts = {"true_positive": 1, "false_positive": 2, "true_negative": 3, "false_negative": 4, "unparsed": 5}
+    scores = {"run": ["m"], "language": ["en"], **{name: [n] for name, n in counts.items()}, "n_items": [15]}
+    _write(release, f"{folder}/scores.parquet", pl.DataFrame(scores))
+    assert crosscheck.benchmark_broken(release).is_empty()
+
+
+@pytest.mark.parametrize(
+    "spoiled",
+    [
+        {"max_eunis_share_code": None},  # shares and codes, but no class
+        {"eunis_shares": None, "max_eunis_share_code": None, "unlabelled_reason": "nodata"},
+        {"eunis_code": None, "max_eunis_share_code": None, "unlabelled_reason": "nodata"},
+        {"eunis_code": None, "eunis_shares": None, "max_eunis_share_code": None},  # no reason
+        {"eunis_code": None},  # a class, but no codes
+        {"eunis_code": [], "eunis_shares": []},
+    ],
+)
+def test_a_polygon_whose_label_does_not_hold_together_is_named_with_its_map(release, spoiled):
+    labels = pl.read_parquet(release / EUNIS)
+    first = pl.col("polygon_id") == "way/1"
+    changed = {
+        name: pl.when(first).then(pl.lit(value, labels.schema[name])).otherwise(name)
+        for name, value in spoiled.items()
+    }
+    _write(release, EUNIS, labels.with_columns(**changed))
+    found = crosscheck.habitats_broken(release)
+    assert found.select("polygon_id", "found", "labels").rows() == [("way/1", "incoherent", "eunis")]
+
+
+def test_a_direct_answer_is_as_good_as_a_reasoned_one_and_a_wrong_one_is_named_with_its_file(release):
+    said = pl.read_parquet(release / LFM)
+    _write(release, LFM, said.with_columns(answer=pl.col("answer").replace("reasoned", "direct")))
+    assert crosscheck.decisions_broken(release).is_empty()
+    _write(release, LFM, said.with_columns(answer=pl.lit(None, pl.String)))
+    found = crosscheck.decisions_broken(release)
+    assert (len(found), found["file"].unique().to_list()) == (4, [LFM])
+
+
 def test_the_card_lines_count_the_release(release):
     lines = "\n".join(crosscheck._card_lines(release))
     assert "3 of the 4 polygons in `shapes` have text" in lines
@@ -228,8 +298,11 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("every sentence has one decision", LFM, _lose),
     ("every sentence has one decision", GEMMA, _first("text_sha256", "0")),
     ("every sentence has one decision", WEB, _first("text", "Another meadow.")),
+    ("every sentence has one decision", WEB, _first("label_lfm25", "failed")),
+    ("every sentence has one decision", WEB, _first("label_gemma4", "no")),
     ("every decision has", LFM, _first("decision", "maybe")),
     ("every decision has", LFM, _first("failure", "truncated")),
+    ("every decision has", LFM, lambda rows: _first("answer", None)(_first("decision", "maybe")(rows))),
     ("every decision has", GEMMA, _first("answer", None)),
     ("every sentence has its polygons", FRENCH, _first("polygon_ids", ["way/2", "way/9"])),
     ("every sentence has its polygons", FRENCH, _first("polygon_ids", None)),
@@ -247,6 +320,7 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("every polygon has its EUNIS", EUNIS, _first("eunis_shares", [1.0])),
     ("every polygon has its EUNIS", EUNIS, _first("unlabelled_reason", "nodata")),
     ("every sentence has the English", WEB, _first("text_en", "A field.")),
+    ("every sentence has the English", WEB, _first("text_en", None)),
     ("every sentence has the English", FRENCH, _first("text_en", None)),
     ("every sentence has the English", FRENCH, _first("translation_language", None)),
     ("every sentence has the English", VOYAGE, _first("translation_flags", ["repeats"])),
@@ -299,15 +373,41 @@ def test_each_failed_summary_says_what_the_data_gives(release):
 
 def test_the_command_downloads_a_revision_and_fails_on_a_broken_promise(release, monkeypatch):
     asked = []
-    monkeypatch.setattr(cli.hub, "revision_of", lambda repo, ref: f"{repo}@{ref}")
-    monkeypatch.setattr(cli.hub, "snapshot", lambda *args: asked.append(args))
+    monkeypatch.setattr(hub, "revision_of", lambda repo, ref: f"{repo}@{ref}")
+    monkeypatch.setattr(hub, "snapshot", lambda *args: asked.append(args))
     command = ["crosscheck", "--folder", str(release), "--revision", "v5.3"]
     assert CliRunner().invoke(cli.app, command).exit_code == 0
     [(repo, revision, folder, patterns)] = asked
-    assert (repo, revision, folder) == (cli.REPO, f"{cli.REPO}@v5.3", release)
+    assert (repo, revision, folder) == (REPO, f"{REPO}@v5.3", release)
     assert {"README.md", crosscheck.DATA} <= set(patterns)
     assert crosscheck.EMBEDDINGS not in patterns
     CliRunner().invoke(cli.app, [*command, "--embeddings"])
     assert crosscheck.EMBEDDINGS in asked[1][3]
     (release / "README.md").write_text("")
     assert CliRunner().invoke(cli.app, command).exit_code == 1
+
+
+def test_a_wrong_sentence_is_named_with_its_folder_and_a_wrong_decision_with_its_file(release):
+    _write(release, WEB, _first("license", None)(pl.read_parquet(release / WEB)))
+    assert crosscheck.folders_broken(release).select("id", "folder").rows() == [("w0", "website/eng_Latn")]
+    _write(release, GEMMA, _lose(pl.read_parquet(release / GEMMA)))
+    assert crosscheck.labels_broken(release).select("id", "found", "file").rows() == [("w0", "here", GEMMA)]
+
+
+@pytest.mark.parametrize(
+    "count", ["true_positive", "false_positive", "true_negative", "false_negative", "unparsed", "n_items"]
+)
+def test_each_count_of_the_benchmark_is_checked(release, count):
+    file = f"{crosscheck.BENCHMARK}/scores.parquet"
+    _write(release, file, _more(count, 1)(pl.read_parquet(release / file)))
+    assert crosscheck.benchmark_broken(release).height == 1
+
+
+def test_a_box_a_little_too_small_is_wrong_and_one_that_differs_by_a_rounding_is_not(release):
+    file = release / stac.PATH
+    said = json.loads(file.read_text())
+    [box] = said["extent"]["spatial"]["bbox"]
+    for change, wrong in ((1e-8, 0), (5e-6, 1)):
+        said["extent"]["spatial"]["bbox"] = [[box[0] + change, *box[1:]]]
+        file.write_text(json.dumps(said))
+        assert crosscheck.summaries_broken(release).height == wrong

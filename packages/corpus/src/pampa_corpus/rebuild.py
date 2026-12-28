@@ -15,7 +15,7 @@ each with its own polygon table, id scheme and centroid. From v5.0 they come fro
   takes its places from the links above (``reattach``).
 
 The sentences are kept as the release has them because they are not a function of ``texts/`` alone: v4.0
-split the pages SaT had left whole and stripped Wikipedia's edit links (``pampa_corpus.leftovers``).
+split the pages SaT had left whole and stripped Wikipedia's edit links (ADR 0005).
 
 It fits a computer with 16 GB of memory: only the polygons' attributes and the links are held whole. The
 geometries are read one region at a time (``shapes``), and the sentences one file at a time, then put in order
@@ -30,13 +30,16 @@ from dataclasses import dataclass
 from functools import partial
 from multiprocessing import get_context
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
 import numpy as np
 import polars as pl
 import shapely
-from pampa_common.files import replacing, save, save_text
-from pampa_common.log import say
+from pampa_common import log, parquet
+from pampa_common.failures import CannotRunError
+from pampa_common.files import save_text
+from pampa_common.log import counted, say
+from pampa_common.rows import rows as typed_rows
 
 from pampa_corpus import extract, geofabrik, hub
 from pampa_corpus.build.assemble import (
@@ -442,8 +445,7 @@ def _stage_extract(stem: str, work: Path, index: Path) -> None:
     candidates, links = stage(extract.extract_all(pbf), stem)
     for frame, path in ((candidates, polygons_out), (links, links_out)):
         path.parent.mkdir(parents=True, exist_ok=True)
-        with replacing(path) as temporary:
-            frame.write_parquet(temporary)
+        parquet.save(path, frame)
     pbf.unlink()
     say(f"{stem}: {candidates.height:,} candidate polygons, {links.height:,} website links")
 
@@ -503,14 +505,45 @@ def replaced(files: Iterable[str], adds: Mapping[str, object]) -> list[str]:
     return sorted(f for f in files if f.startswith(("data/", "polygons/shapes/")) and f not in adds)
 
 
+class SourceChanges(TypedDict):
+    """What changed in the rows of one source: a row of ``summed``. Moves in degrees."""
+
+    source: str
+    rows: int
+    polygons_changed: int
+    region_changed: int
+    moved_p99: float | None
+    moved_max: float | None
+
+
+class Carried(TypedDict):
+    """The website rows that keep the polygons of the release."""
+
+    rows: int
+    documents: int
+    polygons: int
+    by_source: dict[str, int]
+
+
+class Report(TypedDict):
+    """``rebuild.json``: what changed against the release, and what stops the upload."""
+
+    release: str
+    pr: int
+    rows: list[SourceChanges]
+    polygons: dict[str, int]
+    carried: Carried
+    problems: list[str]
+
+
 def rebuild_report(
     pr: int, done: list[tuple[list[str], pl.DataFrame]], old: pl.Series, new: pl.Series, carried: pl.DataFrame
-) -> dict[str, Any]:
+) -> Report:
     """The rebuild's report: row and polygon changes against the release, carried rows, problems."""
     return {
         "release": RELEASE,
         "pr": pr,
-        "rows": summed(pl.concat(changes for _, changes in done)).to_dicts(),
+        "rows": typed_rows(summed(pl.concat(changes for _, changes in done)), SourceChanges),
         "polygons": polygon_changes(old, new),
         "carried": {
             "rows": carried.height,
@@ -528,7 +561,9 @@ def stage_all(work: Path, workers: int, regions: Sequence[str] = ()) -> None:
     known = pl.read_csv(index)["file"].str.strip_suffix(".osm.pbf").to_list()
     stems = [f"{region}{SUFFIX}" for region in regions] or known
     if unknown := sorted(set(stems) - set(known)):
-        raise ValueError(f"no such extract: {', '.join(unknown)}")
+        raise CannotRunError(
+            f"No such region: {', '.join(unknown)}.", f"Pick a name from {geofabrik.INDEX}, such as andorra."
+        )
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
         list(pool.map(partial(_stage_extract, work=work, index=index), stems))
 
@@ -586,7 +621,7 @@ def rewrite(folder: Path, work: Path, keys: Keys, docs: pl.DataFrame, known: pl.
         moves.append(row_moves(rows, placed))
         carried.append(kept.select("source", "url", "region", "polygon_ids"))
         ordered = placed.with_row_index("_row", offset=start).with_columns(_shared=shared)
-        save(spilled / file.name, ordered.sort("region").write_parquet, row_group_size=ROW_GROUP_SIZE)
+        parquet.save(spilled / file.name, ordered.sort("region"), row_group_size=ROW_GROUP_SIZE)
         start += rows.height
         total += placed.height
     after = []
@@ -616,26 +651,30 @@ def _upload(pr: int, out: Path) -> None:
     )
 
 
-def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
+def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
     """Write v5.0's ``data/`` and ``polygons/shapes/`` to ``work/out``, with the report it returns.
 
     ``work`` holds the staged extracts (``_stage_extract``), ``texts`` and ``release`` the downloaded files.
     """
     out = work / "out"
+    parquet.reads((work / "links").glob("*.parquet"))  # each names the extracts it comes from
     text_links, keys = _texts_links(texts)
     links = pl.concat([pl.scan_parquet(work / "links" / "*.parquet"), text_links])
-    kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
+    with log.stage("polygons kept and documents placed"):
+        kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
     say(f"{kept.height:,} polygons, {docs.height:,} documents placed; rewriting data/")
     files = sorted((release / "polygons" / "shapes").glob("*.parquet"))
     known = polygon_places(files, kept)
     folders = sorted((release / "data").glob("*/*"))
-    done = [rewrite(folder, work, keys, docs, known) for folder in folders]
+    done = [
+        rewrite(folder, work, keys, docs, known) for folder in counted(folders, "folders of data/ rewritten")
+    ]
     carried = pl.concat(part.carried for part in done)
     published = pl.scan_parquet(files)
     extra = carried_polygons(carried, kept, published)
     ids = pl.concat([kept["polygon_id"], extra["polygon_id"]])
     write_stream(
-        shapes(kept, extra, work / "stage"),
+        counted(shapes(kept, extra, work / "stage"), "pieces of the polygon table"),
         len(ids),
         out / "polygons" / "shapes",
         POLYGONS_PER_SHARD,
@@ -649,7 +688,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> dict[str, Any]:
     return report
 
 
-def run(pr: int, work: Path, workers: int) -> dict[str, Any]:
+def run(pr: int, work: Path, workers: int) -> Report:
     """Build v5.0's ``data/`` and ``polygons/shapes/`` from the extracts and ``texts/`` of PR ``pr``.
 
     Nothing is uploaded unless every row of the release finds its text and its places, and every column but

@@ -15,17 +15,14 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from pampa_common import worldmap
-from pampa_common.files import save, save_text
+from pampa_common import harrier, parquet
+from pampa_common.files import save_text
+from pampa_common.log import counted
 from pampa_common.vectors import Sums, prefetched
 
 from pampa_corpus.publish import card, geo, stats
 
 COMPONENTS = 3
-MODEL = "microsoft/harrier-oss-v1-0.6b"
-MODEL_REVISION = "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"  # the revision that embedded the corpus
-PROMPT = "Instruct: Identify the land use or land cover described\nQuery: "
-MAX_TOKENS = 512  # longest input
 PCS = [f"pc{i}" for i in range(1, COMPONENTS + 1)]
 LANDUSE = card.Corpus(
     name="landuse",
@@ -35,7 +32,6 @@ LANDUSE = card.Corpus(
     unit="sentences",
     selection="distinct `text` of the sentences LFM2.5 labelled relevant",
     min_texts=20,
-    placement="in the H3 cell of its location",
     coverage=" It also holds the sentences that Gemma labelled relevant where LFM2.5 has no answer.",
 )
 # The relevant sentences in English, original and translated, pooled. Original English vectors are LANDUSE's
@@ -111,7 +107,8 @@ class _Cells:
 def _locate(sentences: list[Path], languages: list[str]) -> _Cells:
     """First pass, without vectors: each text's H3 cell."""
     cells, total = [], 0
-    for text, language in zip(sentences, languages, strict=True):
+    shards = zip(sentences, languages, strict=True)
+    for text, language in counted(shards, "files of sentences placed on the map", total=len(sentences)):
         rows = _rows(text, language)
         total += rows.height
         cells.append(geo.h3_cells(rows["lon"].to_numpy(), rows["lat"].to_numpy(), geo.CELL_RESOLUTION))
@@ -124,7 +121,10 @@ def _locate(sentences: list[Path], languages: list[str]) -> _Cells:
 def _cell_means(pairs: Iterable[tuple[pl.DataFrame, np.ndarray]], cells: _Cells) -> np.ndarray:
     """Second pass: each cell's mean vector."""
     sums = None
-    for (_, vectors), placed in zip(pairs, cells.placements, strict=True):
+    shards = zip(pairs, cells.placements, strict=True)
+    for (_, vectors), placed in counted(
+        shards, "vector files averaged per cell", total=len(cells.placements)
+    ):
         sums = sums or Sums(len(cells.ids), vectors.shape[1])
         sums.add(placed, vectors)
     return sums.means() if sums else np.zeros((0, 0))
@@ -162,14 +162,14 @@ def compute(
     fit = stats.pca(display_means, COMPONENTS)
     out = work / "themes" / corpus.name
     out.mkdir(parents=True, exist_ok=True)
-    save(
+    parquet.save(
         out / "hexagons.parquet",
-        _with_scores(pl.DataFrame({"hexagon": kept, "n": texts}), fit.scores(display_means)).write_parquet,
+        _with_scores(pl.DataFrame({"hexagon": kept, "n": texts}), fit.scores(display_means)),
     )
     cell_scores = pl.DataFrame(
         {"cell": cells.ids, "n": cells.texts}, schema={"cell": pl.UInt64, "n": pl.Int64}
     )
-    save(out / "cells.parquet", _with_scores(cell_scores, fit.scores(means)).write_parquet)
+    parquet.save(out / "cells.parquet", _with_scores(cell_scores, fit.scores(means)))
     summary = {"sentences": cells.total, "cells": len(cells.ids), "explained": fit.explained.tolist()}
     save_text(out / "summary.json", json.dumps(summary))
     return out
@@ -181,6 +181,8 @@ def _layers(corpus: card.Corpus) -> str:
 
 def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Themes:
     """A corpus: maps of its cells (RGB, then one per axis) in ``assets``; its PCA's facts for the card."""
+    from pampa_common import worldmap
+
     out = work / "themes" / corpus.name
     hexagons = pl.read_parquet(out / "hexagons.parquet")
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
@@ -188,8 +190,8 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
     index = hexagons["hexagon"].to_numpy()
     axes = card.Themes(
         corpus=corpus,
-        model=MODEL,
-        prompt=PROMPT,
+        model=harrier.MODEL,
+        prompt=harrier.PROMPT,
         texts=summary["sentences"],
         hexagons=hexagons.height,
         explained=summary["explained"],
@@ -203,7 +205,7 @@ def render(work: Path, assets: Path, corpus: card.Corpus = LANDUSE) -> card.Them
         f"{_layers(corpus)}. Red, green, blue: principal components 1, 2, 3 (2nd to 98th percentile)\n{grey}"
     )
     worldmap.rgb_map(index, rgb, assets / f"map_pca{corpus.suffix}.png", caption)
-    for i in range(COMPONENTS):
+    for i in counted(range(COMPONENTS), f"maps of {corpus.name}"):
         label = f"PC{i + 1} ({card.pct(axes.explained[i])} of variance) ({grey})"
         values = scores[:, i]
         path = assets / f"map_pc{i + 1}{corpus.suffix}.png"

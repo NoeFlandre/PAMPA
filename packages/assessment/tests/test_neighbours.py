@@ -11,11 +11,11 @@ from pampa_common.hub import Hub
 from pampa_assessment import settings
 from pampa_assessment.cli import hub_io, neighbours
 from pampa_assessment.cli.files import SHAPES_FILE
-from pampa_assessment.knn import read_vectors, text_keys
 from pampa_assessment.layout import KNN_DIR, PLACES_DIR
 from pampa_assessment.legend import load_legend
-from pampa_assessment.record import RunRecord
-from pampa_assessment.search import CpuNearest, GpuNearest
+from pampa_assessment.neighbours.knn import read_vectors, text_keys
+from pampa_assessment.neighbours.search import CpuNearest, GpuNearest
+from pampa_assessment.publish.record import RunRecord
 from support import cell
 
 # 40 texts in each of three places, enough training rows and places for the largest k.
@@ -151,9 +151,9 @@ def test_knn_vectors_keeps_the_stored_vectors_of_the_sample(
         )
 
     monkeypatch.setattr(
-        neighbours, "source_files", lambda prefix, _revision: [n for n in stored if n.startswith(prefix)]
+        hub_io, "source_files", lambda prefix, _revision: [n for n in stored if n.startswith(prefix)]
     )
-    monkeypatch.setattr(neighbours, "kept_rows", kept)
+    monkeypatch.setattr(hub_io, "kept_rows", kept)
 
     neighbours._knn_vectors(root, files)
 
@@ -199,7 +199,7 @@ def test_knn_root_rebuilds_the_sample_of_a_published_pool(
     root: Path, legend_table: pl.DataFrame, publish: Publish, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     publish()
-    monkeypatch.setattr(neighbours, "eunis_legend", lambda _folder: legend_table)
+    monkeypatch.setattr(hub_io, "eunis_legend", lambda _folder: legend_table)
 
     neighbours._knn_root(tmp_path / "new", POOL)
 
@@ -232,7 +232,8 @@ def test_knn_compare_finds_a_run_equal_to_itself(
 
     neighbours._knn_compare(root, POOL)
 
-    gaps = json.loads(capsys.readouterr().out)
+    printed = capsys.readouterr().out
+    gaps = json.loads(printed[printed.index("{") :])
     assert gaps["found_again"] == 1.0
     assert gaps["similarity_gap_max"] == 0.0
 

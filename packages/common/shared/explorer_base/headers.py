@@ -6,12 +6,14 @@ Every text from the data or from a visitor is escaped, and only ``http(s)`` link
 from collections.abc import Iterable
 from dataclasses import dataclass
 from html import escape
+from urllib.parse import urlencode
 
 
 @dataclass(frozen=True)
 class Words:
     """What an app calls the things it shows."""
 
+    dataset: str  # the address of the dataset's page
     noun: str  # one row of the sample: "photo"
     vectors: str  # what the places are compared by: "captions"
     open_match: str  # what a click on a match does: "see its photos"
@@ -35,6 +37,24 @@ def link(url: str | None, text: str) -> str:
     if url and url.startswith(("https://", "http://")):
         return f'<a href="{escape(url)}" target="_blank" rel="noopener nofollow">{escape(text)}</a>'
     return ""
+
+
+def report(name: str, text: str, revision: str, words: Words) -> str:
+    """A link that opens a report on the row ``name``, filled in, on the dataset's page.
+
+    Nothing is sent: the visitor completes the report and sends it from Hugging Face. ``text`` is what the
+    card shows of the row. It is written as code, on one line, so that a name or a link in it does nothing.
+    """
+    line = " ".join(text.split())
+    description = (
+        f"**What is wrong?** (write it here)\n\n\n***\nThe {words.noun} `{name}`, at revision "
+        f"`{revision[:7]}`, seen in the explorer:\n\n    {line}"
+    )
+    form = urlencode({"title": f"Wrong {words.noun}: {name}", "description": description})
+    return (
+        f'<a class="gx-report" href="{escape(f"{words.dataset}/discussions/new?{form}")}" target="_blank"'
+        ' rel="noopener nofollow">This is wrong</a>'
+    )
 
 
 def score(row: dict) -> str:
@@ -61,7 +81,7 @@ def columns(left: str, right: str) -> str:
 def results_header(query: str, hits: int, cells: int, words: Words) -> str:
     """Above the search results."""
     return (
-        f'<div class="gx-head"><h3>“{escape(query)}”</h3>'
+        f'<div class="gx-head"><h2>“{escape(query)}”</h2>'
         f'<p class="gx-muted">{count(hits, f"closest {words.noun}")} in {count(cells, "place")}, best first. '
         f"Click a glowing cell to {words.open_match}.</p></div>"
     )
@@ -70,8 +90,8 @@ def results_header(query: str, hits: int, cells: int, words: Words) -> str:
 def compare_header(first: str, second: str, places: int, words: Words) -> str:
     """Above a comparison: the two queries in their map colours."""
     return (
-        f'<div class="gx-head"><h3><span class="gx-first">“{escape(first)}”</span> vs '
-        f'<span class="gx-second">“{escape(second)}”</span></h3>'
+        f'<div class="gx-head"><h2><span class="gx-first">“{escape(first)}”</span> vs '
+        f'<span class="gx-second">“{escape(second)}”</span></h2>'
         f'<p class="gx-muted">{count(places, "place")} matched either. Each is coloured by the one it leans '
         f"to, brighter the stronger. Below, the closest {words.noun}s to each.</p></div>"
     )
@@ -80,7 +100,7 @@ def compare_header(first: str, second: str, places: int, words: Words) -> str:
 def similar_header(info: dict, places: int, words: Words) -> str:
     """Above the places that read like the selected one."""
     return (
-        f'<div class="gx-head"><h3>{count(places, "place")} that read alike</h3>'
+        f'<div class="gx-head"><h2>{count(places, "place")} that read alike</h2>'
         f'<p class="gx-muted">Closest to this cell ({count(info["relevant"], words.noun)}) by the mean of '
         f"their {words.vectors}' vectors. They glow on the map; "
         f"click one to {words.open_place}.</p></div>"

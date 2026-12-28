@@ -2,7 +2,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from fakes import FakeHub
 
-from pampa_photos import rewrite
+from pampa_photos.curate import cap, rewrite
 
 
 def _table(rows, metadata=None):
@@ -39,7 +39,7 @@ def test_dropped_shards_lists_each_shard_once():
     assert rewrite.dropped_shards(dropped) == ["mapillary/shard-00001.parquet"]
 
 
-def test_rewrite_drops_the_rows_of_a_shard_and_deletes_a_shard_left_empty(tmp_path, hub_root):
+def test_rewrite_drops_the_rows_of_a_shard_and_deletes_a_shard_left_empty(tmp_path, hub_root, steps):
     partly = tmp_path / "partly.parquet"
     pq.write_table(_table([("mapillary", "1"), ("mapillary", "2"), ("mapillary", "3")]), partly)
     gone = tmp_path / "gone.parquet"
@@ -73,6 +73,7 @@ def test_rewrite_drops_the_rows_of_a_shard_and_deletes_a_shard_left_empty(tmp_pa
     assert not (hub_root / "data/mapillary/shard-00002.parquet").exists()
     assert pq.read_table(hub_root / "data/mapillary/shard-00003.parquet")["photo_id"].to_pylist() == ["5"]
     assert report == {"rewritten": 1, "deleted": 1, "unchanged": 1, "rows_dropped": 2}
+    assert "files checked: started, 3 to do" in steps()
 
 
 def test_rewrite_commits_each_file_when_the_commit_limit_is_one(tmp_path, hub_root, monkeypatch):
@@ -107,3 +108,39 @@ def test_each_file_of_a_dropped_shard_belongs_to_one_part(tmp_path, hub_root):
     drops = [("flickr", "1", "flickr/shard-00001.parquet"), ("flickr", "2", "flickr/shard-00002.parquet")]
     parts = [rewrite._targets(hub, drops, part=(number, 2), only_index=False) for number in range(2)]
     assert parts == [[paths[1], paths[2]], [paths[0], paths[3]]]
+
+
+def test_rewrite_counts_every_file_and_commits_them_with_its_message(tmp_path, hub_root, monkeypatch):
+    """Two files rewritten, two deleted and two left alone, at most two of them in a commit."""
+    monkeypatch.setattr(rewrite, "COMMIT_FILES", 2)
+    rows = {0: "ab", 1: "ab", 2: "a", 3: "a", 4: "b", 5: "b"}
+    paths = [f"data/flickr/shard-{number:05d}.parquet" for number in rows]
+    files = {}
+    for path, photos in zip(paths, rows.values(), strict=True):
+        files[path] = tmp_path / path.replace("/", "-")
+        pq.write_table(_table([("flickr", photo) for photo in photos]), files[path])
+    hub = FakeHub(hub_root, files)
+    commits = []
+    monkeypatch.setattr(
+        rewrite.hub,
+        "commit",
+        lambda _api, adds, deletes, message: commits.append(
+            ([path for _, path in adds], list(deletes), message)
+        ),
+    )
+    report = rewrite.rewrite(hub, hub, paths, {("flickr", "a")}, tmp_path / "work")
+    assert report == {"rewritten": 2, "deleted": 2, "unchanged": 2, "rows_dropped": 4}
+    message = "Density cap: remove the photos above the cap"
+    assert commits == [(paths[:2], [], message), ([], paths[2:4], message), ([], [], message)]
+
+
+def test_the_command_rewrites_its_part_and_says_how_many_files(tmp_path, monkeypatch, capsys):
+    ran = []
+    monkeypatch.setattr(rewrite.hub, "connect", lambda: ("api", "fs"))
+    monkeypatch.setattr(cap, "dropped_photos", lambda *_: [("flickr", "1", "flickr/shard-00001.parquet")])
+    monkeypatch.setattr(rewrite, "_targets", lambda *_, **__: ["one", "two"])
+    monkeypatch.setattr(rewrite, "job_work", lambda name: tmp_path / name)
+    monkeypatch.setattr(rewrite, "rewrite", lambda *args: ran.append(args) or "report")
+    rewrite.main()
+    assert ran == [("api", "fs", ["one", "two"], {("flickr", "1")}, tmp_path / "rewrite")]
+    assert "{'files': 2}" in capsys.readouterr().out

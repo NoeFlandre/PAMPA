@@ -6,11 +6,14 @@ from collections.abc import Sequence
 import numpy as np
 import polars as pl
 import pytest
+from pampa_common import harrier
 
-from pampa_assessment import embedding, settings
-from pampa_assessment.embedding import (
+from pampa_assessment import settings
+from pampa_assessment.neighbours import embedding
+from pampa_assessment.neighbours.embedding import (
     as_rows,
     canary_passes,
+    canary_rows,
     cosines,
     embed_missing,
     missing_texts,
@@ -34,11 +37,6 @@ def encode(texts: Sequence[str]) -> np.ndarray:
 
 def test_missing_texts_skip_texts_that_share_a_stored_vector() -> None:
     assert missing_texts(pool(), stored())["text"].to_list() == ["two", "three"]
-
-
-def test_cosines_compare_each_row() -> None:
-    found = cosines(np.array([[1.0, 0.0], [0.0, 2.0]]), np.array([[1.0, 0.0], [1.0, 0.0]]))
-    assert found.tolist() == pytest.approx([1.0, 0.0])
 
 
 def test_canary_needs_every_vector_found_again() -> None:
@@ -76,13 +74,16 @@ def test_embed_missing_with_nothing_to_embed_returns_the_input() -> None:
     assert filled.height == 0
 
 
-def test_as_rows_follow_the_stored_schema() -> None:
-    rows = as_rows(["x"], np.array([[0.5, 0.5]]), stored())
-    assert rows.schema == stored().schema
+def test_as_rows_store_32_bit_floats_and_take_lists_when_the_store_holds_lists() -> None:
+    matrix = np.array([[0.5, 0.5]], dtype=np.float64)
+    assert as_rows(["x"], matrix, stored()).schema == stored().schema
+    assert as_rows(["x"], matrix, pl.DataFrame({"id": ["a"]})).schema["vector"] == pl.Array(pl.Float32, 2)
+    lists = stored().cast({"vector": pl.List(pl.Float32)})
+    assert as_rows(["x"], matrix, lists).schema["vector"] == pl.List(pl.Float32)
 
 
 def test_the_embedding_model_and_the_stored_vectors_are_pinned_to_commits():
-    assert re.fullmatch(r"[0-9a-f]{40}", embedding.MODEL_REVISION)
+    assert re.fullmatch(r"[0-9a-f]{40}", harrier.REVISION)
     assert re.fullmatch(r"[0-9a-f]{40}", settings.EMBEDDINGS_REVISION)
 
 
@@ -108,7 +109,7 @@ def test_canary_needs_both_a_high_minimum_and_a_high_mean() -> None:
 def test_the_record_names_the_model_and_the_spread_of_the_canary() -> None:
     _, record = embed_missing(pool(), stored(), encode)
     assert record == {
-        "model": embedding.MODEL_ID,
+        "model": harrier.MODEL,
         "canary_rows": 1,
         "canary_min_cosine": pytest.approx(1.0),
         "canary_mean_cosine": pytest.approx(1.0),
@@ -118,8 +119,7 @@ def test_the_record_names_the_model_and_the_spread_of_the_canary() -> None:
     assert (nothing["canary_min_cosine"], nothing["canary_mean_cosine"]) == (None, None)
 
 
-def test_as_rows_store_32_bit_floats_and_take_lists_when_the_store_holds_lists() -> None:
-    matrix = np.array([[0.5, 0.5]], dtype=np.float64)
-    assert as_rows(["x"], matrix, pl.DataFrame({"id": ["a"]})).schema["vector"] == pl.Array(pl.Float32, 2)
-    lists = stored().cast({"vector": pl.List(pl.Float32)})
-    assert as_rows(["x"], matrix, lists).schema["vector"] == pl.List(pl.Float32)
+def test_the_canary_reads_each_text_once() -> None:
+    sample = pl.DataFrame({"id": ["a", "b", "c"], "text": ["one", "one", "two"]})
+    vectors = pl.DataFrame({"id": ["a", "b", "c"], "vector": [[1.0], [1.0], [2.0]]})
+    assert canary_rows(sample, vectors)["text"].sort().to_list() == ["one", "two"]

@@ -6,8 +6,10 @@ import polars as pl
 import pytest
 from fake_hub import CUT, LOST, serve
 from huggingface_hub import CommitOperationCopy
+from pampa_common import parquet
+from pampa_common.contracts import ContractError
 
-from pampa_corpus import contracts, hub
+from pampa_corpus import hub
 
 REPO = "me/d"
 
@@ -29,37 +31,25 @@ def _out(tmp_path):
     return tmp_path
 
 
-def test_upload_units_order(tmp_path):
-    assert hub.upload_units(_out(tmp_path)) == [
-        "data/website",
-        "data/wikipedia",
-        "polygons",
-        "assets",
-    ]
-
-
-def test_upload_units_add_the_vector_folders_before_assets(tmp_path):
+@pytest.mark.parametrize(
+    ("more", "units"),
+    [
+        ([], ["polygons", "assets"]),
+        (["embeddings_en", "embeddings"], ["polygons", "embeddings", "embeddings_en", "assets"]),
+        (["stac"], ["polygons", "assets", "stac"]),
+        (["labels/lfm25-dspark-p2fb4856"], ["labels", "polygons", "assets"]),
+    ],
+)
+def test_upload_units_order(tmp_path, more, units):
     out = _out(tmp_path)
-    for d in ["embeddings_en", "embeddings"]:
-        (out / d).mkdir()
-    assert hub.upload_units(out)[-4:] == ["polygons", "embeddings", "embeddings_en", "assets"]
-
-
-def test_upload_units_publish_the_stac_collection_with_the_assets(tmp_path):
-    out = _out(tmp_path)
-    (out / "stac").mkdir()
-    assert hub.upload_units(out)[-2:] == ["assets", "stac"]
+    for folder in more:
+        (out / folder).mkdir(parents=True)
+    assert hub.upload_units(out) == ["data/website", "data/wikipedia", *units]
 
 
 def test_upload_units_skip_missing_folders(tmp_path):
     (tmp_path / "data" / "website").mkdir(parents=True)
     assert hub.upload_units(tmp_path) == ["data/website"]
-
-
-def test_upload_units_publish_the_labels_after_the_data(tmp_path):
-    out = _out(tmp_path)
-    (out / "labels" / "lfm25-dspark-p2fb4856").mkdir(parents=True)
-    assert hub.upload_units(out)[:3] == ["data/website", "data/wikipedia", "labels"]
 
 
 def test_a_revision_is_pinned_and_gives_its_own_files(fake, tmp_path):
@@ -85,15 +75,15 @@ def test_a_model_file_is_downloaded_from_a_model_repository(fake, tmp_path):
 
 
 def test_files_are_added_to_a_pull_request_by_its_number(fake, tmp_path, capsys):
-    (tmp_path / "x.parquet").write_bytes(b"x")
+    parquet.save(tmp_path / "x.parquet", pl.DataFrame({"x": [1]}))
     pr = hub.open_pull_request(REPO, "staging")
     assert fake.pulls(REPO) == [(pr, "staging", "draft")]
     fake.fail("commit", 429, LOST)
-    hub.add_to_pr(REPO, pr, {"repair/x.parquet": tmp_path / "x.parquet"}, "message")
+    hub.add_to_pr(REPO, pr, {"data/x.parquet": tmp_path / "x.parquet"}, "message")
     assert "committed 'message' to me/d pull request 1" in capsys.readouterr().out
     assert fake.messages(REPO) == ["message"]
     staged = hub.pull_request_revision(REPO, pr)
-    assert hub.list_files(REPO, staged) - hub.list_files(REPO, hub.revision(REPO)) == {"repair/x.parquet"}
+    assert hub.list_files(REPO, staged) - hub.list_files(REPO, hub.revision(REPO)) == {"data/x.parquet"}
 
 
 def test_propose_opens_a_pull_request_that_replaces_the_release(fake, tmp_path, capsys):
@@ -149,7 +139,7 @@ def _broken(out):
 
 
 def test_a_release_that_breaks_its_contracts_is_never_pushed(fake, tmp_path):
-    with pytest.raises(contracts.ContractError, match="data/website/eng_Latn: lat: 1 null"):
+    with pytest.raises(ContractError, match="data/website/eng_Latn: lat: 1 null"):
         hub.propose(_broken(_out(tmp_path)), REPO, "Add")
     assert fake.requests == []
 
@@ -195,7 +185,7 @@ def test_a_snapshot_replaces_what_it_names_in_its_folder(fake, tmp_path):
     assert fake.files(REPO, "refs/pr/1").keys() == {"README.md", "explorer/kept.txt", "explorer/new.txt"}
 
 
-def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake):
+def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake, steps):
     def table(*values: int) -> bytes:
         file = io.BytesIO()
         pl.DataFrame({"x": values}).write_parquet(file)
@@ -211,6 +201,7 @@ def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake):
     fake.publish(REPO, dict.fromkeys(files, b"newer"))
     fake.fail("file", 503, CUT)
     assert hub.count_rows(REPO, rev, "embeddings") == 4
+    assert {"files of embeddings: started, 2 to do"} <= steps()
 
 
 def test_a_snapshot_makes_the_dataset_if_it_is_missing(fake, tmp_path):
@@ -219,8 +210,8 @@ def test_a_snapshot_makes_the_dataset_if_it_is_missing(fake, tmp_path):
     assert fake.files("me/new", "refs/pr/1") == {"new.txt": b"new"}
 
 
-def test_one_file_goes_to_a_pull_request_of_its_own(fake, tmp_path):
+def test_some_files_go_to_a_pull_request_of_their_own(fake, tmp_path):
     (tmp_path / "map.png").write_bytes(b"map")
-    url = hub.publish_file(REPO, "assets/map.png", tmp_path / "map.png", "Map")
+    url = hub.publish_files(REPO, {"assets/map.png": tmp_path / "map.png"}, "Map")
     assert url == "https://huggingface.co/datasets/me/d/discussions/1"
     assert fake.files(REPO, "refs/pr/1")["assets/map.png"] == b"map"

@@ -14,7 +14,6 @@ import polars as pl
 
 FOLDER = "benchmarks/relevance"
 RUNS = f"{FOLDER}/runs.parquet"  # one row per run with its macro metrics, read from the Hub
-FIGURE = f"{FOLDER}/plots/pareto.png"
 MODELS = files("pampa_corpus").joinpath("publish/assets/relevance_models.csv")
 LANGUAGES = 85  # every run covers all of them, or it is not in the benchmark
 

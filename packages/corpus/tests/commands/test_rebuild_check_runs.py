@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import polars as pl
 import pytest
 import shapely
+from pampa_common.failures import CannotRunError
 from release import (
     PLACES,
     REPO,
@@ -121,5 +122,5 @@ def test_a_text_without_a_polygon_fails_unless_it_is_expected(released, check):
 
 
 def test_an_unknown_region_is_refused_before_anything_is_read(released, check):
-    with pytest.raises(ValueError, match=r"no such extract: z-latest"):
+    with pytest.raises(CannotRunError, match=r"^No such region: z-latest\.$"):
         check("--region", "z")

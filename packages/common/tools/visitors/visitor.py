@@ -6,9 +6,14 @@ are one.
 
 import os
 from dataclasses import dataclass, field
+from typing import Any
 
 from playwright.sync_api import Browser, Locator, Page, Playwright, Request
 
+SCREENS: dict[str, dict[str, Any]] = {
+    "computer": {"viewport": {"width": 1280, "height": 900}},
+    "phone": {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True},
+}
 # Keeps the page's map in reach of the test, as ``window.theMap``.
 KEEP_THE_MAP = """
 let library;

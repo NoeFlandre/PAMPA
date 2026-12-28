@@ -53,6 +53,16 @@ shapes = shapes.select("polygon_id", "osm_tag", "geometry")
 sentences.join(relevant, on="id").join(shapes, on="polygon_id").collect()
 ```
 
+### Relevant sentences of one region, from v5.4 on
+
+```python
+import polars as pl
+
+rows = pl.scan_parquet("hf://datasets/NoeFlandre/PAMPA-Corpus/data/*/*/*.parquet")
+relevant = rows.filter(pl.col("region") == "portugal", pl.col("label_lfm25") == "yes")
+relevant.select("text", "language", polygon_id=pl.col("polygon_ids").list.first()).collect()
+```
+
 ### English text of one source, before
 
 ```python

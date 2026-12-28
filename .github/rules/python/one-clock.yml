@@ -1,0 +1,15 @@
+id: one-clock
+language: python
+severity: error
+message: The time of day read outside pampa_common.clock.
+note: |
+  A test failed from 08:00 to 09:00 and from 18:00 to 19:00, because the code under it read the hour by itself. A
+  difference of two times in Paris is one hour wrong on the night the clocks change.
+  Use pampa_common.clock.now for the time of day, and time.monotonic for how long something takes.
+files: ["packages/*/src/**", "packages/*/scripts/**", "packages/common/tools/**", "packages/common/shared/*.py", "engines/**", "figures/**"]
+ignores: ["**/tests/**", "**/test_*", "packages/common/shared/rehearsal/**", "packages/common/src/pampa_common/clock.py"]
+rule:
+  any:
+    - {kind: call, has: {field: function, regex: '^((datetime|dt)\.)?(datetime|date)\.(now|utcnow|today)$'}}
+    - {kind: call, has: {field: function, regex: '^time\.(time|time_ns|localtime|gmtime|ctime)$'}}
+    - {kind: import_from_statement, regex: '^from time import .*\b(time|time_ns|localtime|gmtime|ctime)\b'}

@@ -22,6 +22,8 @@ from http import HTTPStatus
 from http.client import IncompleteRead
 from typing import TYPE_CHECKING, TypeVar, cast
 
+from pampa_common import clock
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
@@ -47,7 +49,7 @@ def _named(error: BaseException, names: set[str]) -> bool:
     return any(kind.__name__ in names for kind in type(error).__mro__)
 
 
-def _failure(error: BaseException) -> BaseException:
+def cause(error: BaseException) -> BaseException:
     """The failure itself, when ``error`` only reports it.
 
     ``huggingface_hub`` reports a download that the Hub did not answer as a file missing from its cache, and
@@ -75,7 +77,7 @@ def _no_answer(error: BaseException) -> bool:
 
 def transient(error: BaseException) -> bool:
     """True when no answer came back, or the server answered 429 or 5xx; a missing local file is final."""
-    error = _failure(error)
+    error = cause(error)
     code = status(error)
     if code is None:
         return _no_answer(error)
@@ -91,7 +93,7 @@ def _seconds(retry_after: str) -> float | None:
         pass
     try:
         date = parsedate_to_datetime(retry_after)
-        return (date if date.tzinfo else date.replace(tzinfo=UTC)).timestamp() - time.time()
+        return (date if date.tzinfo else date.replace(tzinfo=UTC)).timestamp() - clock.now().timestamp()
     except (ValueError, OverflowError):
         return None
 
@@ -116,7 +118,7 @@ def _asked_s(error: BaseException) -> float | None:
 
 def _wait_s(error: BaseException, first_s: float, attempt: int) -> float:
     """What the server asks for, else ``first_s`` doubled ``attempt`` times; never above the cap."""
-    asked = _asked_s(_failure(error))
+    asked = _asked_s(cause(error))
     return min(MAX_WAIT_S, first_s * 2**attempt if asked is None else asked)
 
 

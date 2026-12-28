@@ -8,11 +8,14 @@ import pytest
 
 from pampa_common import watch
 
+on_linux = pytest.mark.skipif(sys.platform != "linux", reason="memory is read from /proc")
+
 
 def _python(code: str) -> subprocess.Popen[bytes]:
     return subprocess.Popen([sys.executable, "-c", code])  # noqa: S603  this Python, fixed code
 
 
+@on_linux
 def test_the_memory_of_a_process_and_of_its_children_adds_up():
     child = "import time; held = bytearray(b'x') * 200_000_000; time.sleep(1)"
     start = "import subprocess, sys; held = bytearray(b'x') * 200_000_000"
@@ -32,6 +35,7 @@ def test_files_the_system_keeps_in_its_cache_do_not_count(tmp_path: Path):
     assert use.peak < 0.1 * watch.GIGABYTE
 
 
+@on_linux
 def test_a_process_over_its_memory_is_stopped_with_its_children(tmp_path: Path):
     pid = tmp_path / "pid"
     names = f"import os, time; open({str(pid)!r}, 'w').write(str(os.getpid()))"
@@ -58,6 +62,7 @@ def test_a_process_that_fails_is_told_apart():
     assert use.stopped == "error"
 
 
+@on_linux
 def test_a_process_that_is_gone_holds_nothing():
     gone = _python("")
     gone.wait()
@@ -65,6 +70,7 @@ def test_a_process_that_is_gone_holds_nothing():
     assert watch.memory(os.getpid()) > 0
 
 
+@on_linux
 def test_the_command_line_says_what_a_command_used_and_gives_its_status(capfd):
     held = "import time; held = bytearray(b'x') * 300_000_000; time.sleep(0.3)"
     code = f"{held}; print('done'); raise SystemExit(3)"
@@ -112,3 +118,35 @@ def test_the_help_explains_every_option(capsys):
     with pytest.raises(SystemExit):
         watch.main(["--help"])
     assert " ".join(capsys.readouterr().out.split()) == HELP
+
+
+def test_the_limits_of_the_command_line_are_those_of_the_watch(monkeypatch: pytest.MonkeyPatch):
+    given = []
+    monkeypatch.setattr(subprocess, "Popen", lambda _: None)
+    monkeypatch.setattr(watch, "watch", lambda _, limit: given.append(limit) or watch.Use(0, 0, "time"))
+    watch.main(["--gigabytes", "2", "--minutes", "3", "true"])
+    assert given == [watch.Limit(gigabytes=2, minutes=3)]
+
+
+def test_memory_is_counted_in_bytes(monkeypatch: pytest.MonkeyPatch):
+    status = "\n".join(f"{name}\t100 kB" for name in watch.HELD)
+    monkeypatch.setattr(watch, "_read", lambda _: status)
+    assert watch._held(1) == 100 * 1024 * len(watch.HELD)
+
+
+def test_a_file_that_is_gone_reads_as_nothing(tmp_path: Path):
+    assert watch._read(tmp_path / "gone") == ""
+
+
+def test_a_child_that_ends_first_does_not_stop_the_end_of_the_others(monkeypatch: pytest.MonkeyPatch):
+    process = _python("import time; time.sleep(60)")
+    gone = _python("")
+    gone.wait()
+    monkeypatch.setattr(watch, "_processes", lambda _: [gone.pid, process.pid])
+    watch._stop(process)
+    assert process.returncode == -9
+
+
+def test_the_peak_of_a_process_that_holds_nothing_is_zero(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(watch, "memory", lambda _: 0)
+    assert watch.watch(_python(""), watch.Limit()).peak == 0

@@ -3,19 +3,19 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from pampa_assessment.legend import EunisClass, Legend
-from pampa_assessment.prepare import (
-    build_pool,
-    compact_labels,
-    legend_table_from_csv,
-    select_part,
-)
-from pampa_assessment.prompt import (
+from pampa_assessment.answer.prompt import (
     INSTRUCTIONS,
     PROMPT_VERSION,
     build_messages,
     candidate_block,
     candidates,
+)
+from pampa_assessment.legend import EunisClass, Legend
+from pampa_assessment.prepare.corpus import (
+    build_pool,
+    compact_labels,
+    legend_table_from_csv,
+    select_part,
 )
 
 

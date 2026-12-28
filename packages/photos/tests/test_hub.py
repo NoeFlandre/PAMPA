@@ -8,10 +8,11 @@ import pyarrow.parquet as pq
 import pytest
 from fake_hub import serve
 from fakes import FakeHub
+from pampa_common import parquet
+from pampa_common.contracts import ContractError
 from pampa_common.hub import EntryNotFoundError
 
 from pampa_photos import hub
-from pampa_photos.contracts import ContractError
 from pampa_photos.hub import REPO
 
 
@@ -57,19 +58,12 @@ def test_list_files_matches_a_prefix(hub_root):
     assert hub.list_files(fake, "index/part-") == ["index/part-00000.parquet", "index/part-00001.parquet"]
 
 
-def test_read_columns_reads_at_a_revision(hub_root, write_table):
+@pytest.mark.parametrize("columns", [["a"], None], ids=["columns", "whole-files"])
+def test_files_are_read_at_a_revision(hub_root, write_table, columns):
     write_table(hub_root / "data/x/s.parquet", {"a": [1]})
     fake = FakeHub(hub_root)
-    assert hub.read_each(fake, ["data/x/s.parquet"], ["a"], revision=hub.Revision("v1.0"))[0][
-        "a"
-    ].to_pylist() == [1]
-    assert fake.revisions == ["v1.0"]
-
-
-def test_whole_files_are_read_at_a_revision_too(hub_root, write_table):
-    write_table(hub_root / "data/x/s.parquet", {"a": [1]})
-    fake = FakeHub(hub_root)
-    assert hub.read_each(fake, ["data/x/s.parquet"], revision=hub.Revision("v1.0"))[0]["a"].to_pylist() == [1]
+    [table] = hub.read_each(fake, ["data/x/s.parquet"], columns, revision=hub.Revision("v1.0"))
+    assert table["a"].to_pylist() == [1]
     assert fake.revisions == ["v1.0"]
 
 
@@ -149,22 +143,6 @@ def test_next_shard_number_never_reuses_a_number():
     assert hub.next_shard_number(["data/a/shard-00002.parquet", "data/a/shard-00000.parquet"]) == 3
 
 
-def test_stored_photos_returns_ok_photos_and_the_paths(hub_root, write_table):
-    shard = write_table(
-        hub_root.parent / "shard.parquet",
-        {
-            "platform": ["flickr", "flickr", "flickr"],
-            "photo_id": ["1", "2", "3"],
-            "status": ["ok", "http_500", "ok"],
-        },
-    )
-    path = "data/flickr/shard-00000.parquet"
-    fake = FakeHub(hub_root, {path: shard})
-    done, paths = hub.stored_photos(fake, fake, "flickr")
-    assert done == {("flickr", "1"), ("flickr", "3")}
-    assert paths == [path]
-
-
 def test_stored_photos_skips_photos_refused_for_good_but_retries_other_failures(hub_root, write_table):
     shard = write_table(
         hub_root.parent / "shard.parquet",
@@ -176,8 +154,9 @@ def test_stored_photos_skips_photos_refused_for_good_but_retries_other_failures(
     )
     path = "data/flickr/shard-00000.parquet"
     fake = FakeHub(hub_root, {path: shard})
-    done, _ = hub.stored_photos(fake, fake, "flickr")
+    done, paths = hub.stored_photos(fake, fake, "flickr")
     assert done == {("flickr", "1"), ("flickr", "2"), ("flickr", "3"), ("flickr", "4")}
+    assert paths == [path]
 
 
 def test_stored_photos_without_shards_is_empty(hub_root):
@@ -216,14 +195,6 @@ def test_stored_photos_only_counts_the_asked_source(hub_root, write_table, tmp_p
     done, paths = hub.stored_photos(fake, fake, "flickr")
     assert done == {("flickr", "1")}
     assert paths == ["data/flickr/shard-00000.parquet"]
-
-
-def test_commit_message_is_passed_through(tmp_path, hub_root):
-    fake = FakeHub(hub_root)
-    local = tmp_path / "x.bin"
-    local.write_bytes(b"x")
-    hub.commit(fake, [(local, "data/a/x.parquet")], [], "exact message")
-    assert fake.uploads == [("data/a/x.parquet", "exact message")]
 
 
 def test_read_each_returns_every_file_in_order_with_only_the_columns_asked(tmp_path, hub_root):
@@ -318,15 +289,6 @@ def test_list_files_of_a_folder_that_is_not_on_the_hub_is_empty(hub_root):
     assert hub.list_files(Api(hub_root), "embeddings/wikimedia/") == []
 
 
-def test_stage_writes_a_parquet_file_under_the_folder_of_the_work_dir(tmp_path):
-
-    table = pa.table({"photo_id": ["1", "2"]})
-    local = hub.stage(table, tmp_path, "drop", "shard-00001.parquet")
-    assert local == tmp_path / "drop" / "shard-00001.parquet"
-    assert pq.read_table(local).equals(table)
-    assert pq.ParquetFile(local).metadata.row_group(0).column(0).compression == "ZSTD"
-
-
 def test_keyed_statuses_pairs_each_photo_with_its_status():
     table = pa.table({"platform": ["flickr", "mapillary"], "photo_id": ["1", "2"], "status": ["ok", "404"]})
     assert list(hub.keyed_statuses(table)) == [(("flickr", "1"), "ok"), (("mapillary", "2"), "404")]
@@ -416,18 +378,19 @@ def _new_file(tmp_path, content=b"new"):
 
 
 def test_the_commits_of_a_step_share_one_pull_request_and_its_reads_follow(tmp_path, monkeypatch):
+    small, large = (parquet.to_bytes(pl.DataFrame({"x": range(rows)})) for rows in (1, 1000))
     with serve(monkeypatch) as fake:
         main = fake.publish(REPO, {"data/a.parquet": b"old"})
         api, fs = hub.connect()
         assert hub.file_size(fs, "data/a.parquet") == 3
-        hub.commit(api, [(_new_file(tmp_path, b"newer"), "data/a.parquet")], [], "one step")
-        hub.commit(api, [(_new_file(tmp_path), "data/b.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path, large), "data/a.parquet")], [], "one step")
+        hub.commit(api, [(_new_file(tmp_path, small), "data/b.parquet")], [], "one step")
         assert len(fake.pulls(REPO)) == 1
         assert fake.files(REPO) == {"data/a.parquet": b"old"}  # never main
         assert hub.list_files(api, "data/") == ["data/a.parquet", "data/b.parquet"]
-        assert hub.file_size(fs, "data/a.parquet") == 5
+        assert hub.file_size(fs, "data/a.parquet") == len(large)
         with hub.open_file(fs, "data/a.parquet") as handle:
-            assert handle.read() == b"newer"
+            assert handle.read() == large
         with hub.open_file(fs, "data/a.parquet", revision=hub.Revision(main)) as handle:
             assert handle.read() == b"old"
 
@@ -456,3 +419,20 @@ def test_head_is_the_pull_request_of_the_environment_else_main(monkeypatch):
     assert hub.head() == "main"
     monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
     assert hub.head() == "refs/pr/7"
+
+
+@pytest.mark.parametrize(("job", "waited"), [(None, 90), ("OAR_JOB_ID", 2550), ("CI", 2550)])
+def test_a_person_is_told_of_a_lost_hub_sooner_than_a_job(monkeypatch, job, waited):
+    for name in ("OAR_JOB_ID", "CI"):
+        monkeypatch.delenv(name, raising=False)
+    if job:
+        monkeypatch.setenv(job, "1")
+    waits = []
+    monkeypatch.setattr(time, "sleep", waits.append)
+
+    def lost(path):
+        raise ConnectionError(path)
+
+    with pytest.raises(ConnectionError):
+        hub.each(["data/x/shard-00000.parquet"], lost)
+    assert sum(waits) == waited
