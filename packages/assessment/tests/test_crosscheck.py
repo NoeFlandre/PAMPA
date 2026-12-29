@@ -20,6 +20,7 @@ from pampa_assessment.neighbours.knn import build_sets, parent_cell, run_knn
 from pampa_assessment.neighbours.location import SphereNearest, compare_pools, run_located, sphere_vectors
 from pampa_assessment.neighbours.places import run_places
 from pampa_assessment.publish import crosscheck
+from pampa_assessment.publish.captioners import CAPTIONERS, captioner_scores
 from pampa_assessment.publish.comparison.headline import held_out_texts, sample_sizes, text_takeaways
 from pampa_assessment.publish.results import results
 from pampa_assessment.publish.root_card import hub_variant
@@ -94,6 +95,12 @@ def published_release(tmp_path_factory: pytest.TempPathFactory, legend: Legend) 
     table = root / crosscheck.RESULTS
     table.parent.mkdir(parents=True, exist_ok=True)
     results(root, POOLS).write_parquet(table)
+    for captioner, name in zip(CAPTIONERS, POOLS, strict=True):
+        for method in ("llm", "knn"):
+            photos = root / "eunis/photos" / captioner / method
+            photos.mkdir(parents=True)
+            shutil.copy(root / name / method / "predictions.parquet", photos)
+    captioner_scores(root, {"eunis": legend}).write_parquet(root / crosscheck.CAPTIONER_SCORES)
     pools = [hub_variant(root / name) for name in POOLS]
     lines = [held_out_texts(pools), sample_sizes(pools), text_takeaways(pools)]
     (root / "README.md").write_text("\n".join(lines), encoding="utf-8")
@@ -232,6 +239,16 @@ def test_the_failed_scores_say_their_folder_table_and_both_values(release: Path,
     [row] = _found(release, legend, "every score is the one its answers give").to_dicts()
     assert (row["folder"], row["table"], row["score"]) == (NO, "llm/metrics.parquet", "baseline")
     assert (row["published"], row["again"]) == ("MA2", rows["baseline"][0])
+
+
+def test_a_wrong_score_of_the_captioners_is_found(release: Path, legend: Legend) -> None:
+    file = release / crosscheck.CAPTIONER_SCORES
+    wrong = pl.col("gap") + pl.when(method="llm", level=1, metric="micro_f1").then(0.01).otherwise(0)
+    pl.read_parquet(file).with_columns(wrong).write_parquet(file)
+    [row] = _found(
+        release, legend, "the scores of the two captioners are those their answers give"
+    ).to_dicts()
+    assert (row["task"], row["method"], row["k"], row["score"]) == ("eunis", "llm", None, "gap")
 
 
 def test_a_wrong_count_of_a_summary_is_found(release: Path, legend: Legend) -> None:
