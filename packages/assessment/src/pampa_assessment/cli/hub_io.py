@@ -81,15 +81,14 @@ def text_sources(wanted: pl.Series, revision: str) -> pl.DataFrame:
     all of the texts of a pool. The others are read only for what is left: English sentences on pages in
     another language. A sentence found in no folder is an error.
     """
-    files = sorted(source_files("data/", revision))
-    english = [name for name in files if ENGLISH in name]
+    # The English folders first, then the others, each group by source.
+    files = sorted(source_files("data/", revision), key=lambda name: (ENGLISH not in name, name))
     found = pl.DataFrame(schema={"id": pl.String, "source": pl.String})
-    for names in (english, [name for name in files if ENGLISH not in name]):
-        for source, group in groupby(names, key=lambda name: name.split("/")[1]):
-            left = wanted.filter(~wanted.is_in(found["id"].implode()))
-            if not left.is_empty():
-                rows = kept_rows(list(group), revision, "id", left)
-                found = pl.concat([found, rows.select("id", source=pl.lit(source))])
+    for (_, source), names in groupby(files, key=lambda name: (ENGLISH in name, name.split("/")[1])):
+        left = wanted.filter(~wanted.is_in(found["id"].implode()))
+        if not left.is_empty():
+            rows = kept_rows(list(names), revision, "id", left)
+            found = pl.concat([found, rows.select("id", source=pl.lit(source))])
     if found.height != wanted.len():
         msg = f"found the source of {found.height} of {wanted.len()} texts at corpus revision {revision}"
         raise ValueError(msg)

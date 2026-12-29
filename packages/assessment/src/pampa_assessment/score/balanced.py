@@ -46,6 +46,7 @@ __all__ = [
     "BALANCED",
     "PAIRS",
     "balanced_scores",
+    "class_sets",
     "heaviest_class",
     "level_one",
     "mix_weights",
@@ -73,11 +74,16 @@ def balanced_scores(first: pl.DataFrame, second: pl.DataFrame, legend: Legend) -
         (level_one(group["gold_identifiers"], legend), level_one(group["predicted"], legend))
         for group in kept
     ]
-    weights = mix_weights([[",".join(sorted(truth)) for truth in gold] for gold, _ in groups])
+    weights = mix_weights([class_sets(gold) for gold, _ in groups])
     return [
         pl.DataFrame([_scored(gold, predicted, weight, len(cells))])
         for (gold, predicted), weight in zip(groups, weights, strict=True)
     ]
+
+
+def class_sets(gold: list[frozenset[str]]) -> list[str]:
+    """Return the name of each text's class set, for ``mix_weights``."""
+    return [",".join(sorted(truth)) for truth in gold]
 
 
 def mix_weights(groups: list[list[str]]) -> list[np.ndarray]:
