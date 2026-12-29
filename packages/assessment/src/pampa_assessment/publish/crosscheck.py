@@ -33,8 +33,9 @@ from pampa_assessment.layout import (
 from pampa_assessment.neighbours.knn import KS, score_knn, with_parent
 from pampa_assessment.neighbours.location import GAP, gap
 from pampa_assessment.neighbours.places import score_places
+from pampa_assessment.publish.captioners import INPUTS, captioner_scores
 from pampa_assessment.publish.comparison.headline import held_out_texts, sample_sizes, text_takeaways
-from pampa_assessment.publish.pools import RESULTS
+from pampa_assessment.publish.pools import CAPTIONER_SCORES, RESULTS
 from pampa_assessment.publish.results import results
 from pampa_assessment.publish.root_card import REGIONS, hub_variant
 from pampa_assessment.score.balanced import BALANCED, PAIRS, balanced_scores
@@ -53,7 +54,8 @@ NEIGHBOURS = f"{KNN_DIR}/neighbours.parquet"
 # The scores of each method's answers, and the location test each one is compared with.
 SCORED = {KNN_DIR: score_knn, GEO_DIR: score_knn, PLACES_DIR: score_places, GEO_PLACES_DIR: score_places}
 GAPS = {GEO_DIR: KNN_DIR, GEO_PLACES_DIR: PLACES_DIR}
-ROW = ("prefix", "k", "bucket", "level", "metric")  # what tells the rows of a table of scores apart
+# What tells the rows of a table of scores apart.
+ROW = ("task", "method", "prefix", "k", "bucket", "level", "metric")
 TOLERANCE = 1e-6  # between a published score and the same one computed again
 READ_FROM = ("gold_codes", "raw_output", "finish_reason")  # what a row's classes are read from
 READ = ("gold_identifiers", "predicted", "invalid", "parse_error")
@@ -89,6 +91,11 @@ def checks(legends: Mapping[str, Legend]) -> list[Check]:
             "the scores of each pair on shared cells are those its answers give",
             (f"**/{BALANCED}",),
             partial(balanced_broken, legends),
+        ),
+        Check(
+            "the scores of the two captioners are those their answers give",
+            (CAPTIONER_SCORES, *INPUTS),
+            partial(captioners_broken, legends),
         ),
         Check("the results table holds the scores of the pools", (RESULTS,), results_broken),
         Check("the root card's numbers are those of the pools", ("README.md",), card_broken),
@@ -210,7 +217,7 @@ def _unlike(published: Path, again: pl.DataFrame) -> pl.DataFrame:
     """The scores of a table that are not those computed ``again``, one row per score."""
     keys = [name for name in ROW if name in again.columns]
     here, there = (_long(table, keys, again.columns) for table in (pl.read_parquet(published), again))
-    both = here.join(there, on=[*keys, "score"], how="full", coalesce=True, suffix="_again")
+    both = here.join(there, on=[*keys, "score"], how="full", coalesce=True, suffix="_again", nulls_equal=True)
     close = (pl.col("number") - pl.col("number_again")).abs() <= TOLERANCE
     wrong = both.filter(~pl.coalesce(close, pl.col("text").eq_missing(pl.col("text_again"))))
     return wrong.select(pl.col(keys).cast(pl.String), "score", published="text", again="text_again")
@@ -266,6 +273,11 @@ def _balanced_again(
     answers = [pl.read_parquet(root / name / LLM_PREDICTIONS, columns=ANSWERS) for name in pair]
     scores = balanced_scores(*answers, _legend(legends, pair[0]))
     return {f"{name}/{BALANCED}": table for name, table in zip(pair, scores, strict=True)}
+
+
+def captioners_broken(legends: Mapping[str, Legend], root: Path) -> pl.DataFrame:
+    """The scores of the two captioners that their answers to the same photos do not give."""
+    return _unlike(root / CAPTIONER_SCORES, captioner_scores(root, legends))
 
 
 def results_broken(root: Path) -> pl.DataFrame:
