@@ -44,8 +44,10 @@ The footer of a Parquet file holds these texts, beside the data and not as a col
 
 ```python
 import polars as pl
+from huggingface_hub import hf_hub_download
 
-pl.read_parquet_metadata("hf://datasets/NoeFlandre/PAMPA-Assessment/results/metrics.parquet")
+file = hf_hub_download("NoeFlandre/PAMPA-Assessment", "results/metrics.parquet", repo_type="dataset")
+pl.read_parquet_metadata(file)
 ```
 
 - `inputs` can name more than one table needs, since it is everything the command had read by then. It names no option
