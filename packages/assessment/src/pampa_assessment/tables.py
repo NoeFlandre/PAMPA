@@ -107,6 +107,18 @@ _REVISIONS = (
 )
 
 
+_K = Field(
+    "The number of neighbours. Null for the language model",
+    Column("k", "int64"),
+    on_card=False,
+)
+_LEVEL = Field(
+    "The level of the classes, 1 is the broadest",
+    Column("level", "int64", required=True),
+    on_card=False,
+)
+
+
 def _scores(prefix: str, what: str) -> tuple[Field, ...]:
     """The micro and macro F1 of ``what``, each with the ends of its interval."""
     return tuple(
@@ -134,16 +146,8 @@ DATASET = Dataset(
                     Column("method", "string", values=("llm", "knn", "knn_places"), required=True),
                     on_card=False,
                 ),
-                Field(
-                    "The number of neighbours. Null for the language model",
-                    Column("k", "int64"),
-                    on_card=False,
-                ),
-                Field(
-                    "The level of the classes, 1 is the broadest",
-                    Column("level", "int64", required=True),
-                    on_card=False,
-                ),
+                _K,
+                _LEVEL,
                 Field("The texts scored", Column("texts", "int64", required=True), on_card=False),
                 *_scores("", "the method"),
                 Field(
@@ -155,6 +159,38 @@ DATASET = Dataset(
                 Field(
                     "The classes that the macro F1 averages",
                     Column("labels", "int64", required=True),
+                    on_card=False,
+                ),
+            ),
+        ),
+        Table(
+            "captioners",
+            ("results/captioners.parquet",),
+            "One row per map, method, level and metric: both captioners on the same test photos",
+            (
+                POOL_FIELDS[0],
+                Field(
+                    "The language model, or the nearest neighbours of each caption",
+                    Column("method", "string", values=("llm", "knn"), required=True),
+                    on_card=False,
+                ),
+                _K,
+                _LEVEL,
+                Field(
+                    "The score of the row, a micro or a macro F1",
+                    Column("metric", "string", values=("micro_f1", "macro_f1"), required=True),
+                    on_card=False,
+                ),
+                Field("The photos scored", Column("texts", "int64", required=True), on_card=False),
+                Field(
+                    "The score of the captions of each captioner (0 to 1)",
+                    Column("gemma4", "float64", required=True),
+                    Column("lfm3_vl", "float64", required=True),
+                    on_card=False,
+                ),
+                Field(
+                    "`gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos",
+                    *(Column(f"gap{end}", "float64", required=True) for end in ("", "_low", "_high")),
                     on_card=False,
                 ),
             ),

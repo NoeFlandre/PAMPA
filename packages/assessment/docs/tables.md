@@ -37,6 +37,24 @@ One row per pool, method, k and level. Files: `results/metrics.parquet`.
 | `baseline_macro_f1_high` | float64 | no | The macro F1 of the baseline (0 to 1), and its 95% bootstrap interval | any |
 | `labels` | int64 | no | The classes that the macro F1 averages | any |
 
+## `captioners`
+
+One row per map, method, level and metric: both captioners on the same test photos. Files: `results/captioners.parquet`.
+
+| Column | Type | Can be empty | Meaning | Allowed values |
+|---|---|---|---|---|
+| `task` | string | no | The map that gives the true classes: `eunis` or `worldcover` | `eunis`, `worldcover` |
+| `method` | string | no | The language model, or the nearest neighbours of each caption | `llm`, `knn` |
+| `k` | int64 | yes | The number of neighbours. Null for the language model | any |
+| `level` | int64 | no | The level of the classes, 1 is the broadest | any |
+| `metric` | string | no | The score of the row, a micro or a macro F1 | `micro_f1`, `macro_f1` |
+| `texts` | int64 | no | The photos scored | any |
+| `gemma4` | float64 | no | The score of the captions of each captioner (0 to 1) | any |
+| `lfm3_vl` | float64 | no | The score of the captions of each captioner (0 to 1) | any |
+| `gap` | float64 | no | `gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos | any |
+| `gap_low` | float64 | no | `gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos | any |
+| `gap_high` | float64 | no | `gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos | any |
+
 ## `llm_predictions`
 
 One row per text, with the answer of the language model. Files: `*/photos/*/llm/predictions.parquet`, `*/sentences/yes/*/llm/predictions.parquet`, `*/sentences/no/*/llm/predictions.parquet`, `*/sentences/matched/*/llm/predictions.parquet`.

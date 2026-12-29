@@ -58,7 +58,9 @@ neighbours come from the 100,000 texts of the sample alone, the ones the languag
   them, with a 95% interval over the same test texts.
 
 `held-out` scores the language model on the same test texts, so that the card compares all methods on the same ones. `balanced`
-compares each pair of sentence pools on the cells both hold, with the same mix of classes.
+compares each pair of sentence pools on the cells both hold, with the same mix of classes. `captioners` compares the two
+captioners, whose pools hold the same photos: both scores of each method on the test photos, and their difference with a 95%
+interval over resamples of the same photos.
 
 ## The published card and tables
 
