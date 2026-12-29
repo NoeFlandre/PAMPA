@@ -1,4 +1,6 @@
+import errno
 import io
+import socket
 from email.message import Message
 from http.client import BadStatusLine
 from types import SimpleNamespace
@@ -117,6 +119,38 @@ def test_opened_says_why_there_is_no_answer(waits: list[float]) -> None:
     assert opened("https://a.org", unknown) == "<urlopen error unknown host>"
 
 
+@pytest.mark.parametrize(
+    ("reason", "said"),
+    [
+        (TimeoutError("timed out"), "no connection"),
+        (OSError(errno.ENETUNREACH, "Network is unreachable"), "no connection"),
+        (OSError(errno.EHOSTUNREACH, "No route to host"), "no connection"),
+        (OSError(errno.ECONNREFUSED, "refused"), f"<urlopen error [Errno {errno.ECONNREFUSED}] refused>"),
+        (
+            socket.gaierror(socket.EAI_NONAME, "unknown"),
+            f"<urlopen error [Errno {socket.EAI_NONAME}] unknown>",
+        ),
+    ],
+)
+def test_opened_tells_a_site_that_cannot_be_reached_from_one_that_is_gone(
+    waits: list[float], reason: OSError, said: str
+) -> None:
+    def closed(url: str) -> int:
+        raise URLError(reason)
+
+    assert opened("https://a.org", closed) == said
+    assert waits == [30, 60, 120, 240]
+
+
+def test_check_does_not_call_broken_a_link_to_a_site_that_cannot_be_reached() -> None:
+    def closed(url: str) -> int:
+        raise URLError(TimeoutError("timed out"))
+
+    page = Page(README, "https://a.org/far")
+    lines = [f"- https://a.org/far (no connection), on {README}"]
+    assert check([Source(CARD, frozenset(), (page,))], closed) == ([], lines, 1)
+
+
 def test_opened_reports_an_answer_or_an_address_that_makes_no_sense(waits: list[float]) -> None:
     def garbled(url: str) -> int:
         raise BadStatusLine("x")
@@ -182,7 +216,7 @@ def test_main_fails_on_a_broken_link_only(monkeypatch, capsys) -> None:
     assert main(["here"]) == 1
     assert capsys.readouterr().out == (
         "## Links: 1 broken of 7\n\n- gone from here\n\n"
-        "Not checked, because the site refuses robots: 1\n\n- refused\n"
+        "Not checked, because the site refuses robots or cannot be reached: 1\n\n- refused\n"
     )
     monkeypatch.setattr(module, "check", lambda sources: ([], [], len(sources)))
     assert main(["here"]) == 0

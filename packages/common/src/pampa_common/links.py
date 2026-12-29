@@ -1,14 +1,16 @@
 """Open every link of the pages a reader of PAMPA meets (``pampa_common.pages``), and name the broken ones.
 
 A link to a file of one of our repositories is looked up in the list of its files. Any other link is opened.
-It is broken when the site says the page is gone or asks to sign in, and when the site still gives no answer
-or an error after seven minutes of retries. Some sites refuse robots: their links are listed as not checked,
-and do not make the check fail. The part of a link after ``#`` is not checked.
+It is broken when the site says the page is gone or asks to sign in, when its name no longer exists, and when
+it still gives an error after seven minutes of retries. Some sites refuse robots, and some cannot be reached
+from the machine of the check: their links are listed as not checked, and do not make it fail. The part of a
+link after ``#`` is not checked.
 
 The report is Markdown, for the summary of the Readers workflow. Usage, which exits 1 on a broken link:
 ``python -m pampa_common.links ROOT``, where ``ROOT`` is the PAMPA repository.
 """
 
+import errno
 import html
 import re
 import sys
@@ -18,7 +20,7 @@ from http import HTTPStatus
 from http.client import HTTPException
 from itertools import chain
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urldefrag, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
@@ -36,8 +38,11 @@ _LINK = re.compile(
     re.MULTILINE | re.VERBOSE,
 )
 
-# What a site answers to a robot it does not want.
-_REFUSED = {HTTPStatus.FORBIDDEN, HTTPStatus.TOO_MANY_REQUESTS}
+# What is said of a site to which no connection opens. Some sites drop those of a part of GitHub's machines.
+_UNREACHED = "no connection"
+_NO_ROUTE = {errno.ENETUNREACH, errno.EHOSTUNREACH}
+# What says nothing about the page: no connection, or what a site answers to a robot it does not want.
+_UNCHECKED: set[int | str] = {HTTPStatus.FORBIDDEN, HTTPStatus.TOO_MANY_REQUESTS, _UNREACHED}
 _PER_SECOND = 1 / 3  # to one site: the Hub allows 100 pages in 5 minutes without an account
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; link-check/1.0)", "Accept": "text/html,*/*"}
 
@@ -74,7 +79,16 @@ def opened(url: str, get: Callable[[str], int] = fetch) -> int | str:
     try:
         return retry.retry(lambda: get(url), attempts=5, first_s=30)  # waits 30, 60, 120 and 240 s
     except (OSError, HTTPException, ValueError) as error:  # the last: an address that is not one
-        return retry.status(error) or str(error)
+        return _UNREACHED if _unreached(error) else retry.status(error) or str(error)
+
+
+def _unreached(error: Exception) -> bool:
+    """Whether no connection to the site opened, which says nothing about the page.
+
+    A machine without IPv6 names the last address it tried, and so says that the network is unreachable.
+    """
+    reason = error.reason if isinstance(error, URLError) else None
+    return isinstance(reason, TimeoutError) or (isinstance(reason, OSError) and reason.errno in _NO_ROUTE)
 
 
 def answers(found: Iterable[str], sources: list[Source], get: Callable[[str], int]) -> dict[str, int | str]:
@@ -115,7 +129,7 @@ def check(sources: list[Source], get: Callable[[str], int] = fetch) -> tuple[lis
     refused: list[str] = []
     for link, state in sorted(answers(found, sources, get).items()):
         if state != HTTPStatus.OK:
-            lines = refused if state in _REFUSED else broken
+            lines = refused if state in _UNCHECKED else broken
             lines.append(f"- {link} ({state}), on {', '.join(found[link])}")
     return broken, refused, len(found)
 
@@ -125,7 +139,12 @@ def main(argv: list[str]) -> int:
     broken, refused, total = check(pages.sources(Path(argv[0])))
     report = [f"## Links: {len(broken)} broken of {total}", "", *broken]
     if refused:
-        report += ["", f"Not checked, because the site refuses robots: {len(refused)}", "", *refused]
+        report += [
+            "",
+            f"Not checked, because the site refuses robots or cannot be reached: {len(refused)}",
+            "",
+            *refused,
+        ]
     print("\n".join(report))  # noqa: T201
     return 1 if broken else 0
 
