@@ -42,7 +42,16 @@ if TYPE_CHECKING:
 
     from pampa_assessment.legend import Legend
 
-__all__ = ["BALANCED", "PAIRS", "balanced_scores", "read_balanced", "write_balanced"]
+__all__ = [
+    "BALANCED",
+    "PAIRS",
+    "balanced_scores",
+    "heaviest_class",
+    "level_one",
+    "mix_weights",
+    "read_balanced",
+    "write_balanced",
+]
 
 # The two groups of each comparison, as the pool kinds of their folders: the reference first.
 PAIRS = (("no", "yes"), ("matched", "translated"))
@@ -59,8 +68,10 @@ class BalancedRow(ScoreRow):
 def balanced_scores(first: pl.DataFrame, second: pl.DataFrame, legend: Legend) -> list[pl.DataFrame]:
     """Score two groups' answers (``cell``, ``gold_identifiers``, ``predicted``) on shared cells, one mix."""
     cells = set(first["cell"].to_list()) & set(second["cell"].to_list())
+    kept = [group.filter(pl.col("cell").is_in(list(cells))) for group in (first, second)]
     groups = [
-        _level_one(group.filter(pl.col("cell").is_in(list(cells))), legend) for group in (first, second)
+        (level_one(group["gold_identifiers"], legend), level_one(group["predicted"], legend))
+        for group in kept
     ]
     weights = mix_weights([[",".join(sorted(truth)) for truth in gold] for gold, _ in groups])
     return [
@@ -93,17 +104,16 @@ def _group_weights(sets: list[str], count: Counter[str], target: dict[str, float
     return np.array([target.get(key, 0.0) * kept / count[key] for key in sets])
 
 
-def _level_one(group: pl.DataFrame, legend: Legend) -> tuple[list[frozenset[str]], list[frozenset[str]]]:
-    gold = [legend.roll_up(truth, LEVEL) for truth in label_sets(group["gold_identifiers"])]
-    predicted = [legend.roll_up(guess, LEVEL) for guess in label_sets(group["predicted"])]
-    return gold, predicted
+def level_one(classes: pl.Series, legend: Legend) -> list[frozenset[str]]:
+    """Return each text's set of level-1 classes."""
+    return [legend.roll_up(labels, LEVEL) for labels in label_sets(classes)]
 
 
 def _scored(
     gold: list[frozenset[str]], predicted: list[frozenset[str]], weights: np.ndarray, cells: int
 ) -> BalancedRow:
     """Return the weighted scores of the answers and of the majority class, with their intervals."""
-    majority = _majority(gold, weights)
+    majority = heaviest_class(gold, weights)
     model = _weighted(gold, predicted, weights)
     guess = _weighted(gold, [frozenset({majority})] * len(gold), weights)
     return {
@@ -135,7 +145,7 @@ def _weighted(gold: list[frozenset[str]], answers: list[frozenset[str]], weights
     return LevelScores(scores, *weighted_intervals(counts, weights.astype(np.float32)))
 
 
-def _majority(gold: list[frozenset[str]], weights: np.ndarray) -> str:
+def heaviest_class(gold: list[frozenset[str]], weights: np.ndarray) -> str:
     """Return the class the most weight holds, ties by name."""
     held: defaultdict[str, float] = defaultdict(float)
     for truth, weight in zip(gold, weights, strict=True):

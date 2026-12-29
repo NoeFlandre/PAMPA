@@ -265,7 +265,7 @@ type = "forbidden"
 source_modules = [
     "pampa_assessment.score.metrics", "pampa_assessment.score.scoring", "pampa_assessment.neighbours.agreement",
     "pampa_assessment.neighbours.knn", "pampa_assessment.neighbours.places",
-    "pampa_assessment.publish.card", "pampa_assessment.score.balanced",
+    "pampa_assessment.publish.card", "pampa_assessment.score.balanced", "pampa_assessment.score.sources",
     "pampa_assessment.publish.comparison",
     "pampa_assessment.publish.geometry", "pampa_assessment.publish.worldmap",
     "pampa_assessment.score.held_out", "pampa_assessment.publish.folder_readme",
