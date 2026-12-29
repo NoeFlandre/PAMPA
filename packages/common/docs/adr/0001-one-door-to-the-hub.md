@@ -36,5 +36,3 @@ reason. The Spaces are one: each is a project of its own, which only reads.
 
 - A rate limit, a retry or a new version of `huggingface_hub` is handled in one place.
 - A new kind of Hub call needs a method in `pampa_common.hub` first, with a test against the fake Hub.
-- The jobs that pin a commit of `packages/common` (the caption environments of Photos) get a change to the
-  module only when their pin moves.

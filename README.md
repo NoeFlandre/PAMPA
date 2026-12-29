@@ -93,7 +93,7 @@ french.select("text", "lat", "lon").head().collect()
 | Dataset | Configs | What a row is |
 |---|---|---|
 | [Corpus](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus) | `sentences`, `labels_lfm25`, `labels_gemma4`, `shapes`, `embeddings`, `embeddings_en`, `eunis`, `worldcover` | a sentence and the polygons it describes, a model's relevance label, a polygon's shape, a vector |
-| [Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) | `photos` (or one per platform), `index`, `captions_*`, `caption_embeddings_*`, `embeddings`, `scores`, `flags` | a photo, its place and licence (and the image, when the licence is open), its captions, vectors and landscape score |
+| [Photos](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos) | `photos` (or one per platform), `index`, `captions_*`, `caption_embeddings_*`, `embeddings`, `scores`, `flags`, `polygons` | a photo, its place and licence (and the image, when the licence is open), its captions, vectors and landscape score, the Corpus polygons it was taken in |
 | [Assessment](https://huggingface.co/datasets/NoeFlandre/PAMPA-Assessment) | `results`, `llm_predictions`, `knn_predictions` | a score, one prediction of the language model or of the nearest neighbours |
 
 Each card explains every column. To pin a version, pass a Hub tag as `revision=` (for example

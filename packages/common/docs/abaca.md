@@ -2,7 +2,7 @@
 
 What every PAMPA job on Grid'5000 shares: the container images it runs from, its settings, and the rules of the sites.
 The [launcher](dispatch.md) places the GPU jobs. The commands of each project are in its own docs:
-[Corpus](https://noeflandre.github.io/PAMPA/corpus/pipeline/),
+[Corpus](https://noeflandre.github.io/PAMPA/corpus/grid5000/),
 [Photos](https://noeflandre.github.io/PAMPA/photos/grid5000/),
 [Assessment](https://noeflandre.github.io/PAMPA/assessment/grid5000/).
 
@@ -20,7 +20,7 @@ or `packages/common`, and tags it with the commit. In the job, `scripts/g5k/imag
 
 | Image | Tags |
 | --- | --- |
-| [`pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, split, explorer), `label-<sha>` (SGLang), `vllm-<sha>` (translation benchmark) |
+| [`pampa-corpus`](https://huggingface.co/containers/NoeFlandre/pampa-corpus) | `<sha>` (translate, embed, cards, explorer), `label-<sha>` (SGLang), `vllm-<sha>` (translation benchmark) |
 | [`pampa-assessment`](https://huggingface.co/containers/NoeFlandre/pampa-assessment) | `<sha>` (vLLM, labelling) |
 | [`pampa-photos`](https://huggingface.co/containers/NoeFlandre/pampa-photos) | `<sha>` (SigLIP2, maps, card, explorer), `gemma-<sha>` and `lfm-<sha>` (caption workers) |
 
@@ -50,10 +50,11 @@ older than 30 days.
 
 ## Rules of the sites
 
-- GPU jobs use the abaca queue, whose GPUs are at four sites. The other sites have none. The Corpus launcher also takes
-  free GPUs through the besteffort queue.
+- GPU jobs use the abaca queue, whose GPUs are at four sites. The table lists the clusters that were open to our
+  account there in December 2026. The [others](https://www.grid5000.fr/w/Hardware) of these sites may take our jobs only
+  through the besteffort queue, which the Corpus launcher also uses.
 
-  | Site | Clusters with abaca GPUs |
+  | Site | Clusters open to us in the abaca queue |
   | --- | --- |
   | Nancy | granite, grele, gruss, grue, graffiti, grat, gratouille, gres |
   | Rennes | abacus1, 2, 4, 8, 9, 11, 14, 16, 25, 28, 30 |

@@ -57,7 +57,8 @@ make mutate    # mutation testing with mutmut, and its floor
 make card      # the dataset card on the Hub against the Hub files
 ```
 
-Quality requirements, thresholds and the layout of the code are in [docs/development.md](docs/development.md).
+The layout of the code is in [docs/development.md](docs/development.md), and what each check wants in the
+[shared page](../common/docs/development.md).
 
 How to report a problem, set up and send a pull request: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
