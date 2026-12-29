@@ -36,13 +36,7 @@ from pampa_assessment.layout import (
 )
 from pampa_assessment.neighbours.knn import CARD_K, KS, run_knn
 from pampa_assessment.neighbours.places import run_places
-from pampa_assessment.score.metrics import (
-    CONFIDENCE,
-    bootstrap_draws,
-    label_counts_by_level,
-    weighted_f1,
-)
-from pampa_assessment.score.scoring import label_sets
+from pampa_assessment.score.paired import paired_scores
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
@@ -57,7 +51,6 @@ EARTH_RADIUS_KM = 6371.0088
 GAP = "gap.parquet"
 # The files of each test folder that the comparison reads.
 TEST_FILES = (PREDICTIONS, METRICS_FILE, SUMMARY)
-METRICS = ("micro_f1", "macro_f1")
 
 
 @dataclass(frozen=True)
@@ -129,12 +122,10 @@ def _answers(folder: Path) -> pl.DataFrame:
 
 
 class GapRow(TypedDict):
-    """Text against location alone on one metric and level: a row of ``GAP``."""
+    """Text against location alone on one metric and level: what the card reads of a row of ``GAP``."""
 
     level: int
     metric: str
-    text_k: int
-    location_k: int
     texts: int
     text: float
     location: float
@@ -148,47 +139,13 @@ def gap(text: pl.DataFrame, location: pl.DataFrame, legend: Legend) -> pl.DataFr
 
     Both methods answer at ``CARD_K``; both must answer the same texts.
     """
-    text_k = location_k = CARD_K
-    ours = text.filter(pl.col("k") == text_k).sort("id")
-    theirs = location.filter(pl.col("k") == location_k).sort("id")
-    if ours["id"].to_list() != theirs["id"].to_list():
-        msg = "the text and location answers are not on the same texts"
-        raise ValueError(msg)
-    gold = label_sets(ours["gold_identifiers"])
-    ours_counts = dict(label_counts_by_level(gold, label_sets(ours["predicted"]), legend))
-    theirs_counts = dict(label_counts_by_level(gold, label_sets(theirs["predicted"]), legend))
-    rows: list[GapRow] = []
-    for level in legend.levels:
-        point, low, high = paired_bootstrap(ours_counts[level], theirs_counts[level])
-        for column, metric in enumerate(METRICS):
-            rows.append(
-                {
-                    "level": level,
-                    "metric": metric,
-                    "text_k": text_k,
-                    "location_k": location_k,
-                    "texts": ours.height,
-                    "text": float(point[0, column]),
-                    "location": float(point[1, column]),
-                    "gap": float(point[0, column] - point[1, column]),
-                    "gap_low": float(low[column]),
-                    "gap_high": float(high[column]),
-                }
-            )
-    return pl.DataFrame(rows)
-
-
-def paired_bootstrap(ours: np.ndarray, theirs: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return both scores (2, metrics) and the interval of their difference, each resample shared."""
-    texts = ours.shape[0]
-    whole = np.ones((1, texts), dtype=np.float32)
-    point = np.concatenate([weighted_f1(ours, whole), weighted_f1(theirs, whole)])
-    differences = [
-        weighted_f1(ours, weights) - weighted_f1(theirs, weights) for weights in bootstrap_draws(texts)
-    ]
-    tail = (1 - CONFIDENCE) / 2
-    low, high = np.quantile(np.concatenate(differences), [tail, 1 - tail], axis=0)
-    return point, low, high
+    ours, theirs = (answers.filter(pl.col("k") == CARD_K) for answers in (text, location))
+    k = pl.lit(CARD_K, dtype=pl.Int64)
+    return (
+        paired_scores(ours, theirs, legend)
+        .rename({"ours": "text", "theirs": "location"})
+        .select("level", "metric", k.alias("text_k"), k.alias("location_k"), pl.exclude("level", "metric"))
+    )
 
 
 def location_inputs(pools: Collection[str]) -> list[str]:
