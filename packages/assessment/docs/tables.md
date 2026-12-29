@@ -55,6 +55,47 @@ One row per map, method, level and metric: both captioners on the same test phot
 | `gap_low` | float64 | no | `gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos | any |
 | `gap_high` | float64 | no | `gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos | any |
 
+## `sources`
+
+The held-out sentences on land use scored per source: one row per pool, mix, source and method. Files: `results/sources.parquet`.
+
+| Column | Type | Can be empty | Meaning | Allowed values |
+|---|---|---|---|---|
+| `task` | string | no | The map that gives the true classes: `eunis` or `worldcover` | `eunis`, `worldcover` |
+| `pool` | string | yes | The group of sentences: `yes` or `no` (labelled as describing land use or not), `translated` (not in `llm_predictions`), or `matched` (English, from the same cells as the translated ones). Null for captions | `yes`, `no`, `translated`, `matched` |
+| `labelling_round` | string | yes | The labelling round of the sentences in the corpus. Null for captions | `lfm25-dspark-p2fb4856`, `gemma4-e4b-p2fb4856` |
+| `source_dataset` | string | no | The dataset the texts come from. `GeoReSeT-Corpus` and `GeoReSeT-geotagged-photos` are the former names of `PAMPA-Corpus` and `PAMPA-Photos` | any |
+| `source_revision` | string | no | The commit of that dataset | any |
+| `mix` | string | no | `sampled`: the texts as they are. `same`: weighted so that the three large sources have the same mix of classes | `sampled`, `same` |
+| `source` | string | no | The source of the texts, or `all` of them | `all`, `wikipedia`, `website`, `osm_description`, `wikivoyage` |
+| `training_texts` | int64 | no | The texts of that source among which the neighbours are found. A text takes its neighbours from every source | any |
+| `method` | string | no | The most common class of the texts, the neighbours by location only, the neighbours by text, or the language model | `majority`, `location`, `knn`, `llm` |
+| `k` | int64 | yes | The number of neighbours. Null without neighbours | any |
+| `level` | int64 | no | The level of the classes, 1 is the broadest | any |
+| `texts` | int64 | no | The texts scored | any |
+| `texts_weighted` | int64 | no | Those with a weight above 0 | any |
+| `micro_f1` | float64 | no | The micro F1 of the method (0 to 1), and its 95% interval, from resamples of the test regions | any |
+| `micro_f1_low` | float64 | no | The micro F1 of the method (0 to 1), and its 95% interval, from resamples of the test regions | any |
+| `micro_f1_high` | float64 | no | The micro F1 of the method (0 to 1), and its 95% interval, from resamples of the test regions | any |
+| `macro_f1` | float64 | no | The macro F1 of the method (0 to 1), and its 95% interval, from resamples of the test regions | any |
+| `macro_f1_low` | float64 | no | The macro F1 of the method (0 to 1), and its 95% interval, from resamples of the test regions | any |
+| `macro_f1_high` | float64 | no | The macro F1 of the method (0 to 1), and its 95% interval, from resamples of the test regions | any |
+| `micro_f1_gap` | float64 | yes | The micro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. Null for Wikipedia, Wikivoyage and `all` | any |
+| `micro_f1_gap_low` | float64 | yes | The micro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. Null for Wikipedia, Wikivoyage and `all` | any |
+| `micro_f1_gap_high` | float64 | yes | The micro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. Null for Wikipedia, Wikivoyage and `all` | any |
+| `macro_f1_gap` | float64 | yes | The macro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. Null for Wikipedia, Wikivoyage and `all` | any |
+| `macro_f1_gap_low` | float64 | yes | The macro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. Null for Wikipedia, Wikivoyage and `all` | any |
+| `macro_f1_gap_high` | float64 | yes | The macro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. Null for Wikipedia, Wikivoyage and `all` | any |
+
+## `text_sources`
+
+One row per text of the pools of sentences on land use, with its source. Files: `results/text_sources.parquet`.
+
+| Column | Type | Can be empty | Meaning | Allowed values |
+|---|---|---|---|---|
+| `id` | string | no | The `id` of the text | any |
+| `source` | string | no | Its source, the first folder of its path in the corpus | `wikipedia`, `website`, `osm_description`, `wikivoyage` |
+
 ## `llm_predictions`
 
 One row per text, with the answer of the language model. Files: `*/photos/*/llm/predictions.parquet`, `*/sentences/yes/*/llm/predictions.parquet`, `*/sentences/no/*/llm/predictions.parquet`, `*/sentences/matched/*/llm/predictions.parquet`.

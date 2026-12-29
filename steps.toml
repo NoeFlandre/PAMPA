@@ -486,6 +486,20 @@ on = "any computer"
 command = "captioners"
 
 [[assessment.steps]]
+name = "the scores per source"
+makes = ["results/sources.parquet", "results/text_sources.parquet"]
+uses = [
+  "{task}/sentences/yes/{model}/summary.json",
+  "{task}/sentences/yes/{model}/llm/predictions.parquet",
+  "{task}/sentences/yes/{model}/knn/predictions.parquet",
+  "{task}/sentences/yes/{model}/knn/regions.parquet",
+  "{task}/sentences/yes/{model}/location/predictions.parquet",
+]
+run = ["pampa-assessment sources --folder <empty folder> --pr <n>"]
+on = "any computer"
+command = "sources"
+
+[[assessment.steps]]
 name = "the maps of each pool"
 makes = ["{pool}/assets/*"]
 uses = ["{pool}/llm/predictions.parquet", "{pool}/knn/regions.parquet"]

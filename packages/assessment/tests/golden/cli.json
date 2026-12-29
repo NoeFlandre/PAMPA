@@ -1178,6 +1178,32 @@
     "type": "<path>"
    }
   },
+  "sources": {
+   "handler": "_sources",
+   "help": "Score the land-use sentences per source, one pull request",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
+   "snapshot": {
+    "default": "None",
+    "flags": [
+     "--folder"
+    ],
+    "help": "Local copy of the published files",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
   "work": {
    "gpu": {
     "default": "None",

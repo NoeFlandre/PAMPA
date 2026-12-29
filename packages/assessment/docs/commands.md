@@ -49,6 +49,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `held-out`: Score the language model on the nearest...
 * `captioners`: Compare the two captioners on the same...
 * `balanced`: Score each pair of sentence pools on the...
+* `sources`: Score the land-use sentences per source,...
 * `publish-comparison`: Upload several pools and the card's...
 
 ## `pampa-assessment prepare-worldcover`
@@ -604,6 +605,22 @@ Score each pair of sentence pools on the cells both hold, at one class mix, one 
 
 ```console
 $ pampa-assessment balanced [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
+* `--help`: Show this message and exit.
+
+## `pampa-assessment sources`
+
+Score the land-use sentences per source, one pull request
+
+**Usage**:
+
+```console
+$ pampa-assessment sources [OPTIONS]
 ```
 
 **Options**:

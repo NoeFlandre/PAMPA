@@ -62,6 +62,20 @@ compares each pair of sentence pools on the cells both hold, with the same mix o
 captioners, whose pools hold the same photos: both scores of each method on the test photos, and their difference with a 95%
 interval over resamples of the same photos.
 
+## Scores per source
+
+`sources` scores the held-out sentences on land use by where they come from: Wikipedia, websites, OpenStreetMap descriptions or
+Wikivoyage. It writes `results/sources.parquet`, with every method at level 1 and k = 25, in two ways:
+
+- **`sampled`**: the texts of each source as they are. Do not rank the sources on these scores: each source describes other places, and
+  a source with many built-up places is easier.
+- **`same`**: the texts weighted so that Wikipedia, websites and descriptions have the same mix of classes, as in `balanced`. All cells
+  are kept, since few hold texts of two sources. Wikivoyage has too few texts.
+
+The neighbours of a text come from every source. The 95% intervals resample the test regions, not the texts, because the texts of one
+region look alike. They are wider than those of the other tables. The answers do not say the source of a text, so the command looks it up in the
+version of the Corpus that each pool was made from, and keeps it in `results/text_sources.parquet`.
+
 ## The published card and tables
 
 Every command that writes to the Hub opens a pull request, or adds to an open one with `--pr refs/pr/N`. Versions are
@@ -71,6 +85,7 @@ tagged by hand once merged.
 |---|---|
 | `refresh-card` | the charts of the root card, every folder card and `results/metrics.parquet` |
 | `folder-cards` | the folder cards alone |
+| `sources` | `results/sources.parquet` and `results/text_sources.parquet` |
 | `retag` | the columns that say what each table was made from |
 | `redraw-maps` | every map |
 | `root-files` | `CITATION.cff` and the STAC Collection |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -68,6 +69,31 @@ def kept_rows(names: list[str], revision: str, key: str, wanted: pl.Series) -> p
         with downloaded(names[start : start + FILES_AT_ONCE], revision) as paths:
             kept.append(pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).collect())
     return pl.concat(kept)
+
+
+ENGLISH = "/eng_Latn/"
+
+
+def text_sources(wanted: pl.Series, revision: str) -> pl.DataFrame:
+    """Return the ``id`` and the ``source`` of the wanted sentences of the source dataset at ``revision``.
+
+    A folder ``data/<source>/<language>/`` holds the sentences of one source. The English ones hold nearly
+    all of the texts of a pool. The others are read only for what is left: English sentences on pages in
+    another language. A sentence found in no folder is an error.
+    """
+    files = sorted(source_files("data/", revision))
+    english = [name for name in files if ENGLISH in name]
+    found = pl.DataFrame(schema={"id": pl.String, "source": pl.String})
+    for names in (english, [name for name in files if ENGLISH not in name]):
+        for source, group in groupby(names, key=lambda name: name.split("/")[1]):
+            left = wanted.filter(~wanted.is_in(found["id"].implode()))
+            if not left.is_empty():
+                rows = kept_rows(list(group), revision, "id", left)
+                found = pl.concat([found, rows.select("id", source=pl.lit(source))])
+    if found.height != wanted.len():
+        msg = f"found the source of {found.height} of {wanted.len()} texts at corpus revision {revision}"
+        raise ValueError(msg)
+    return found
 
 
 POLYGON_SHAPES = "polygons/shapes/"

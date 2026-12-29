@@ -7,7 +7,8 @@ from pampa_common.card_check import types
 from pampa_common.tables import Column, page
 
 from pampa_assessment.answer.pipeline import RESULT_SCHEMA
-from pampa_assessment.publish import configs, results
+from pampa_assessment.publish import configs, results, sources
+from pampa_assessment.score.sources import ALL, METHODS, SCHEMA, SOURCES
 from pampa_assessment.tables import ANSWER_FIELDS, DATASET, _scores
 
 TABLES = {table.config: table for table in DATASET.tables}
@@ -30,6 +31,14 @@ def test_the_card_names_every_column_of_the_answers() -> None:
 
 def test_the_results_are_written_with_the_described_columns() -> None:
     assert [column.name for column in TABLES["results"].columns] == list(results.COLUMNS)
+
+
+def test_the_scores_per_source_are_described_with_the_names_the_code_writes() -> None:
+    columns = {column.name: column for column in TABLES["sources"].columns}
+    assert set(columns) == {*sources.TAGS, *SCHEMA, "k", "training_texts"}
+    assert columns["source"].values == (ALL, *SOURCES)
+    assert columns["method"].values == METHODS
+    assert {column.name: column.values for column in TABLES["text_sources"].columns}["source"] == SOURCES
 
 
 def test_a_group_of_scores_has_both_f1_with_the_ends_of_their_intervals() -> None:

@@ -200,3 +200,45 @@ def test_polygon_shapes_are_read_at_the_revision_asked_when_it_has_them(shapes: 
     hub_io.polygon_shapes(pl.Series(["way/2"]), NEWER)
 
     assert shapes == [NEWER]
+
+
+def _published_texts(monkeypatch: pytest.MonkeyPatch, texts: dict[str, list[str]]) -> list[str]:
+    """Serve the ids of each folder of the source dataset; return the list of the files read."""
+    read: list[str] = []
+
+    def kept(names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
+        assert (revision, key) == ("rev", "id")
+        read.extend(names)
+        ids = pl.Series("id", [text for name in names for text in texts[name]], dtype=pl.String)
+        return pl.DataFrame({"id": ids}).filter(pl.col("id").is_in(wanted.implode()))
+
+    monkeypatch.setattr(
+        hub_io, "source_files", lambda prefix, revision: [f for f in texts if f.startswith(prefix)]
+    )
+    monkeypatch.setattr(hub_io, "kept_rows", kept)
+    return read
+
+
+FOLDERS = {
+    "data/wikipedia/eng_Latn/a.parquet": ["w1", "w2"],
+    "data/website/eng_Latn/a.parquet": ["s1"],
+    "data/website/fra_Latn/a.parquet": ["s2"],
+}
+
+
+def test_the_source_of_a_text_is_the_folder_that_holds_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    _published_texts(monkeypatch, FOLDERS)
+    found = hub_io.text_sources(pl.Series(["w2", "s1", "s2"]), "rev")
+    assert sorted(found.rows()) == [("s1", "website"), ("s2", "website"), ("w2", "wikipedia")]
+
+
+def test_the_other_languages_are_read_only_for_the_texts_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    read = _published_texts(monkeypatch, FOLDERS)
+    hub_io.text_sources(pl.Series(["w1", "s1"]), "rev")
+    assert sorted(read) == sorted(name for name in FOLDERS if "/eng_Latn/" in name)
+
+
+def test_a_text_without_a_source_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    _published_texts(monkeypatch, FOLDERS)
+    with pytest.raises(ValueError, match="found the source of 1 of 2 texts at corpus revision rev"):
+        hub_io.text_sources(pl.Series(["w1", "lost"]), "rev")
