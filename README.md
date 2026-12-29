@@ -31,8 +31,8 @@
 
 ## 📌 Description
 
-PAMPA collects, filters and evaluates geolocated text that describes the Earth's surface. It is made of sentences
-from websites, OpenStreetMap descriptions and Wikipedia / Wikivoyage articles, each tied to its OpenStreetMap polygon. It also includes text generated from geotagged photos from eight public platforms, each with two captions. Every place keeps its location (coordinates or polygon footprint), so text, imagery or land-cover maps can be matched.
+PAMPA collects, filters and evaluates geolocated text that describes the Earth's surface. It holds 118M texts: 99.9M sentences
+in 88 languages from websites, OpenStreetMap descriptions and Wikipedia / Wikivoyage articles, each tied to its OpenStreetMap polygon, and 17.8M captions generated from 8.9M geotagged photos from eight public platforms, two per photo. Every place keeps its location (coordinates or polygon footprint), so text, imagery or land-cover maps can be matched.
 
 <table>
   <tr>
