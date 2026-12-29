@@ -17,7 +17,7 @@ import sysconfig
 
 def load(target: str) -> None:
     """Import a module (or a name of it, after a colon), open a shared library or compile a header."""
-    if ".so" in target:
+    if "so" in target.split("."):  # libz.so or libz.so.1, not the module shop.sources
         ctypes.CDLL(target)
         return
     if target.endswith(".h"):
