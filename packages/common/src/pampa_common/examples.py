@@ -93,8 +93,15 @@ def failures(page: Page, runner: Callable[[str, str, dict[str, Any]], None] = ru
 
 def _failure(example: Callable[[], None]) -> Exception | None:
     """What makes ``example`` fail three times, a minute then two apart; None if it runs."""
+
+    def tried() -> None:
+        try:
+            example()
+        except pl.exceptions.PanicException as error:  # not an Exception, so it would end the whole check
+            raise RuntimeError(f"Polars crashed: {error}") from error
+
     try:
-        retry.retry(example, attempts=3, first_s=60, again=lambda _: True)
+        retry.retry(tried, attempts=3, first_s=60, again=lambda _: True)
     except Exception as error:  # noqa: BLE001 (an example can fail in any way, and the next ones still run)
         return error
     return None

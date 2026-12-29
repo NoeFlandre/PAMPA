@@ -127,6 +127,16 @@ def test_a_failed_example_is_tried_again_then_named_and_the_next_ones_run(waits:
     assert waits == [60, 120, 60, 120]
 
 
+def test_a_crash_of_polars_is_reported_and_the_next_examples_run() -> None:
+    def runner(_language: str, code: str, _names: dict[str, object]) -> None:
+        if code == "1\n":
+            raise pl.exceptions.PanicException("no path")
+
+    page = Page("https://a.org", "```python\n1\n```\n```python\n2\n```\n")
+    line = "- https://a.org, python example 1 of 2: RuntimeError: Polars crashed: no path"
+    assert failures(page, runner) == ([line], 2)
+
+
 def test_a_failure_that_ends_is_not_reported() -> None:
     replies = iter([OSError("busy"), None])
 
