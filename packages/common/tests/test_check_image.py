@@ -43,6 +43,15 @@ def test_a_module_of_the_package_that_does_not_import_fails(package: Path) -> No
     assert "FAIL shop.sub.part: ModuleNotFoundError" in result.stdout
 
 
+def test_a_module_whose_name_starts_with_so_is_not_a_shared_library(package: Path) -> None:
+    (package / "sub" / "sources.py").touch()
+
+    result = check(package)
+
+    assert result.returncode == 0
+    assert result.stdout == "shop: 4 checks, 0 failures\n"
+
+
 def test_every_failure_is_reported(package: Path) -> None:
     result = check(package, "no_such_library", "json:no_such_name", "libnosuch.so.1", "no_such_header.h")
 
