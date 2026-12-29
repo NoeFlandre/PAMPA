@@ -194,6 +194,32 @@ def _held_out(
     )
 
 
+@app.command("captioners", help="Compare the two captioners on the same test photos, one pull request")
+def _captioners(
+    snapshot: Snapshot,
+    pr: PullRequest = None,
+) -> None:
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.hub_io import commit_to_hub, load_legends, snapshot_head, uploads_of
+    from pampa_assessment.publish.captioners import INPUTS, captioner_scores
+    from pampa_assessment.publish.pools import CAPTIONER_SCORES
+
+    # One download of the answers to the captions, then one commit of the table.
+    head = snapshot_head(snapshot, list(INPUTS), pr)
+    table = snapshot / CAPTIONER_SCORES
+    table.parent.mkdir(parents=True, exist_ok=True)
+    parquet.save(table, captioner_scores(snapshot, load_legends(snapshot)))
+    say(
+        commit_to_hub(
+            uploads_of([table], snapshot),
+            "Compare the two captioners on the same test photos",
+            parent=head,
+            pr=pr,
+        )
+    )
+
+
 # The labellers whose sentence pools come in pairs.
 LABELLERS = ("lfm25", "gemma4")
 

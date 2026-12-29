@@ -478,6 +478,14 @@ on = "any computer"
 command = "balanced"
 
 [[assessment.steps]]
+name = "the scores of the two captioners on the same photos"
+makes = ["results/captioners.parquet"]
+uses = ["*/photos/*/llm/predictions.parquet", "*/photos/*/knn/predictions.parquet"]
+run = ["pampa-assessment captioners --folder <empty folder> --pr <n>"]
+on = "any computer"
+command = "captioners"
+
+[[assessment.steps]]
 name = "the maps of each pool"
 makes = ["{pool}/assets/*"]
 uses = ["{pool}/llm/predictions.parquet", "{pool}/knn/regions.parquet"]

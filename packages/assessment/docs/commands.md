@@ -47,6 +47,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `root-files`: Write the root CITATION.cff and STAC...
 * `retag`: Tag every table of a method other than the...
 * `held-out`: Score the language model on the nearest...
+* `captioners`: Compare the two captioners on the same...
 * `balanced`: Score each pair of sentence pools on the...
 * `publish-comparison`: Upload several pools and the card's...
 
@@ -571,6 +572,22 @@ Score the language model on the nearest neighbours' test texts, one pull request
 
 ```console
 $ pampa-assessment held-out [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: Local copy of the published files  [required]
+* `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
+* `--help`: Show this message and exit.
+
+## `pampa-assessment captioners`
+
+Compare the two captioners on the same test photos, one pull request
+
+**Usage**:
+
+```console
+$ pampa-assessment captioners [OPTIONS]
 ```
 
 **Options**:

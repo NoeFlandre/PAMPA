@@ -8,14 +8,16 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 import world
+from pampa_common.card_check import types
 from pools import root_of, roots
 
 from pampa_assessment import settings
 from pampa_assessment.cli.published import HELD_OUT_INPUTS
 from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP, ROOT_POOLS, SUMMARY
 from pampa_assessment.publish.comparison.figures import TEXTS_FIGURE
-from pampa_assessment.publish.pools import HERO
+from pampa_assessment.publish.pools import CAPTIONER_SCORES, HERO
 from pampa_assessment.publish.root_card import RESULTS as RESULTS_TABLE
+from pampa_assessment.tables import DATASET
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
@@ -81,6 +83,14 @@ def test_a_pool_without_neighbours_gets_no_held_out_scores(changed, results, tmp
 
 def test_balanced_scores_go_to_every_sentence_pool(changed, tmp_path):
     assert changed("balanced", "--folder", tmp_path / "copy") == tables(BALANCED, SENTENCES)
+
+
+def test_captioners_compares_them_on_both_maps(changed, results, tmp_path):
+    assert changed("captioners", "--folder", tmp_path / "copy") == {CAPTIONER_SCORES}
+    table = pl.read_parquet(results.read(RESULTS, CAPTIONER_SCORES, results.pull_requests(RESULTS)[-1]))
+    assert set(table["task"]) == {"eunis", "worldcover"}
+    [described] = [table for table in DATASET.tables if table.config == "captioners"]
+    assert described.differences(types(table.schema.items())) == []
 
 
 def test_retag_names_the_model_of_the_tables_that_lost_it(changed, results, tmp_path):

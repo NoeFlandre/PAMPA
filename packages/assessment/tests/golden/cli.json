@@ -52,6 +52,32 @@
     "type": "<path>"
    }
   },
+  "captioners": {
+   "handler": "_captioners",
+   "help": "Compare the two captioners on the same test photos, one pull request",
+   "pr": {
+    "default": "None",
+    "flags": [
+     "--pr"
+    ],
+    "help": "Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one",
+    "metavar": "N",
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
+   "snapshot": {
+    "default": "None",
+    "flags": [
+     "--folder"
+    ],
+    "help": "Local copy of the published files",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
   "crosscheck": {
    "folder": {
     "default": "None",

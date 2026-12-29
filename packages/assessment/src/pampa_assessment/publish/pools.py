@@ -61,6 +61,7 @@ STAC_FOLDER = "stac/"  # the dataset's STAC collection
 # What the dataset keeps besides the root files; anything else is an earlier layout.
 RESULTS_FOLDER = "results/"  # every pool's headline scores in one table (`results`)
 RESULTS = f"{RESULTS_FOLDER}metrics.parquet"
+CAPTIONER_SCORES = f"{RESULTS_FOLDER}captioners.parquet"  # the two captioners on the same photos
 TOP_FOLDERS = (
     EUNIS_FOLDER,
     WORLDCOVER_FOLDER,
