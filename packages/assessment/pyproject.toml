@@ -269,6 +269,7 @@ source_modules = [
     "pampa_assessment.publish.comparison",
     "pampa_assessment.publish.geometry", "pampa_assessment.publish.worldmap",
     "pampa_assessment.score.held_out", "pampa_assessment.publish.folder_readme",
+    "pampa_assessment.score.paired", "pampa_assessment.publish.captioners",
 ]
 forbidden_modules = ["pampa_common.hub", "pampa_assessment.answer.launch"]
 allow_indirect_imports = true  # publish names the operations of a commit
