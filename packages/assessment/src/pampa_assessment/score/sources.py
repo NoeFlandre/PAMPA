@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import polars as pl
 
-from pampa_assessment.score.balanced import heaviest_class, level_one, mix_weights
+from pampa_assessment.score.balanced import class_sets, heaviest_class, level_one, mix_weights
 from pampa_assessment.score.metrics import (
     CONFIDENCE,
     RESAMPLES,
@@ -131,7 +131,7 @@ def _same_mix(texts: pl.DataFrame, legend: Legend) -> list[Group]:
     """The three large sources, weighted to the same mix of level-1 class sets."""
     parts = [texts.filter(source=source) for source in COMPARED]
     gold = [level_one(part["gold_identifiers"], legend) for part in parts]
-    weights = mix_weights([[",".join(sorted(truth)) for truth in truths] for truths in gold])
+    weights = mix_weights([class_sets(truths) for truths in gold])
     return [
         Group(source, part, weight, frozenset({heaviest_class(truths, weight)}))
         for source, part, truths, weight in zip(COMPARED, parts, gold, weights, strict=True)
@@ -143,8 +143,6 @@ def _rows(groups: Iterable[Group], draws: NDArray[np.float32], legend: Legend) -
     scored = {group.source: (group, _methods(group, draws, legend)) for group in groups}
     for source, (group, methods) in scored.items():
         for method, scores in methods.items():
-            compared = source in COMPARED and source != REFERENCE
-            gap = (scores - scored[REFERENCE][1][method]).columns("_gap") if compared else {}
             yield {
                 "source": source,
                 "method": method,
@@ -152,8 +150,14 @@ def _rows(groups: Iterable[Group], draws: NDArray[np.float32], legend: Legend) -
                 "texts": group.texts.height,
                 "texts_weighted": int((group.weights > 0).sum()),
                 **scores.columns(),
-                **gap,
+                **_gap(source, scores, scored[REFERENCE][1][method]),
             }
+
+
+def _gap(source: str, scores: Scored, reference: Scored) -> dict[str, float]:
+    """The gap of a source to the reference. Empty for the reference and for what is not compared."""
+    compared = source in COMPARED and source != REFERENCE
+    return (scores - reference).columns("_gap") if compared else {}
 
 
 def _methods(group: Group, draws: NDArray[np.float32], legend: Legend) -> dict[str, Scored]:
