@@ -38,6 +38,7 @@ from pampa_assessment.publish.comparison.headline import held_out_texts, sample_
 from pampa_assessment.publish.pools import CAPTIONER_SCORES, RESULTS
 from pampa_assessment.publish.results import results
 from pampa_assessment.publish.root_card import REGIONS, hub_variant
+from pampa_assessment.publish.sources import SOURCE_SCORES, TEXT_SOURCES, scores_per_source, source_pools
 from pampa_assessment.score.balanced import BALANCED, PAIRS, balanced_scores
 from pampa_assessment.score.held_out import held_out_scores
 from pampa_assessment.score.scoring import score_prefixes, summarize
@@ -55,7 +56,7 @@ NEIGHBOURS = f"{KNN_DIR}/neighbours.parquet"
 SCORED = {KNN_DIR: score_knn, GEO_DIR: score_knn, PLACES_DIR: score_places, GEO_PLACES_DIR: score_places}
 GAPS = {GEO_DIR: KNN_DIR, GEO_PLACES_DIR: PLACES_DIR}
 # What tells the rows of a table of scores apart.
-ROW = ("task", "method", "prefix", "k", "bucket", "level", "metric")
+ROW = ("prefix", "k", "bucket", "level", "metric", "task", "labelling_round", "mix", "source", "method")
 TOLERANCE = 1e-6  # between a published score and the same one computed again
 READ_FROM = ("gold_codes", "raw_output", "finish_reason")  # what a row's classes are read from
 READ = ("gold_identifiers", "predicted", "invalid", "parse_error")
@@ -98,6 +99,11 @@ def checks(legends: Mapping[str, Legend]) -> list[Check]:
             partial(captioners_broken, legends),
         ),
         Check("the results table holds the scores of the pools", (RESULTS,), results_broken),
+        Check(
+            "the scores per source are those the answers give",
+            (TEXT_SOURCES, SOURCE_SCORES),
+            partial(sources_broken, legends),
+        ),
         Check("the root card's numbers are those of the pools", ("README.md",), card_broken),
     ]
 
@@ -287,6 +293,12 @@ def results_broken(root: Path) -> pl.DataFrame:
         here.join(there, on=here.columns, how="anti", nulls_equal=True).with_columns(found=pl.lit(where))
         for here, there, where in ((published, again, "table"), (again, published, "pools"))
     )
+
+
+def sources_broken(legends: Mapping[str, Legend], root: Path) -> pl.DataFrame:
+    """The scores per source that the answers of the pools do not give."""
+    again = scores_per_source(root, source_pools(ROOT_POOLS), legends)
+    return _all_unlike(root, {SOURCE_SCORES: again})
 
 
 def card_broken(root: Path) -> pl.DataFrame:
