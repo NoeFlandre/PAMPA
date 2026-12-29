@@ -119,11 +119,29 @@ _LEVEL = Field(
 )
 
 
-def _scores(prefix: str, what: str) -> tuple[Field, ...]:
+def _gap(metric: str) -> Field:
+    """The gap in ``metric`` between a source and Wikipedia, with the ends of its interval."""
+    return Field(
+        f"The {metric} F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. "
+        "Null for Wikipedia, Wikivoyage and `all`",
+        *(Column(f"{metric}_f1_gap{end}", "float64") for end in ("", "_low", "_high")),
+        on_card=False,
+    )
+
+
+def _described(name: str, meaning: str, kind: str = "string", values: tuple[str, ...] = ()) -> Field:
+    """A column that is always filled, for the docs page."""
+    return Field(meaning, Column(name, kind, values, required=True), on_card=False)
+
+
+SOURCE_NAMES = ("wikipedia", "website", "osm_description", "wikivoyage")
+
+
+def _scores(prefix: str, what: str, interval: str = "95% bootstrap interval") -> tuple[Field, ...]:
     """The micro and macro F1 of ``what``, each with the ends of its interval."""
     return tuple(
         Field(
-            f"The {metric} F1 of {what} (0 to 1), and its 95% bootstrap interval",
+            f"The {metric} F1 of {what} (0 to 1), and its {interval}",
             *(Column(f"{prefix}{metric}_f1{end}", "float64", required=True) for end in ("", "_low", "_high")),
             on_card=False,
         )
@@ -192,6 +210,56 @@ DATASET = Dataset(
                     "`gemma4` minus `lfm3_vl`, and its 95% interval from resamples of the same photos",
                     *(Column(f"gap{end}", "float64", required=True) for end in ("", "_low", "_high")),
                     on_card=False,
+                ),
+            ),
+        ),
+        Table(
+            "sources",
+            ("results/sources.parquet",),
+            "The held-out sentences on land use scored per source: one row per pool, mix, source and method",
+            (
+                *(field for field in POOL_FIELDS if field.columns[0].name not in {"unit", "captioner"}),
+                _REVISIONS[0],
+                _described(
+                    "mix",
+                    "`sampled`: the texts as they are. `same`: weighted so that the three large sources have "
+                    "the same mix of classes",
+                    values=("sampled", "same"),
+                ),
+                _described(
+                    "source", "The source of the texts, or `all` of them", values=("all", *SOURCE_NAMES)
+                ),
+                _described(
+                    "training_texts",
+                    "The texts of that source among which the neighbours are found. A text takes its "
+                    "neighbours from every source",
+                    "int64",
+                ),
+                _described(
+                    "method",
+                    "The most common class of the texts, the neighbours by location only, the neighbours by "
+                    "text, or the language model",
+                    values=("majority", "location", "knn", "llm"),
+                ),
+                Field(
+                    "The number of neighbours. Null without neighbours", Column("k", "int64"), on_card=False
+                ),
+                _LEVEL,
+                _described("texts", "The texts scored", "int64"),
+                _described("texts_weighted", "Those with a weight above 0", "int64"),
+                *_scores("", "the method", "95% interval, from resamples of the test regions"),
+                _gap("micro"),
+                _gap("macro"),
+            ),
+        ),
+        Table(
+            "text_sources",
+            ("results/text_sources.parquet",),
+            "One row per text of the pools of sentences on land use, with its source",
+            (
+                _described("id", "The `id` of the text"),
+                _described(
+                    "source", "Its source, the first folder of its path in the corpus", values=SOURCE_NAMES
                 ),
             ),
         ),

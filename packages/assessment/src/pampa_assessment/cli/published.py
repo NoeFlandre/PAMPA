@@ -265,3 +265,47 @@ def _write_balanced_pair(sentences: Path, pair: tuple[str, str], labeller: str, 
     first, second = (pl.read_parquet(folder / LLM_PREDICTIONS, columns=columns) for folder in folders)
     scores = balanced_scores(first, second, legend)
     return [write_balanced(folder, table) for folder, table in zip(folders, scores, strict=True)]
+
+
+@app.command("sources", help="Score the land-use sentences per source, one pull request")
+def _sources(
+    snapshot: Snapshot,
+    pr: PullRequest = None,
+) -> None:
+    import polars as pl
+    from pampa_common import parquet
+
+    from pampa_assessment.cli.hub_io import (
+        commit_to_hub,
+        load_legends,
+        snapshot_head,
+        text_sources,
+        uploads_of,
+    )
+    from pampa_assessment.publish import sources
+
+    # One download of the answers, one lookup per version of the Corpus, then one commit of two tables.
+    pools = sources.source_pools()
+    head = snapshot_head(snapshot, [f"{pool}/{path}" for pool in pools for path in sources.INPUTS], pr)
+    texts = pl.concat(
+        pl.read_parquet(snapshot / pool / LLM_PREDICTIONS, columns=["id", "source_revision"])
+        for pool in pools
+    ).unique()
+    found = pl.concat(
+        text_sources(group["id"], revision)
+        for (revision,), group in texts.sort("source_revision", "id").group_by(
+            "source_revision", maintain_order=True
+        )
+    )
+    written = [snapshot / sources.TEXT_SOURCES, snapshot / sources.SOURCE_SCORES]
+    written[0].parent.mkdir(parents=True, exist_ok=True)
+    parquet.save(written[0], found.unique().sort("id"))
+    parquet.save(written[1], sources.scores_per_source(snapshot, pools, load_legends(snapshot)))
+    say(
+        commit_to_hub(
+            uploads_of(written, snapshot),
+            "Score the land-use sentences per source, as sampled and at one class mix",
+            parent=head,
+            pr=pr,
+        )
+    )

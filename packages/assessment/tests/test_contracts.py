@@ -71,7 +71,14 @@ def test_a_score_or_share_outside_0_and_1_is_reported(tmp_path, name, value):
     assert contracts.problems(table) == [f"{name}: 1 outside [0, 1]"]
 
 
-@pytest.mark.parametrize("name", contracts.SCORES)
+@pytest.mark.parametrize("name", contracts.GAPS)
+@pytest.mark.parametrize("value", [-1.01, 1.01])
+def test_a_gap_outside_minus_1_and_1_is_reported(tmp_path, name, value):
+    table = _table(tmp_path / "sources.parquet", {name: [-1.0, 1.0, value, None]})
+    assert contracts.problems(table) == [f"{name}: 1 outside [-1, 1]"]
+
+
+@pytest.mark.parametrize("name", [*contracts.SCORES, *contracts.GAPS])
 def test_an_interval_whose_ends_cross_is_reported(tmp_path, name):
     table = _table(tmp_path / "metrics.parquet", {f"{name}_low": [0.2, 0.5], f"{name}_high": [0.2, 0.4]})
     assert contracts.problems(table) == [f"{name}_low: 1 above {name}_high"]

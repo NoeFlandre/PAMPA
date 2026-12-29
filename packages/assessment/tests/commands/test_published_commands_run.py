@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 import pytest
 import world
+from corpus import parquet
 from pampa_common.card_check import types
 from pools import root_of, roots
 
@@ -17,6 +18,8 @@ from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP
 from pampa_assessment.publish.comparison.figures import TEXTS_FIGURE
 from pampa_assessment.publish.pools import CAPTIONER_SCORES, HERO
 from pampa_assessment.publish.root_card import RESULTS as RESULTS_TABLE
+from pampa_assessment.publish.sources import SOURCE_SCORES, TEXT_SOURCES, source_pools
+from pampa_assessment.score.sources import SOURCES
 from pampa_assessment.tables import DATASET
 
 if TYPE_CHECKING:
@@ -93,6 +96,28 @@ def test_captioners_compares_them_on_both_maps(changed, results, tmp_path):
     assert described.differences(types(table.schema.items())) == []
 
 
+def test_sources_scores_the_land_use_sentences_per_source(changed, located, results, tmp_path):
+    """The Corpus of the tests has one source: its texts are shared out among the four."""
+    corpus = {
+        path: results.read(settings.SOURCE_DATASET, path) for path in results.files(settings.SOURCE_DATASET)
+    }
+    [(english, rows)] = [
+        (path, file) for path, file in corpus.items() if path.startswith("data/website/eng_Latn")
+    ]
+    texts = pl.read_parquet(rows).with_columns(turn=pl.int_range(pl.len()) // 2 % len(SOURCES))
+    del corpus[english]
+    for turn, source in enumerate(SOURCES):
+        corpus[english.replace("website", source)] = parquet(texts.filter(turn=turn).drop("turn"))
+    results.publish(settings.SOURCE_DATASET, corpus, tags=(settings.SOURCE_DATASET_REVISION,))
+
+    located(source_pools())
+
+    assert changed("sources", "--folder", tmp_path / "copy") == {SOURCE_SCORES, TEXT_SOURCES}
+    scores = pl.read_parquet(tmp_path / "copy" / SOURCE_SCORES)
+    assert scores.group_by("task", "labelling_round").len()["len"].to_list() == [32] * 4
+    assert set(scores["source"]) == {"all", *SOURCES}
+
+
 def test_retag_names_the_model_of_the_tables_that_lost_it(changed, results, tmp_path):
     path = f"{FEW[0]}/knn/metrics.parquet"
     table = pl.read_parquet(results.read(RESULTS, path)).with_columns(model=pl.lit("another"))
@@ -119,12 +144,22 @@ def test_refresh_card_draws_the_figures_the_table_and_the_folder_cards(changed, 
     assert "README.md" not in written
 
 
-def test_the_location_baseline_is_compared_with_the_text(changed, every_pool, results, run, tmp_path):
-    for pool in ROOT_POOLS:
-        run("knn-geo", "--root", root_of(every_pool, pool), "--pool", pool)
-        pulled = results.files(RESULTS, results.pull_requests(RESULTS)[-1])
-        assert f"{pool}/location/metrics.parquet" in pulled
-        results.merge(RESULTS, len(results.pull_requests(RESULTS)))
+@pytest.fixture
+def located(every_pool, results, run):
+    """Publish the location baseline of some pools."""
+
+    def call(pools: Collection[str]) -> None:
+        for pool in pools:
+            run("knn-geo", "--root", root_of(every_pool, pool), "--pool", pool)
+            pulled = results.files(RESULTS, results.pull_requests(RESULTS)[-1])
+            assert f"{pool}/location/metrics.parquet" in pulled
+            results.merge(RESULTS, len(results.pull_requests(RESULTS)))
+
+    return call
+
+
+def test_the_location_baseline_is_compared_with_the_text(changed, located, tmp_path):
+    located(ROOT_POOLS)
     written = changed("location-gap", "--folder", tmp_path / "gap")
     assert {path.rpartition("/")[2] for path in written} == {"gap.parquet"}
     assert tables("location/gap.parquet") <= written
