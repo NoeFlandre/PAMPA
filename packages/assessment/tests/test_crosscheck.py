@@ -24,9 +24,11 @@ from pampa_assessment.publish.captioners import CAPTIONERS, captioner_scores
 from pampa_assessment.publish.comparison.headline import held_out_texts, sample_sizes, text_takeaways
 from pampa_assessment.publish.results import results
 from pampa_assessment.publish.root_card import hub_variant
+from pampa_assessment.publish.sources import SOURCE_SCORES, TEXT_SOURCES, scores_per_source
 from pampa_assessment.score.balanced import BALANCED, balanced_scores, write_balanced
 from pampa_assessment.score.held_out import held_out_scores, write_held_out
 from pampa_assessment.score.scoring import score_prefixes, summarize
+from pampa_assessment.score.sources import SOURCES
 from support import CONFIG, cell, make_order
 
 POOLS = ("eunis/sentences/yes/lfm25", "eunis/sentences/no/lfm25")
@@ -101,6 +103,11 @@ def published_release(tmp_path_factory: pytest.TempPathFactory, legend: Legend) 
             photos.mkdir(parents=True)
             shutil.copy(root / name / method / "predictions.parquet", photos)
     captioner_scores(root, {"eunis": legend}).write_parquet(root / crosscheck.CAPTIONER_SCORES)
+    sources = [SOURCES[i // 3 % len(SOURCES)] for i in range(TEXTS)]
+    pl.DataFrame({"id": [f"s{i}" for i in range(TEXTS)], "source": sources}).write_parquet(
+        root / TEXT_SOURCES
+    )
+    scores_per_source(root, [YES], {"eunis": legend}).write_parquet(root / SOURCE_SCORES)
     pools = [hub_variant(root / name) for name in POOLS]
     lines = [held_out_texts(pools), sample_sizes(pools), text_takeaways(pools)]
     (root / "README.md").write_text("\n".join(lines), encoding="utf-8")
@@ -195,6 +202,22 @@ def test_the_report_says_which_rows_break_a_promise(release: Path, legend: Legen
     assert neighbours.rows() == [(YES, "s2", "s2")]
     assert balanced.select("level", "score", "table").rows() == [("1", "micro_f1", f"{YES}/{BALANCED}")]
     assert table["found"].sort().to_list() == ["pools"] * 3 + ["table"] * 3
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "value"),
+    [
+        (SOURCE_SCORES, "micro_f1", pl.lit(0.123)),
+        (TEXT_SOURCES, "source", pl.col("source").replace({"website": "wikipedia", "wikipedia": "website"})),
+    ],
+)
+def test_a_wrong_score_or_source_breaks_the_scores_per_source(
+    release: Path, legend: Legend, table: str, column: str, value: pl.Expr
+) -> None:
+    changed = pl.read_parquet(release / table)
+    changed.with_columns(value.alias(column)).write_parquet(release / table)
+    found = _found(release, legend, "the scores per source are those the answers give")
+    assert found["table"].unique().to_list() == [SOURCE_SCORES]
 
 
 def test_a_sound_release_reports_no_row_in_the_same_columns(release: Path, legend: Legend) -> None:
