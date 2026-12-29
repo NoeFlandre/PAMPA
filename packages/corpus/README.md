@@ -32,6 +32,7 @@ uv run pampa-corpus --help   # one command per step of the pipeline
 | --- | --- | --- |
 | `figures` | the maps and figures: `pca-propose`, `card-render`, `relevance-pareto`, `geofabrik-map`, `benchmark-assemble` | 80 MB |
 | `benchmark` | the scores of the translation benchmark: `benchmark-assemble` | 15 MB |
+| `grow` | the reader of web pages and the models that split new texts: `grow`, `grow-check` | 1.2 GB |
 
 The other extras are for the GPU and CPU jobs on Grid'5000, whose images install them.
 

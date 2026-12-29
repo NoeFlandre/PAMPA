@@ -3,7 +3,7 @@
 A sentence is new for a model while its column of ``data/`` (``attach.COLUMNS``) is empty. A text that the
 model has already labelled keeps that label. The others are labelled as the rounds were: LFM2.5 greedily and
 Gemma sampled, once each. An answer that cannot be read stays ``failed``
-(docs/adr/0004-repaired-labels-stay-in-their-round.md).
+(docs/adr/0004-repair-failed-labels.md).
 
     plan (CPU job)   per model, the distinct texts without a decision, in work shards
     work (GPU jobs)  ``pampa_corpus.workqueue``, one job per free GPU (``pampa_common.dispatch``)

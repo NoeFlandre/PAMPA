@@ -133,7 +133,6 @@ extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py
 "**/tests/**" = ["D", "ANN", "S101", "S108", "S311", "PLR2004", "INP001", "SLF001", "ARG"]
 "src/pampa_photos/g5k/models.py" = ["T201"]  # prints its answer to the job scripts
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
-"tests/test_g5k_envs.py" = ["S603"]  # runs this Python on a fixed script
 # The GPU steps import torch, transformers and vllm where they load a model, and the location and polygons steps
 # import shapely where they use it. `maps` imports matplotlib where it draws: `crosscheck` counts cells with it.
 "src/pampa_photos/{caption/worker,caption/caption_embed,embed/images,embed/landscape_score,curate/location,curate/polygons,publish/maps}.py" = ["PLC0415"]

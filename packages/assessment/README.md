@@ -62,7 +62,8 @@ make check   # lint, types, import boundaries, dependencies, dead code, tests at
 make hero    # redraw the eval pipeline at the top of the card (Node; see ../common/tools/hero)
 ```
 
-Quality requirements and thresholds are in [docs/development.md](docs/development.md).
+The layout of the code is in [docs/development.md](docs/development.md), and what each check wants in the
+[shared page](../common/docs/development.md).
 
 How to report a problem, set up and send a pull request: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
