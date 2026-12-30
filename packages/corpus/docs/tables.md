@@ -76,7 +76,7 @@ One row per polygon. Files: `polygons/shapes/*.parquet`.
 
 ## `embeddings`
 
-One row per distinct text of the relevant sentences. Files: `embeddings/*.parquet`.
+One row per distinct text of the sentences that at least one model labelled relevant. Files: `embeddings/*.parquet`.
 
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|
@@ -115,7 +115,7 @@ One row per polygon, with its ESA WorldCover classes. Files: `polygons/worldcove
 
 ## `embeddings_en`
 
-One row per distinct English translation of the relevant sentences. Files: `embeddings_en/*.parquet`.
+One row per distinct English translation of those sentences. Files: `embeddings_en/*.parquet`.
 
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|

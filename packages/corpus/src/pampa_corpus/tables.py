@@ -203,7 +203,7 @@ DATASET = Dataset(
         Table(
             "embeddings",
             ("embeddings/*.parquet",),
-            "One row per distinct text of the relevant sentences",
+            "One row per distinct text of the sentences that at least one model labelled relevant",
             (
                 Field("The SHA-256 of `text`", Column("text_sha256", "string", required=True)),
                 Field("The embedding of the text, of length 1", _VECTOR),
@@ -214,7 +214,7 @@ DATASET = Dataset(
         Table(
             "embeddings_en",
             ("embeddings_en/*.parquet",),
-            "One row per distinct English translation of the relevant sentences",
+            "One row per distinct English translation of those sentences",
             (
                 Field("The SHA-256 of `text_en`", Column("text_en_sha256", "string", required=True)),
                 Field("The embedding of the translation, of length 1", _VECTOR),

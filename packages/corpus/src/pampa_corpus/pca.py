@@ -34,7 +34,7 @@ KEPT_ON_PR = ("assets", *hub.ROOT_FILES)  # the others are the release's, unchan
 DROPPED_FLAGS = ("length_ratio_outlier", "wrong_language")  # translation checks that keep a text off the map
 CARD_MESSAGE = "Card, figures and STAC Collection of this release"
 # What the card reads besides data/ and polygons/: both rounds' decisions (not their raw/). It only counts the
-# vectors, 78 GB, which ``hub.count_rows`` does without downloading them.
+# vectors, 96 GB, which ``hub.count_rows`` does without downloading them.
 CARD_READ = [f"{attach.folder(name)}/decisions.parquet" for name in (attach.CURRENT, attach.GEMMA)]
 PLACE = ("language", "lat", "lon")
 
