@@ -338,3 +338,8 @@ def compare(pbf: Path) -> list[Change]:
         Change(source, old.height, new.height, _without(new, old).height, _without(old, new).height)
         for source, (old, new) in _both(pbf).items()
     ]
+
+
+def gained(pbf: Path) -> dict[Source, pl.DataFrame]:
+    """The polygons of ``pbf`` that a source keeps only with the shared rule, as ``SCHEMA``."""
+    return {source: _without(new, old) for source, (old, new) in _both(pbf).items()}

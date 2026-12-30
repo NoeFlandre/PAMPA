@@ -9,14 +9,14 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 import polars as pl
 import pyarrow.dataset as ds
 from pampa_common.log import stage
 
 from pampa_corpus import extract, hub
-from pampa_corpus.grow import stored
+from pampa_corpus.grow import sitelinks, stored
 from pampa_corpus.grow.article import Section, article
 from pampa_corpus.grow.kept import kept
 from pampa_corpus.grow.split import SAT_LANGUAGES
@@ -134,7 +134,7 @@ def _addresses(names: pl.DataFrame, web: Web, work: Path) -> pl.DataFrame:
     linked = of_entities.join(entities, left_on="entity", right_on="url").explode("articles")
     direct = names.filter(pl.col("wikidata").is_null() & pl.col("language").is_in(SAT_LANGUAGES))
     urls = [
-        f"https://{language}.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}"
+        sitelinks.address("wikipedia", language, title)
         for language, title in direct.select("language", "title").iter_rows()
     ]
     return pl.concat(

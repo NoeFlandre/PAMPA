@@ -371,6 +371,19 @@ def test_compare_counts_the_polygons_gained_and_lost(monkeypatch):
     ]
 
 
+def test_gained_are_the_polygons_that_only_the_shared_rule_keeps(monkeypatch):
+    town = EVERY_TAG | {"boundary": "administrative"}
+    polygons = [("way", 1, EVERY_TAG), ("relation", 1, EVERY_TAG), ("relation", 2, town)]
+    _fake_osmium(monkeypatch, _rows(*((*polygon, _hex(SQUARE)) for polygon in polygons)))
+    gained = extract.gained(Path("x.osm.pbf"))
+    assert {source: frame.select("osm_type", "osm_id").rows() for source, frame in gained.items()} == {
+        extract.Source.DESCRIPTION: [],
+        extract.Source.WEBSITE: [("relation", 1)],
+        extract.Source.WIKI: [("relation", 1)],
+    }
+    assert all(frame.schema == pl.Schema(extract.SCHEMA) for frame in gained.values())
+
+
 def test_the_extract_compare_command(monkeypatch):
     _fake_osmium(monkeypatch, _rows(("relation", 1, EVERY_TAG, _hex(SQUARE))))
     result = CliRunner().invoke(cli.app, ["extract-compare", "x.osm.pbf"])

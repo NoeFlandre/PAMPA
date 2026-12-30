@@ -601,6 +601,36 @@ def extract_compare(
         )
 
 
+@app.command("gained-scan")
+def gained_scan(
+    out: Annotated[Path, typer.Option(help="Folder of the tables of each extract.")],
+    part: Annotated[
+        Part,
+        typer.Option(parser=parse_part, metavar="K/N", help="Only the extracts whose number is K mod N."),
+    ] = ALL,
+    work: Work = Path("/tmp/pampa-gained"),
+) -> None:
+    """List the places that the shared rule adds in every extract, and what their tags name (needs osmium)."""
+    from pampa_corpus import geofabrik
+    from pampa_corpus.grow import gained
+
+    gained.scan(geofabrik.stems(*part), out, work)
+
+
+@app.command("gained-list")
+def gained_list(
+    folder: Annotated[Path, typer.Option(help="The folder gained-scan wrote.")],
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the Corpus to compare with.")],
+    out: Annotated[Path, typer.Option(help="Folder of the lists to write.")],
+    work: Work = Path("/tmp/pampa-gained"),
+) -> None:
+    """List the pages and articles that the new places name and a release does not have."""
+    from pampa_corpus.grow import listed
+
+    for what, count in listed.write(folder, revision, out, work).items():
+        typer.echo(f"{count:,} {what}")
+
+
 @app.command("text-lengths")
 def text_lengths(
     revision: Annotated[
