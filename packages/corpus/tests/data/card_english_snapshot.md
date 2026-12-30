@@ -201,8 +201,8 @@ For another part, put its pattern after `--include`:
 | Shapes of the polygons, with their EUNIS and WorldCover labels | `polygons/*` | 3 GB |
 | Labels, with the reason of each failure | `labels/*/decisions.parquet` | 9 GB |
 | Full replies of the labelling models | `labels/*/raw/*` | 115 GB |
-| Vectors of the relevant sentences | `embeddings/*` | 44 GB |
-| Vectors of the English translations | `embeddings_en/*` | 35 GB |
+| Vectors of the sentences that a model labelled relevant | `embeddings/*` | 54 GB |
+| Vectors of the English translations | `embeddings_en/*` | 42 GB |
 | Fetched pages and articles | `texts/*` | 13 GB |
 | Benchmarks that chose the models | `benchmarks/*` | 2 GB |
 
@@ -323,7 +323,7 @@ The configs are `sentences` (default), `labels_lfm25`, `shapes`, `embeddings`, `
 4. **Sentences.** [SaT](https://huggingface.co/segment-any-text/sat-3l-sm) splits the text into sentences. Very short sentences and edit links are removed.
 5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/me/data/tree/main/benchmarks/relevance) chose them. It compares 52 model runs on 300 hand-labelled English sentences and their machine translations into 84 other languages.
 6. **English translations.** NLLB-200 3.3B ([revision `1a07f7d`](https://huggingface.co/facebook/nllb-200-3.3B/tree/1a07f7d195896b2114afcb79b7b57ab512e7b43e)) translates the other sentences into English, with [CTranslate2](https://github.com/OpenNMT/CTranslate2).
-7. **Embeddings of the English translations.** The same model embeds the 4 distinct translations of the relevant sentences. `embeddings_en` holds them, keyed by `text_en_sha256`, the SHA-256 of `text_en`.
+7. **Embeddings of the English translations.** The same model embeds the 4 distinct translations of the sentences that at least one model labelled relevant. `embeddings_en` holds them, keyed by `text_en_sha256`, the SHA-256 of `text_en`.
 
 The two labelling models:
 
@@ -375,6 +375,7 @@ The changes per version, newest first:
 
 | Hub tag | Date | Change | Code release |
 |---|---|---|---|
+| v5.5 | 2027-01-04 | A sentence has a vector when at least one model labelled it relevant ([#745](https://github.com/NoeFlandre/PAMPA/issues/745)). The 9,005,312 sentences that only Gemma labelled relevant had none. `embeddings/` has 6,821,761 more vectors and `embeddings_en/` 4,979,137 more. The vectors of v5.4 stay as they were. Nothing else changes in the data. | [#745](https://github.com/NoeFlandre/PAMPA/issues/745) |
 | v5.4 | 2026-12-27 | Each sentence has its two land-use labels beside it, in the new columns `label_lfm25` and `label_gemma4`, so filtering on them needs no join ([#643](https://github.com/NoeFlandre/PAMPA/issues/643)). `labels/` stays as it was. 60 polygons have the centre and area of their geometry, 2 have their full `osm_tag`, and their 2,411 sentences follow ([#607](https://github.com/NoeFlandre/PAMPA/issues/607)). Nothing else changes in the data. | [PR 608](https://github.com/NoeFlandre/PAMPA/pull/608) |
 | v5.3 | 2026-12-23 | The country and continent of a place come from its coordinates and the Natural Earth v5.1.2 borders, as in PAMPA Photos ([#549](https://github.com/NoeFlandre/PAMPA/issues/549)). `sentences` and `shapes` have a new `country` column. `continent` takes the names of Natural Earth, for example `North America`. There, a country has one continent: Russia and the French overseas regions are in Europe, Turkey is in Asia, and Central America is in North America. Nothing else changes. | [PR 550](https://github.com/NoeFlandre/PAMPA/pull/550) |
 | v5.2 | 2026-12-19 | `benchmarks/relevance/` keeps the 52 runs that completed it ([#491](https://github.com/NoeFlandre/PAMPA/issues/491)). `benchmarks/translation/` is rerun and rescored, every model on the same 730,445 segments ([#496](https://github.com/NoeFlandre/PAMPA/issues/496)). Card charts on white. The data is the same as in v5.1. | [`v3.0.0`](https://github.com/NoeFlandre/PAMPA/releases/tag/v3.0.0) |

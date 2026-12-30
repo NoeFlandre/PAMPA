@@ -694,7 +694,7 @@ def label_columns(
 def crosscheck_release(
     folder: Annotated[Path, typer.Option(help="Where to download the release, or where it already is.")],
     revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset.")] = "main",
-    embeddings: Annotated[bool, typer.Option("--embeddings", help="Check the vectors too (44 GB).")] = False,
+    embeddings: Annotated[bool, typer.Option("--embeddings", help="Check the vectors too (54 GB).")] = False,
 ) -> None:
     """Check that a release's tables agree with each other and with its card (16 GB of memory)."""
     from pampa_common import crosscheck as common_crosscheck

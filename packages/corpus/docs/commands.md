@@ -831,6 +831,6 @@ $ pampa-corpus crosscheck [OPTIONS]
 
 * `--folder <path>`: Where to download the release, or where it already is.  [required]
 * `--revision <str>`: Tag, commit or refs/pr/N of the dataset.  [default: main]
-* `--embeddings`: Check the vectors too (44 GB).
+* `--embeddings`: Check the vectors too (54 GB).
 * `--help`: Show this message and exit.
 

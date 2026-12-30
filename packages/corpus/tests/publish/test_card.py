@@ -474,10 +474,10 @@ def test_card_links_no_satellite_repo():
     assert "* **Code.** https://github.com/me/code" in text
 
 
-def test_card_says_which_sentences_have_vectors_since_v4_0():
+def test_card_says_which_sentences_have_vectors_and_which_the_maps_show():
     text = card.render(replace(_context(), themes=(_themes(themes.LANDUSE),)))
     method = text.split("## How it was made\n", 1)[1].split("\n## ", 1)[0]
-    assert "Gemma labelled relevant where LFM2.5 has no answer" in method
+    assert "the sentences that only Gemma labelled relevant. The maps leave them out." in method
     assert "v3.5" not in method
 
 
