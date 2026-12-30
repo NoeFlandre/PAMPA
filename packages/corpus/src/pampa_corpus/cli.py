@@ -587,6 +587,20 @@ def extract_polygons(
     typer.echo(f"{extract.extract(pbf, source, out):,} {source} polygons")
 
 
+@app.command("extract-compare")
+def extract_compare(
+    pbf: Annotated[Path, typer.Argument(help="A Geofabrik extract (.osm.pbf).")],
+) -> None:
+    """Count the polygons that the shared rule gains and loses in an extract, per source (needs osmium)."""
+    from pampa_corpus import extract
+
+    for source, published, shared, gained, lost in extract.compare(pbf):
+        typer.echo(
+            f"{source}: {published:,} published, {shared:,} with the shared rule, "
+            f"{gained:,} gained, {lost:,} lost"
+        )
+
+
 @app.command("text-lengths")
 def text_lengths(
     revision: Annotated[

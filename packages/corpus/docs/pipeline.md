@@ -153,6 +153,14 @@ pampa-corpus geofabrik-fetch --out pbf/ --region albania-latest
 pampa-corpus extract --source website pbf/albania-latest.osm.pbf website/albania-latest.parquet
 ```
 
+The three repositories did not keep the same objects: the website one kept no relation, and the Wikipedia one only
+relations of two or more outer rings. The next version uses one rule for all ([ADR 0007](adr/0007-same-objects.md)).
+`extract-compare` counts what that changes in an extract:
+
+```bash
+pampa-corpus extract-compare pbf/albania-latest.osm.pbf
+```
+
 `geofabrik-index` makes the dataset's `extracts.csv` again from the files and the manifests of Corpus v4.0.2:
 
 ```bash
