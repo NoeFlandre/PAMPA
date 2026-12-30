@@ -124,7 +124,7 @@ on = "a computer with 16 GB of memory"
 command = "label-columns"
 
 [[corpus.steps]]
-name = "the web pages that no longer show their place, beside the sentences"
+name = "the texts that are not about their place, marked beside the sentences"
 makes = ["data/**"]
 uses = ["data/**", "texts/website/suspect_pages/*"]
 run = ["pampa-corpus text-issues --folder <folder of the version>"]
