@@ -172,6 +172,7 @@ ignore_names = [
     "micro_f1_low", "micro_f1_high", "macro_f1_low", "macro_f1_high", "baseline_micro_f1", "baseline_micro_f1_low",
     "baseline_micro_f1_high", "baseline_macro_f1", "baseline_macro_f1_low", "baseline_macro_f1_high",
     "sentences_weighted", "canary_min_cosine", "canary_mean_cosine", "embedded", "gap_low", "gap_high",
+    "reference_texts", "reference_f1",
 ]
 
 # --- Duplicate code (DRY) ---------------------------------------------------

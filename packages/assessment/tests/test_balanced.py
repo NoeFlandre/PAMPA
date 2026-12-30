@@ -10,6 +10,7 @@ import pytest
 
 from pampa_assessment.score.balanced import (
     BALANCED,
+    balanced_gap,
     balanced_scores,
     mix_weights,
     read_balanced,
@@ -93,3 +94,30 @@ def test_a_text_that_weighs_nothing_changes_neither_the_scores_nor_their_interva
 
     ends = ("", "_low", "_high")
     assert [one[f"{metric}_f1{end}"] for metric in ("micro", "macro") for end in ends] == [1.0] * 6
+
+
+def test_the_gap_is_the_second_group_minus_the_first_at_the_mix_of_the_balanced_scores(
+    legend: Legend,
+) -> None:
+    first = group(["c1", "c2", "c3"], ["URBAN", "MA2", "MA2"], ["URBAN", "URBAN", "MA2"])
+    second = group(["c1", "c2", "c9"], ["MA2", "URBAN", "URBAN"], ["MA2", "URBAN", "URBAN"])
+
+    gap = balanced_gap(first, second, legend)
+
+    one, two = (table.to_dicts()[0] for table in balanced_scores(first, second, legend))
+    assert (gap["cells"], gap["reference_texts"], gap["texts"]) == (2, 2, 2)
+    assert (gap["reference_f1"], gap["micro_f1"]) == (one["micro_f1"], two["micro_f1"])
+    assert gap["gap"] == pytest.approx(0.5)
+    assert gap["gap_low"] <= gap["gap"] <= gap["gap_high"]
+
+
+def test_the_interval_of_the_gap_draws_the_texts_of_each_group_on_their_own(legend: Legend) -> None:
+    half = group(["c1"] * 40, ["URBAN"] * 40, ["URBAN", "MA2"] * 20)
+
+    gap = balanced_gap(half, half, legend)
+
+    # The same draws for both groups would give a gap of 0 every time. Two groups of 40 texts that are half
+    # right have a standard error of 0.11, so an interval of about 0.22 on each side.
+    assert gap["gap"] == 0.0
+    assert gap["gap_low"] == pytest.approx(-0.22, abs=0.03)
+    assert gap["gap_high"] == pytest.approx(0.22, abs=0.03)
