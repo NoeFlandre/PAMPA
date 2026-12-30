@@ -185,6 +185,18 @@ def test_redirects_end(waits):
     assert visit(three, "https://a.org/0")[0][0].text_status == "success"
 
 
+def test_a_redirect_with_letters_that_are_not_escaped_is_followed(waits):
+    as_read = "/forêt".encode().decode("latin-1")  # how Python reads the bytes of a header
+    pages, asked = visit({"https://a.org/": moved(as_read), "https://a.org/for%C3%AAt": PAGE})
+    assert asked[-1] == "https://a.org/for%C3%AAt"
+    assert pages[0].text == TEXT
+    assert visit({"https://a.org/": moved("/forêt"), "https://a.org/for%C3%AAt": PAGE})[0] == pages
+
+
+def test_a_redirect_to_no_address_is_invalid(waits):
+    assert reason({"https://a.org/": moved("http://[")}) == ("invalid_url", "not an address")
+
+
 @pytest.mark.parametrize("private", ["10.0.0.1", "127.0.0.1", "169.254.169.254", "::1", "fe80::1%eth0"])
 def test_an_address_inside_a_network_is_never_asked(waits, private):
     inside = lambda name: ["93.184.216.34", private] if name == "in.org" else ["93.184.216.34"]  # noqa: E731
