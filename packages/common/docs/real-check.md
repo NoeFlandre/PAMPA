@@ -188,7 +188,9 @@ cpu 4:00 "bash pampa/scripts/g5k/cpu_job.sh explorer all --revision v4.1.3 --wor
 ```
 
 **Pass:** both cross-checks find no problem with the vectors, and the Explorer build ends with status 0. A cross-check
-also tells the problems of the other tables: compare them with the ones already known for that version.
+also tells the problems of the other tables: compare them with the ones already known for that version. The vectors of
+Corpus v5.4 follow an older rule: its cross-check must tell 6,821,761 relevant texts without a vector, and no other problem
+with the vectors ([#745](https://github.com/NoeFlandre/PAMPA/issues/745)).
 
 ## 8. The whole Corpus rebuilt
 

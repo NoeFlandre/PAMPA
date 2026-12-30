@@ -167,8 +167,8 @@ def release(tmp_path: Path) -> Path:
     _texts(root)
     _explorer(root, data)
     _benchmark(root)
-    # Relevant: LFM2.5 said yes, or it has no answer and Gemma said yes.
-    vectors = pl.DataFrame({"text_sha256": [sha256_text(SENTENCES[n][5]) for n in (0, 2, 3, 4)]})
+    # At least one model says yes to each of the five sentences.
+    vectors = pl.DataFrame({"text_sha256": [sha256_text(row[5]) for row in SENTENCES]})
     _write(root, f"embeddings/{ONE}", vectors)
     counts = agreement.read(root, str(Path(LFM).parent), str(Path(GEMMA).parent))
     (root / "labels/agreement.json").write_text(counts.json())
@@ -186,6 +186,16 @@ def test_a_sound_release_keeps_every_promise(release):
     for check in crosscheck.CHECKS:
         assert all(any(release.glob(pattern)) for pattern in check.reads), check.promise
         assert check.broken(release).is_empty(), check.promise
+
+
+def test_a_text_needs_a_vector_when_one_model_says_yes_and_none_when_both_say_no(release):
+    [only_gemma] = [row for row in SENTENCES if row[7:] == ("no", "yes")]
+    assert _found(release, "every relevant text").is_empty()
+    decisions = pl.read_parquet(release / GEMMA)
+    said_no = pl.when(pl.col("id") == only_gemma[0]).then(pl.lit("no")).otherwise("decision")
+    _write(release, GEMMA, decisions.with_columns(decision=said_no))
+    found = _found(release, "every relevant text")
+    assert found["text_sha256"].to_list() == [sha256_text(only_gemma[5])]
 
 
 def test_the_labels_are_counted_per_source_and_language_whatever_the_part_of_the_ids(release):

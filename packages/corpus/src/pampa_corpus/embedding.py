@@ -2,8 +2,7 @@
 
 Both vector folders are keyed by the SHA-256 of the text they embed (``label.text.KEY_COLUMN``):
 ``embeddings`` holds one vector per distinct ``text`` of the relevant sentences, ``embeddings_en`` one per
-distinct ``text_en`` of those NLLB translated. Relevant means LFM2.5 said yes, as in v3, or, from v4.0, that
-it gave no usable answer and Gemma said yes (``needed``).
+distinct ``text_en`` of those NLLB translated. Relevant means that LFM2.5 or Gemma said yes (``needed``).
 
     plan (CPU job)   the pull request's rows and vectors: per folder, the texts needed that have no vector
                      (work shards in the bucket ``BUCKET``) and the vectors no text needs, with the file
@@ -107,9 +106,9 @@ def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:
 def needed(data: pl.LazyFrame) -> dict[str, pl.DataFrame]:
     """Per vector folder, the texts the release needs a vector of: ``key`` and ``text``.
 
-    A sentence is relevant when LFM2.5 said yes, or when it gave no usable answer and Gemma said yes.
+    A sentence is relevant when at least one model, LFM2.5 or Gemma, said yes.
     """
-    relevant = data.filter(pl.col("landuse") | (pl.col("lfm_failed") & (pl.col("gemma") == "yes")))
+    relevant = data.filter(pl.col("landuse") | (pl.col("gemma") == "yes"))
     translated = relevant.filter(pl.col("translation") == "nllb")
     return {
         "embeddings": _keyed(relevant.select("text")),

@@ -353,7 +353,7 @@ datasets = ["pampa_corpus.tables"]
 # The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
 [tool.columns.others]
 "the counts of the release, per source, theme and cell" = [
-    "cell", "embeddings", "english_pool", "gemma", "hexagon", "languages", "lfm", "lfm_failed",
+    "cell", "embeddings", "english_pool", "gemma", "hexagon", "languages", "lfm",
     "lower_m2", "n", "p25", "p50", "p75", "regions", "thresholds", "upper_m2", "words",
 ]
 "the agreement of the two labellers" = ["agree_share", "both_decided", "gemma_relevant", "lfm_relevant"]
