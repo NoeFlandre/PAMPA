@@ -160,13 +160,21 @@ def articles(
     editions = pl.DataFrame(
         [edition(url) for url in pages["url"]], schema=dict.fromkeys(_PAGE[:2], pl.String), orient="row"
     )
-    found = addresses.join(pages.hstack(editions).filter(text_status="success"), on="url")
+    return documents(addresses.join(pages.hstack(editions).filter(text_status="success"), on="url"), rev)
+
+
+def documents(found: pl.DataFrame, rev: hub.Revision) -> tuple[pl.DataFrame, pl.DataFrame]:
+    """(the document and the polygon of each link, the sections of the documents) of the articles ``found``.
+
+    ``found`` has one row per polygon and article that was read. An article of the release is left out.
+    One that was read under two names is one document.
+    """
     ids = ds.field("page_id").isin(found["page_id"].unique().to_arrow())
     found = found.join(stored.read(rev, _DOCUMENTS, _PAGE, ids), on=_PAGE, how="anti")
     key = pl.concat_str(pl.col("wikidata").fill_null("osm"), *_PAGE, "revision_id", separator=":")
-    documents = found.sort("wikidata", "revision_id", nulls_last=True).unique(_PAGE, keep="first")
-    documents = documents.with_columns(document_id=key).sort("document_id")
-    sections = documents.explode("sections").unnest("sections")
-    links = found.join(documents.select(*_PAGE, "document_id"), on=_PAGE)
+    kept = found.sort("wikidata", "revision_id", nulls_last=True).unique(_PAGE, keep="first")
+    kept = kept.with_columns(document_id=key).sort("document_id")
+    sections = kept.explode("sections").unnest("sections")
+    links = found.join(kept.select(*_PAGE, "document_id"), on=_PAGE)
     links = links.select(doc_key="document_id", polygon_id="polygon_id").unique(maintain_order=True)
     return links, sections.select(*DOCUMENT, *Section._fields, page_url="url")

@@ -31,6 +31,21 @@ makes = ["texts/**"]
 note = "pampa-corpus grow adds new web pages and articles, with their sentences and polygons, and opens a pull request with --propose. No command fetches the published ones again."
 
 [[corpus.steps]]
+name = "the sentences of added texts"
+makes = ["data/**"]
+uses = ["texts/added/**"]
+needs = "texts that `pampa-corpus gained-texts` wrote"
+run = [
+  "FIRST=0 WORKERS=8 SHARDS=8 packages/corpus/scripts/g5k/gained_scan_job.sh",
+  "PR=<n> packages/corpus/scripts/g5k/split_new_plan_job.sh",
+  "packages/corpus/scripts/g5k/split_new_job.sh",
+  "PR=<n> packages/corpus/scripts/g5k/split_new_fill_job.sh",
+]
+on = "CPU jobs, CPU job, GPU jobs, CPU job"
+command = "split-new-fill"
+note = "The labels, translations and vectors of the new sentences stay empty until their own steps run."
+
+[[corpus.steps]]
 name = "the relevance benchmark"
 makes = ["benchmarks/relevance/*.parquet"]
 note = "A set of its own: it does not follow the Corpus."

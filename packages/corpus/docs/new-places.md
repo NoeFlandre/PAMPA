@@ -28,5 +28,10 @@ for all of them together. A run stops when Wikimedia stays busy, and loses nothi
 there too, with the reason. It checks each page again with `grow/foreign.py`, which may have learned to recognise more
 since the page was read.
 
+Once a pull request of the dataset has these tables, the jobs of [Running on Grid'5000](grid5000.md) do the rest, in
+this order: `gained_scan_job.sh`, `split_new_*`, `label_new_*`, `plan_job.sh` and `translate_*`, then `embed_*`. Each
+one does only what is empty, so nothing published is computed again. The places of the new rows are not final before a
+rebuild.
+
 The articles of an entity come from Wikidata's monthly dump of its links (1.9 GB, checked), not from a request per
 entity as in `grow`.
