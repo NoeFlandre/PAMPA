@@ -724,7 +724,7 @@ def label_columns(
 def text_issues(
     folder: Annotated[Path, typer.Option(help="A local copy of the release, with data/ and texts/website/.")],
 ) -> None:
-    """Say beside every sentence of data/ whether its web page no longer shows the place."""
+    """Say beside every sentence of data/ why it is probably not about its place, if a reason is known."""
     from pampa_corpus import issues
 
     typer.echo(f"{len(issues.issue_column(folder))} files written")

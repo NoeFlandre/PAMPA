@@ -30,7 +30,7 @@ One row per sentence. Files: `data/*/*/*.parquet`.
 | `translation_flags` | list[string] | yes | The checks that the translation failed, for example `wrong_language` | `empty`, `repetition_loop`, `length_ratio_outlier`, `untranslated_copy`, `wrong_language`, `truncated`, `input_truncated`, `invented`, `number_changed`, `unit_changed`, `direction_changed` |
 | `label_lfm25` | string | no | Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no usable answer. The same as `decision` in `labels/` | `yes`, `no`, `failed` |
 | `label_gemma4` | string | no | Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no usable answer. The same as `decision` in `labels/` | `yes`, `no`, `failed` |
-| `text_issue` | string | yes | Why the text is probably not about the place, null when nothing was found. The web page now shows: `gambling`, `takeover` (likely another owner), `spam` (adult, drugs, pharmacy or loans), `domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site) | `gambling`, `takeover`, `spam`, `domain_notice`, `hosting_notice` |
+| `text_issue` | string | yes | Why the text is probably not about the place, null when nothing was found. The web page now shows: `gambling`, `takeover` (likely another owner), `spam` (adult, drugs, pharmacy or loans), `domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site). In Wikipedia and Wikivoyage, `edit_footer`: only the links that edit an infobox | `gambling`, `takeover`, `spam`, `domain_notice`, `hosting_notice`, `edit_footer` |
 
 ## `labels_lfm25`
 

@@ -100,13 +100,14 @@ LABEL_FIELDS = (
     ),
 )
 # Why a text is not about the place it is linked to.
-PAGE_ISSUES = ("gambling", "takeover", "spam", "domain_notice", "hosting_notice")
+TEXT_ISSUES = ("gambling", "takeover", "spam", "domain_notice", "hosting_notice", "edit_footer")
 ISSUE_FIELDS = (
     Field(
         "Why the text is probably not about the place, null when nothing was found. The web page now shows: "
         "`gambling`, `takeover` (likely another owner), `spam` (adult, drugs, pharmacy or loans), "
-        "`domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site)",
-        Column("text_issue", "string", values=PAGE_ISSUES),
+        "`domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site). "
+        "In Wikipedia and Wikivoyage, `edit_footer`: only the links that edit an infobox",
+        Column("text_issue", "string", values=TEXT_ISSUES),
     ),
 )
 DECISION_FIELDS = (

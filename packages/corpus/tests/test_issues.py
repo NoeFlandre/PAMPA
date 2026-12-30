@@ -64,3 +64,25 @@ def test_a_page_listed_twice_stops_before_a_file_changes(tmp_path):
     with pytest.raises(ValueError, match="lists a page twice"):
         issues.issue_column(tmp_path)
     assert pl.read_parquet(website).columns == ROWS.columns
+
+
+@pytest.mark.parametrize(
+    ("text", "issue"),
+    [
+        ("modifier - modifier le code - modifier Wikidata ", "edit_footer"),
+        ("\u200e modifier - modifier le code - voir Wikidata (aide)", "edit_footer"),
+        ("Editar - editar código-fonte - editar Wikidata", "edit_footer"),
+        (". muokkaa - muokkaa wikitekstiä - muokkaa", "edit_footer"),
+        ("Carte : Autun modifier - modifier le code - modifier Wikidata", None),
+        ("modifier le code postal", None),
+        ("Editar - Verlag", None),
+    ],
+)
+@pytest.mark.parametrize("source", ["wikipedia", "wikivoyage", "osm_description"])
+def test_a_wiki_text_made_only_of_edit_links_is_an_edit_footer(tmp_path, source, text, issue):
+    _release(tmp_path)
+    file = tmp_path / f"data/{source}/fra_Latn/train-00000-of-00001.parquet"
+    write.write_table(ROWS.with_columns(text=pl.lit(text)).to_arrow(), file)
+    issues.issue_column(tmp_path)
+    expected = None if source == "osm_description" else issue
+    assert pl.read_parquet(file)["text_issue"].to_list() == [expected] * 3
