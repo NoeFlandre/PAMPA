@@ -95,6 +95,9 @@ ignore-until-fixed = [
 ]
 ignore = [
     "GHSA-p9cj-vqc4-6qf6",  # transformers: only `transformers serve`, which we never run
+    # SGLang: only its web server, which we never start (`label/engine.py` runs the engine inside the job). The fix is in
+    # 1.0.0. The labels were made with 0.5, so a change of version needs a comparison on a GPU first.
+    "GHSA-r8xv-p3w3-58q4", "GHSA-cpqq-22v3-2wfm",
     # setuptools: vLLM needs a version below 81. These flaws concern building packages on macOS and installing old
     # wheels on Windows, and the vLLM jobs run on Linux. Remove them once vLLM accepts setuptools 84.1.
     "GHSA-h35f-9h28-mq5c", "GHSA-xmj3-9gf7-h52w",
