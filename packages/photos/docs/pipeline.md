@@ -50,10 +50,30 @@ Many steps share three options, which can also be set once for all in the enviro
 
 | Option | Variable | What |
 |---|---|---|
-| `--inputs` | `PHOTOS_INPUTS` | the folder with `raw/`, `ananthu/` and `data/photos/` |
+| `--inputs` | `PHOTOS_INPUTS` | the folder of the private inputs, `raw/` and `ananthu/`. Without it, the steps start from the published index |
 | `--work` | `PHOTOS_WORK` | the work folder |
 | `--pr` | `PHOTOS_PR` | the pull request that the steps share, see below |
+| | `PHOTOS_REPO` | the dataset to read and write (default: `NoeFlandre/PAMPA-Photos`) |
 | | `HF_TOKEN` | the Hub token, with write access |
+
+## Start from the published photos
+
+`manifest`, `mapillary-fetch` and `index` start from a list of photos. Without `--inputs`, that list is the `index` of the
+published dataset, so anyone can run them. Create an empty dataset of your own on the Hub and name it in `PHOTOS_REPO`: the steps
+then read and write your dataset, and `fetch` does not skip the photos that ours already holds.
+
+| Platform | How to get its photos again |
+|---|---|
+| Flickr, iNaturalist | `manifest`, then `fetch`. The photos deleted since are gone |
+| Mapillary | `mapillary-fetch` with your own key, about one photo a second. Raise `--limit`, 2,000 by default |
+| Wikimedia, the camera traps | no step downloads them: copy their folders of `data/` from the published dataset |
+
+`manifest` leaves out the photos whose license does not allow sharing them, about 2.1 million, nearly all from Flickr. Their
+rows stay in the index.
+
+**What cannot be rebuilt.** The first list of photos is a private table. The published index holds only the photos kept after the
+cap of 1,000 per H3 cell, and nothing public lists the others. So nobody outside can make that first list again, or check or
+change which photos the cap kept.
 
 ## How it writes to the Hub
 

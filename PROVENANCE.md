@@ -45,6 +45,7 @@ The rest is locked elsewhere:
   [osm-geofabrik-raw-pbf-extracts](https://huggingface.co/datasets/NoeFlandre/osm-geofabrik-raw-pbf-extracts), with their
   checksums.
 - **Web pages, Wikipedia articles and photos**: they were collected once and are kept in the Corpus and Photos datasets.
+  The first list of photo links is a private table: the Photos `index` lists those that were kept.
 - **GitHub Actions**: each workflow names the commit of the actions it runs.
 
 **The models that scored the translation benchmark.** The code did not name their versions when it scored the published

@@ -16,7 +16,8 @@ captions (Gemma 4 E4B-it and LFM3-VL-2B) and their Harrier embeddings. All the h
 [Grid'5000](https://www.grid5000.fr).
 
 - Dataset: [`NoeFlandre/PAMPA-Photos`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos)
-- Source photo table and cluster viewer data (read only): the `NoeFlandre/ananthu-data` bucket on the Hub
+- The list of photos: the `index` of that dataset, which is public. The larger table it was chosen from is private,
+  see [what cannot be rebuilt](docs/pipeline.md#start-from-the-published-photos)
 
 What is done and what is next: [docs/status.md](docs/status.md).
 
@@ -29,11 +30,11 @@ The CPU steps, from a checkout:
 
 ```bash
 uv sync
-export PHOTOS_INPUTS=/path/to/inputs PHOTOS_WORK=/path/to/work HF_TOKEN=...
+export PHOTOS_REPO=<you>/<your dataset> PHOTOS_WORK=/path/to/work HF_TOKEN=...
 export PHOTOS_PR="$(uv run pampa-photos open-pr "New photos")"  # one pull request for all the steps
 uv run pampa-photos manifest
-uv run pampa-photos fetch --source mapillary --workers 16
-uv run pampa-photos embed --source mapillary
+uv run pampa-photos fetch --source flickr --workers 16
+uv run pampa-photos embed --source flickr
 uv run pampa-photos index
 uv run pampa-photos card
 uv run pampa-photos verify
