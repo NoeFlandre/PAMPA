@@ -138,12 +138,12 @@ NEWER = "newer"
 
 @pytest.fixture
 def shapes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Polygon shapes published at the pinned corpus revision and a newer one; returns the revisions read."""
+    """Polygon shapes published at one corpus revision; returns the revisions read."""
     table = pl.DataFrame({"polygon_id": ["way/1", "way/2"], "geometry": [b"a", b"b"], "x": [1, 2]})
     read: list[str] = []
 
     def files(prefix: str, revision: str) -> list[str]:
-        return [f"{prefix}part-0.parquet"] if revision in (settings.SOURCE_DATASET_REVISION, NEWER) else []
+        return [f"{prefix}part-0.parquet"] if revision == NEWER else []
 
     def kept(names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
         assert names == ["polygons/shapes/part-0.parquet"]
@@ -155,16 +155,9 @@ def shapes(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return read
 
 
-def test_polygon_shapes_fall_back_to_the_pinned_revision_when_one_has_none(shapes: list[str]) -> None:
-    found = hub_io.polygon_shapes(pl.Series(["way/2"]), "older")
-
-    assert found.to_dict(as_series=False) == {"polygon_id": ["way/2"], "geometry": [b"b"]}
-    assert shapes == [settings.SOURCE_DATASET_REVISION]
-
-
 def test_polygon_shapes_refuse_a_sample_with_missing_polygons(shapes: list[str]) -> None:
     with pytest.raises(ValueError, match="1 of 2 polygons"):
-        hub_io.polygon_shapes(pl.Series(["way/1", "way/9"]), settings.SOURCE_DATASET_REVISION, complete=True)
+        hub_io.polygon_shapes(pl.Series(["way/1", "way/9"]), NEWER, complete=True)
 
 
 def test_a_commit_opens_a_pull_request_or_joins_the_one_named(fake: FakeHub) -> None:
@@ -196,9 +189,10 @@ def test_source_files_are_those_of_the_revision_asked(fake: FakeHub) -> None:
     assert hub_io.source_files("data/", first) == ["data/a.parquet"]
 
 
-def test_polygon_shapes_are_read_at_the_revision_asked_when_it_has_them(shapes: list[str]) -> None:
-    hub_io.polygon_shapes(pl.Series(["way/2"]), NEWER)
+def test_polygon_shapes_are_read_at_the_revision_asked(shapes: list[str]) -> None:
+    found = hub_io.polygon_shapes(pl.Series(["way/2"]), NEWER)
 
+    assert found.to_dict(as_series=False) == {"polygon_id": ["way/2"], "geometry": [b"b"]}
     assert shapes == [NEWER]
 
 

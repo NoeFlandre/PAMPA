@@ -21,7 +21,8 @@ ANSWER_FIELDS = (
         "Region of the source corpus, or the platform of the photo", Column("region", "string", required=True)
     ),
     Field(
-        "OpenStreetMap polygon the sentence describes. For a caption, the same as `id`",
+        "OpenStreetMap polygon the sentence describes, by its id in the Corpus since `v5.0`. For a caption, "
+        "the same as `id`",
         Column("polygon_id", "string", required=True),
     ),
     Field("H3 cell (resolution 5) used for sampling", Column("cell", "string", required=True)),

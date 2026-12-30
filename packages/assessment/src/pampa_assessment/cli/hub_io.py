@@ -20,6 +20,7 @@ from pampa_assessment.prepare.corpus import (
 )
 from pampa_assessment.prepare.worldcover import legend_table as worldcover_legend
 from pampa_assessment.publish.configs import tagged_operations
+from pampa_assessment.publish.polygon_ids import current_ids, possible_ids
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
@@ -59,15 +60,19 @@ def read_source(
 FILES_AT_ONCE = 8
 
 
-def kept_rows(names: list[str], revision: str, key: str, wanted: pl.Series) -> pl.DataFrame:
-    """Return the wanted rows of source files; only those are read into memory.
+def kept_rows(
+    names: list[str], revision: str, key: str, wanted: pl.Series, columns: Sequence[str] = ("*",)
+) -> pl.DataFrame:
+    """Return the ``columns`` of the wanted rows of source files; only those are read into memory.
 
     The files are downloaded, read and deleted a few at a time, so a folder larger than the disk can be read.
     """
     kept = []
     for start in counted(range(0, len(names), FILES_AT_ONCE), f"groups of {FILES_AT_ONCE} Corpus files read"):
         with downloaded(names[start : start + FILES_AT_ONCE], revision) as paths:
-            kept.append(pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).collect())
+            kept.append(
+                pl.scan_parquet(paths).filter(pl.col(key).is_in(wanted.implode())).select(*columns).collect()
+            )
     return pl.concat(kept)
 
 
@@ -101,19 +106,26 @@ POLYGON_SHAPES = "polygons/shapes/"
 def polygon_shapes(wanted: pl.Series, revision: str, *, complete: bool = False) -> pl.DataFrame:
     """Return ``polygon_id`` and ``geometry`` (WKB) of the wanted polygons of the source at ``revision``.
 
-    Corpus revisions older than the pinned one published no shapes; there the pinned revision's
-    shapes stand in, as polygon ids are OpenStreetMap ids (``way/N``). With ``complete``, a missing polygon
-    is an error.
+    With ``complete``, a missing polygon is an error.
     """
-    names = source_files(POLYGON_SHAPES, revision)
-    if not names:
-        revision = settings.SOURCE_DATASET_REVISION
-        names = source_files(POLYGON_SHAPES, revision)
-    found = kept_rows(names, revision, "polygon_id", wanted)
+    found = kept_rows(source_files(POLYGON_SHAPES, revision), revision, "polygon_id", wanted)
     if complete and found.height != wanted.len():
         msg = f"found {found.height} of {wanted.len()} polygons at corpus revision {revision}"
         raise ValueError(msg)
     return found.select("polygon_id", "geometry")
+
+
+def polygons_of(answers: pl.DataFrame, revision: str) -> pl.DataFrame:
+    """Return the ids that the source at ``revision`` gives the polygons of ``answers`` (``current_ids``).
+
+    The shapes are read only for the sentences that it no longer holds.
+    """
+    columns = ["id", "polygon_ids"]
+    corpus = kept_rows(source_files("data/", revision), revision, "id", answers["id"].unique(), columns)
+    possible = possible_ids(answers.join(corpus, on="id", how="anti"))
+    names = source_files(POLYGON_SHAPES, revision)
+    shapes = kept_rows(names, revision, "polygon_id", possible, ["polygon_id"])
+    return current_ids(answers, corpus, shapes["polygon_id"])
 
 
 def eunis_legend(folder: Path) -> pl.DataFrame:
@@ -162,9 +174,17 @@ def commit_to_hub(
     Folder tables go up ``tagged`` with their inputs, from the folder's ``summary.json``:
     the one this commit uploads, else the one on the Hub.
     """
+    tagged = tagged_operations(commit_operations, summary_reader(commit_operations, parent))
+    return commit_as_is(tagged, message, parent, pr=pr)
+
+
+def commit_as_is(
+    commit_operations: Sequence[CommitOperation], message: str, parent: str | None, *, pr: str | None
+) -> str:
+    """Make the commit of ``commit_to_hub`` with the files as they are, their tables not tagged again."""
     info = Hub().create_commit(
         settings.RESULTS_DATASET,
-        tagged_operations(commit_operations, summary_reader(commit_operations, parent)),
+        commit_operations,
         commit_message=message,
         parent_commit=parent,
         revision=pr,

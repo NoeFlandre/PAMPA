@@ -473,6 +473,24 @@ on = "CPU job"
 command = "knn-geo"
 
 [[assessment.steps]]
+name = "the polygon ids of the sentences and places"
+makes = [
+  "{pool}/llm/predictions.parquet",
+  "{pool}/knn_places/predictions.parquet",
+  "{pool}/location_places/predictions.parquet",
+]
+uses = [
+  "{pool}/llm/predictions.parquet",
+  "{pool}/knn_places/predictions.parquet",
+  "{pool}/location_places/predictions.parquet",
+]
+reads = ["NoeFlandre/PAMPA-Corpus@d46c1ef0b44b98b3fab8093e42e2b46d79a53daa"]
+run = ["pampa-assessment polygon-ids --folder <empty folder> --pr <n>"]
+on = "any computer"
+command = "polygon-ids"
+note = "Only for pools made from a Corpus before v5.0."
+
+[[assessment.steps]]
 name = "the gap between text and location"
 makes = ["{pool}/location/gap.parquet", "{pool}/location_places/gap.parquet"]
 uses = [
@@ -527,6 +545,7 @@ command = "sources"
 name = "the maps of each pool"
 makes = ["{pool}/assets/*"]
 uses = ["{pool}/llm/predictions.parquet", "{pool}/knn/regions.parquet"]
+reads = ["NoeFlandre/PAMPA-Corpus@d46c1ef0b44b98b3fab8093e42e2b46d79a53daa"]
 run = ["pampa-assessment redraw-maps --folder <empty folder> --pr <n>"]
 on = "CPU job"
 

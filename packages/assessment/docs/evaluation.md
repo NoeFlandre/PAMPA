@@ -89,8 +89,16 @@ tagged by hand once merged.
 | `folder-cards` | the folder cards alone |
 | `sources` | `results/sources.parquet` and `results/text_sources.parquet` |
 | `retag` | the columns that say what each table was made from |
+| `polygon-ids` | the `polygon_id` of every sentence and place |
 | `redraw-maps` | every map |
 | `root-files` | `CITATION.cff` and the STAC Collection |
+
+The pools were made from versions of the Corpus that named the polygons of Wikipedia and Wikivoyage by another number
+(see [#226](https://github.com/NoeFlandre/PAMPA/issues/226)). `polygon-ids` looks each sentence up in the Corpus of today and
+writes the OpenStreetMap id. Run it again after publishing a pool made from a Corpus before v5.0. In `knn_places/` and
+`location_places/`, `id` keeps the id of the run, because the intervals depend on it, and `polygon_id` is the polygon. A few
+polygons were two places in a run, once under each number. A few places held the sentences of two polygons, and their `polygon_id` is
+empty.
 
 No command writes the text of the root card: it is edited by hand on the Hub, and `refresh-card` refuses one that links to a
 missing file. A new pool is added by hand to the `configs` at its top.

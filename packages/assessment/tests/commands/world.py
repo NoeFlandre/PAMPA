@@ -131,7 +131,7 @@ def publish(hub: FakeHub) -> None:
     hub.publish(
         settings.SOURCE_DATASET,
         files(),
-        tags=(settings.SOURCE_DATASET_REVISION, settings.EMBEDDINGS_REVISION),
+        tags=(settings.SOURCE_DATASET_REVISION, settings.EMBEDDINGS_REVISION, settings.POLYGONS_REVISION),
     )
     hub.publish(settings.RESULTS_DATASET, {})
 

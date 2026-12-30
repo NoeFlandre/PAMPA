@@ -14,8 +14,10 @@ from pampa_common.log import counted, say
 from pampa_assessment import settings
 from pampa_assessment.cli.options import PullRequest, Snapshot, choice
 from pampa_assessment.layout import (
+    GEO_PLACES_DIR,
     KNN_DIR,
     LLM_PREDICTIONS,
+    PLACES_DIR,
     PREDICTIONS,
     ROOT_POOLS,
     SUMMARY,
@@ -87,8 +89,12 @@ def _redraw_maps(
     import shapely
 
     polygons = {
-        folder: list(shapely.from_wkb(polygon_shapes(wanted, revision, complete=True)["geometry"].to_list()))
-        for folder, (wanted, revision) in sample_places(snapshot).items()
+        folder: list(
+            shapely.from_wkb(
+                polygon_shapes(wanted, settings.POLYGONS_REVISION, complete=True)["geometry"].to_list()
+            )
+        )
+        for folder, wanted in sample_places(snapshot).items()
     }
     uploads = redraw_operations(snapshot, polygons)
     say(f"maps {len(uploads)}")
@@ -213,6 +219,54 @@ def _held_out(
             pr=pr,
         )
     )
+
+
+@app.command(
+    "polygon-ids",
+    help="Name the polygons of every pool of sentences by their ids in the Corpus of today, one pull request",
+)
+def _polygon_ids(
+    snapshot: Snapshot,
+    pr: PullRequest = None,
+) -> None:
+    import polars as pl
+
+    from pampa_assessment.cli.hub_io import commit_as_is, polygons_of, snapshot_head, uploads_of
+
+    # One download of the answers, one read of the Corpus, then one commit where only the ids change.
+    head = snapshot_head(snapshot, [f"*/sentences/*/*/{path}" for path in POLYGON_TABLES], pr)
+    answers = pl.concat(
+        pl.read_parquet(snapshot / pool / LLM_PREDICTIONS, columns=["id", "polygon_id"])
+        for pool in SENTENCE_POOLS
+    ).unique()
+    found = polygons_of(answers, settings.POLYGONS_REVISION)
+    written = [path for pool in SENTENCE_POOLS for path in _write_polygon_ids(snapshot / pool, found)]
+    message = "Name each polygon by its OpenStreetMap id, as the Corpus does"
+    say(commit_as_is(uploads_of(written, snapshot), message, head, pr=pr))
+
+
+SENTENCE_POOLS = tuple(pool for pool in ROOT_POOLS if "/sentences/" in pool)
+# The published tables that name polygons: of the texts, then of the places.
+PLACE_TABLES = (f"{PLACES_DIR}/{PREDICTIONS}", f"{GEO_PLACES_DIR}/{PREDICTIONS}")
+POLYGON_TABLES = (LLM_PREDICTIONS, *PLACE_TABLES)
+
+
+def _write_polygon_ids(folder: Path, found: pl.DataFrame) -> list[Path]:
+    """Write the ids ``found`` in the tables of a pool that name polygons; return the tables that changed."""
+    import polars as pl
+    from pampa_common import parquet
+
+    from pampa_assessment.publish.polygon_ids import name_places, name_sentences
+
+    old = {path: pl.read_parquet(folder / path) for path in POLYGON_TABLES}
+    of_pool = found.join(old[LLM_PREDICTIONS], on=["id", "polygon_id"], how="semi")
+    new = {path: name_places(old[path], of_pool) for path in PLACE_TABLES}
+    new[LLM_PREDICTIONS] = name_sentences(old[LLM_PREDICTIONS], of_pool)
+    return [
+        parquet.save(folder / path, table, facts=parquet.footer(folder / path))
+        for path, table in new.items()
+        if not table.equals(old[path])
+    ]
 
 
 @app.command("captioners", help="Compare the two captioners on the same test photos, one pull request")
