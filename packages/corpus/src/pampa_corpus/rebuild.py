@@ -39,6 +39,7 @@ from pampa_common import log, parquet
 from pampa_common.failures import CannotRunError
 from pampa_common.files import save_text
 from pampa_common.log import counted, say
+from pampa_common.osm import area_polygon_id
 from pampa_common.rows import rows as typed_rows
 
 from pampa_corpus import extract, facts, geofabrik, hub, links
@@ -54,7 +55,7 @@ from pampa_corpus.build.pipeline import POLYGONS_PER_SHARD, ROWS_PER_SHARD
 from pampa_corpus.build.release import REPO
 from pampa_corpus.build.write import ROW_GROUP_SIZE, SHAPE_ROW_GROUP, write_stream
 from pampa_corpus.links import article_place
-from pampa_corpus.normalize.osm import area_polygon_id, polygon_id, primary_tag
+from pampa_corpus.normalize.osm import polygon_id, primary_tag
 from pampa_corpus.normalize.regions import SUFFIX, located
 
 FULL_TURN = 360  # degrees of longitude
