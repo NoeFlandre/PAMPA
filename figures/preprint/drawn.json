@@ -17,7 +17,7 @@
   "evals_landuse_translation.pdf": {
     "dataset": "assessment",
     "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
-    "sha256": "2b0fd4fc60c263168f85b0e376f4cc211f72eba8f677da74ca820170d324bea2"
+    "sha256": "4f137f24a52a9184bf46e6400a1916ce40ab22e9c1dd394da90c16579cf0b966"
   },
   "histogram_captioner_agreement.pdf": {
     "dataset": "photos",
