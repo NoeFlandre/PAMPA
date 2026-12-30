@@ -30,8 +30,6 @@ from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from pampa_common import pinned
-
 from pampa_corpus.grow.foreign import foreign
 from pampa_corpus.grow.packed import unpacked
 from pampa_corpus.grow.page import main_text
@@ -39,7 +37,8 @@ from pampa_corpus.grow.page import main_text
 if TYPE_CHECKING:
     from protego import Protego
 
-AGENT = pinned.AGENT  # the name that a robots.txt can give rules for
+AGENT = "PAMPA"  # the name that a robots.txt can give rules for
+USER_AGENT = f"{AGENT}/1.0 (https://github.com/NoeFlandre/PAMPA)"  # who reads, and where to ask
 MAX_BYTES, MAX_ROBOTS_BYTES = 20_000_000, 500_000
 MAX_REDIRECTS = 3
 TIMEOUT_S = 30.0  # without a byte
@@ -107,7 +106,7 @@ def _refuse_cut(answer: HTTPResponse | HTTPError, content: bytes) -> None:
 
 def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
     """One request, without following a redirect. The content stops just over ``MAX_BYTES``."""
-    request = Request(url, headers={"User-Agent": AGENT, **headers})  # noqa: S310 (`address`)
+    request = Request(url, headers={"User-Agent": USER_AGENT, **headers})  # noqa: S310 (`address`)
     try:
         answer = build_opener(_NoRedirect).open(request, timeout=TIMEOUT_S)
     except HTTPError as error:

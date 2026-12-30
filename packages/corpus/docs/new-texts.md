@@ -22,6 +22,7 @@ polygon of the release keeps its published place.
 
 `grow/web.py` reads each address, as a visitor that says it is a robot:
 
+- It says that it is PAMPA, with the address of this repository. A site can write rules for that name.
 - It reads `robots.txt` first, and leaves out what it refuses. When that file cannot be read, the site is left out. When
   there is none, every page is allowed.
 - It asks a site once per second, or as slowly as its `Crawl-delay` says. It leaves out a site that wants more than 30
