@@ -1,4 +1,5 @@
 import threading
+from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import override
 from urllib.error import URLError
@@ -159,7 +160,7 @@ def test_a_busy_site_is_asked_again_later_and_later(waits, status):
     assert reason({"https://a.org/": busy}) == ("fetch_error", f"http_{status}")
 
 
-@pytest.mark.parametrize("after", ["31", "Wed, 21 Oct 2026 07:28:00 GMT", ""])
+@pytest.mark.parametrize("after", ["9" * 5000, "31", "Wed, 21 Oct 2026 07:28:00 GMT", ""])
 def test_a_site_busy_for_long_is_not_asked_again(waits, after):
     _, asked = visit({"https://a.org/": Answer(429, {"retry-after": after})})
     assert asked.count("https://a.org/") == 1
@@ -254,9 +255,11 @@ def test_all_of_wikimedia_is_asked_one_request_at_a_time(waits):
 
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response({"/moved": 302, "/gone": 410}.get(self.path, 200))
+        self.send_response({"/moved": 302, "/gone": 410, "/gone-cut": 410}.get(self.path, 200))
         self.send_header("Location", "/elsewhere")
         self.send_header("X-Agent", self.headers["User-Agent"])
+        if self.path.endswith("cut"):
+            self.send_header("Content-Length", "101")
         self.end_headers()
         self.wfile.write(b"x" * 100)
 
@@ -280,6 +283,14 @@ def test_one_request_gives_the_answer_as_it_is(server, path, status):
     answer = web.ask(server + path)
     assert (answer.status, answer.content) == (status, b"x" * 100)
     assert answer.headers["x-agent"] == web.AGENT
+
+
+def test_a_page_that_arrives_cut_is_an_error(server, monkeypatch):
+    with pytest.raises(IncompleteRead):
+        web.ask(f"{server}/cut")
+    assert web.ask(f"{server}/gone-cut").status == 410
+    monkeypatch.setattr(web, "MAX_BYTES", 99)
+    assert len(web.ask(f"{server}/cut").content) == 100
 
 
 def test_one_request_stops_after_the_largest_page_and_the_longest_time(server, monkeypatch):

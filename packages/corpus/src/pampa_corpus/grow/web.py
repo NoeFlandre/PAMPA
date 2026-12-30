@@ -23,7 +23,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
-from http.client import HTTPException, HTTPResponse
+from http.client import HTTPException, HTTPResponse, IncompleteRead
 from types import MappingProxyType
 from typing import TYPE_CHECKING, NamedTuple, override
 from urllib.error import HTTPError
@@ -95,6 +95,12 @@ def _content(answer: HTTPResponse | HTTPError) -> bytes:
     return bytes(content)
 
 
+def _refuse_cut(answer: HTTPResponse | HTTPError, content: bytes) -> None:
+    """Refuse a page that stopped before the length that its site gave. Nobody reads an error page."""
+    if isinstance(answer, HTTPResponse) and answer.length and len(content) <= MAX_BYTES:
+        raise IncompleteRead(content, answer.length)
+
+
 def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
     """One request, without following a redirect. The content stops just over ``MAX_BYTES``."""
     request = Request(url, headers={"User-Agent": AGENT, **headers})  # noqa: S310 (`address`)
@@ -104,7 +110,9 @@ def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
         answer = error
     with answer:
         given = {name.lower(): value for name, value in answer.headers.items()}
-        return Answer(int(answer.status or 0), given, _content(answer))
+        content = _content(answer)
+        _refuse_cut(answer, content)
+        return Answer(int(answer.status or 0), given, content)
 
 
 def _of_a_page(url: str) -> bool:
@@ -266,10 +274,10 @@ class Web:
             host.free_at = time.monotonic() + host.gap_s
 
 
-def _wait(answer: Answer) -> int:
+def _wait(answer: Answer) -> float:
     """The seconds after which a busy site wants to be asked again: 0 when it is not busy, or does not say."""
     wait = answer.headers.get("retry-after", "")
-    return max(int(wait), 1) if answer.status in _BUSY and wait.isdecimal() else 0
+    return max(float(wait), 1.0) if answer.status in _BUSY and wait.isdecimal() else 0.0
 
 
 def _good(answer: Answer) -> Answer:
