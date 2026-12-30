@@ -19,7 +19,7 @@ write_stream(frames, 2000, folder / "data", rows_per_shard=800, row_group_size=1
 
 
 def test_an_extract_is_staged_again_after_a_kill(tmp_path):
-    assert check_restart(STAGE, tmp_path) == 2
+    assert check_restart(STAGE, tmp_path) == 3
 
 
 def test_a_folder_of_shards_is_written_again_after_a_kill(tmp_path):

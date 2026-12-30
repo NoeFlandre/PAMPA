@@ -32,7 +32,7 @@ from pampa_common import parquet
 from pampa_common.crosscheck import Check, differences, run
 from pampa_common.log import counted
 
-from pampa_corpus import hub, rebuild
+from pampa_corpus import facts, hub, rebuild
 from pampa_corpus.build.release import REPO
 
 CLOSE = 1e-7  # relative above 1, else absolute: about 1 cm to 2 m on the ground
@@ -74,6 +74,7 @@ def fetch(rev: hub.Revision, dest: Path, regions: Sequence[str]) -> None:
         articles = _tables(files, *(f"texts/{name}/documents/" for name in rebuild.ARTICLES))
         texts = pool.map(partial(_save, rev, dest, DOCUMENTS, None), articles)
         list(counted(texts, "tables of articles read", total=len(articles)))
+        list(pool.map(partial(_save, rev, dest, facts.READ, None), _tables(files, f"{facts.FACTS}/")))
 
 
 # --- the comparison -----------------------------------------------------------------------------------------

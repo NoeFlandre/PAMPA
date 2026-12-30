@@ -17,7 +17,7 @@ from pampa_common import harrier
 from pampa_common.digest import sha256_text
 from rehearsal.inside import standins
 
-from pampa_corpus import geofabrik
+from pampa_corpus import facts, geofabrik
 from pampa_corpus.build.release import REPO
 from pampa_corpus.label import repair
 from pampa_corpus.tables import LICENSES
@@ -104,6 +104,9 @@ def fetched_texts() -> dict[str, bytes]:
             osm_id=pl.Series([2 * (i + 1) for i in numbers]),
         ),
         "osm/descriptions": pl.DataFrame(schema=descriptions),
+        "wikidata/facts": pl.DataFrame(
+            schema=dict.fromkeys(facts.READ, pl.String) | {"numeric_value": pl.Float64}
+        ),
         "wikipedia/documents": documents,
         "wikivoyage/documents": documents.clear(),
     }

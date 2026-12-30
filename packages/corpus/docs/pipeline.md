@@ -13,7 +13,7 @@ and the jobs on [Running on Grid'5000](grid5000.md).
 
 ## The rebuild
 
-`pampa-corpus rebuild` makes `data/`, `polygons/shapes/` and `texts/osm/` from two inputs: the 386
+`pampa-corpus rebuild` makes `data/`, `polygons/shapes/`, `polygons/wikidata/` and `texts/osm/` from two inputs: the 386
 [Geofabrik extracts](https://huggingface.co/datasets/NoeFlandre/osm-geofabrik-raw-pbf-extracts) and `texts/`.
 
 - **Polygons.** One `osmium export` per extract, then three selections: a website, a description, or a Wikidata or
@@ -25,6 +25,9 @@ and the jobs on [Running on Grid'5000](grid5000.md).
   article, `descriptions` those of each description, and `website_links` those of each address, whether its page could be read
   or not. Up to v5.5, `wiki_links` had libosmium's area ids: twice the id of a way, or twice that of a relation plus one.
   `links.py` reads both forms, so no id is halved twice.
+- **Facts.** `polygons/wikidata` has a row for each fact of the Wikidata items that a polygon's tag names, such as
+  `way/123`, `instance of`, `farmhouse`. The facts are those of `texts/wikidata/facts`, which has no polygon. A code without
+  a name gets the English name that other facts give it. Dates are as exact as Wikidata says, and heights are in metres.
 - **Places.** A text's `polygon_ids` are sorted, and the first gives the row's region, place, name, tag and area. The country and
   continent come from the place and the Natural Earth borders.
 - **Rows.** The sentences, labels, translations and vectors are the release's, keyed by `id`. Each row finds its text again

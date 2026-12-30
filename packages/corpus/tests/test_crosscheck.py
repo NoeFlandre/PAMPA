@@ -129,6 +129,8 @@ def _texts(root: Path) -> None:
     _write(root, f"texts/website/pages/{ONE}", pl.DataFrame({"url": ["https://a.org"]}))
     tagged = pl.DataFrame({"polygon_id": ["way/1"], "url": ["https://a.org"]})
     _write(root, f"texts/osm/website_links/{ONE}", tagged)
+    fact = {"polygon_id": "way/1", "wikidata": "Q1", "property_id": "P31", "property": "instance of"}
+    _write(root, f"polygons/wikidata/{ONE}", pl.DataFrame(fact | {"value_id": "Q2", "value": "farm"}))
 
 
 def _explorer(root: Path, data: pl.DataFrame) -> None:
@@ -383,6 +385,13 @@ def test_a_page_or_a_description_without_its_place_is_named(release, table, colu
     file = f"texts/osm/{table}/{ONE}"
     _write(release, file, _first(column, value)(pl.read_parquet(release / file)))
     assert _found(release, "every web page and description")["missing"].to_list() == [missing]
+
+
+@pytest.mark.parametrize(("column", "value"), [("polygon_id", "way/404"), ("property", None)])
+def test_a_fact_without_its_polygon_or_its_name_is_named(release, column, value):
+    file = f"polygons/wikidata/{ONE}"
+    _write(release, file, _first(column, value)(pl.read_parquet(release / file)))
+    assert _found(release, "every fact of Wikidata")[column].to_list() == [value]
 
 
 def test_a_place_that_differs_by_a_rounding_is_the_same(release):

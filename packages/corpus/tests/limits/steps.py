@@ -20,7 +20,7 @@ from pampa_common.made_up import N, numbered, rows_in, text, world, write, write
 from pampa_common.text_keys import text_key
 from pampa_common.watch import Limit
 
-from pampa_corpus import explorer, geofabrik, pca, rebuild
+from pampa_corpus import explorer, facts, geofabrik, pca, rebuild
 from pampa_corpus.hub import Revision
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
@@ -175,6 +175,8 @@ def make_rebuild(folder: Path, size: int) -> None:
             )
         )
         write(links, folder / "work/links" / f"{stem}.parquet")
+        items = pl.DataFrame(schema={"polygon_id": pl.String, "wikidata": pl.String})
+        write(items, folder / "work/items" / f"{stem}.parquet")
     for file, numbers in numbered(size, FILE_ROWS):
         write(_placed(numbers), folder / "release/data/website/eng_Latn" / f"train-{file:05d}.parquet")
     published = (
@@ -201,6 +203,7 @@ def make_rebuild(folder: Path, size: int) -> None:
         "wikivoyage/documents": documents,
         "osm/wiki_links": {"polygon_id": string, "document_id": string, "osm_type": string, "osm_id": number},
         "osm/descriptions": tags,
+        "wikidata/facts": dict.fromkeys(facts.READ, string) | {"numeric_value": pl.Float64},
     }
     for table, schema in empty.items():
         write(pl.DataFrame(schema=schema), folder / "texts/texts" / table / "train-00000.parquet")

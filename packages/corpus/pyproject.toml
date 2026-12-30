@@ -369,6 +369,11 @@ datasets = ["pampa_corpus.tables"]
     "wikipedia", "wikivoyage",
 ]
 "the texts of the Hub's texts/ folder" = ["fetch_status", "section_index", "text_status", "title", "wikidata"]
+"the facts of Wikidata, as fetched" = [
+    "numeric_value", "property_label_en", "rank", "unit_entity_id", "value_entity_id", "value_label_en", "value_text",
+    "value_type",
+]
+"the facts of a place" = ["property", "property_id"]
 "the header of a web page" = ["content-type"]
 "an entity of Wikidata" = ["entities", "sitelinks"]
 "the settings of a page of Wikipedia" = ["ArticleId", "RevisionId"]
