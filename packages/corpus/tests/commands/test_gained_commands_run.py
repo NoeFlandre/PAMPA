@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import json
 from functools import partial
 
 import polars as pl
 import pytest
 import release
+from huggingface_hub import CommitOperationAdd
 from pampa_common.failures import CannotRunError
+from rehearsal.in_process import gpu_libraries
 
 from pampa_corpus import contracts, geofabrik
+from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import reading, sitelinks, web
+from pampa_corpus.grow import reading, sitelinks, split, splitting, web
 
 RELEASE = "v9.0"
 REGION = "testland-latest"
@@ -82,6 +86,18 @@ def test_the_lists_hold_only_what_the_release_does_not_have(gained, listed):
     assert gained.pull_requests(REPO) == []
 
 
+@pytest.fixture
+def models(gained, monkeypatch):
+    """SaT and its tokenizer on the fake Hub, and the stand-ins of the libraries that run the models."""
+    for repo, revision in (
+        (split.SAT_REPO, split.SAT_REVISION),
+        (split.TOKENIZER_REPO, split.TOKENIZER_REVISION),
+    ):
+        gained.publish(repo, {"config.json": b"{}"}, "model", tags=(revision,))
+    with gpu_libraries(monkeypatch):
+        yield
+
+
 ARTICLE = """<html><script>RLCONF={"wgArticleId":77,"wgRevisionId":1077}</script><body>
 <div id="mw-content-text"><div class="mw-parser-output"><p>Un lac profond.</p></div></div></body></html>"""
 PAGE = "<html><body><article><p>Une nouvelle forêt de grands chênes pousse ici depuis cent ans.</p></article>"
@@ -145,3 +161,50 @@ def test_a_page_read_before_the_check_knew_it_is_left_out(listed, sites, run, tm
         (None, "fetch_error", "squatted"),
         (None, "fetch_error", "http_404"),
     ]
+
+
+@pytest.mark.usefixtures("sites", "models")
+def test_the_new_texts_are_split_into_sentences_in_their_pull_request(listed, gained, run, tmp_path):
+    folder, _ = listed
+    run("gained-read", "--folder", folder)
+    run("gained-texts", "--folder", folder, "--out", tmp_path / "out")
+    release.publish(gained)
+    added = [
+        CommitOperationAdd(str(path.relative_to(tmp_path / "out")), path.read_bytes())
+        for path in sorted((tmp_path / "out").rglob("*.parquet"))
+    ]
+    texts = [CommitOperationAdd(name, content) for name, content in release.fetched_texts().items()]
+    gained.commit(REPO, "dataset", "refs/pr/1", [*added, *texts], "The new texts")
+    before = {path: gained.read(REPO, path, "refs/pr/1") for path in gained.files(REPO, "refs/pr/1")}
+
+    fill = ("split-new-fill", "--pr", 1, "--folder", tmp_path / "gained", "--work", tmp_path / "fill")
+    Bucket(splitting.BUCKET).create()
+    with pytest.raises(CannotRunError, match="No text was split"):
+        run(*fill)
+    planned = str(run("split-new-plan", "--pr", 1, "--work", tmp_path / "plan"))
+    assert json.loads(planned[planned.rindex("{") :]) == {"pages": 1, "articles": 1}
+    with pytest.raises(CannotRunError, match="Work shards are left"):
+        run(*fill)
+    assert json.loads(run("split-new-pending"))[0]["remaining"] == 2
+    assert "2 shards split" in run("split-new-work", "--work", tmp_path / "gpu")
+    assert splitting.work(tmp_path / "gpu", 0, 60, Bucket(splitting.BUCKET)) == 0
+    again = str(run("split-new-plan", "--pr", 1, "--work", tmp_path / "again"))
+    assert json.loads(again[again.rindex("{") :]) == {"pages": 0, "articles": 0}
+
+    assert "2 sentences added" in run(*fill)
+    after = {path: gained.read(REPO, path, "refs/pr/1") for path in gained.files(REPO, "refs/pr/1")}
+    changed = [path for path, content in after.items() if before.get(path) != content]
+    made = pl.concat(
+        pl.read_parquet(after[path]).filter(pl.col("polygon_ids").list.first().str.starts_with("relation/"))
+        for path in changed
+    ).sort("source")
+    assert made.select("source", "text", "language", "polygon_ids").rows() == [
+        (
+            "website",
+            "Une nouvelle forêt de grands chênes pousse ici depuis cent ans.",
+            "fra_Latn",
+            ["relation/3"],
+        ),
+        ("wikipedia", "Un lac profond.", "fra_Latn", ["relation/2", "relation/3"]),
+    ]
+    assert made["label_lfm25"].null_count() == made["translation"].null_count() == 2

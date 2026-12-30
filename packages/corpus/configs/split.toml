@@ -1,0 +1,166 @@
+# The launcher's settings for the GPU jobs that split new texts into sentences (pampa_common.dispatch), run on Grid'5000:
+#   bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start ~/pampa-src/configs/split.toml
+# ~/pampa-repo is the site's clone of PAMPA and ~/pampa-src its packages/corpus (site_setup.sh).
+name = "pampa-split"
+pending = "bash $HOME/pampa-src/scripts/g5k/pending.sh split-new-pending"
+job = "bash $HOME/pampa-src/scripts/g5k/split_new_job.sh"
+ready = "test -f $HOME/pampa-src/scripts/g5k/split_new_job.sh -a \\( -r $HOME/.hf_token -o -r $HOME/.cache/huggingface/token \\)"
+logs = "pampa-logs/PAMPA-Corpus"
+
+# Caps count every job of the user, whichever launcher submitted it: the translation benchmark's values.
+[limits]
+per_site = 24
+total = 60
+besteffort = 4
+per_item = 60
+items_per_job = 1
+
+# GPUs with 16 GB or more that accept this account (from the translation benchmark's probes).
+
+[[sites]]
+site = "nancy"
+cluster = "granite"
+gpu_model = "RTX PRO 6000 Blackwell Server Edition"
+memory_gb = 96
+
+[[sites]]
+site = "nancy"
+cluster = "gres"
+gpu_model = "L40S"
+memory_gb = 48
+
+[[sites]]
+site = "nancy"
+cluster = "gruss"
+gpu_model = "A40"
+memory_gb = 48
+
+[[sites]]
+site = "nancy"
+cluster = "graffiti"
+gpu_model = "Quadro RTX 6000"
+memory_gb = 24
+bf16 = false
+
+[[sites]]
+site = "nancy"
+cluster = "grue"
+gpu_model = "Tesla T4"
+memory_gb = 16
+bf16 = false
+
+[[sites]]
+site = "sophia"
+cluster = "musa"
+gpu_model = "H100 NVL"
+memory_gb = 96
+
+[[sites]]
+site = "rennes"
+cluster = "abacus28"
+gpu_model = "Tesla V100-SXM2-32GB"
+memory_gb = 32
+bf16 = false
+
+[[sites]]
+site = "rennes"
+cluster = "abacus30"
+gpu_model = "Tesla V100-PCIE-32GB"
+memory_gb = 32
+bf16 = false
+
+[[sites]]
+site = "sophia"
+cluster = "esterel45"
+gpu_model = "RTX PRO 6000 Blackwell Server Edition"
+memory_gb = 96
+queue = "besteffort"
+
+[[sites]]
+site = "sophia"
+cluster = "esterel36"
+gpu_model = "A100-PCIE-40GB"
+memory_gb = 40
+queue = "besteffort"
+
+[[sites]]
+site = "sophia"
+cluster = "esterel33"
+gpu_model = "A40"
+memory_gb = 48
+queue = "besteffort"
+
+[[sites]]
+site = "sophia"
+cluster = "esterel34"
+gpu_model = "A40"
+memory_gb = 48
+queue = "besteffort"
+
+[[sites]]
+site = "sophia"
+cluster = "esterel17"
+gpu_model = "RTX A6000"
+memory_gb = 48
+queue = "besteffort"
+
+[[sites]]
+site = "sophia"
+cluster = "esterel32"
+gpu_model = "Quadro RTX 8000"
+memory_gb = 48
+bf16 = false
+queue = "besteffort"
+
+[[sites]]
+site = "sophia"
+cluster = "esterel23"
+gpu_model = "Quadro RTX 6000"
+memory_gb = 24
+bf16 = false
+queue = "besteffort"
+
+[[sites]]
+site = "rennes"
+cluster = "abacus27"
+gpu_model = "H100 NVL"
+memory_gb = 96
+queue = "besteffort"
+
+[[sites]]
+site = "rennes"
+cluster = "abacus21"
+gpu_model = "A100-PCIE-40GB"
+memory_gb = 40
+queue = "besteffort"
+
+[[sites]]
+site = "rennes"
+cluster = "abacus19"
+gpu_model = "Quadro RTX 8000"
+memory_gb = 48
+bf16 = false
+queue = "besteffort"
+
+[[sites]]
+site = "grenoble"
+cluster = "vercors9"
+gpu_model = "RTX A5000"
+memory_gb = 24
+queue = "besteffort"
+
+[[sites]]
+site = "grenoble"
+cluster = "vercors8"
+gpu_model = "Quadro RTX 8000"
+memory_gb = 48
+bf16 = false
+queue = "besteffort"
+
+[[sites]]
+site = "grenoble"
+cluster = "vercors7"
+gpu_model = "TITAN RTX"
+memory_gb = 24
+bf16 = false
+queue = "besteffort"

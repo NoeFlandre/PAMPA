@@ -43,6 +43,10 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `label-new-pending`: Work items for the launcher...
 * `label-new-work`: Label work shards on this node&#x27;s GPU until...
 * `label-new-fill`: Commit the labels of the new sentences to...
+* `split-new-plan`: Queue the texts that a pull request has in...
+* `split-new-pending`: Work items for the launcher...
+* `split-new-work`: Split work shards on this node&#x27;s GPU until...
+* `split-new-fill`: Commit the new sentences to data/ in the...
 * `gpu-check-plan`: Queue published sentences to translate and...
 * `gpu-check-report`: Compare the new translations and vectors...
 * `gpu-check-clear`: Delete what the check put in the buckets...
@@ -523,6 +527,71 @@ $ pampa-corpus label-new-fill [OPTIONS]
 
 * `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-label-new-fill]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus split-new-plan`
+
+Queue the texts that a pull request has in texts/added, to split into sentences (CPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus split-new-plan [OPTIONS]
+```
+
+**Options**:
+
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-split-new]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus split-new-pending`
+
+Work items for the launcher (pampa_common.dispatch): the texts left to split.
+
+**Usage**:
+
+```console
+$ pampa-corpus split-new-pending [OPTIONS]
+```
+
+**Options**:
+
+* `--try-again`: First forget the shards given up.
+* `--help`: Show this message and exit.
+
+## `pampa-corpus split-new-work`
+
+Split work shards on this node&#x27;s GPU until the time budget runs out (GPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus split-new-work [OPTIONS]
+```
+
+**Options**:
+
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-split-new]
+* `--offset <int>`: Where in the list of shards this job starts.  [default: 0]
+* `--budget-minutes <float>`: Time budget: no shard starts that may not end within these minutes.  [default: 50]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus split-new-fill`
+
+Commit the new sentences to data/ in the pull request (CPU job).
+
+**Usage**:
+
+```console
+$ pampa-corpus split-new-fill [OPTIONS]
+```
+
+**Options**:
+
+* `--pr N`: The dataset pull request of the next release: its number, or refs/pr/N.  [required]
+* `--folder <path>`: The folder gained-scan wrote.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-split-new-fill]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus gpu-check-plan`
