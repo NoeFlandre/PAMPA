@@ -298,7 +298,7 @@ def server(monkeypatch):
 def test_one_request_gives_the_answer_as_it_is(server, path, status):
     answer = web.ask(server + path)
     assert (answer.status, answer.content) == (status, b"x" * 100)
-    assert answer.headers["x-agent"] == web.AGENT
+    assert answer.headers["x-agent"] == "PAMPA/1.0 (https://github.com/NoeFlandre/PAMPA)"
 
 
 def test_a_page_that_arrives_cut_is_an_error(server, monkeypatch):

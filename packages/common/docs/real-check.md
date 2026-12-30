@@ -6,8 +6,7 @@ small part of a published result again, compares it with what is published, and 
 says `PASS`, 1 when one says `FAIL`. A `NOTE` is told and never fails.
 
 Run them after a library update that reaches a job image, or to try a change of the launcher or of the job
-scripts with real work. None writes to a published dataset. The last step of the
-[map of the raw extracts](#6-map-of-the-raw-extracts) and the [new texts](https://noeflandre.github.io/PAMPA/corpus/new-texts/#with-the-real-models) open a pull request.
+scripts with real work. None writes to a published dataset. Steps 6 and 9 open a pull request.
 
 ## In order
 
