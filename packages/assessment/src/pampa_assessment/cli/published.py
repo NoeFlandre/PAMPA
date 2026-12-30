@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 from itertools import product
 from pathlib import Path
@@ -21,6 +22,8 @@ from pampa_assessment.layout import (
 )
 
 if TYPE_CHECKING:
+    import polars as pl
+
     from pampa_assessment.legend import Legend
 
 app = typer.Typer()
@@ -158,8 +161,9 @@ def _retag(
     )
 
 
+KNN_PREDICTIONS = f"{KNN_DIR}/{PREDICTIONS}"
 # The published files of a pool that its held-out scores are read from.
-HELD_OUT_INPUTS = (SUMMARY, LLM_PREDICTIONS, f"{KNN_DIR}/{PREDICTIONS}")
+HELD_OUT_INPUTS = (SUMMARY, LLM_PREDICTIONS, KNN_PREDICTIONS)
 
 
 @app.command(
@@ -265,6 +269,43 @@ def _write_balanced_pair(sentences: Path, pair: tuple[str, str], labeller: str, 
     first, second = (pl.read_parquet(folder / LLM_PREDICTIONS, columns=columns) for folder in folders)
     scores = balanced_scores(first, second, legend)
     return [write_balanced(folder, table) for folder, table in zip(folders, scores, strict=True)]
+
+
+@app.command(
+    "balanced-neighbours",
+    help="Print how much the nearest neighbours' micro F1 changes within each pair of sentence pools, on the "
+    "test texts of the cells both hold, at one class mix",
+)
+def _balanced_neighbours(snapshot: Snapshot) -> None:
+    import polars as pl
+
+    from pampa_assessment.cli.hub_io import load_legends, snapshot_head
+    from pampa_assessment.score.balanced import PAIRS, balanced_gap
+
+    # The neighbours' answers do not say the cell of a text: the model's do.
+    snapshot_head(snapshot, [f"*/sentences/*/*/{path}" for path in (LLM_PREDICTIONS, KNN_PREDICTIONS)])
+    legends = load_legends(snapshot)
+    rows = [
+        {"task": task, "labeller": labeller, "reference": pair[0], "group": pair[1]}
+        | balanced_gap(
+            *(_neighbours_answers(snapshot / task / "sentences" / kind / labeller) for kind in pair),
+            legends[task],
+        )
+        for task, labeller, pair in counted(list(product(legends, LABELLERS, PAIRS)), "pairs of pools scored")
+    ]
+    for row in pl.DataFrame(rows).with_columns(pl.selectors.float().round(4)).iter_rows(named=True):
+        typer.echo(json.dumps(row))
+
+
+def _neighbours_answers(folder: Path) -> pl.DataFrame:
+    """Return what the neighbours of a pool answer at the card's k, with the cell of each text."""
+    import polars as pl
+
+    from pampa_assessment.neighbours.knn import CARD_K
+
+    answers = pl.read_parquet(folder / KNN_PREDICTIONS).filter(pl.col("k") == CARD_K)
+    cells = pl.read_parquet(folder / LLM_PREDICTIONS, columns=["id", "cell"])
+    return answers.join(cells, on="id", validate="1:1", maintain_order="left")
 
 
 @app.command("sources", help="Score the land-use sentences per source, one pull request")

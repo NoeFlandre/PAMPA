@@ -52,6 +52,21 @@
     "type": "<path>"
    }
   },
+  "balanced-neighbours": {
+   "handler": "_balanced_neighbours",
+   "help": "Print how much the nearest neighbours' micro F1 changes within each pair of sentence pools, on the test texts of the cells both hold, at one class mix",
+   "snapshot": {
+    "default": "None",
+    "flags": [
+     "--folder"
+    ],
+    "help": "Local copy of the published files",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
   "captioners": {
    "handler": "_captioners",
    "help": "Compare the two captioners on the same test photos, one pull request",
