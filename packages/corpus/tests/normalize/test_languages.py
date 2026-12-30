@@ -49,6 +49,7 @@ from pampa_corpus.normalize.languages import UNDETERMINED, normalize
             "wikimedia",
             {
                 "als": "gsw_Latn",
+                "azb": "azb_Arab",
                 "bat-smg": "sgs_Latn",
                 "be-tarask": "bel_Cyrl",
                 "bh": "bho_Deva",

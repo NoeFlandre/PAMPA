@@ -39,6 +39,7 @@ ALIASES = {
     "fas_Arab": "pes_Arab",
     "ekk_Latn": "est_Latn",
     "yue_Hani": "yue_Hant",
+    "hbs_Latn": "hrv_Latn",  # Serbo-Croatian, whose edition is mostly in Latin script
     "srp_Latn": "srp_Cyrl",  # after transliteration, see ``model_text``
 }
 CHINESE = ("cmn_Hani", "zho_Hani")

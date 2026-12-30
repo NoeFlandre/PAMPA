@@ -19,6 +19,7 @@ def _nllb(language, text="x"):
         ("ekk_Latn", "est_Latn"),
         ("yue_Hani", "yue_Hant"),
         ("srp_Latn", "srp_Cyrl"),
+        ("hbs_Latn", "hrv_Latn"),
         ("lat_Latn", None),
         ("fry_Latn", None),
         ("uzn_Cyrl", None),

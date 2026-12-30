@@ -13,6 +13,7 @@ _LABEL = re.compile(r"[a-z]{3}_[A-Z][a-z]{3}")
 # Wikimedia edition codes that are not ISO codes, or mean something else in ISO.
 _WIKIMEDIA: dict[str, str] = {
     "als": "gsw_Latn",
+    "azb": "azb_Arab",
     "bat-smg": "sgs_Latn",
     "be-tarask": "bel_Cyrl",
     "bh": "bho_Deva",
