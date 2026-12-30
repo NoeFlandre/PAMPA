@@ -20,7 +20,7 @@ from pampa_common import countries, parquet
 from pampa_common.crosscheck import Check, differences, unsaid
 from pampa_common.text_keys import text_key
 
-from pampa_corpus import contracts, links, rebuild
+from pampa_corpus import contracts, facts, links, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
@@ -39,6 +39,7 @@ SECTIONS = tuple(f"texts/{wiki}/sections/*.parquet" for wiki in WIKIS)
 WIKI_LINKS = "texts/osm/wiki_links/*.parquet"
 DESCRIPTIONS = "texts/osm/descriptions/*.parquet"
 PAGES = "texts/website/pages/*.parquet"
+PLACE_FACTS = f"{facts.FOLDER}/*.parquet"
 WEBSITE_LINKS = "texts/osm/website_links/*.parquet"
 EMBEDDINGS = "embeddings/*.parquet"
 BENCHMARK = "benchmarks/relevance"
@@ -243,6 +244,13 @@ def pages_broken(root: Path) -> pl.DataFrame:
     )
 
 
+def facts_broken(root: Path) -> pl.DataFrame:
+    """The facts whose polygon ``shapes`` lacks, or whose property has no name."""
+    found = _scan(root, PLACE_FACTS)
+    unknown = found.join(_scan(root, SHAPES).select("polygon_id"), on="polygon_id", how="anti")
+    return pl.concat([_collect(unknown), _collect(found.filter(pl.col("property").is_null()))])
+
+
 def explorer_rows_broken(root: Path) -> pl.DataFrame:
     """The sentences of the Explorer that are not those of ``data/``."""
     columns = [name for name in SENTENCE_COLUMNS if name != "cell"]
@@ -414,6 +422,7 @@ CHECKS = (
         (SHAPES, DESCRIPTIONS, PAGES, WEBSITE_LINKS),
         pages_broken,
     ),
+    Check("every fact of Wikidata has its polygon and its name", (SHAPES, PLACE_FACTS), facts_broken),
     Check(
         "the Explorer's sentences are those of the data",
         (DATA, "explorer/sentences.parquet"),

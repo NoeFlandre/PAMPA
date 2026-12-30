@@ -41,7 +41,7 @@ from pampa_common.files import save_text
 from pampa_common.log import counted, say
 from pampa_common.rows import rows as typed_rows
 
-from pampa_corpus import extract, geofabrik, hub, links
+from pampa_corpus import extract, facts, geofabrik, hub, links
 from pampa_corpus.build.assemble import (
     META_COLUMNS,
     doc_meta,
@@ -412,11 +412,12 @@ def polygon_changes(before: pl.Series, after: pl.Series) -> dict[str, int]:
 # --- Grid'5000 job: the Hub I/O around the functions above --------------------------------------------------
 
 RELEASE = "v4.0.2"  # the release whose sentences v5.0 keeps
-TEXTS = (  # what the build reads of texts/: the links and the keys of the documents
+TEXTS = (  # what the build reads of texts/: the links, the keys of the documents, the facts
     "texts/osm/wiki_links/*",
     "texts/osm/descriptions/*",
     "texts/wikipedia/documents/*",
     "texts/wikivoyage/documents/*",
+    f"{facts.FACTS}/*",
 )
 
 
@@ -433,8 +434,11 @@ def _stage_extract(stem: str, work: Path, index: Path) -> None:
         geofabrik.EXTRACTS, f"{stem}.osm.pbf", geofabrik.EXTRACTS_REVISION, work / "pbf" / stem
     )
     geofabrik.check([pbf], index)
-    candidates, links = stage(extract.extract_all(pbf), stem)
-    for frame, path in ((candidates, polygons_out), (links, links_out)):
+    extracted = extract.extract_all(pbf)
+    candidates, links = stage(extracted, stem)
+    items = facts.items(list(extracted.values()))
+    items_out = work / "items" / f"{stem}.parquet"
+    for frame, path in ((candidates, polygons_out), (items, items_out), (links, links_out)):
         path.parent.mkdir(parents=True, exist_ok=True)
         parquet.save(path, frame)
     pbf.unlink()
@@ -491,7 +495,7 @@ def polygon_places(files: Iterable[Path], kept: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-REBUILT = ("data/", "polygons/shapes/", f"{links.FOLDER}/")
+REBUILT = ("data/", "polygons/shapes/", f"{facts.FOLDER}/", f"{links.FOLDER}/")
 
 
 def replaced(files: Iterable[str], adds: Mapping[str, object]) -> list[str]:
@@ -644,12 +648,12 @@ def _upload(pr: int, out: Path) -> None:
         REPO,
         pr,
         hub.operations(adds, stale),
-        "v5.0: data/, polygons/shapes/ and texts/osm/ from the extracts",
+        "v5.0: data/, polygons/ and texts/osm/ from the extracts",
     )
 
 
 def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
-    """Write v5.0's ``data/``, ``polygons/shapes/`` and ``texts/osm/`` to ``work/out``, and return the report.
+    """Write v5.0's ``data/``, ``polygons/`` and ``texts/osm/`` to ``work/out``, and return the report.
 
     ``work`` holds the staged extracts (``_stage_extract``), ``texts`` and ``release`` the downloaded files.
     """
@@ -667,8 +671,9 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
         rewrite(folder, work, keys, docs, known) for folder in counted(folders, "folders of data/ rewritten")
     ]
     carried = pl.concat(part.carried for part in done)
-    with log.stage("the places of each text written"):
+    with log.stage("the places of each text and the facts of each place written"):
         links.write(texts, tagged.collect(), carried, out)
+        facts.write(texts, pl.read_parquet(work / "items" / "*.parquet").unique(), out)
     published = pl.scan_parquet(files)
     extra = carried_polygons(carried, kept, published)
     ids = pl.concat([kept["polygon_id"], extra["polygon_id"]])
@@ -688,7 +693,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
 
 
 def run(pr: int, work: Path, workers: int) -> Report:
-    """Build ``data/``, ``polygons/shapes/`` and ``texts/osm/`` from the extracts and the texts of PR ``pr``.
+    """Build ``data/``, ``polygons/`` and ``texts/osm/`` from the extracts and the texts of PR ``pr``.
 
     Nothing is uploaded unless every row of the release finds its text and its places, and every column but
     the places is unchanged. A website row whose page has no polygon in the extracts keeps its release

@@ -614,7 +614,7 @@ def test_an_extract_already_staged_is_not_staged_again(tmp_path, monkeypatch):
     assert not list(tmp_path.rglob("*.pbf"))
 
 
-@pytest.mark.parametrize("killed_at", [1, 2])
+@pytest.mark.parametrize("killed_at", [1, 2, 3])
 def test_a_run_killed_while_writing_stages_the_extract_again(tmp_path, monkeypatch, killed_at):
     asked = _fake_stage(monkeypatch, tmp_path)
     write, written = pl.DataFrame.write_parquet, []
@@ -653,6 +653,23 @@ def _places(name: str, at: float) -> pl.DataFrame:
     )
 
 
+FACTS = pl.DataFrame(
+    {
+        "wikidata": ["Q1"],
+        "property_id": ["P31"],
+        "property_label_en": ["instance of"],
+        "value_type": ["wikibase-item"],
+        "value_entity_id": ["Q489357"],
+        "value_label_en": ["farmhouse"],
+        "value_text": ["farmhouse"],
+        "numeric_value": pl.Series([None], dtype=pl.Float64),
+        "unit_entity_id": [""],
+        "rank": ["normal"],
+        "value_labels": ["{}"],
+    }
+)
+
+
 def _release_rows(rows: list[tuple[str, str, str]]) -> pl.DataFrame:
     """Release rows from (id, source, url), at places the build must replace."""
     ids, sources, urls = zip(*rows, strict=True)
@@ -677,6 +694,8 @@ def inputs(tmp_path):
             {source: rows if source == "website" else rows.head(0) for source in rebuild.extract.Source}, stem
         )
         put(staged, work / "stage" / f"{stem}.parquet")
+        items = pl.DataFrame({"polygon_id": [f"way/{ids[0]}"], "wikidata": ["Q1"]})
+        put(items, work / "items" / f"{stem}.parquet")
         put(links.with_columns(doc_key=pl.lit(f"https://{stem[0]}.org")), work / "links" / f"{stem}.parquet")
     documents = {"document_id": ["Q1", "Q2", "Q3"], "revision_id": [7, 7, 8]}
     article = pl.DataFrame(documents).with_columns(language=pl.lit("en"), project=pl.lit("wikipedia"))
@@ -691,6 +710,7 @@ def inputs(tmp_path):
     )
     tags = {"description_identity": ["d"], "osm_type": ["way"], "osm_id": [11], "sentences": [["One."]]}
     put(pl.DataFrame(tags), texts / "texts/osm/descriptions/0.parquet")
+    put(FACTS, texts / "texts/wikidata/facts/0.parquet")
     # Two files: the shared permalink's rows are in both, and position 1001 is only tried if both count.
     first = [("p1", "wikipedia", ALONE), (_row_id("wikipedia", "Q1", 0), "wikipedia", SHARED)]
     second = [
@@ -767,6 +787,16 @@ def test_the_build_gives_each_text_the_ids_of_the_polygons(inputs):
         ("way/9", "https://a.org"),
         ("way/7", "https://b.org"),
         ("way/99", "https://gone.org"),
+    ]
+
+
+def test_the_build_gives_each_polygon_the_facts_of_its_item(inputs):
+    work, texts, release = inputs
+    rebuild.build(5, work, texts, release)
+    found = pl.read_parquet(work / "out/polygons/wikidata")
+    assert found.select("polygon_id", "property", "value").rows() == [
+        ("way/7", "instance of", "farmhouse"),
+        ("way/9", "instance of", "farmhouse"),
     ]
 
 
@@ -877,6 +907,7 @@ def test_run_builds_from_the_pull_request_and_the_release_then_commits_to_it(inp
         "data/website/eng_Latn",
         "data/wikipedia/eng_Latn",
         "polygons/shapes",
+        "polygons/wikidata",
     ]
     texts_osm = [f"texts/osm/{name}/{one}" for name in ("descriptions", "website_links", "wiki_links")]
     added = [*(f"{folder}/{one}" for folder in folders), "provenance/v5/rebuild.json", *texts_osm]

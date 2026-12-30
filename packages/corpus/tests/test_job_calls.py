@@ -485,15 +485,19 @@ def test_an_extract_is_downloaded_at_its_commit_checked_then_staged(tmp_path, mo
 
     monkeypatch.setattr(rebuild.hub, "download", download)
     monkeypatch.setattr(rebuild.geofabrik, "check", lambda paths, index: given.update(checked=(paths, index)))
-    monkeypatch.setattr(rebuild.extract, "extract_all", lambda path: f"polygons of {path.name}")
+    monkeypatch.setattr(rebuild.extract, "extract_all", lambda path: {"polygons of": path.name})
     monkeypatch.setattr(rebuild, "stage", stage)
+    monkeypatch.setattr(
+        rebuild.facts, "items", lambda frames: given.update(items=frames) or pl.DataFrame({"c": [1]})
+    )
     work, index = tmp_path / "new" / "work", tmp_path / "index.csv"
     rebuild._stage_extract("x", work, index)
     revision = rebuild.geofabrik.EXTRACTS_REVISION
     assert given == {
         "asked": (rebuild.geofabrik.EXTRACTS, "x.osm.pbf", revision, work / "pbf" / "x"),
         "checked": ([pbf], index),
-        "staged": ("polygons of x.osm.pbf", "x"),
+        "staged": ({"polygons of": "x.osm.pbf"}, "x"),
+        "items": ["x.osm.pbf"],
     }
     assert "x: 2 candidate polygons, 1 website links" in capsys.readouterr().out
 
@@ -520,7 +524,7 @@ def test_the_rebuild_goes_to_its_pull_request_and_deletes_the_shards_it_replaces
     ]
     assert hub.named("revision_of") == [(rebuild.REPO, rebuild.RELEASE)]
     assert hub.named("list_files") == [(rebuild.REPO, head)]
-    message = "v5.0: data/, polygons/shapes/ and texts/osm/ from the extracts"
+    message = "v5.0: data/, polygons/ and texts/osm/ from the extracts"
     operations = (["data/new.parquet"], ["data/old.parquet"])
     assert hub.named("commit_to_pr") == [(rebuild.REPO, 5, operations, message)]
 

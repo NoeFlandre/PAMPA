@@ -651,7 +651,7 @@ def rebuild_cmd(
     work: Work = Path("/tmp/pampa-rebuild"),
     workers: Workers = 8,
 ) -> None:
-    """Build data/, polygons/shapes/ and texts/osm/ from the extracts and texts/, in the pull request."""
+    """Build data/, polygons/ and texts/osm/ from the extracts and texts/, in the pull request."""
     from pampa_corpus import rebuild
 
     report = rebuild.run(pr, work, workers)

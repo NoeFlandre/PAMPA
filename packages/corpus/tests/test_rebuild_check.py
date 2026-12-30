@@ -9,7 +9,7 @@ import pytest
 from fake_hub import CUT, serve
 from pampa_common import parquet
 
-from pampa_corpus import hub, rebuild_check
+from pampa_corpus import facts, hub, rebuild_check
 
 LAT, AREA = 42.5, 3e12
 
@@ -132,7 +132,12 @@ def test_a_check_starts_from_the_revision_asked_for_and_clean_folders(tmp_path, 
 
 def test_every_file_of_the_release_is_read_at_the_same_commit(tmp_path, monkeypatch, steps):
     read = []
-    files = ["texts/wikipedia/documents/0.parquet", "data/website/eng_Latn/0.parquet", "README.md"]
+    files = [
+        "texts/wikipedia/documents/0.parquet",
+        "data/website/eng_Latn/0.parquet",
+        "texts/wikidata/facts/0.parquet",
+        "README.md",
+    ]
 
     def read_table(repo, rev, path, *, columns, where):
         read.append((rev, path, columns))
@@ -148,6 +153,7 @@ def test_every_file_of_the_release_is_read_at_the_same_commit(tmp_path, monkeypa
         (commit,),
         (commit, files[1], None),
         (commit, files[0], rebuild_check.DOCUMENTS),
+        (commit, files[2], facts.READ),
     ]
     assert steps() == {"tables read: started, 1 to do", "tables of articles read: started, 1 to do"}
     read.clear()

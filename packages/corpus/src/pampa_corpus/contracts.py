@@ -27,8 +27,8 @@ UNIQUE = ("id", "polygon_id")
 # The fetched texts (``texts/``) stay as their source gave them. A column on the left has no rule in a table
 # that also has one of the columns on the right.
 FETCHED = {
-    # One row per link: a polygon has several articles, descriptions or addresses.
-    "polygon_id": ("document_id", "description_identity", "url"),
+    # One row per link: a polygon has several articles, descriptions, addresses or facts.
+    "polygon_id": ("document_id", "description_identity", "url", "property_id"),
     "license": ("document_id",),  # written as Wikipedia writes it, "CC BY-SA 4.0"
     "text": ("text_status",),  # null for a web page that could not be read, and the status says why
 }
