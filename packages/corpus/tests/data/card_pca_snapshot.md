@@ -344,6 +344,7 @@ The two models agree on 84.3% of the 96,267,323 sentences that both labelled. Wh
 
 * **Personal information.** Web pages and descriptions can name people. Do not use the corpus to profile people.
 * **Uneven coverage.** Some regions and languages have much more text than others.
+* **Wrong languages.** Some `language` values are wrong, mostly in small languages. In v5.4, the language of 18% of the OSM description sentences is close to a guess (89% in Afrikaans), often because the text is very short, such as "rooftop". A web sentence has the language of its page, and about 2% of the non-English website sentences look English (26% in Welsh). Check the language again before you study a small language.
 * **Linked, not grounded.** An OSM tag links a sentence to a polygon. Many sentences do not describe the land of the place.
 * **Labels are model outputs.** The two models disagree on about one sentence in six. The labels are noisy.
 
