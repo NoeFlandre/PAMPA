@@ -181,15 +181,22 @@ def _methods(folder: Path) -> list[str]:
 
 
 def truth_broken(folder: Path, _legend: Legend) -> pl.DataFrame:
-    """The texts and places whose true classes are not those the language model is scored against."""
+    """The texts and places whose true classes are not those the language model is scored against.
+
+    A place without a ``polygon_id`` mixes two polygons (``polygon_ids``), so it is not compared. A polygon
+    that was two places in a run can have two sets of true classes: each place must have one of them.
+    """
     truth = pl.col("gold_identifiers").list.sort().list.join(", ")
     texts = pl.scan_parquet(folder / LLM_PREDICTIONS)
     keys = {KNN_DIR: "id", GEO_DIR: "id", PLACES_DIR: "polygon_id", GEO_PLACES_DIR: "polygon_id"}
     return pl.concat(
         differences(
-            pl.scan_parquet(folder / method / PREDICTIONS).select("id", truth).unique(),
+            pl.scan_parquet(folder / method / PREDICTIONS)
+            .select(pl.col(keys[method]).alias("id"), truth)
+            .drop_nulls("id")
+            .unique(),
             texts.select(pl.col(keys[method]).alias("id"), truth).unique(),
-            on="id",
+            on=["id", "gold_identifiers"],
             subset=True,
         ).with_columns(method=pl.lit(method))
         for method in _methods(folder)

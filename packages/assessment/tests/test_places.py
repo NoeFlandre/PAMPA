@@ -80,6 +80,7 @@ def test_run_places_tests_whole_places_against_places_elsewhere(
     report = run_places(sets, legend=legend, nearest=nearest_by_dot, ks=(1, 2))
     best = report.predictions.filter(pl.col("k") == 1).sort("id")
     assert best["id"].to_list() == ["way/3", "way/4"]
+    assert best["polygon_id"].to_list() == best["id"].to_list()
     assert best["predicted"].to_list() == [["URBAN"], ["MA211"]]
     assert best["sentences"].to_list() == [2, 1]
     assert report.summary == {"test_places": 2, "train_places": 2}
