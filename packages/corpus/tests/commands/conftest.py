@@ -45,6 +45,7 @@ QUICK = {
     "label-new-pending",
     "label-remove",
     "label-report",
+    "split-new-pending",
     "translate-pending",
 }
 

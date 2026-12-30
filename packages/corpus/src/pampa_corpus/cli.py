@@ -410,6 +410,52 @@ def label_new_fill(pr: PullRequest, work: Work = Path("/tmp/pampa-label-new-fill
     typer.echo(json.dumps(new.fill(pr, work, Bucket(new.BUCKET)), indent=2))
 
 
+@app.command("split-new-plan")
+def split_new_plan(pr: PullRequest, work: Work = Path("/tmp/pampa-split-new")) -> None:
+    """Queue the texts that a pull request has in texts/added, to split into sentences (CPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.grow import splitting
+
+    typer.echo(json.dumps(splitting.plan(pr, work, Bucket(splitting.BUCKET)), indent=2))
+
+
+@app.command("split-new-pending")
+def split_new_pending(*, try_again: TryAgain = False) -> None:
+    """Work items for the launcher (pampa_common.dispatch): the texts left to split."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.grow import splitting
+
+    _pending(Bucket(splitting.BUCKET), splitting.pending, try_again=try_again)
+
+
+@app.command("split-new-work")
+def split_new_work(
+    work: Work = Path("/tmp/pampa-split-new"),
+    offset: Annotated[int, typer.Option(help="Where in the list of shards this job starts.")] = 0,
+    budget_minutes: BudgetMinutes = 50,
+) -> None:
+    """Split work shards on this node's GPU until the time budget runs out (GPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.grow import splitting
+
+    done = splitting.work(work, offset, budget_minutes * 60, Bucket(splitting.BUCKET))
+    typer.echo(f"{done} shards split")
+
+
+@app.command("split-new-fill")
+def split_new_fill(
+    pr: PullRequest,
+    folder: Annotated[Path, typer.Option(help="The folder gained-scan wrote.")],
+    work: Work = Path("/tmp/pampa-split-new-fill"),
+) -> None:
+    """Commit the new sentences to data/ in the pull request (CPU job)."""
+    from pampa_corpus.bucket import Bucket
+    from pampa_corpus.grow import splitting
+
+    count = splitting.fill(pr, folder, work, Bucket(splitting.BUCKET))
+    typer.echo(f"{count:,} sentences added")
+
+
 def _checked() -> "tuple[Bucket, Bucket]":
     """The buckets of the translation and of the embedding."""
     from pampa_corpus import embedding
