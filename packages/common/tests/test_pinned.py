@@ -140,7 +140,7 @@ def web(monkeypatch):
     def serve(pages: dict[str, bytes]) -> None:
         def urlopen(url, timeout):
             assert timeout == pinned.TIMEOUT_S
-            return io.BytesIO(pages[url])
+            return io.BytesIO(pages[url if isinstance(url, str) else url.full_url])
 
         monkeypatch.setattr(pinned.urllib.request, "urlopen", urlopen)
 

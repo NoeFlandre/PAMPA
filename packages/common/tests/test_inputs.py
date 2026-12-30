@@ -229,9 +229,9 @@ def test_the_size_of_a_file_is_asked_without_downloading_it(monkeypatch):
     asked = []
 
     def urlopen(request, timeout):
-        asked.append((request.full_url, request.get_method(), timeout))
+        asked.append((request.full_url, request.get_method(), request.get_header("User-agent"), timeout))
         return nullcontext(SimpleNamespace(headers={"Content-Length": "12"}))
 
     monkeypatch.setattr(inputs, "urlopen", urlopen)
     assert inputs._size(MAP) == 12
-    assert asked == [(MAP, "HEAD", pinned.TIMEOUT_S)]
+    assert asked == [(MAP, "HEAD", pinned.AGENT, pinned.TIMEOUT_S)]
