@@ -24,7 +24,7 @@ from pampa_photos import layout
 from pampa_photos.caption import worker
 from pampa_photos.cli import app
 from pampa_photos.curate import cap
-from pampa_photos.fetch import mapillary_fetch
+from pampa_photos.fetch import links, mapillary_fetch
 from pampa_photos.hub import PRIVATE_REPO, REPO
 from pampa_photos.layout import EXTRA_SOURCES, LANDSCAPE
 from pampa_photos.publish import explorer
@@ -184,6 +184,30 @@ def test_every_photo_is_indexed_with_what_became_of_it(dataset):
     assert index.height == photo_world.source_table().height + len(photo_world.INATURALIST) + 1
     gone = index.filter(pl.col("status") != "ok")
     assert dict(zip(gone["photo_id"], gone["status"], strict=True)) == {"f0": "http_404", "gone": "http_404"}
+
+
+def test_someone_else_fetches_the_photos_again_from_the_published_index(dataset, tmp_path, monkeypatch):
+    """With no private table and no photo stored yet, only the index of the published dataset."""
+    published = read(dataset, "index")
+    index = {path: dataset.read(REPO, path) for path in dataset.files(REPO) if path.startswith("index/")}
+    fresh = tmp_path / "someone-else"
+    (fresh / "checkout").mkdir(parents=True)
+    fake = prepare(fresh, monkeypatch)
+    monkeypatch.delenv("PHOTOS_INPUTS")
+    commons = published.filter(platform=links.WIKIMEDIA).select("photo_id", "url")
+    monkeypatch.setattr(links, "wikimedia_links", lambda: commons)
+    fake.publish(REPO, index)
+    monkeypatch.setenv("PHOTOS_PR", run("open-pr", "The photos again").strip())
+    run("manifest")
+    for source in ("flickr", LANDSCAPE):
+        run("fetch", "--source", source)
+    run("mapillary-fetch", "--limit", 100)
+    run("index")
+    again = read(fake, "index", PULL)
+    key = ["platform", "photo_id", "url", "lat", "lon", "captured_at", "license", "country", "continent"]
+    assert again.select(key).equals(published.select(key))
+    fetched = pl.col("platform").is_in(["flickr", "mapillary", LANDSCAPE])
+    assert again.filter(fetched)["status"].equals(published.filter(fetched)["status"])
 
 
 def test_every_stored_photo_has_its_vector_score_and_captions(dataset):

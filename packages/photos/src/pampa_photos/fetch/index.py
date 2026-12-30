@@ -1,6 +1,7 @@
 """Index: one row per photo of the source table, with the status of its recovery. Holds no image bytes.
 
-Run:  PHOTOS_INPUTS=... PHOTOS_WORK=... HF_TOKEN=... python -m pampa_photos index
+Run:  PHOTOS_WORK=... HF_TOKEN=... python -m pampa_photos index
+The source table is the private one of PHOTOS_INPUTS, or the published index in its place (`source`).
 Writes PHOTOS_WORK/index/part-NNNNN.parquet and uploads the parts to index/ in the dataset. Each photo's
 `url` is its public link (`links`) and its `country` and `continent` come from its coordinates
 (`pampa_common.countries`).
@@ -22,9 +23,9 @@ from pampa_common import countries, parquet
 from pampa_common.log import stage
 
 from pampa_photos import hub, reads
-from pampa_photos.config import inputs_root, work_root
-from pampa_photos.fetch import links
-from pampa_photos.fetch.manifest import MANIFEST_COLUMNS, PHOTO_COLUMNS, RAW_COLUMNS, normalize_raw
+from pampa_photos.config import work_root
+from pampa_photos.fetch import links, source
+from pampa_photos.fetch.manifest import MANIFEST_COLUMNS, PHOTO_COLUMNS, normalize_raw
 from pampa_photos.schema import part_name
 
 if TYPE_CHECKING:
@@ -46,7 +47,7 @@ def status_expr() -> pl.Expr:
         .then(status)
         .when(url.str.starts_with("https://"))
         .then(pl.lit("not_attempted"))
-        .when(url.str.starts_with("mapillary://"))
+        .when(url.str.starts_with(source.MLY_PREFIX))
         .then(pl.lit("no_public_link_mapillary_key"))
         .otherwise(pl.lit("no_public_link_local_path"))
     )
@@ -126,13 +127,13 @@ def write_parts(index: pl.DataFrame, folder: Path) -> list[Path]:
     return parts
 
 
-def run(api: HubApi, fs: HubFs, audit: Path, work: Path) -> pl.DataFrame:
-    """Build the index from the audit inputs, the manifest and the shards on the Hub.
+def run(api: HubApi, fs: HubFs, work: Path) -> pl.DataFrame:
+    """Build the index from the source table, the manifest and the shards on the Hub.
 
     The new parts and the deletion of the old parts the new index replaces go in ONE commit, so the Hub
     never shows a mix of the two indexes.
     """
-    raw = normalize_raw(pl.read_parquet(audit / "raw" / "geo_space_cleaned.parquet", columns=RAW_COLUMNS))
+    raw = normalize_raw(source.table(source.RAW_COLUMNS))
     parquet.reads([work / "manifest.parquet"])
     manifest = pl.read_parquet(work / "manifest.parquet")
     attempts = read_attempts(fs, hub.list_shards(api))
@@ -150,4 +151,4 @@ def run(api: HubApi, fs: HubFs, audit: Path, work: Path) -> pl.DataFrame:
 def main() -> None:
     """Command line: write the index of every photo of the source table."""
     api, fs = hub.connect()
-    run(api, fs, inputs_root(), work_root())
+    run(api, fs, work_root())

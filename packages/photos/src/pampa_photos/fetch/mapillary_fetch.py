@@ -26,15 +26,16 @@ from typing import TYPE_CHECKING, TypedDict, cast
 
 import polars as pl
 import pyarrow as pa
-import pyarrow.parquet as pq
 from pampa_common import countries, parquet, retry
-from pampa_common.log import counted, say, stage
+from pampa_common.log import counted, say
 from pampa_common.retry import Pacer
 from pampa_common.rows import rows as typed_rows
 
 from pampa_photos import hub
 from pampa_photos.config import work_root
 from pampa_photos.fetch import links
+from pampa_photos.fetch import source as photo_list
+from pampa_photos.fetch.source import MLY_PREFIX
 from pampa_photos.hub import CommitBuffer, HubApi, HubFs
 from pampa_photos.schema import SCHEMA
 
@@ -44,11 +45,7 @@ if TYPE_CHECKING:
     from pampa_photos.schema import PhotoRow
 
 SOURCE = "mapillary"
-MLY_PREFIX = "mapillary://"
 GRAPH = "https://graph.mapillary.com"
-BUCKET_FILE = (
-    "buckets/NoeFlandre/ananthu-data/ananthu-neptune/online/full_pipeline_output/geo_space_cleaned.parquet"
-)
 SOURCE_COLUMNS = [
     "Platform",
     "Image_URL",
@@ -92,11 +89,9 @@ class Answer(TypedDict):
     fetch_url: str | None
 
 
-def candidates(table: pa.Table) -> pl.DataFrame:
+def candidates(table: pl.DataFrame) -> pl.DataFrame:
     """The Mapillary rows listed as mapillary://<id>: one per photo id, the id as `photo_id`, sorted."""
-    frame = pl.DataFrame(table).filter(
-        (pl.col("Platform") == SOURCE) & pl.col("Image_URL").str.starts_with(MLY_PREFIX)
-    )
+    frame = table.filter((pl.col("Platform") == SOURCE) & pl.col("Image_URL").str.starts_with(MLY_PREFIX))
     frame = frame.with_columns(photo_id=pl.col("Image_URL").str.strip_prefix(MLY_PREFIX))
     return frame.unique("photo_id", keep="first", maintain_order=True).sort("photo_id")
 
@@ -192,12 +187,6 @@ def row_of(source: Source, photo_id: str, result: Answer) -> PhotoRow:
     }
 
 
-def read_source(fs: HubFs) -> pa.Table:
-    """The source-table columns this fetch needs, read from the ananthu-data bucket."""
-    with stage("source table read"), fs.open(BUCKET_FILE, "rb") as handle:
-        return pq.read_table(handle, columns=SOURCE_COLUMNS)
-
-
 def run(
     api: HubApi,
     fs: HubFs,
@@ -205,7 +194,7 @@ def run(
     *,
     limit: int,
     work: Path,
-    table: pa.Table,
+    table: pl.DataFrame,
     borders: countries.Borders | None = None,
 ) -> dict[str, int]:
     """Fetch the chosen photos and store them as shards, each placed by `countries`. Returns the counts."""
@@ -262,5 +251,5 @@ def main(*, limit: int = LIMIT) -> None:
     token_path = Path(os.environ.get("MLY_TOKEN_FILE", TOKEN_FILE)).expanduser()
     token = token_path.read_text(encoding="utf-8").strip()
     api, fs = hub.connect()
-    table = read_source(fs)
+    table = photo_list.table(SOURCE_COLUMNS)
     say(json.dumps(run(api, fs, token, limit=limit, work=work_root(), table=table)))

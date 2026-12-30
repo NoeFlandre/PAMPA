@@ -25,7 +25,7 @@ def _no_wait(seconds):
 
 def _source(rows):
     """A source table with the columns the fetch reads. rows: (platform, Image_URL)."""
-    return pa.table(
+    return pl.DataFrame(
         {
             "Platform": [p for p, _ in rows],
             "Image_URL": [u for _, u in rows],
@@ -53,7 +53,7 @@ def test_candidates_keep_mapillary_links_once_and_sorted():
             ("mapillary", "https://example.org/x.jpg"),
         ]
     )
-    table = table.set_column(2, "Latitude", pa.array([0.0, 1.0, 2.0, 3.0, 4.0]))
+    table = table.with_columns(Latitude=pl.Series([0.0, 1.0, 2.0, 3.0, 4.0]))
     frame = fetch.candidates(table)
     assert frame.select("photo_id", "Latitude").rows() == [("100", 1.0), ("200", 0.0)]  # the first row wins
 
@@ -292,23 +292,6 @@ def test_call_raises_other_errors_at_once(error):
     assert sleeps == []
     if isinstance(error, urllib.error.HTTPError):
         error.close()
-
-
-def test_read_source_reads_the_columns_of_the_bucket_file(tmp_path, steps):
-    local = tmp_path / "source.parquet"
-    table = _source([("mapillary", "mapillary://1")]).append_column("extra", pa.array([0]))
-    pq.write_table(table, local)
-
-    class Bucket:
-        def open(self, path, mode="rb"):
-            assert path == fetch.BUCKET_FILE
-            return local.open(mode)
-
-        def info(self, path):
-            return {"size": local.stat().st_size}
-
-    assert fetch.read_source(Bucket()).column_names == fetch.SOURCE_COLUMNS
-    assert "source table read: started" in steps()
 
 
 def test_a_thumbnail_is_tried_again_after_the_wait_given(monkeypatch):

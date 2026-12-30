@@ -77,7 +77,7 @@ $ pampa-photos manifest [OPTIONS]
 
 **Options**:
 
-* `--inputs FOLDER`: the folder of the inputs (default: this folder)  [env var: PHOTOS_INPUTS]
+* `--inputs FOLDER`: the folder of the private inputs (default: none, start from the index of the published dataset)  [env var: PHOTOS_INPUTS]
 * `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--help`: Show this message and exit.
 
@@ -127,6 +127,7 @@ $ pampa-photos mapillary-fetch [OPTIONS]
 **Options**:
 
 * `--limit <int>`: photos to ask for in this run  [default: 2000]
+* `--inputs FOLDER`: the folder of the private inputs (default: none, start from the index of the published dataset)  [env var: PHOTOS_INPUTS]
 * `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--token-file FILE`: the file of the Mapillary key (default: ~/.config/pampa/mapillary_token)  [env var: MLY_TOKEN_FILE]
@@ -474,7 +475,7 @@ $ pampa-photos index [OPTIONS]
 
 **Options**:
 
-* `--inputs FOLDER`: the folder of the inputs (default: this folder)  [env var: PHOTOS_INPUTS]
+* `--inputs FOLDER`: the folder of the private inputs (default: none, start from the index of the published dataset)  [env var: PHOTOS_INPUTS]
 * `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--pr N`: the open pull request to read and add to: its number, or refs/pr/N (default: read main, open a new one)  [env var: PHOTOS_PR]
 * `--help`: Show this message and exit.

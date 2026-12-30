@@ -55,7 +55,12 @@ PULL_REQUEST = Shared(
     pull_request,
 )
 WORK = Shared("--work", "PHOTOS_WORK", "FOLDER", "the work folder (default: work)")
-INPUTS = Shared("--inputs", "PHOTOS_INPUTS", "FOLDER", "the folder of the inputs (default: this folder)")
+INPUTS = Shared(
+    "--inputs",
+    "PHOTOS_INPUTS",
+    "FOLDER",
+    "the folder of the private inputs (default: none, start from the index of the published dataset)",
+)
 TOKEN_FILE = Shared(
     "--token-file",
     "MLY_TOKEN_FILE",

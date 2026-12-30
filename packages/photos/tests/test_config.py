@@ -3,9 +3,11 @@ from pathlib import Path
 from pampa_photos import config
 
 
-def test_inputs_root_defaults_to_current_folder(monkeypatch):
+def test_inputs_root_is_none_without_the_private_table(monkeypatch):
     monkeypatch.delenv("PHOTOS_INPUTS", raising=False)
-    assert config.inputs_root() == Path()
+    assert config.inputs_root() is None
+    monkeypatch.setenv("PHOTOS_INPUTS", "")
+    assert config.inputs_root() is None
 
 
 def test_inputs_root_reads_environment(monkeypatch, tmp_path):

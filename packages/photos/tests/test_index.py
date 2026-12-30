@@ -124,7 +124,7 @@ def test_write_parts_splits_the_index_into_bounded_parts(tmp_path, monkeypatch):
     assert [pl.read_parquet(p).height for p in parts] == [2, 2, 1]
 
 
-def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_table, steps):
+def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_table, steps, monkeypatch):
     audit = tmp_path / "audit"
     write_table(audit / "raw" / "geo_space_cleaned.parquet", RAW_TABLE)
     work = tmp_path / "work"
@@ -141,7 +141,8 @@ def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_
             "index/part-00009.parquet": shard,
         },
     )
-    out = index.run(fake, fake, audit, work)
+    monkeypatch.setenv("PHOTOS_INPUTS", str(audit))
+    out = index.run(fake, fake, work)
     assert out.height == 4
     assert fake.uploads == [("index/part-00000.parquet", "Update the photo index")]
     assert fake.deletes == ["index/part-00009.parquet"]
@@ -150,13 +151,12 @@ def test_run_uploads_the_parts_and_removes_stale_ones(tmp_path, hub_root, write_
 
 
 def test_main_builds_the_index_with_the_hub_clients(tmp_path, monkeypatch):
-    monkeypatch.setenv("PHOTOS_INPUTS", str(tmp_path))
     monkeypatch.setenv("PHOTOS_WORK", str(tmp_path / "work"))
     calls = []
-    monkeypatch.setattr(index, "run", lambda api, fs, audit, work: calls.append((api, fs, audit, work)))
+    monkeypatch.setattr(index, "run", lambda api, fs, work: calls.append((api, fs, work)))
     monkeypatch.setattr("pampa_photos.hub.connect", lambda: ("api", "fs"))
     index.main()
-    assert calls == [("api", "fs", tmp_path, tmp_path / "work")]
+    assert calls == [("api", "fs", tmp_path / "work")]
 
 
 def test_read_embedded_lists_the_photos_with_an_embedding(hub_root, write_table, tmp_path, steps):

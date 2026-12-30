@@ -22,7 +22,7 @@ from pampa_photos.curate import location, polygons
 from pampa_photos.embed import landscape_embeddings
 from pampa_photos.embed.images import DIM
 from pampa_photos.fetch import landscape, links, mapillary_fetch
-from pampa_photos.fetch.manifest import RAW_RENAME
+from pampa_photos.fetch.source import RAW_RENAME
 from pampa_photos.hub import REPO
 from pampa_photos.layout import EXTRA_SOURCES
 from pampa_photos.publish import explorer
@@ -129,7 +129,7 @@ def _inaturalist() -> pl.DataFrame:
 
 
 def publish(hub: FakeHub, private: str) -> None:
-    """The dataset with the photos stored before, the private one, iNaturalist's and the source bucket."""
+    """The dataset with the photos stored before, the private one, and iNaturalist's."""
     files = {f"data/{platform}/shard-00000.parquet": parquet(_older(platform)) for platform in EXTRA_SOURCES}
     hub.publish(REPO, {**files, landscape.SUBSET_FILE: parquet(_inaturalist().to_arrow())})
     hub.publish(private, {".gitattributes": b""})
@@ -141,10 +141,6 @@ def publish(hub: FakeHub, private: str) -> None:
     upstream = pl.DataFrame({"photo_id": INATURALIST, "vector": pl.Series(vectors)})
     path = f"{landscape_embeddings.SOURCE_PREFIX}part-00000.parquet"
     hub.publish(landscape.UPSTREAM, {path: parquet(upstream.to_arrow())}, tags=(landscape.UPSTREAM_REVISION,))
-    _, owner, name, *rest = mapillary_fetch.BUCKET_FILE.split("/")
-    stored = hub.bucket(f"{owner}/{name}").joinpath(*rest)
-    stored.parent.mkdir(parents=True)
-    source_table().write_parquet(stored)
 
 
 def _sha256(content: bytes) -> str:
@@ -165,7 +161,7 @@ def sites(pages: dict[str, bytes | int], monkeypatch: pytest.MonkeyPatch, folder
     pages.update({url: land for url, _ in location.LAND_LAYERS})
     monkeypatch.setattr(location, "LAND_LAYERS", [(url, _sha256(land)) for url, _ in location.LAND_LAYERS])
     pages[f"{mapillary_fetch.GRAPH}/{KEYED[2]}?"] = 404
-    for name in KEYED[:2]:
+    for name in (*KEYED[:2], *MAPILLARY):
         thumb = f"https://thumbs.test/{name}.jpg"
         pages[f"{mapillary_fetch.GRAPH}/{name}?"] = json.dumps({"thumb_1024_url": thumb}).encode()
         pages[thumb] = picture(name)
