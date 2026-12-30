@@ -334,6 +334,8 @@ EVERY_TAG = {"description": "x", "website": "https://x.org", "wikidata": "Q1"}
         ("relation", {"boundary": "administrative"}, SQUARE, False),  # a town
         ("relation", {"boundary": "administrative"}, TWO_SQUARES, False),
         ("way", {"boundary": "administrative"}, SQUARE, False),
+        ("relation", {"boundary": "cadastral"}, SQUARE, False),
+        ("relation", {"boundary": "local_authority"}, SQUARE, False),
         ("relation", {}, SLIVER, False),
         ("relation", {}, ACROSS, False),
         ("relation", {}, shapely.Point(0, 0), False),

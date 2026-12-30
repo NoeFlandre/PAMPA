@@ -14,15 +14,16 @@ boundaries of countries, regions and towns.
 
 ## Decision
 
-- One rule for every source: closed ways and relations whose geometry has an area, without `boundary=administrative`. A
-  town or a region is too large and too mixed for its text to describe a land use.
+- One rule for every source: closed ways and relations whose geometry has an area, without three kinds of
+  `boundary`: `administrative`, `cadastral` and `local_authority`. A town or a region is too large and too mixed for its
+  text to describe a land use, and the text of a land registry area says little of the land.
 - The rule is `extract.SHARED_RULES`. The published rules stay the default until a release uses it, so a rebuild still
   gives the published files.
-- Published texts do not move, also those that are only on an administrative boundary.
+- Published texts do not move, also those that are only on one of these boundaries.
 
 ## Consequences
 
 - The next version gains places, mostly relations with a Wikidata tag. Their texts must be read, split, labelled,
   translated and embedded.
 - The three sources can be compared place by place.
-- Texts on administrative boundaries stay in the release, but no new ones join them.
+- Texts on these boundaries stay in the release, but no new ones join them.
