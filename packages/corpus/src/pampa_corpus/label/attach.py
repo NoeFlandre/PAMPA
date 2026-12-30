@@ -13,7 +13,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import polars as pl
-import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import parquet
 from pampa_common.log import counted
@@ -118,11 +117,7 @@ def _with_labels(path: Path, labels: pl.DataFrame) -> None:
     missing = labels.null_count().row(0, named=True)
     if any(missing.values()):
         raise ValueError(f"{path}: sentences without a decision: {missing}")
-    table = pq.read_table(path)
-    table = table.select([name for name in table.column_names if name not in labels.columns])
-    for column in labels:
-        table = table.append_column(column.name, column.to_arrow().cast(pa.string()))
-    write.write_table(table, path, row_group_size=pq.read_metadata(path).row_group(0).num_rows)
+    write.with_last_columns(path, labels)
 
 
 def label_columns(release: Path, scratch: Path) -> list[Path]:

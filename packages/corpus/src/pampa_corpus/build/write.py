@@ -133,6 +133,18 @@ def write_table(table: pa.Table, path: Path, *, row_group_size: int = ROW_GROUP_
     )
 
 
+def with_last_columns(path: Path, columns: pl.DataFrame) -> None:
+    """Rewrite the file at ``path`` with ``columns``, all strings, as its last ones, and as it was otherwise.
+
+    ``columns`` has one row per row of the file, in its order. A column of the same name is replaced.
+    """
+    table = pq.read_table(path)
+    table = table.select([name for name in table.column_names if name not in columns.columns])
+    for column in columns:
+        table = table.append_column(column.name, column.to_arrow().cast(pa.string()))
+    write_table(table, path, row_group_size=pq.read_metadata(path).row_group(0).num_rows)
+
+
 def write_stream(
     frames: Iterable[pl.DataFrame],
     total: int,
