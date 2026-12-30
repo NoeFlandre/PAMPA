@@ -139,6 +139,26 @@ def _first(column: str, value: pl.Expr) -> pl.Expr:
     return pl.when(pl.int_range(pl.len()) == 0).then(value).otherwise(pl.col(column)).alias(column)
 
 
+def _rewrite(path: Path, change: Callable[[pl.DataFrame], pl.DataFrame]) -> None:
+    change(pl.read_parquet(path)).write_parquet(path)
+
+
+def test_a_polygon_that_was_two_places_and_a_place_of_two_polygons_are_sound(
+    release: Path, legend: Legend
+) -> None:
+    """Places 0 and 1, of two sets of true classes, are one polygon. Place 2 has none."""
+    folder = release / YES
+    places = sorted(pl.read_parquet(folder / "knn_places/predictions.parquet")["id"].unique())[:3]
+    one = pl.col("polygon_id").replace({places[1]: places[0]})
+    _rewrite(folder / "llm/predictions.parquet", lambda rows: rows.with_columns(one))
+    for method in ("knn_places", GEO_PLACES_DIR):
+        _rewrite(
+            folder / method / "predictions.parquet",
+            lambda rows: rows.with_columns(pl.when(pl.col("id") != places[2]).then(one)),
+        )
+    assert _found(release, legend, "every method is scored against the same true classes").is_empty()
+
+
 LISTS = pl.lit(["MA22"], dtype=pl.List(pl.String))
 BREAKS: dict[str, tuple[str, Callable[[pl.DataFrame], pl.DataFrame]]] = {
     "every table keeps its data contract": (

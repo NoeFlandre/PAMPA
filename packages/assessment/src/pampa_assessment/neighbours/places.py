@@ -64,8 +64,11 @@ def run_places(sets: Sets, *, legend: Legend, nearest: Nearest, ks: Sequence[int
     tested = test["id"].to_list()
     train = to_places(sets.train.filter(~pl.col("polygon_id").is_in(tested)))
     predictions, _ = evaluate(train, test, nearest=nearest, ks=ks)
-    sizes = test.select("id", "sentences").with_columns(
-        pl.col("sentences").map_elements(bucket, return_dtype=pl.String).alias("bucket")
+    sizes = test.select(
+        "id",
+        "sentences",
+        pl.col("sentences").map_elements(bucket, return_dtype=pl.String).alias("bucket"),
+        polygon_id="id",
     )
     predictions = predictions.join(sizes, on="id")
     summary = {"test_places": test.height, "train_places": train.height}
