@@ -1,3 +1,4 @@
+import gzip
 import threading
 from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -253,15 +254,22 @@ def test_all_of_wikimedia_is_asked_one_request_at_a_time(waits):
 # --- one request, to a real server on this computer
 
 
+PACKED = gzip.compress(b"y" * 100)
+CONTENT = {"/packed": PACKED, "/packed-part": PACKED, "/packed-gone": PACKED[:-9]}
+STATUS = {"/moved": 302, "/gone": 410, "/gone-cut": 410, "/packed-part": 206, "/packed-gone": 410}
+
+
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response({"/moved": 302, "/gone": 410, "/gone-cut": 410}.get(self.path, 200))
+        self.send_response(STATUS.get(self.path, 200))
         self.send_header("Location", "/elsewhere")
         self.send_header("X-Agent", self.headers["User-Agent"])
+        if self.path in CONTENT:
+            self.send_header("Content-Encoding", "gzip")
         if self.path.endswith("cut"):
             self.send_header("Content-Length", "101")
         self.end_headers()
-        self.wfile.write(b"x" * 100)
+        self.wfile.write(CONTENT.get(self.path, b"x" * 100))
 
     @override
     def log_message(self, format, *args):
@@ -291,6 +299,14 @@ def test_a_page_that_arrives_cut_is_an_error(server, monkeypatch):
     assert web.ask(f"{server}/gone-cut").status == 410
     monkeypatch.setattr(web, "MAX_BYTES", 99)
     assert len(web.ask(f"{server}/cut").content) == 100
+
+
+def test_only_a_whole_page_is_unpacked(server, monkeypatch):
+    assert web.ask(f"{server}/packed").content == b"y" * 100
+    assert web.ask(f"{server}/packed-part").content == PACKED  # the part of a file that was asked for
+    assert web.ask(f"{server}/packed-gone").status == 410
+    monkeypatch.setattr(web, "MAX_BYTES", 50)
+    assert len(web.ask(f"{server}/packed").content) == 51
 
 
 def test_one_request_stops_after_the_largest_page_and_the_longest_time(server, monkeypatch):
