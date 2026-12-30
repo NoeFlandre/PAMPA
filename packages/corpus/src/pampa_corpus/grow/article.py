@@ -84,13 +84,22 @@ def sections(content: "html.HtmlElement") -> list[Section]:
     ]
 
 
-def article(content: bytes) -> Article | None:
-    """The article on a page of Wikipedia or Wikivoyage, or none when the page has no article."""
+def _content(page: str) -> "html.HtmlElement | None":
+    """The content of the article on ``page``: none when there is no article, or nothing at all."""
     from lxml import html  # the `grow` extra
 
+    try:
+        found = html.document_fromstring(page).xpath(_CONTENT)
+    except html.etree.ParserError:
+        return None
+    return next((element for element in found if isinstance(element, html.HtmlElement)), None)
+
+
+def article(content: bytes) -> Article | None:
+    """The article on a page of Wikipedia or Wikivoyage, or none when the page has no article."""
     page = content.decode("utf-8", "replace")
     numbers = {name: int(value) for name, value in _NUMBERS.findall(page)}
-    body = html.document_fromstring(page).xpath(_CONTENT)
-    if not body or not all(numbers.get(name) for name in ("ArticleId", "RevisionId")):
+    body = _content(page)
+    if body is None or not all(numbers.get(name) for name in ("ArticleId", "RevisionId")):
         return None
-    return Article(numbers["ArticleId"], numbers["RevisionId"], sections(body[0]))
+    return Article(numbers["ArticleId"], numbers["RevisionId"], sections(body))

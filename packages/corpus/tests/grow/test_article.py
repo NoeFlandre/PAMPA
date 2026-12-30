@@ -35,6 +35,8 @@ def test_an_article_gives_its_ids_and_its_sections():
 
 
 def test_a_page_that_is_not_an_article_gives_none():
+    assert article(b"") is None
+    assert article(b"<!-- nothing -->") is None
     assert _article(BODY, page=0) is None
     assert article(b"<html><body><p>Error</p></body></html>") is None
     assert article(b'<html><script>{"wgArticleId":1,"wgRevisionId":2}</script><p>No text</p></html>') is None
