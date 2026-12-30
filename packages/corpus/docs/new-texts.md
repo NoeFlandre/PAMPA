@@ -25,6 +25,8 @@ polygon of the release keeps its published place.
   seconds.
 - It asks a busy site again up to three times, when the site says to come back within 30 seconds.
 - It never asks an address inside a private network.
+- It unpacks a page that the site sends compressed with gzip or deflate, asked or not (`grow/packed.py`). A page
+  compressed in another way is a `fetch_error` with the reason `unsupported_content_encoding`.
 
 `grow/page.py` takes the main text with Trafilatura. Of the 64 pages of Andorra that v5.4 could read, 58 could be read
 again on 27 December 2026, and 39 of them had at least 90% of the same text. Sites change, so this is not a test.

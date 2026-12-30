@@ -244,6 +244,14 @@ def test_a_page_that_cannot_be_read_says_why(waits, monkeypatch, answer, why):
     assert reason({"https://a.org/": answer}) == ("fetch_error", why)
 
 
+@pytest.mark.parametrize("encoding", ["br", "zstd", "gzip, BR"])
+def test_a_page_packed_in_a_way_we_cannot_read_is_not_empty(waits, encoding):
+    packed = Answer(200, {**HTML, "content-encoding": encoding}, b"\x8b\x02")
+    assert reason({"https://a.org/": packed}) == ("fetch_error", "unsupported_content_encoding")
+    answers = {"https://a.org/robots.txt": packed, "https://a.org/": PAGE}
+    assert reason(answers) == ("fetch_error", "robots_unavailable")
+
+
 def test_all_of_wikimedia_is_asked_one_request_at_a_time(waits):
     articles = ["https://ca.wikipedia.org/wiki/A", "https://fr.wikivoyage.org/wiki/A"]
     pages, _ = visit(dict.fromkeys(articles, PAGE), *articles)

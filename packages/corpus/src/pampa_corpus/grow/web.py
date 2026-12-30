@@ -45,6 +45,7 @@ DEADLINE_S = 120.0  # for the whole answer
 TYPES = ("text/html", "application/xhtml+xml", "text/plain")
 WIKIMEDIA = (".wikipedia.org", ".wikivoyage.org", ".wikidata.org")
 _BUSY = (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE)
+_UNREADABLE = frozenset({"br", "zstd", "compress"})  # what `grow.packed` cannot unpack
 _NO_ROBOTS = (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
 _CHUNK = 65_536
 _ASKED = MappingProxyType({"Accept": ", ".join(TYPES)})
@@ -284,11 +285,14 @@ def _wait(answer: Answer) -> float:
 
 
 def _good(answer: Answer) -> Answer:
-    """``answer``, refused when it is an error or too large."""
+    """``answer``, refused when it is an error, too large, or packed in a way that cannot be read."""
     if answer.status != HTTPStatus.OK:
         raise LeftOutError("fetch_error", f"http_{answer.status}")
     if len(answer.content) > MAX_BYTES:
         raise LeftOutError("fetch_error", "response_too_large")
+    packed = answer.headers.get("content-encoding", "").lower().replace(" ", "").split(",")
+    if not _UNREADABLE.isdisjoint(packed):
+        raise LeftOutError("fetch_error", "unsupported_content_encoding")
     return answer
 
 
