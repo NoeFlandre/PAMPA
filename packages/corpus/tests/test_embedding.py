@@ -114,8 +114,8 @@ def test_the_new_vectors_read_back_as_themes_reads_embeddings(tmp_path):
 
 
 def _data():
-    """a, b relevant and translated (b repeats a's text); c relevant English; d not relevant though Gemma
-    says yes; e relevant by Gemma, LFM2.5 having failed; f failed by LFM2.5, no by Gemma."""
+    """a, b relevant and translated (b repeats a's text); c relevant English; d relevant by Gemma alone; e
+    relevant by Gemma, LFM2.5 having failed; f failed by LFM2.5, no by Gemma."""
     return pl.LazyFrame(
         {
             "text": ["x", "x", "Hello", "z", "w", "v"],
@@ -134,8 +134,10 @@ def test_needed_texts_are_the_distinct_relevant_texts_and_their_translations():
         (sha256_text("Hello"), "Hello"),
         (sha256_text("w"), "w"),
         (sha256_text("x"), "x"),
+        (sha256_text("z"), "z"),
     ]
-    assert needed["embeddings_en"].rows() == [(sha256_text("X"), "X"), (sha256_text("W"), "W")]
+    assert needed["embeddings_en"]["text"].to_list() == ["X", "Z", "W"]
+    assert needed["embeddings_en"]["key"].to_list() == [sha256_text(text) for text in ("X", "Z", "W")]
 
 
 def _vectors(path, keys, column="text_sha256"):
@@ -160,7 +162,7 @@ def test_embed_shard_keeps_each_texts_folder_and_key():
     assert table.column("vector").type == pa.list_(pa.float16(), 2)
 
 
-def _release(scratch):
+def _release(scratch, held=("x", "gone")):
     data = scratch / "release" / "data" / "wikipedia" / "fra_Latn"
     data.mkdir(parents=True)
     pl.DataFrame(
@@ -172,7 +174,8 @@ def _release(scratch):
     gemma = scratch / "release" / embedding.attach.folder(embedding.attach.GEMMA)
     gemma.mkdir(parents=True)
     pl.DataFrame({"id": ["1", "2"], "decision": ["no", "yes"]}).write_parquet(gemma / "decisions.parquet")
-    _vectors(scratch / "release" / "embeddings" / "train-00000-of-00001.parquet", [sha256_text("x"), "gone"])
+    keys = [key if key == "gone" else sha256_text(key) for key in held]
+    _vectors(scratch / "release" / "embeddings" / "train-00000-of-00001.parquet", keys)
     _vectors(
         scratch / "release" / "embeddings_en" / "train-00000-of-00001.parquet", ["old"], "text_en_sha256"
     )
@@ -200,22 +203,24 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
         )
     ]
     assert summary["embeddings"] == {
-        "needed": 1,
-        "new": 0,
+        "needed": 2,
+        "new": 1,
         "orphans": 1,
         "files": ["embeddings/train-00000-of-00001.parquet"],
     }
-    assert summary["embeddings_en"]["new"] == 1
+    assert summary["embeddings_en"]["new"] == 2
     assert bucket.calls == [
         ("create",),
+        ("put", ["work/embeddings/00000.parquet"]),
         ("put", ["orphans/embeddings.parquet"]),
         ("put", ["plan/embeddings.json"]),
         ("put", ["work/embeddings_en/00000.parquet"]),
         ("put", ["orphans/embeddings_en.parquet"]),
         ("put", ["plan/embeddings_en.json"]),
     ]
-    work = pl.read_parquet(io.BytesIO(bucket.data["work/embeddings_en/00000.parquet"]))
-    assert work.rows() == [("embeddings_en", sha256_text("X"), "X")]
+    for folder, texts in [("embeddings", ["y"]), ("embeddings_en", ["X", "Y"])]:
+        work = pl.read_parquet(io.BytesIO(bucket.data[f"work/{folder}/00000.parquet"]))
+        assert work.rows() == [(folder, sha256_text(text), text) for text in texts]
     for folder, key in [("embeddings", "gone"), ("embeddings_en", "old")]:
         orphans = pl.read_parquet(io.BytesIO(bucket.data[f"orphans/{folder}.parquet"]))
         assert orphans.rows() == [(f"{folder}/train-00000-of-00001.parquet", key)]
@@ -225,6 +230,15 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
     assert embedding.plan(4, scratch, bucket) == summary
     assert len(calls) == 1  # the plans in the bucket are read, not made again
     assert {"folders of vectors planned: started, 2 to do"} <= steps()
+
+
+def test_plan_queues_nothing_when_every_relevant_text_has_its_vector(bucket, tmp_path, monkeypatch):
+    scratch = tmp_path / "scratch"
+    monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"{repo}#{pr}"))
+    monkeypatch.setattr(embedding.hub, "snapshot", lambda *a: _release(scratch, held=("x", "y")))
+    summary = embedding.plan(4, scratch, bucket, ["embeddings"])["embeddings"]
+    assert (summary["needed"], summary["new"], summary["orphans"]) == (2, 0, 0)
+    assert not bucket.files("work/")
 
 
 def test_plan_of_one_folder_reads_and_queues_only_that_folder(bucket, tmp_path, monkeypatch):

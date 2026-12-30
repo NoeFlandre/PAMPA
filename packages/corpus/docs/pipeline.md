@@ -81,9 +81,8 @@ labels/agreement.json               the two rounds' agreement, where both decide
 already has a label keeps it. The published decisions stay as they are, and the new ones come after them. The new
 outputs get a file of their own in `raw/`. An answer that cannot be read stays `failed`.
 
-A new round adds a folder and never changes another ([ADR 0003](adr/0003-lfm-relevance-judge.md)). A sentence is relevant when
-LFM2.5 said yes, or when it gave no usable answer and Gemma said yes. The EUNIS and WorldCover classes of the polygons
-(`polygons/eunis/`, `polygons/worldcover/`) come from the Assessment package.
+A new round adds a folder and never changes another ([ADR 0003](adr/0003-lfm-relevance-judge.md)). The EUNIS
+and WorldCover classes of the polygons (`polygons/eunis/`, `polygons/worldcover/`) come from the Assessment package.
 
 ## Translations
 
@@ -105,18 +104,19 @@ the `language` column.
 
 ## Vectors and maps
 
-`embeddings/` holds one vector per distinct relevant text, keyed by `text_sha256`, and `embeddings_en/` one per distinct
-translation, keyed by `text_en_sha256`. The model is `microsoft/harrier-oss-v1-0.6b`, with the instruction
+A sentence has a vector when at least one model, LFM2.5 or Gemma, says that it is relevant
+([ADR 0006](adr/0006-vectors-for-either-model.md)). `embeddings/` holds one vector per distinct text of these sentences,
+keyed by `text_sha256`, and `embeddings_en/` one per distinct translation, keyed by `text_en_sha256`. The model is `microsoft/harrier-oss-v1-0.6b`, with the instruction
 `Identify the land use or land cover described`. Vectors have length 1 and are stored as float16.
 
-The two PCA maps of the card (`pca-compute`, `pca-propose`) show the relevant sentences, multilingual and in English. Each
+The two PCA maps of the card (`pca-compute`, `pca-propose`) show the sentences that LFM2.5 labelled relevant, multilingual and in English. Each
 text counts once in its H3 cell of resolution 5, each cell takes the mean of its texts, and cells with fewer than 20
 sentences are left out.
 
 ## Explorer
 
 `pampa-corpus explorer-build --revision <tag or commit>` writes the data of the
-[Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer): the map cells of every relevant sentence, a
+[Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer): the map cells of every sentence that LFM2.5 labelled relevant, a
 sample of about 1.5 million with its FAISS index, the mean vectors of the places, and a manifest.
 `explorer-publish --folder <out>` opens two pull requests, the data on the dataset and the app on the Space. Merge the data
 first, because the app reads it. Without `--folder`, only the app goes.

@@ -283,12 +283,10 @@ def explorer_counts_broken(root: Path) -> pl.DataFrame:
 def embeddings_broken(root: Path) -> pl.DataFrame:
     """The relevant texts without exactly one vector, and the vectors of no relevant text.
 
-    Relevant: LFM2.5 said yes, or it has no answer and Gemma said yes.
+    Relevant: at least one model, LFM2.5 or Gemma, said yes.
     """
-    lfm, gemma = (pl.scan_parquet(root / file) for file in DECISIONS)
-    said_yes = pl.col("decision") == "yes"
-    unanswered = lfm.filter(pl.col("decision") == "failed").join(gemma.filter(said_yes), on="id", how="semi")
-    relevant = pl.concat([lfm.filter(said_yes), unanswered]).select("text_sha256").unique()
+    said_yes = [pl.scan_parquet(root / file).filter(decision="yes") for file in DECISIONS]
+    relevant = pl.concat([rows.select("text_sha256") for rows in said_yes]).unique()
     vectors = _scan(root, EMBEDDINGS).select("text_sha256")
     return differences(_collect(relevant).lazy(), vectors, on="text_sha256")
 
