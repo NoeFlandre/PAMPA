@@ -21,6 +21,7 @@ model trained on the dataset, and storage and captioning costs would go to near-
 
 ## Consequences
 
-- The dataset is more even across places, and the cap is reproducible from the code alone.
+- The dataset is more even across places, and the same source table always gives the same photos. That table
+  is private, so the choice cannot be made again from public data.
 - Dense places are under-represented compared with the platforms.
 - Changing the cap or the seed means a new rewrite of the shards, not an edit in place.
