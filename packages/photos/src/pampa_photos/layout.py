@@ -14,7 +14,10 @@ Standard library only: the command line reads these names before it loads any st
 
 from __future__ import annotations
 
-REPO = "NoeFlandre/PAMPA-Photos"
+import os
+
+PUBLISHED = "NoeFlandre/PAMPA-Photos"
+REPO = os.environ.get("PHOTOS_REPO") or PUBLISHED  # the dataset the steps read and write
 READ_WORKERS = 8  # files read from the Hub at once
 
 LANDSCAPE = "inaturalist"
