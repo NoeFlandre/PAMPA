@@ -12,6 +12,7 @@ written once. The [reference](reference.md) documents every function.
 | `tables`, `rows`, `layout`, `contracts` | the description of the published tables, their rows as typed dictionaries, the names of their files, what they must hold before they are sent | none |
 | `harrier` | the model that embeds every text, its revision and its instruction | none |
 | `digest`, `text_keys` | the SHA-256 of a text, which keys texts, prompts and vectors | none |
+| `osm` | the OpenStreetMap id behind a number of libosmium | none |
 | `card`, `front_matter`, `skeleton`, `citation`, `stac` | what the dataset cards share, and the files beside them | none |
 | `cli`, `failures` | the options that the command lines share, and what they say when they fail | none |
 | `log`, `clock` | the [progress lines](development.md#saying-where-a-long-step-is) and the logs of the jobs, the time of day | none |

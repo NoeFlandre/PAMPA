@@ -11,9 +11,10 @@ from pathlib import Path
 import polars as pl
 from pampa_common import parquet
 from pampa_common.layout import shard_file
+from pampa_common.osm import area_polygon_id
 
 from pampa_corpus.build.write import ROW_GROUP_SIZE
-from pampa_corpus.normalize.osm import area_polygon_id, polygon_id
+from pampa_corpus.normalize.osm import polygon_id
 
 FOLDER = "texts/osm"
 WIKI, DESCRIPTIONS, WEBSITES = "wiki_links", "descriptions", "website_links"
