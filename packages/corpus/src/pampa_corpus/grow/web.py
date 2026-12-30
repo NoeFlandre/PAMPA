@@ -19,6 +19,7 @@ import threading
 import time
 from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
@@ -129,6 +130,19 @@ def address(raw: str) -> str:
     return safe
 
 
+def _target(url: str, location: str) -> str:
+    """The address where a redirect of ``url`` leads.
+
+    Python reads a header as Latin-1, but a site that does not escape its letters most often writes UTF-8.
+    """
+    with suppress(UnicodeError):
+        location = location.encode("latin-1").decode()
+    try:
+        return address(urljoin(url, location))
+    except ValueError:
+        raise LeftOutError("invalid_url", "not an address") from None
+
+
 def hosts(name: str) -> list[str]:
     """The network addresses of a host."""
     return [str(found[4][0]) for found in socket.getaddrinfo(name, None)]
@@ -192,7 +206,7 @@ class Web:
             answer = self._politely(url)
             if not 300 <= answer.status < 400:  # noqa: PLR2004 (the redirects of HTTP)
                 return url, _good(answer)
-            url = address(urljoin(url, answer.headers.get("location", "")))
+            url = _target(url, answer.headers.get("location", ""))
         raise LeftOutError("fetch_error", "redirect_limit")
 
     def _refuse_private(self, url: str) -> None:
