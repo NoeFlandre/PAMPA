@@ -62,7 +62,8 @@ Wikidata, which links to its articles on Wikipedia and Wikivoyage, one per langu
 by its `wikipedia` tag. Only the 85 languages below are read.
 
 The `robots.txt` of these sites refuses their API and allows their pages, so `grow/article.py` reads the pages. All of
-Wikimedia is asked once per second, as one site. It cuts a page into the sections of `texts/wikipedia/sections`: the
+Wikimedia is asked as one site: six requests at a time, and up to 200 per minute, well below what
+its robot policy allows. It cuts a page into the sections of `texts/wikipedia/sections`: the
 text under each heading, without tables and notes.
 
 On 27 December 2026, 24 articles of Andorra read again at their published revision gave the same headings as v5.4. The
@@ -97,7 +98,7 @@ pampa-corpus gained-texts --folder listed/ --out release/
 
 `gained-read` follows the rules above. `--sample 1000` reads only what 1,000 places name, always the same ones. It saves
 every 100 addresses in `listed/read/`, so copy that folder somewhere safe and run the command again to go on. Never run it
-from two addresses at once: Wikimedia is asked once per second in all.
+from two addresses at once: the limit of Wikimedia is for all of them together. A run stops when Wikimedia stays busy, and loses nothing.
 
 `gained-texts` writes `texts/added/pages`, `texts/added/articles` and `texts/added/known`. An address without a text is
 there too, with the reason.

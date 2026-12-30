@@ -4,6 +4,7 @@
   without that file accepts every visitor.
 - One request at a time to a host, ``gap_s`` apart, or the ``Crawl-delay`` of the site when it is longer. A
   site that asks for more than ``longest_wait_s`` is left out.
+- All of Wikimedia is one site, with rules of its own: six requests at a time, 200 per minute.
 - A busy site (429, 503) that says when to come back is asked again, up to three times, each time twice as
   late, as long as the wait is within ``longest_wait_s``.
 - Only public addresses, at each redirect too: anyone can write an address in OpenStreetMap, also one inside
@@ -45,11 +46,14 @@ TIMEOUT_S = 30.0  # without a byte
 DEADLINE_S = 120.0  # for the whole answer
 TYPES = ("text/html", "application/xhtml+xml", "text/plain")
 WIKIMEDIA = (".wikipedia.org", ".wikivoyage.org", ".wikidata.org")
+# https://wikitech.wikimedia.org/wiki/Robot_policy allows a reader of pages up to 9 requests at a time and 20
+# per second. We stay well below: 200 per minute, like a visitor of the API without an account.
+WIKIMEDIA_AT_ONCE, WIKIMEDIA_GAP_S = 6, 0.3
 _BUSY = (HTTPStatus.TOO_MANY_REQUESTS, HTTPStatus.SERVICE_UNAVAILABLE)
 _UNREADABLE = frozenset({"br", "zstd", "compress"})  # what `grow.packed` cannot unpack
 _NO_ROBOTS = (HTTPStatus.NOT_FOUND, HTTPStatus.GONE)
 _CHUNK = 65_536
-_ASKED = MappingProxyType({"Accept": ", ".join(TYPES)})
+_ASKED = MappingProxyType({"Accept": ", ".join(TYPES), "Accept-Encoding": "gzip"})
 # Why a page is lost: its site does not answer or has a new owner, or the page is no longer there. A site that
 # refuses its visitor is not lost.
 LOST = frozenset({"dns_resolution_failed", "URLError", "http_404", "http_410", "squatted"})
@@ -102,6 +106,12 @@ def _refuse_cut(answer: HTTPResponse | HTTPError, content: bytes) -> None:
     """Refuse a page that stopped before the length that its site gave. Nobody reads an error page."""
     if isinstance(answer, HTTPResponse) and answer.length and len(content) <= MAX_BYTES:
         raise IncompleteRead(content, answer.length)
+
+
+def _site(url: str) -> str:
+    """What is asked as one site: a host, or all of Wikimedia, whose hosts are one service."""
+    host = urlsplit(url).netloc
+    return "wikimedia" if host.endswith(WIKIMEDIA) else host
 
 
 def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
@@ -163,17 +173,27 @@ def hosts(name: str) -> list[str]:
 
 @dataclass
 class _Host:
-    """When a host can be asked again. One thread asks it at a time."""
+    """When a host can be asked again, and by how many threads at a time."""
 
-    lock: threading.RLock = field(default_factory=threading.RLock)
-    free_at: float = 0.0
-    gap_s: float = 0.0
+    least_s: float
+    at_once: int = 1
+    rules: threading.Lock = field(default_factory=threading.Lock)  # held while its robots.txt is read
 
+    def __post_init__(self) -> None:
+        self.asking, self.gap_s = threading.Semaphore(self.at_once), self.least_s
+        self._turn, self._free_at = threading.Lock(), 0.0
 
-def _site(url: str) -> str:
-    """What is asked one request at a time: a host, or all of Wikimedia, whose hosts are one service."""
-    host = urlsplit(url).netloc
-    return "wikimedia" if host.endswith(WIKIMEDIA) else host
+    def wait(self) -> None:
+        """Wait for the next turn. The one after is ``gap_s`` later."""
+        with self._turn:
+            start = max(self._free_at, time.monotonic())
+            self._free_at = start + self.gap_s
+        time.sleep(max(start - time.monotonic(), 0.0))
+
+    def rest(self, seconds: float) -> None:
+        """Give no turn for this long."""
+        with self._turn:
+            self._free_at = max(self._free_at, time.monotonic() + seconds)
 
 
 class Web:
@@ -187,9 +207,10 @@ class Web:
         ask: Callable[[str], Answer] = ask,
         hosts: Callable[[str], Sequence[str]] = hosts,
     ) -> None:
-        self.gap_s, self.longest_wait_s = gap_s, longest_wait_s
+        self.longest_wait_s = longest_wait_s
         self._ask, self._hosts = ask, hosts
-        self._visited: defaultdict[str, _Host] = defaultdict(partial(_Host, gap_s=gap_s))
+        self._visited: defaultdict[str, _Host] = defaultdict(partial(_Host, gap_s))
+        self._visited["wikimedia"] = _Host(min(gap_s, WIKIMEDIA_GAP_S), WIKIMEDIA_AT_ONCE)
         self._rules: dict[str, Protego | LeftOutError] = {}
 
     def page(self, url: str) -> Page:
@@ -234,13 +255,13 @@ class Web:
         """Refuse what the ``robots.txt`` of ``url`` does, and take over its ``Crawl-delay``."""
         parts = urlsplit(url)
         origin, host = f"{parts.scheme}://{parts.netloc}", self._visited[_site(url)]
-        with host.lock:
+        with host.rules:
             if origin not in self._rules:
                 self._rules[origin] = self._robots(f"{origin}/robots.txt")
             rules = self._rules[origin]
             if isinstance(rules, LeftOutError):
                 raise LeftOutError(rules.status, rules.reason)
-            host.gap_s = max(self.gap_s, _delay(rules, url))
+            host.gap_s = max(host.least_s, _delay(rules, url))
             if host.gap_s > self.longest_wait_s:
                 raise LeftOutError("robots_disallowed", "crawl_delay_too_long")
 
@@ -259,24 +280,25 @@ class Web:
     def _politely(self, url: str) -> Answer:
         """Ask ``url`` once its host is free, and again while it says to come back soon: each time later."""
         host = self._visited[_site(url)]
-        with host.lock:
-            answer = self._ask_when_free(url, host)
+        with host.asking:
+            answer = self._ask_in_turn(url, host)
             for longer in (1, 2, 4):
                 wait = _wait(answer) * longer
                 if not 0 < wait <= self.longest_wait_s:
                     break
-                host.free_at = time.monotonic() + wait
-                answer = self._ask_when_free(url, host)
+                host.rest(wait)
+                answer = self._ask_in_turn(url, host)
             return answer
 
-    def _ask_when_free(self, url: str, host: _Host) -> Answer:
-        time.sleep(max(host.free_at - time.monotonic(), 0.0))
+    def _ask_in_turn(self, url: str, host: _Host) -> Answer:
+        host.wait()
         try:
             return self._ask(url)
         except (OSError, HTTPException, ValueError) as error:
             raise LeftOutError("fetch_error", type(error).__name__) from error
         finally:
-            host.free_at = time.monotonic() + host.gap_s
+            if host.at_once == 1:
+                host.rest(host.gap_s)  # after its answer, so that a slow host has a pause too
 
 
 def _wait(answer: Answer) -> float:

@@ -641,7 +641,7 @@ def gained_read(
         float, typer.Option(help="Start no new file after this many minutes. One takes up to 20.")
     ] = 100,
 ) -> None:
-    """Read the pages and articles of the new places, once per second for Wikimedia. No upload."""
+    """Read the pages and articles of the new places, at the pace that Wikimedia allows. No upload."""
     from pampa_corpus.grow import reading
 
     reading.read(folder, sample=sample, budget_minutes=budget_minutes)
