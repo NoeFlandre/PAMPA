@@ -24,7 +24,7 @@ location (its last node is another node at the first node's place: ``_is_closed_
 pyosmium delivered before the way callback (way 669648295 of the 994 in Albania).
 
 ``RULES`` are these published rules, and the default. ``SHARED_RULES`` are those of the next version (ADR
-0007): every source keeps the same objects, closed ways and relations, without the administrative boundaries.
+0007): every source keeps the same objects, closed ways and relations, without ``BORDERS``.
 Only the tag that a source reads still differs. ``compare`` counts what they change in one extract:
 
     pampa-corpus extract-compare luxembourg-latest.osm.pbf
@@ -261,13 +261,18 @@ RULES: dict[Source, Rule] = {
 }
 
 
-def _not_administrative(tagged: Callable[[Tags], bool]) -> Callable[[Tags], bool]:
-    """The tag rule ``tagged``, without the administrative boundaries (countries, regions, towns)."""
-    return lambda tags: tags.get("boundary") != "administrative" and tagged(tags)
+# Boundaries whose text says little of the land: countries, regions and towns, land registry areas, and the
+# areas of local authorities.
+BORDERS = frozenset({"administrative", "cadastral", "local_authority"})
+
+
+def _no_border(tagged: Callable[[Tags], bool]) -> Callable[[Tags], bool]:
+    """The tag rule ``tagged``, without ``BORDERS``."""
+    return lambda tags: tags.get("boundary") not in BORDERS and tagged(tags)
 
 
 SHARED_RULES: dict[Source, Rule] = {
-    source: Rule(_not_administrative(rule.tags), shared_shape, rule.marker) for source, rule in RULES.items()
+    source: Rule(_no_border(rule.tags), shared_shape, rule.marker) for source, rule in RULES.items()
 }
 
 
