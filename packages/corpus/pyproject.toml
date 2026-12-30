@@ -59,6 +59,8 @@ grow = [
     "lxml>=6", "protego>=0.4", "trafilatura>=2.2,<3", "pysocks>=1.7", "w3lib>=2.6",
     "wtpsplit==2.2.3", "torch>=2.8", "fasttext-turbo==0.1.1",
 ]
+# Grid'5000 GPU jobs only: SaT for many new texts, on the PyTorch of `embed`. GlotLID comes with `translate`.
+split = ["wtpsplit==2.2.3"]
 # Grid'5000 CPU jobs only: the explorer Space's search index.
 explorer = ["faiss-cpu>=1.12"]
 # Grid'5000 GPU jobs only: the benchmark's runtime, SGLang with the DSpark draft (pins as in the benchmark).
@@ -85,6 +87,8 @@ conflicts = [
     [{ extra = "grow" }, { extra = "vllm" }],
     [{ extra = "grow" }, { extra = "translate" }],
     [{ extra = "grow" }, { extra = "embed" }],
+    [{ extra = "split" }, { extra = "label" }],
+    [{ extra = "split" }, { extra = "vllm" }],
 ]
 
 [tool.uv.audit]
