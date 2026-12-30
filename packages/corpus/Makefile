@@ -14,11 +14,13 @@ include ../package.mk
 #   transformers  a hostile model that runs code or writes files (the models are locked to known commits)
 #   protobuf      hostile JSON
 #   pyarrow       Arrow IPC files (the script reads our own Parquet files)
+#   pyarrow       Brotli data (its input comes from `benchmark-translate` jobs, and `workqueue` writes it in ZSTD)
 METRICS := scripts/translation_metrics.py
 METRICS_ACCEPTED := \
   PYSEC-2025-217 PYSEC-2026-2288 PYSEC-2026-2289 PYSEC-2026-2290 PYSEC-2026-3929 PYSEC-2026-4174 \
   PYSEC-2026-1805 \
-  PYSEC-2026-113
+  PYSEC-2026-113 \
+  GHSA-9v8h-qqgm-4m35
 .PHONY: audit-metrics
 audit: audit-metrics
 audit-metrics:  ## Known security flaws in the locked libraries of the translation scoring (needs the network)
