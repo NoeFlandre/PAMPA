@@ -60,6 +60,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
 * `grow`: Read the web pages and articles of a...
 * `grow-check`: Split the stored texts of a region again,...
+* `check-translations`: Flag the translations of data/ that change...
 * `label-columns`: Write each model&#x27;s label beside every...
 * `text-issues`: Say beside every sentence of data/ whether...
 * `crosscheck`: Check that a release&#x27;s tables agree with...
@@ -820,6 +821,22 @@ $ pampa-corpus grow-check [OPTIONS]
 * `--region <str>`: The region whose texts are split again, such as andorra.  [required]
 * `--at-least <float range>`: Fail when a smaller share of the sentences is the same.  [default: 0.999; 0&lt;=x&lt;=1]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow-check]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus check-translations`
+
+Flag the translations of data/ that change a fact or are invented (16 GB of memory, 6 GB of disk).
+
+**Usage**:
+
+```console
+$ pampa-corpus check-translations [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: A local copy of the release, with the whole of data/.  [required]
+* `--workers <int>`: Parallel memory-heavy jobs.  [default: 4]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus label-columns`

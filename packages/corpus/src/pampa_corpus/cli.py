@@ -691,6 +691,22 @@ def grow_check(
     marks.settle(check.check(revision, work, region, at_least))
 
 
+@app.command("check-translations")
+def check_translations(
+    folder: Annotated[Path, typer.Option(help="A local copy of the release, with the whole of data/.")],
+    workers: Workers = 4,
+) -> None:
+    """Flag the translations of data/ that change a fact or are invented (16 GB of memory, 6 GB of disk)."""
+    import tempfile
+
+    from pampa_corpus.label import attach
+    from pampa_corpus.translate import recheck
+
+    with tempfile.TemporaryDirectory(dir=folder) as scratch:
+        changed = recheck.check(attach.data_files(folder), Path(scratch), workers)
+    typer.echo(f"{changed} files changed")
+
+
 @app.command("label-columns")
 def label_columns(
     folder: Annotated[Path, typer.Option(help="A local copy of the release, with data/ and labels/.")],

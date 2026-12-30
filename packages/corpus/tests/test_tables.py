@@ -95,7 +95,7 @@ def test_each_item_of_a_list_is_checked(tmp_path):
     rows = [row | {"id": str(i), "translation_flags": flag} for i, flag in enumerate(flags)]
     pl.DataFrame(rows).write_parquet(tmp_path / "train-00000-of-00001.parquet")
     [found] = problems(tmp_path)
-    assert found.startswith(".: translation_flags: 1 not in empty, ")
+    assert found.startswith(".: translation_flags: 1 not in direction_changed, ")
 
 
 @pytest.mark.parametrize(("prefix", "name"), [("eunis", "EUNIS"), ("worldcover", "ESA WorldCover")])

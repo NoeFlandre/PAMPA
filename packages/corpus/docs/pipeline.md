@@ -107,6 +107,14 @@ Each distinct text is translated once. `wrong_language` in the flags comes from 
 the `language` column.
 
 ## Vectors and maps
+`check-translations` then reads the whole `data/` and adds four flags. It changes no other value. Run it again after new
+translations, because it learns from all of them:
+
+- `invented`: the English has nothing to do with the source (`translate.invented`).
+- `number_changed`, `unit_changed`, `direction_changed`: the translation is real, but a fact in it is not
+  (`translate.facts`). NLLB does not know the long dash, so 1883 to 1940 becomes 18831940, nor the curly apostrophe, so
+  the French "à l'est" (to the east) becomes west.
+
 
 A sentence has a vector when at least one model, LFM2.5 or Gemma, says that it is relevant
 ([ADR 0006](adr/0006-vectors-for-either-model.md)). `embeddings/` holds one vector per distinct text of these sentences,

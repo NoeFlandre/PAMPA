@@ -24,7 +24,7 @@ from pampa_common.text_keys import text_key
 from pampa_corpus import embedding, hub
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
-from pampa_corpus.translate import languages, route
+from pampa_corpus.translate import languages, recheck, route
 from pampa_corpus.translate import plan as translation
 
 CHECK = "check"
@@ -125,7 +125,9 @@ def compare_translations(known: pl.DataFrame, made: pl.DataFrame) -> list[Mark]:
     """How many sentences came back, with the same translation and the same flags."""
     both = known.join(made, on="key", suffix="_new")
     same = both.filter(pl.col("text_en") == pl.col("text_en_new")).height
-    flags = both.filter(pl.col("translation_flags") == pl.col("translation_flags_new")).height
+    # Those of `check-translations` need the whole release: a job does not give them.
+    of_job = pl.col("translation_flags").list.eval(pl.element().filter(~pl.element().is_in(recheck.ADDED)))
+    flags = both.filter(of_job == pl.col("translation_flags_new")).height
     return [
         Mark("sentences translated", share(both.height, known.height), 1.0),
         Mark("translations the same as published", share(same, both.height), SAME_TRANSLATIONS),

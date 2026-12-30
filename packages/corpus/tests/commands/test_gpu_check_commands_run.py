@@ -84,7 +84,7 @@ def test_a_changed_answer_is_counted():
         {
             "key": [b"a", b"b"],
             "text_en": ["A", "B"],
-            "translation_flags": pl.Series([[], []], dtype=pl.List(pl.String)),
+            "translation_flags": pl.Series([["invented"], []], dtype=pl.List(pl.String)),
         }
     )
     made = known.with_columns(
