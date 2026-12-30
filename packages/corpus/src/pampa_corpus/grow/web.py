@@ -8,7 +8,7 @@
   late, as long as the wait is within ``longest_wait_s``.
 - Only public addresses, at each redirect too: anyone can write an address in OpenStreetMap, also one inside
   the network where this runs.
-- HTML and plain text only, up to ``MAX_BYTES``.
+- HTML and plain text only, up to ``MAX_BYTES``, also once unpacked (``grow.packed``).
 
 A page that cannot be read raises nothing: its ``Page`` says why, in the words of ``texts/website/pages``.
 """
@@ -31,6 +31,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pampa_corpus.grow.foreign import foreign
+from pampa_corpus.grow.packed import unpacked
 from pampa_corpus.grow.page import main_text
 
 if TYPE_CHECKING:
@@ -112,6 +113,8 @@ def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
         given = {name.lower(): value for name, value in answer.headers.items()}
         content = _content(answer)
         _refuse_cut(answer, content)
+        if answer.status == HTTPStatus.OK:  # neither an error page nor a part of a file (``grow.archive``)
+            content = unpacked(content, given.get("content-encoding", ""), MAX_BYTES + 1)
         return Answer(int(answer.status or 0), given, content)
 
 
