@@ -66,9 +66,10 @@ class Identifier(Protocol):
 
 
 class Sat:
-    """SaT, the model that split the published texts."""
+    """SaT, the model that split the published texts, on the graphics card when there is one."""
 
     def __init__(self) -> None:
+        import torch
         from wtpsplit import SaT
 
         folder = hub.snapshot(
@@ -82,6 +83,7 @@ class Sat:
             "model",
         )
         self.model: Any = SaT(str(folder), tokenizer_name_or_path=str(tokenizer))
+        self.model.to("cuda" if torch.cuda.is_available() else "cpu")
 
     def __call__(self, texts: Sequence[str], *, lines: bool) -> list[list[str]]:
         """The sentences of each text."""
