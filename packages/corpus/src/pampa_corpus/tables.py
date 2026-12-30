@@ -95,6 +95,16 @@ LABEL_FIELDS = (
         ),
     ),
 )
+# Why a text is not about the place it is linked to.
+PAGE_ISSUES = ("gambling", "takeover", "spam", "domain_notice", "hosting_notice")
+ISSUE_FIELDS = (
+    Field(
+        "Why the text is probably not about the place, null when nothing was found. The web page now shows: "
+        "`gambling`, `takeover` (likely another owner), `spam` (adult, drugs, pharmacy or loans), "
+        "`domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site)",
+        Column("text_issue", "string", values=PAGE_ISSUES),
+    ),
+)
 DECISION_FIELDS = (
     Field("The `id` of the sentence", Column("id", "string", required=True)),
     Field("The SHA-256 of `text`", Column("text_sha256", "string", required=True)),
@@ -188,7 +198,7 @@ DATASET = Dataset(
             "sentences",
             ("data/*/*/*.parquet",),
             "One row per sentence",
-            (*SENTENCE_FIELDS, *TRANSLATION_FIELDS, *LABEL_FIELDS),
+            (*SENTENCE_FIELDS, *TRANSLATION_FIELDS, *LABEL_FIELDS, *ISSUE_FIELDS),
         ),
         *(
             Table(
@@ -222,7 +232,7 @@ DATASET = Dataset(
         ),
     ),
     (
-        card_table((*SENTENCE_FIELDS, *TRANSLATION_FIELDS, *LABEL_FIELDS), WITH_TYPE),
+        card_table((*SENTENCE_FIELDS, *TRANSLATION_FIELDS, *LABEL_FIELDS, *ISSUE_FIELDS), WITH_TYPE),
         card_table(DECISION_FIELDS, WITH_TYPE),
     ),
 )

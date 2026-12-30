@@ -84,6 +84,9 @@ labels/agreement.json               the two rounds' agreement, where both decide
 `label-columns` repeats each round's decision beside the sentence, as the last columns of `data/` (`label_lfm25` and
 `label_gemma4`, from v5.4 on), so that a reader needs no join. Run it again when a decision changes.
 
+`text-issues` then writes `text_issue` (from v5.5 on): what a web page listed in `texts/website/suspect_pages/` showed
+instead of its place. Run it again when the list changes.
+
 `pampa_corpus.label.new` labels the sentences whose columns are empty, with both models, as the rounds did. A text that
 already has a label keeps it. The published decisions stay as they are, and the new ones come after them. The new
 outputs get a file of their own in `raw/`. An answer that cannot be read stays `failed`.
