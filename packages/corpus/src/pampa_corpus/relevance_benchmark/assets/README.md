@@ -28,7 +28,7 @@ with thinking and sampling, while its row here is greedy without thinking
 |---|---|---:|---|
 | `items.parquet` | item | 25,500 | sentence, language, gold `label`, place and source |
 | `runs.parquet` | run | {runs} | settings, metrics averaged over languages (`*_macro`), runtime totals, and for scoring models the best thresholds and the full sweep (`thresholds`, {sweep} rows) |
-| `scores.parquet` | run and language | 4,420 | metrics, confusion counts, 95% bootstrap intervals (`*_ci95`), McNemar test against the best run of that language, device and timings |
+| `scores.parquet` | run and language | 4,420 | metrics, confusion counts, 95% bootstrap intervals (`*_ci95`), device and timings |
 | `predictions.parquet` | run and item | 1,326,000 | `predicted`, `raw_output`, `truncated` and runtime telemetry |
 | `plots/pareto.png` | | | the figure above |
 
