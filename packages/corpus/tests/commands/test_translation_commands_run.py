@@ -41,3 +41,20 @@ def test_a_unit_is_planned_once(published, run, tmp_path):
     options = ("translate-plan", "--pr", 1, "--workers", 1, "--unit", "wikipedia-deu_Latn", "--work")
     assert "planned" in run(*options, tmp_path / "first")
     assert "planned fra_Latn" not in run(*options, tmp_path / "again")
+
+
+def test_check_translations_flags_a_release_in_real_processes(run, tmp_path):
+    path = tmp_path / "data" / "website" / "deu_Latn" / "train-00000-of-00001.parquet"
+    rows = {
+        "text": "12 ha",
+        "text_en": "12 acres",
+        "translation": "nllb",
+        "translation_language": "deu_Latn",
+        "translation_flags": ["truncated"],
+    }
+    path.parent.mkdir(parents=True)
+    pl.DataFrame([rows]).write_parquet(path)
+    printed = run("check-translations", "--folder", tmp_path, "--workers", 2)
+    assert printed.splitlines()[-1] == "1 files changed"
+    assert pl.read_parquet(path)["translation_flags"].to_list() == [["truncated", "unit_changed"]]
+    assert [entry.name for entry in tmp_path.iterdir()] == ["data"]

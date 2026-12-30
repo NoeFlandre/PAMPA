@@ -93,6 +93,15 @@ on = "CPU job, GPU jobs, CPU job"
 command = "translate-fill"
 
 [[corpus.steps]]
+name = "the flags of the translations that change a fact"
+makes = ["data/**"]
+uses = ["data/**"]
+needs = "new translations"
+run = ["pampa-corpus check-translations --folder <folder of the version>"]
+on = "a computer with 16 GB of memory"
+command = "check-translations"
+
+[[corpus.steps]]
 name = "the land-use labels"
 makes = ["labels/{model}/**"]
 uses = ["data/**"]
