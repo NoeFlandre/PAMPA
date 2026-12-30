@@ -230,7 +230,7 @@ LANDUSE_SERIES = (
     ("Majority class, land-use sentences", GREEN, "|", GREEN),
     ("Describes land use", GREEN, "o", GREEN),
 )
-TEXTS_TITLES = ("Labelled as describing land use, or not", "Non-English and machine-translated, or English")
+TEXTS_TITLES = ("Labeled as describing land use, or not", "Non-English and machine-translated, or English")
 TRANSLATED_SERIES = (
     ("Majority class, English", GREY, "|", GREY),
     ("English, same cells", GREY, "D", WHITE),
