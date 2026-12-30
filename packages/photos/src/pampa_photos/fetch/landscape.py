@@ -1,9 +1,9 @@
 """The iNaturalist landscape subset: its photos join the manifest as the `inaturalist` source.
 
 The subset is the contrast_ge_0_04 selection of NoeFlandre/inat-landscape-filtering (UPSTREAM), with each
-photo's 500 px image (url_medium). It is read from the copy kept in this dataset under sources/inaturalist/,
-file for file as UPSTREAM had it at UPSTREAM_REVISION. The source lists a photo twice when it belongs to two
-observations; the manifest keeps the first row of each photo.
+photo's 500 px image (url_medium). It is read from the copy that the published dataset keeps
+under sources/inaturalist/, file for file as UPSTREAM had it at UPSTREAM_REVISION. The source lists a photo
+twice when it belongs to two observations. The manifest keeps the first row of each photo.
 
 Run:  HF_TOKEN=... PHOTOS_WORK=... python -m pampa_photos landscape
 Downloads the subset to PHOTOS_WORK/landscape/ and replaces the inaturalist rows of
@@ -19,11 +19,11 @@ from pampa_common.log import say, stage
 from pampa_photos import hub
 from pampa_photos.config import work_root
 from pampa_photos.fetch.manifest import PHOTO_COLUMNS
-from pampa_photos.layout import LANDSCAPE
+from pampa_photos.layout import LANDSCAPE, PUBLISHED
 
 UPSTREAM = "NoeFlandre/inat-landscape-filtering"
 UPSTREAM_REVISION = "74a16eef7d9d13a842a1178560224db085efe2ec"  # the revision sources/inaturalist/ copies
-SUBSET_REPO = hub.REPO
+SUBSET_REPO = PUBLISHED
 SUBSET_FILE = "sources/inaturalist/data/contrast_ge_0_04/part-00000.parquet"
 SUBSET_COLUMNS = [
     "photo_id",

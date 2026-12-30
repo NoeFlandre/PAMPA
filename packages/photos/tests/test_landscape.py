@@ -3,6 +3,7 @@ from pampa_common import countries
 
 from pampa_photos.fetch import landscape
 from pampa_photos.fetch.manifest import PHOTO_COLUMNS
+from pampa_photos.layout import PUBLISHED
 
 SUBSET = pl.DataFrame(
     {
@@ -45,10 +46,8 @@ def test_replace_landscape_rows_keeps_the_other_rows_and_is_idempotent():
     assert again.equals(once)
 
 
-def test_the_subset_is_read_from_the_copy_in_this_dataset():
-    from pampa_photos import hub  # noqa: PLC0415
-
-    assert landscape.SUBSET_REPO == hub.REPO
+def test_the_subset_is_read_from_the_copy_in_the_published_dataset():
+    assert landscape.SUBSET_REPO == PUBLISHED
     assert landscape.SUBSET_FILE == "sources/inaturalist/data/contrast_ge_0_04/part-00000.parquet"
 
 
