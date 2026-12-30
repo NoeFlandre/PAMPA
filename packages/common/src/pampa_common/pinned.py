@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 TIMEOUT_S = 120
+AGENT = "research-text-reader"  # our name: some hosts, such as Wikimedia, refuse the one that Python gives
 # One server's own listing, in one fixed form, and the check of the checksums fails if it changes.
 # ast-grep-ignore: no-markup-by-regex
 _OBJECT = re.compile(r"<Key>([^<]+)</Key>.*?<ETag>&quot;([^&]+)&quot;</ETag>.*?<Size>(\d+)</Size>", re.DOTALL)
@@ -31,11 +32,16 @@ _OBJECT = re.compile(r"<Key>([^<]+)</Key>.*?<ETag>&quot;([^&]+)&quot;</ETag>.*?<
 _NEXT_PAGE = re.compile(r"<NextContinuationToken>([^<]+)<")
 
 
+def request(url: str, method: str = "GET") -> urllib.request.Request:
+    """The request for `url`, under our name."""
+    return urllib.request.Request(url, headers={"User-Agent": AGENT}, method=method)  # noqa: S310 (our own lists)
+
+
 def _get(url: str, path: Path) -> None:
     """Download `url` to `path`."""
     # `fetch` gives a file of its own, and renames it once its checksum is right.
     # ast-grep-ignore: whole-files
-    with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response, path.open("wb") as out:  # noqa: S310
+    with urllib.request.urlopen(request(url), timeout=TIMEOUT_S) as response, path.open("wb") as out:  # noqa: S310
         shutil.copyfileobj(response, out)
 
 

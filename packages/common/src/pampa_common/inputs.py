@@ -32,7 +32,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from pampa_common import pinned, retry
 from pampa_common.hub import Hub
@@ -125,7 +125,7 @@ def disagreements(root: Path) -> list[str]:
 
 def _size(url: str) -> int:
     """The size of the file at ``url``, as its host gives it."""
-    with urlopen(Request(url, method="HEAD"), timeout=pinned.TIMEOUT_S) as answer:  # noqa: S310 (our own list)
+    with urlopen(pinned.request(url, "HEAD"), timeout=pinned.TIMEOUT_S) as answer:  # noqa: S310 (our own list)
         return int(answer.headers["Content-Length"])
 
 

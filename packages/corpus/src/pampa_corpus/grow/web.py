@@ -30,13 +30,15 @@ from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from pampa_common import pinned
+
 from pampa_corpus.grow.foreign import foreign
 from pampa_corpus.grow.page import main_text
 
 if TYPE_CHECKING:
     from protego import Protego
 
-AGENT = "research-text-reader"  # the name that a robots.txt can give rules for
+AGENT = pinned.AGENT  # the name that a robots.txt can give rules for
 MAX_BYTES, MAX_ROBOTS_BYTES = 20_000_000, 500_000
 MAX_REDIRECTS = 3
 TIMEOUT_S = 30.0  # without a byte

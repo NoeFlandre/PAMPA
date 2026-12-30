@@ -27,6 +27,7 @@ from cluster import TOKEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator
+    from urllib.request import Request
 
     from hub import FakeHub
     from typer import Typer
@@ -124,7 +125,8 @@ def serve(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes | int]:
     """
     pages: dict[str, bytes | int] = {}
 
-    def urlopen(url: str, *_: object, **__: object) -> _Answer:
+    def urlopen(asked: str | Request, *_: object, **__: object) -> _Answer:
+        url = asked if isinstance(asked, str) else asked.full_url
         found = next((page for start, page in pages.items() if url.startswith(start)), None)
         if found is None:
             raise AssertionError(f"the test serves nothing at {url}")
