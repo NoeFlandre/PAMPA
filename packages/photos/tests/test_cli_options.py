@@ -40,14 +40,14 @@ def test_the_step_reads_the_options():
 
 
 def test_without_them_the_step_has_its_defaults():
-    assert run("mapillary").output == "mapillary . work None\nNone\n"
+    assert run("mapillary").output == "mapillary None work None\nNone\n"
 
 
 def test_the_environment_gives_them_and_an_option_wins(monkeypatch):
     monkeypatch.setenv("PHOTOS_WORK", "from-environment")
     monkeypatch.setenv("PHOTOS_PR", "refs/pr/7")
-    assert run("mapillary").output == "mapillary . from-environment refs/pr/7\nNone\n"
-    assert run("mapillary", "--pr", "refs/pr/8").output == "mapillary . from-environment refs/pr/8\nNone\n"
+    assert run("mapillary").output == "mapillary None from-environment refs/pr/7\nNone\n"
+    assert run("mapillary", "--pr", "refs/pr/8").output == "mapillary None from-environment refs/pr/8\nNone\n"
 
 
 def test_a_name_that_is_not_a_pull_request_is_a_usage_error():

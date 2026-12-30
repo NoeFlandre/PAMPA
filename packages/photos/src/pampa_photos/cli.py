@@ -121,7 +121,7 @@ def fetch(
 
 
 @app.command("mapillary-fetch")
-@reads(WORK, PULL_REQUEST, TOKEN_FILE)
+@reads(INPUTS, WORK, PULL_REQUEST, TOKEN_FILE)
 def mapillary_fetch(limit: Annotated[int, typer.Option(help="photos to ask for in this run")] = 2000) -> None:
     """Capped fetch of the mapillary:// photos (Graph API)."""
     from pampa_photos.fetch import mapillary_fetch as step

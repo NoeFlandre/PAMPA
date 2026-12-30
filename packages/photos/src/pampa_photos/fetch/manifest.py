@@ -1,7 +1,8 @@
 """Manifest: every photo with a public https link, from the source table and the cluster viewer data.
 
-Run:  PHOTOS_INPUTS=... PHOTOS_WORK=... python -m pampa_photos manifest
-Reads, under PHOTOS_INPUTS:
+Run:  PHOTOS_WORK=... python -m pampa_photos manifest
+Reads the index of the published dataset (`source`), without the photos whose license does not allow sharing
+them: no step could store their images. Or, under PHOTOS_INPUTS when it is given, the private files:
     raw/geo_space_cleaned.parquet            source table: one row per photo, Image_URL
     ananthu/cluster_samples_k_40000_data.js  cluster viewer data: sample photos with platform ids
 Writes PHOTOS_WORK/manifest.parquet, with each photo's country and continent from `pampa_common.countries`.
@@ -15,18 +16,10 @@ import polars as pl
 from pampa_common import countries, parquet
 from pampa_common.log import say, stage
 
+from pampa_photos import attribution
 from pampa_photos.config import inputs_root, work_root
+from pampa_photos.fetch import source
 
-RAW_RENAME = {
-    "Platform": "platform",
-    "Photo_ID": "photo_id",
-    "Image_URL": "url",
-    "Latitude": "lat",
-    "Longitude": "lon",
-    "Captured_At": "captured_at",
-    "License": "license",
-}
-RAW_COLUMNS = list(RAW_RENAME)
 PHOTO_COLUMNS = ["platform", "photo_id", "url", "lat", "lon", "captured_at", "license"]
 MANIFEST_COLUMNS = [*PHOTO_COLUMNS, "country", "continent"]
 _SAMPLE_SCHEMA = {
@@ -42,7 +35,7 @@ _SAMPLE_SCHEMA = {
 
 def normalize_raw(raw: pl.DataFrame) -> pl.DataFrame:
     """The source table with the manifest's column names."""
-    return raw.rename(RAW_RENAME).select(PHOTO_COLUMNS)
+    return raw.rename(source.RAW_RENAME).select(PHOTO_COLUMNS)
 
 
 def parse_cluster_samples(text: str) -> pl.DataFrame:
@@ -72,13 +65,29 @@ def build_manifest(raw: pl.DataFrame, samples: pl.DataFrame) -> pl.DataFrame:
     return rows.unique(subset=["platform", "photo_id"], keep="first", maintain_order=True)
 
 
+def shareable(photos: pl.DataFrame) -> pl.DataFrame:
+    """The photos whose license allows sharing them. Says how many are left out."""
+    is_open = [raw for raw in photos["license"].unique().sort().to_list() if attribution.is_open(raw)]
+    kept = photos.filter(pl.col("license").is_in(is_open))
+    say("left out, their license does not allow sharing them:", photos.height - kept.height)
+    return kept
+
+
+def candidates() -> pl.DataFrame:
+    """The photos to download: from the private files when PHOTOS_INPUTS is given, else from the index."""
+    raw = normalize_raw(source.table(source.RAW_COLUMNS))
+    inputs = inputs_root()
+    if inputs is None:
+        return build_manifest(shareable(raw), raw.clear())
+    text = (inputs / "ananthu" / "cluster_samples_k_40000_data.js").read_text(encoding="utf-8")
+    return build_manifest(raw, parse_cluster_samples(text))
+
+
 def main() -> None:
     """Command line: write the manifest of the photos to download."""
-    audit = inputs_root()
-    raw = normalize_raw(pl.read_parquet(audit / "raw" / "geo_space_cleaned.parquet", columns=RAW_COLUMNS))
-    text = (audit / "ananthu" / "cluster_samples_k_40000_data.js").read_text(encoding="utf-8")
+    photos = candidates()
     with stage("photos placed in their countries"):
-        manifest = countries.place(build_manifest(raw, parse_cluster_samples(text)))
+        manifest = countries.place(photos)
     work = work_root()
     work.mkdir(parents=True, exist_ok=True)
     parquet.save(work / "manifest.parquet", manifest, compression="zstd")

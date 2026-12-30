@@ -10,6 +10,7 @@ anything.
 
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -24,7 +25,7 @@ from pampa_common.watch import Limit
 from pampa_photos import hub
 from pampa_photos.embed import landscape_embeddings
 from pampa_photos.embed.images import DIM
-from pampa_photos.fetch import index, links, manifest
+from pampa_photos.fetch import index, links, source
 from pampa_photos.hub import Hub, Revision
 from pampa_photos.layout import LANDSCAPE
 from pampa_photos.publish import explorer
@@ -160,7 +161,7 @@ def make_index(folder: Path, size: int) -> None:
     """The source table of ``size`` photos, what ``fetch`` left of them, and their vectors' keys."""
     numbers = pl.DataFrame({"n": range(size)})
     photos = _photos(numbers, size)
-    names = {name: raw for raw, name in manifest.RAW_RENAME.items()}
+    names = {name: raw for raw, name in source.RAW_RENAME.items()}
     write(photos.select(list(names)).rename(names), folder / "raw/geo_space_cleaned.parquet")
     write(countries.place(photos.head(size // 2), world()), folder / "work/manifest.parquet")
     for file, rows in numbered(size, 5000):
@@ -177,8 +178,9 @@ def build_index(folder: Path) -> int:
         _local(folder / "hub"),
         patch.object(links, "wikimedia_links", lambda: no_link),
         patch.object(countries, "natural_earth", world),
+        patch.dict(os.environ, PHOTOS_INPUTS=str(folder)),
     ):
-        return index.run(Hub(), Hub(), folder, folder / "work").height
+        return index.run(Hub(), Hub(), folder / "work").height
 
 
 def make_vectors(folder: Path, size: int) -> None:

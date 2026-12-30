@@ -4,9 +4,13 @@ import os
 from pathlib import Path
 
 
-def inputs_root() -> Path:
-    """Folder with raw/, ananthu/ and data/photos/ (see manifest.py for the files read)."""
-    return Path(os.environ.get("PHOTOS_INPUTS", "."))
+def inputs_root() -> Path | None:
+    """Folder of the private inputs, raw/ and ananthu/ (see manifest.py for the files read).
+
+    None, the default: the steps start from the index of the published dataset (see source.py).
+    """
+    folder = os.environ.get("PHOTOS_INPUTS")
+    return Path(folder) if folder else None
 
 
 def work_root() -> Path:
