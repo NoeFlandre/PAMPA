@@ -25,11 +25,12 @@ from pampa_corpus.tables import DATASET, LICENSES
 
 UNIQUE = ("id", "polygon_id")
 # The fetched texts (``texts/``) stay as their source gave them. A column on the left has no rule in a table
-# that also has the column on the right.
+# that also has one of the columns on the right.
 FETCHED = {
-    "polygon_id": "document_id",  # one row per link: a polygon has several articles
-    "license": "document_id",  # written as Wikipedia writes it, "CC BY-SA 4.0"
-    "text": "text_status",  # null for a web page that could not be read, and the status says why
+    # One row per link: a polygon has several articles, descriptions or addresses.
+    "polygon_id": ("document_id", "description_identity", "url"),
+    "license": ("document_id",),  # written as Wikipedia writes it, "CC BY-SA 4.0"
+    "text": ("text_status",),  # null for a web page that could not be read, and the status says why
 }
 _KNOWN = sorted(set(LICENSES.values()))
 RULES: tuple[Rule, ...] = (
@@ -50,7 +51,7 @@ def _rules(columns: list[str]) -> dict[str, pl.Expr]:
 
 def _ruled(columns: list[str]) -> list[str]:
     """``columns`` without those that ``FETCHED`` leaves free."""
-    return [name for name in columns if FETCHED.get(name) not in columns]
+    return [name for name in columns if not set(FETCHED.get(name, ())) & set(columns)]
 
 
 def _table_rules(table: Table) -> dict[str, pl.Expr]:

@@ -20,7 +20,7 @@ from pampa_common import countries, parquet
 from pampa_common.crosscheck import Check, differences, unsaid
 from pampa_common.text_keys import text_key
 
-from pampa_corpus import contracts, rebuild
+from pampa_corpus import contracts, links, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
@@ -39,6 +39,7 @@ SECTIONS = tuple(f"texts/{wiki}/sections/*.parquet" for wiki in WIKIS)
 WIKI_LINKS = "texts/osm/wiki_links/*.parquet"
 DESCRIPTIONS = "texts/osm/descriptions/*.parquet"
 PAGES = "texts/website/pages/*.parquet"
+WEBSITE_LINKS = "texts/osm/website_links/*.parquet"
 EMBEDDINGS = "embeddings/*.parquet"
 BENCHMARK = "benchmarks/relevance"
 SINGLE_FILES = ("benchmarks", "explorer")  # each of their files is a table of its own
@@ -211,9 +212,7 @@ def texts_broken(root: Path) -> pl.DataFrame:
     urls = sentences.filter(pl.col("source") != "osm_description").select("source", "url").unique().collect()
     articles = rebuild.permalinks(documents.collect())
     descriptions = rebuild.description_ids(_scan(root, DESCRIPTIONS).collect())
-    links = _scan(root, WIKI_LINKS).select(
-        "document_id", polygon_id=rebuild.area_polygon_id(pl.col("osm_id"))
-    )
+    wiki = _scan(root, WIKI_LINKS).select("document_id", polygon_id=links.article_place())
     web = pl.col("source") == "website"
     missing = {
         "page of a sentence": (urls.lazy().filter(web), _scan(root, PAGES), "url"),
@@ -224,12 +223,23 @@ def texts_broken(root: Path) -> pl.DataFrame:
             "id",
         ),
         "article of a section": (_scan(root, *SECTIONS, columns=["document_id"]), documents, "document_id"),
-        "article of a link": (links, documents, "document_id"),
-        "polygon of a link": (links, _scan(root, SHAPES), "polygon_id"),
+        "article of a link": (wiki, documents, "document_id"),
+        "polygon of a link": (wiki, _scan(root, SHAPES), "polygon_id"),
     }
     return pl.concat(
         _collect(here.select(key).join(there, on=key, how="anti").select(missing=pl.lit(what), key=key))
         for what, (here, there, key) in missing.items()
+    )
+
+
+def pages_broken(root: Path) -> pl.DataFrame:
+    """The web pages without a place, and the places of pages and descriptions that ``shapes`` lacks."""
+    pages, tagged = _scan(root, PAGES).select("url").unique(), _scan(root, WEBSITE_LINKS)
+    named = pl.concat([tagged.select("polygon_id"), _scan(root, DESCRIPTIONS).select("polygon_id")]).unique()
+    without = pages.join(tagged, on="url", how="anti").select(missing=pl.lit("place of a page"), key="url")
+    unknown = named.join(_scan(root, SHAPES), on="polygon_id", how="anti")
+    return pl.concat(
+        [_collect(without), _collect(unknown.select(missing=pl.lit("polygon"), key="polygon_id"))]
     )
 
 
@@ -398,6 +408,11 @@ CHECKS = (
         "every sentence, section and link has its text and its polygon",
         (DATA, SHAPES, *DOCUMENTS, *SECTIONS, WIKI_LINKS, DESCRIPTIONS, PAGES),
         texts_broken,
+    ),
+    Check(
+        "every web page and description has its places, all in shapes",
+        (SHAPES, DESCRIPTIONS, PAGES, WEBSITE_LINKS),
+        pages_broken,
     ),
     Check(
         "the Explorer's sentences are those of the data",

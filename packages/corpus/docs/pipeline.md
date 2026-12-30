@@ -3,7 +3,7 @@
 ```
 Geofabrik extracts ──extract──▶ polygons, with their attributes and centroids
 texts/ ─────────────────────────▶ links from each text to its polygons
-the release's rows ──rebuild──▶ out/data/<source>/<language>/train-*.parquet, out/polygons/shapes/
+the release's rows ──rebuild──▶ out/data/<source>/<language>/train-*.parquet, out/polygons/shapes/, out/texts/osm/
 labels, translations, vectors ─▶ labels/, embeddings/, embeddings_en/ (GPU jobs)
 card-render ───────────────────▶ README.md, assets/, stac/collection.json
 ```
@@ -13,7 +13,7 @@ and the jobs on [Running on Grid'5000](grid5000.md).
 
 ## The rebuild
 
-`pampa-corpus rebuild` makes `data/` and `polygons/shapes/` from two inputs: the 386
+`pampa-corpus rebuild` makes `data/`, `polygons/shapes/` and `texts/osm/` from two inputs: the 386
 [Geofabrik extracts](https://huggingface.co/datasets/NoeFlandre/osm-geofabrik-raw-pbf-extracts) and `texts/`.
 
 - **Polygons.** One `osmium export` per extract, then three selections: a website, a description, or a Wikidata or
@@ -21,6 +21,10 @@ and the jobs on [Running on Grid'5000](grid5000.md).
   polygon keeps the smallest one that holds it.
 - **Links.** A website's polygons are those tagged with its URL. An article's are those its fetch resolved
   (`texts/osm/wiki_links`). A description's is the polygon whose tag it is.
+- **Keys.** The three tables of `texts/osm` join `polygons/shapes` on `polygon_id`: `wiki_links` has the places of each
+  article, `descriptions` those of each description, and `website_links` those of each address, whether its page could be read
+  or not. Up to v5.5, `wiki_links` had libosmium's area ids: twice the id of a way, or twice that of a relation plus one.
+  `links.py` reads both forms, so no id is halved twice.
 - **Places.** A text's `polygon_ids` are sorted, and the first gives the row's region, place, name, tag and area. The country and
   continent come from the place and the Natural Earth borders.
 - **Rows.** The sentences, labels, translations and vectors are the release's, keyed by `id`. Each row finds its text again

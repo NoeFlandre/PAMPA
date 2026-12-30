@@ -97,7 +97,12 @@ def fetched_texts() -> dict[str, bytes]:
         "sentences": pl.List(pl.String),
     }
     tables = {
-        "osm/wiki_links": documents.select("document_id", osm_id=pl.Series([2 * (i + 1) for i in numbers])),
+        "osm/wiki_links": documents.select(
+            "document_id",
+            polygon_id=pl.Series([f"testland-latest:way:{2 * (i + 1)}" for i in numbers]),
+            osm_type=pl.lit("way"),
+            osm_id=pl.Series([2 * (i + 1) for i in numbers]),
+        ),
         "osm/descriptions": pl.DataFrame(schema=descriptions),
         "wikipedia/documents": documents,
         "wikivoyage/documents": documents.clear(),

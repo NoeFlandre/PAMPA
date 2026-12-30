@@ -520,7 +520,7 @@ def test_the_rebuild_goes_to_its_pull_request_and_deletes_the_shards_it_replaces
     ]
     assert hub.named("revision_of") == [(rebuild.REPO, rebuild.RELEASE)]
     assert hub.named("list_files") == [(rebuild.REPO, head)]
-    message = "v5.0: data/ and polygons/shapes/ from the extracts"
+    message = "v5.0: data/, polygons/shapes/ and texts/osm/ from the extracts"
     operations = (["data/new.parquet"], ["data/old.parquet"])
     assert hub.named("commit_to_pr") == [(rebuild.REPO, 5, operations, message)]
 

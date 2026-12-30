@@ -1,6 +1,7 @@
 import hashlib
 import json
 import math
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -205,6 +206,7 @@ def test_website_links_are_the_tags_values_as_they_are():
 
 def test_wiki_links_take_osm_ids_back_from_area_ids():
     links = pl.DataFrame({"document_id": ["d1", "d1", "d2", "d2"], "osm_id": [74, 74, 31, 74283118]})
+    links = links.with_columns(polygon_id=pl.format("a-latest:way:{}", "osm_id"))
     assert rebuild.wiki_links(links).rows() == [
         ("d1", "way/37"),
         ("d2", "relation/15"),
@@ -504,11 +506,14 @@ def test_replaced_lists_the_old_shards_not_written_again():
         "data/website/en/a.parquet",
         "data/website/en/b.parquet",
         "polygons/shapes/s.parquet",
+        "texts/osm/wiki_links/w.parquet",
+        "texts/website/pages/p.parquet",
         "README.md",
     ]
     assert rebuild.replaced(files, {"data/website/en/a.parquet": "p"}) == [
         "data/website/en/b.parquet",
         "polygons/shapes/s.parquet",
+        "texts/osm/wiki_links/w.parquet",
     ]
 
 
@@ -679,7 +684,9 @@ def inputs(tmp_path):
     put(article.head(0), texts / "texts/wikivoyage/documents/0.parquet")
     area_ids = [14, 18, 14]  # twice the ids of ways 7, 9 and 7
     put(
-        pl.DataFrame({"document_id": ["Q1", "Q2", "Q3"], "osm_id": area_ids}),
+        pl.DataFrame({"document_id": ["Q1", "Q2", "Q3"], "osm_id": area_ids}).with_columns(
+            polygon_id=pl.format("b-latest:way:{}", "osm_id"), osm_type=pl.lit("way")
+        ),
         texts / "texts/osm/wiki_links/0.parquet",
     )
     tags = {"description_identity": ["d"], "osm_type": ["way"], "osm_id": [11], "sentences": [["One."]]}
@@ -743,6 +750,37 @@ def test_the_build_gives_every_row_its_places_in_order_of_region(inputs):
     assert kept.select("lat", "lon", "area_m2").row(0) == rebuild.place(square)  # not the place it had
     assert read("data/osm_description/eng_Latn")["polygon_ids"].to_list() == [["way/11"]]
     assert json.loads((work / "out/provenance/v5/rebuild.json").read_text()) == report
+
+
+def test_the_build_gives_each_text_the_ids_of_the_polygons(inputs):
+    work, texts, release = inputs
+    rebuild.build(5, work, texts, release)
+    read = lambda name: pl.read_parquet(work / "out/texts/osm" / name)  # noqa: E731
+    assert read("wiki_links").select("document_id", "polygon_id").rows() == [
+        ("Q1", "way/7"),
+        ("Q2", "way/9"),
+        ("Q3", "way/7"),
+    ]
+    assert read("descriptions")["polygon_id"].to_list() == ["way/11"]
+    assert read("website_links").rows() == [
+        ("way/11", "https://a.org"),
+        ("way/9", "https://a.org"),
+        ("way/7", "https://b.org"),
+        ("way/99", "https://gone.org"),
+    ]
+
+
+def test_a_build_on_its_own_texts_gives_the_same_places(inputs):
+    work, texts, release = inputs
+    rebuild.build(5, work, texts, release)
+    tables = ("data/wikipedia/eng_Latn", "texts/osm/wiki_links", "texts/osm/descriptions")
+    first = [pl.read_parquet(work / "out" / table) for table in tables]
+    shutil.copytree(work / "out/texts", texts / "texts", dirs_exist_ok=True)
+    for old in ("wiki_links", "descriptions"):
+        (texts / f"texts/osm/{old}/0.parquet").unlink()
+    rebuild.build(5, work, texts, release)
+    for table, before in zip(tables, first, strict=True):
+        assert pl.read_parquet(work / "out" / table).equals(before)
 
 
 def test_the_build_writes_every_polygon_with_its_geometry(inputs):
@@ -840,7 +878,8 @@ def test_run_builds_from_the_pull_request_and_the_release_then_commits_to_it(inp
         "data/wikipedia/eng_Latn",
         "polygons/shapes",
     ]
-    added = [*(f"{folder}/{one}" for folder in folders), "provenance/v5/rebuild.json"]
+    texts_osm = [f"texts/osm/{name}/{one}" for name in ("descriptions", "website_links", "wiki_links")]
+    added = [*(f"{folder}/{one}" for folder in folders), "provenance/v5/rebuild.json", *texts_osm]
     assert commits == [(5, added, ["data/old.parquet"])]
 
 

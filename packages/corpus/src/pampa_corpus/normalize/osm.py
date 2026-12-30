@@ -37,6 +37,12 @@ def polygon_id(osm_type: pl.Expr, osm_id: pl.Expr) -> pl.Expr:
     return pl.concat_str(osm_type, pl.lit("/"), osm_id.cast(pl.String))
 
 
+def area_polygon_id(area_id: pl.Expr) -> pl.Expr:
+    """The ``polygon_id`` of a libosmium area id: 2 x a way's id, or 2 x a relation's id + 1 (#226)."""
+    osm_type = pl.when(area_id % 2 == 0).then(pl.lit("way")).otherwise(pl.lit("relation"))
+    return polygon_id(osm_type, area_id // 2)
+
+
 def primary_tag(tags_json: pl.Expr) -> pl.Expr:
     """``key=value`` of the first ``PRIMARY_KEYS`` key present in a JSON tag object, the value as tagged."""
     tags = tags_json.str.json_decode(pl.Struct(dict.fromkeys(PRIMARY_KEYS, pl.String)))
