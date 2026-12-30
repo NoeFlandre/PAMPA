@@ -58,9 +58,11 @@ neighbours come from the 100,000 texts of the sample alone, the ones the languag
   them, with a 95% interval over the same test texts.
 
 `held-out` scores the language model on the same test texts, so that the card compares all methods on the same ones. `balanced`
-compares each pair of sentence pools on the cells both hold, with the same mix of classes. `captioners` compares the two
-captioners, whose pools hold the same photos: both scores of each method on the test photos, and their difference with a 95%
-interval over resamples of the same photos.
+compares each pair of sentence pools on the cells both hold, with the same mix of classes. It scores the language model, on all
+its texts. `balanced-neighbours` prints the same comparison for the nearest neighbours by text, on their test texts at k = 25: both
+micro F1 and their difference, with a 95% interval over resamples of the texts. It publishes nothing and prints one line per
+pair. `captioners` compares the two captioners, whose pools hold the same photos: both scores of each method on the test photos, and
+their difference with a 95% interval over resamples of the same photos.
 
 ## Scores per source
 

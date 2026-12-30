@@ -49,6 +49,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `held-out`: Score the language model on the nearest...
 * `captioners`: Compare the two captioners on the same...
 * `balanced`: Score each pair of sentence pools on the...
+* `balanced-neighbours`: Print how much the nearest neighbours'...
 * `sources`: Score the land-use sentences per source,...
 * `publish-comparison`: Upload several pools and the card's...
 
@@ -611,6 +612,21 @@ $ pampa-assessment balanced [OPTIONS]
 
 * `--folder <path>`: Local copy of the published files  [required]
 * `--pr N`: Add to this open Hub pull request (its number, or refs/pr/N) instead of opening one
+* `--help`: Show this message and exit.
+
+## `pampa-assessment balanced-neighbours`
+
+Print how much the nearest neighbours' micro F1 changes within each pair of sentence pools, on the test texts of the cells both hold, at one class mix
+
+**Usage**:
+
+```console
+$ pampa-assessment balanced-neighbours [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: Local copy of the published files  [required]
 * `--help`: Show this message and exit.
 
 ## `pampa-assessment sources`

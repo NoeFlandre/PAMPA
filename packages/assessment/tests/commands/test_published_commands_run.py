@@ -88,6 +88,22 @@ def test_balanced_scores_go_to_every_sentence_pool(changed, tmp_path):
     assert changed("balanced", "--folder", tmp_path / "copy") == tables(BALANCED, SENTENCES)
 
 
+def test_balanced_neighbours_prints_the_gap_of_each_pair_and_publishes_nothing(results, run, tmp_path):
+    opened = len(results.pull_requests(RESULTS))
+    printed = run("balanced-neighbours", "--folder", tmp_path / "copy")
+    gaps = pl.DataFrame([json.loads(line) for line in printed.splitlines() if line.startswith("{")])
+    assert gaps.select("task", "labeller", "reference", "group").rows() == [
+        (task, labeller, *pair)
+        for task in ("eunis", "worldcover")
+        for labeller in ("lfm25", "gemma4")
+        for pair in (("no", "yes"), ("matched", "translated"))
+    ]
+    assert gaps["gap"].to_list() == pytest.approx(
+        (gaps["micro_f1"] - gaps["reference_f1"]).to_list(), abs=1e-3
+    )
+    assert len(results.pull_requests(RESULTS)) == opened
+
+
 def test_captioners_compares_them_on_both_maps(changed, results, tmp_path):
     assert changed("captioners", "--folder", tmp_path / "copy") == {CAPTIONER_SCORES}
     table = pl.read_parquet(results.read(RESULTS, CAPTIONER_SCORES, results.pull_requests(RESULTS)[-1]))
