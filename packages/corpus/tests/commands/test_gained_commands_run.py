@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+from functools import partial
 
 import polars as pl
 import pytest
 import release
+from pampa_common.failures import CannotRunError
 
-from pampa_corpus import geofabrik
+from pampa_corpus import contracts, geofabrik
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import sitelinks
+from pampa_corpus.grow import reading, sitelinks, web
 
 RELEASE = "v9.0"
 REGION = "testland-latest"
@@ -78,3 +80,54 @@ def test_the_lists_hold_only_what_the_release_does_not_have(gained, listed):
     known = pl.read_parquet(out / "known.parquet").rows()
     assert sorted(known) == [("article-0", ["relation/1"]), (release.page(0), ["relation/1"])]
     assert gained.pull_requests(REPO) == []
+
+
+ARTICLE = """<html><script>RLCONF={"wgArticleId":77,"wgRevisionId":1077}</script><body>
+<div id="mw-content-text"><div class="mw-parser-output"><p>Un lac profond.</p></div></div></body></html>"""
+PAGE = "<html><body><article><p>Une nouvelle forêt de grands chênes pousse ici depuis cent ans.</p></article>"
+
+
+@pytest.fixture
+def sites(monkeypatch):
+    """The sites of the new places: one page and one article answer, the others are gone."""
+    asked = []
+
+    def ask(url: str) -> web.Answer:
+        asked.append(url)
+        answers = {release.page(2): PAGE, "https://fr.wikipedia.org/wiki/Lac": ARTICLE}
+        headers = {"content-type": "text/html"}
+        return web.Answer(200, headers, answers[url].encode()) if url in answers else web.Answer(404, {})
+
+    monkeypatch.setattr(reading, "Web", partial(web.Web, gap_s=0, ask=ask, hosts=lambda _: ["93.184.216.34"]))
+    return asked
+
+
+def test_the_texts_read_become_tables(listed, sites, run, tmp_path):
+    folder, _ = listed
+    with pytest.raises(CannotRunError, match="No pages were read"):
+        run("gained-texts", "--folder", folder, "--out", tmp_path / "none")
+    assert "time is up" in str(run("gained-read", "--folder", folder, "--budget-minutes", -1))
+    assert "everything is read" in str(run("gained-read", "--folder", folder))
+    del sites[:]
+    run("gained-read", "--folder", folder, "--sample", 1)
+    assert sites == []  # a second run asks nothing again
+
+    printed = str(run("gained-texts", "--folder", folder, "--out", tmp_path / "out"))
+    assert printed.splitlines()[-7:] == [
+        "1 pages with a text",
+        "1 pages without one",
+        "0 pages still to read",
+        "1 articles with a text",
+        "2 articles without one",
+        "0 articles still to read",
+        "2 links to known texts",
+    ]
+    assert contracts.problems(tmp_path / "out") == []
+    pages = pl.read_parquet(tmp_path / "out/texts/added/pages/*.parquet")
+    assert pages.select("url", "text_status", "reason", "polygon_ids").rows() == [
+        (release.page(2), "success", None, ["relation/3"]),
+        (release.page(3), "fetch_error", "http_404", ["relation/4"]),
+    ]
+    articles = pl.read_parquet(tmp_path / "out/texts/added/articles/*.parquet").filter(text_status="success")
+    assert articles.select("language", "page_id", "revision_id", "wikidata").row(0) == ("fr", 77, 1077, "Q9")
+    assert [section["text"] for section in articles["sections"][0]] == ["Un lac profond."]
