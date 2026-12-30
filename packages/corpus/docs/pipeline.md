@@ -85,7 +85,7 @@ labels/agreement.json               the two rounds' agreement, where both decide
 `label_gemma4`, from v5.4 on), so that a reader needs no join. Run it again when a decision changes.
 
 `text-issues` then writes `text_issue` (from v5.5 on): what a web page listed in `texts/website/suspect_pages/` showed
-instead of its place. Run it again when the list changes.
+instead of its place, or `edit_footer` for a Wikipedia text that is only edit links. Run it again when the list changes.
 
 `pampa_corpus.label.new` labels the sentences whose columns are empty, with both models, as the rounds did. A text that
 already has a label keeps it. The published decisions stay as they are, and the new ones come after them. The new
@@ -112,7 +112,6 @@ Which language a row is translated from (`translate.route`):
 Each distinct text is translated once. `wrong_language` in the flags comes from GlotLID v3 at a pinned revision, the model of
 the `language` column.
 
-## Vectors and maps
 `check-translations` then reads the whole `data/` and adds four flags. It changes no other value. Run it again after new
 translations, because it learns from all of them:
 
@@ -121,6 +120,7 @@ translations, because it learns from all of them:
   (`translate.facts`). NLLB does not know the long dash, so 1883 to 1940 becomes 18831940, nor the curly apostrophe, so
   the French "à l'est" (to the east) becomes west.
 
+## Vectors and maps
 
 A sentence has a vector when at least one model, LFM2.5 or Gemma, says that it is relevant
 ([ADR 0006](adr/0006-vectors-for-either-model.md)). `embeddings/` holds one vector per distinct text of these sentences,
