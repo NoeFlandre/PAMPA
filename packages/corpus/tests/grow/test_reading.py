@@ -2,6 +2,7 @@ from pathlib import Path
 
 import polars as pl
 import pytest
+from pampa_common.failures import CannotRunError
 
 from pampa_corpus.grow import reading, wiki
 from pampa_corpus.grow.web import Page
@@ -63,3 +64,26 @@ def test_a_sample_reads_all_that_its_places_name(lists):
     places = {url.rpartition("/")[2] for url in asked}
     assert len(places) == 3
     assert len(asked) == 6
+
+
+@pytest.mark.parametrize(
+    ("reasons", "asked"),
+    [([None], 1), (["http_404"], 1), (["http_429", "URLError", None], 3), (["http_500"], 4)],
+)
+def test_an_article_is_asked_again_while_wikimedia_is_busy(monkeypatch, reasons, asked):
+    answers = [wiki.ArticlePage("a", "fetch_error" if why else "success", why) for why in reasons]
+    times = []
+    monkeypatch.setattr(reading.time, "sleep", lambda _: None)
+    monkeypatch.setattr(
+        wiki, "read_article", lambda *_: times.append(1) or answers[min(len(times), len(answers)) - 1]
+    )
+    assert reading._article(reading.Web(), "a") == answers[-1]
+    assert len(times) == asked
+
+
+def test_a_run_stops_when_wikimedia_stays_busy(lists, monkeypatch):
+    monkeypatch.setattr(reading.time, "sleep", lambda _: None)
+    monkeypatch.setattr(wiki, "read_article", lambda _, url: wiki.ArticlePage(url, "fetch_error", "http_429"))
+    with pytest.raises(CannotRunError, match="still busy"):
+        reading.read(lists[0], sample=None, budget_minutes=1)
+    assert not (lists[0] / reading.READ / "articles").exists()

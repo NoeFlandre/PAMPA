@@ -1,5 +1,6 @@
 import gzip
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import override
@@ -85,6 +86,12 @@ def test_a_page_that_robots_txt_refuses_is_never_asked(waits):
     pages, asked = visit(answers, *urls)
     assert [page.text_status for page in pages] == ["robots_disallowed", "robots_disallowed", "success"]
     assert asked == ["https://a.org/robots.txt", "https://a.org/"]  # the rules are read once
+
+
+def test_rules_for_github_are_not_for_us(waits):
+    rules = robots("User-agent: github\nDisallow: /")
+    pages, _ = visit({"https://a.org/robots.txt": rules, "https://a.org/": PAGE}, "https://a.org")
+    assert [page.text_status for page in pages] == ["success"]
 
 
 def test_the_rules_for_this_visitor_come_before_those_for_all(waits):
@@ -252,11 +259,29 @@ def test_a_page_packed_in_a_way_we_cannot_read_is_not_empty(waits, encoding):
     assert reason(answers) == ("fetch_error", "robots_unavailable")
 
 
-def test_all_of_wikimedia_is_asked_one_request_at_a_time(waits):
+def test_all_of_wikimedia_is_asked_as_one_site(waits):
     articles = ["https://ca.wikipedia.org/wiki/A", "https://fr.wikivoyage.org/wiki/A"]
     pages, _ = visit(dict.fromkeys(articles, PAGE), *articles)
     assert [page.text_status for page in pages] == ["success", "success"]
-    assert waits == [0, 1, 1, 1]
+    assert waits == pytest.approx([0, 0.3, 0.3, 0.3])
+    waits.clear()
+    visit(dict.fromkeys(articles, PAGE), *articles, gap_s=0)
+    assert waits == [0, 0, 0, 0]
+
+
+def test_wikimedia_answers_a_few_requests_at_a_time():
+    together = threading.Barrier(web.WIKIMEDIA_AT_ONCE)
+
+    def ask(url):
+        if url.endswith("robots.txt"):
+            return MISSING
+        together.wait(timeout=5)
+        return PAGE
+
+    visitor = Web(gap_s=0, ask=ask, hosts=lambda _: ["93.184.216.34"])
+    urls = [f"https://fr.wikipedia.org/wiki/{name}" for name in range(web.WIKIMEDIA_AT_ONCE)]
+    with ThreadPoolExecutor(len(urls)) as pool:
+        assert [page.text_status for page in pool.map(visitor.page, urls)] == ["success"] * len(urls)
 
 
 # --- one request, to a real server on this computer
@@ -273,7 +298,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Location", "/elsewhere")
         self.send_header("X-Agent", self.headers["User-Agent"])
         if self.path in CONTENT:
-            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Encoding", self.headers["Accept-Encoding"])
         if self.path.endswith("cut"):
             self.send_header("Content-Length", "101")
         self.end_headers()

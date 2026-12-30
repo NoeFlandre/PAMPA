@@ -771,7 +771,7 @@ $ pampa-corpus gained-list [OPTIONS]
 
 ## `pampa-corpus gained-read`
 
-Read the pages and articles of the new places, once per second for Wikimedia. No upload.
+Read the pages and articles of the new places, at the pace that Wikimedia allows. No upload.
 
 **Usage**:
 
