@@ -226,6 +226,7 @@ The two models agree on $agree_share of the $both_decided sentences that both la
 * **Uneven coverage.** Some regions and languages have much more text than others.
 * **Linked, not grounded.** An OSM tag links a sentence to a polygon. Many sentences do not describe the land of the place.
 * **Labels are model outputs.** The two models disagree on about one sentence in six. The labels are noisy.
+* **Very short texts.** In v5.4, 10% of the sentences that LFM2.5 calls relevant (3.3 million) have 25 characters or fewer in English. Many are wrong or only a name, such as "Frosty" or "Parking", but those from OSM descriptions are mostly right. To leave them out, keep the rows where `source` is `osm_description` or `text_en` is null (not translated) or longer than 25 characters.
 
 ## License
 
