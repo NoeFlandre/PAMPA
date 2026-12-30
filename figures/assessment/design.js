@@ -217,7 +217,7 @@ function splitLegend(S, x0, y, testLabel) {
     S.add(el("circle", { cx: at + 3, cy: y, r: 2.1, fill: C.white, stroke: C.ink, "stroke-width": 0.8 })),
   );
   entry("train text", 9, (at) => dot(S, at + 3, y, "light", 2));
-  entry("neighbour", 9, (at) => dot(S, at + 3, y, "dark", 2.6));
+  entry("neighbor", 9, (at) => dot(S, at + 3, y, "dark", 2.6));
 }
 
 // ---------- 4. the vote of k = 5 neighbours ----------
