@@ -228,6 +228,7 @@ Each row of `sentences` has these fields:
 | `translation_language` | string | The NLLB code of the source language, for example `fra_Latn` |
 | `translation_flags` | list[string] | The checks that the translation failed, for example `wrong_language` |
 | `label_lfm25`, `label_gemma4` | string | Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no usable answer. The same as `decision` in `labels/` |
+| `text_issue` | string | Why the text is probably not about the place, null when nothing was found. The web page now shows: `gambling`, `takeover` (likely another owner), `spam` (adult, drugs, pharmacy or loans), `domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site). In Wikipedia and Wikivoyage, `edit_footer`: only the links that edit an infobox |
 
 *Table: the fields of `sentences`.*
 
@@ -268,12 +269,27 @@ Each labelling model has its folder in `labels/` (`lfm25` is [`LiquidAI/LFM2.5-2
 
 *Table: translated sentences per failed check.*
 
+Four of the flags mark English that reads well but is wrong:
+
+* `invented`: it has nothing to do with the source. NLLB does this mostly for names, links, coordinates and footnotes.
+* `number_changed`: another number, for example 1883–1940 written 18831940.
+* `unit_changed`: another unit with the same number, a wrong conversion, or dollars for euros.
+* `direction_changed`: French "à l’est" (to the east) translated as west.
+
+To leave them out:
+
+```python
+wrong = ["invented", "number_changed", "unit_changed", "direction_changed"]
+right = pl.col("translation_flags").list.set_intersection(wrong).list.len() == 0
+```
+
 <details>
 <summary>More details</summary>
 
 * **Source language.** NLLB translates from the language in `translation_language`. Most of the time, it is the `language` of the row. But a web page gives one `language` to all its sentences, and some of them are in another language. So GlotLID v3 also reads each web sentence. If it finds another language with a probability of 0.9 or more, NLLB translates from that language. This is why NLLB translates from more languages than the `language` column has. 1 of the 2 source languages come only from 3 web sentences.
 * **Chinese.** Text with more Traditional than Simplified characters is read as Traditional.
 * **Not supported.** Latin, Western Frisian, Uzbek in Cyrillic, and romanized Indic and Arabic text.
+* **Checks.** They are rules, so they make mistakes: about 9 in 10 of the sentences that `invented`, `number_changed` and `unit_changed` mark are really wrong (40 to 50 read by hand for each). They also miss errors. About 4% of the relevant sentences that pass them all still have a wrong fact (110 read).
 * **Length.** The output can have 3 times the tokens of the source, up to 1,020. An output that reaches the limit gets the flag `truncated`.
 
 </details>
@@ -334,6 +350,7 @@ The two models agree on 84.3% of the 96,267,323 sentences that both labelled. Wh
 * **Uneven coverage.** Some regions and languages have much more text than others.
 * **Linked, not grounded.** An OSM tag links a sentence to a polygon. Many sentences do not describe the land of the place.
 * **Sites that changed hands.** Some web pages no longer showed their place when they were read. 11,462 pages (961,963 sentences, 2.5% of the web sentences) showed online gambling, other spam, a domain for sale or an empty server. Nothing is removed. To leave them out, keep the rows where `text_issue` is null. The list was made with word rules and reading. About one gambling page in ten also has real text of the place, and roughly 2,600 more pages of this kind are probably not found.
+* **Edit links.** 54,057 sentences of Wikipedia and Wikivoyage are only the links that edit an infobox, such as "modifier - modifier le code". Their `text_issue` is `edit_footer`.
 * **Labels are model outputs.** The two models disagree on about one sentence in six. The labels are noisy.
 
 ## License
@@ -354,7 +371,7 @@ The changes per version, newest first:
 
 | Hub tag | Date | Change | Code release |
 |---|---|---|---|
-| v5.5 | 2027-01-04 | A sentence has a vector when at least one model labelled it relevant ([#745](https://github.com/NoeFlandre/PAMPA/issues/745)). The 9,005,312 sentences that only Gemma labelled relevant had none. `embeddings/` has 6,821,761 more vectors and `embeddings_en/` 4,979,137 more. The vectors of v5.4 stay as they were. The new column `text_issue` says why a text is probably not about its place ([#757](https://github.com/NoeFlandre/PAMPA/issues/757)). Nothing else changes in the data. | [#745](https://github.com/NoeFlandre/PAMPA/issues/745) |
+| v5.5 | 2027-01-04 | A sentence has a vector when at least one model labelled it relevant ([#745](https://github.com/NoeFlandre/PAMPA/issues/745)). The 9,005,312 sentences that only Gemma labelled relevant had none. `embeddings/` has 6,821,761 more vectors and `embeddings_en/` 4,979,137 more. The vectors of v5.4 stay as they were. The new column `text_issue` says why a text is probably not about its place ([#757](https://github.com/NoeFlandre/PAMPA/issues/757), [#361](https://github.com/NoeFlandre/PAMPA/issues/361)). `translation_flags` has four new values, for translations that invent or change facts ([#762](https://github.com/NoeFlandre/PAMPA/issues/762)). `text_en` stays as it was. Nothing else changes in the data. | [#745](https://github.com/NoeFlandre/PAMPA/issues/745) |
 | v5.4 | 2026-12-27 | Each sentence has its two land-use labels beside it, in the new columns `label_lfm25` and `label_gemma4`, so filtering on them needs no join ([#643](https://github.com/NoeFlandre/PAMPA/issues/643)). `labels/` stays as it was. 60 polygons have the centre and area of their geometry, 2 have their full `osm_tag`, and their 2,411 sentences follow ([#607](https://github.com/NoeFlandre/PAMPA/issues/607)). Nothing else changes in the data. | [PR 608](https://github.com/NoeFlandre/PAMPA/pull/608) |
 | v5.3 | 2026-12-23 | The country and continent of a place come from its coordinates and the Natural Earth v5.1.2 borders, as in PAMPA Photos ([#549](https://github.com/NoeFlandre/PAMPA/issues/549)). `sentences` and `shapes` have a new `country` column. `continent` takes the names of Natural Earth, for example `North America`. There, a country has one continent: Russia and the French overseas regions are in Europe, Turkey is in Asia, and Central America is in North America. Nothing else changes. | [PR 550](https://github.com/NoeFlandre/PAMPA/pull/550) |
 | v5.2 | 2026-12-19 | `benchmarks/relevance/` keeps the 52 runs that completed it ([#491](https://github.com/NoeFlandre/PAMPA/issues/491)). `benchmarks/translation/` is rerun and rescored, every model on the same 730,445 segments ([#496](https://github.com/NoeFlandre/PAMPA/issues/496)). Card charts on white. The data is the same as in v5.1. | [`v3.0.0`](https://github.com/NoeFlandre/PAMPA/releases/tag/v3.0.0) |
