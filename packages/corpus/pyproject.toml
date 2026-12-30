@@ -152,7 +152,8 @@ extend-exclude = ["tests/label/fixtures/*.txt"]  # copies of published cards, qu
 [tool.typos.default.extend-words]
 nothink = "nothink"  # qwen_nothink, the published name of the Qwen prompt template
 # Language and script codes (als_Latn, ben_Beng, yor_Latn, tha_Thai, som_Latn), words of other languages
-# that the code matches (Polish "tak", French "bord", the Corse region), a Grid'5000 cluster, a plural, and
+# that the code matches (Polish "tak", French "bord", German "ist", Italian
+# "registrato", the Corse region), a Grid'5000 cluster, a plural, and
 # an OSM XML element.
 als = "als"
 beng = "beng"
@@ -163,6 +164,8 @@ tak = "tak"
 bord = "bord"
 corse = "corse"
 grat = "grat"
+ist = "ist"
+registrato = "registrato"
 alikes = "alikes"
 nd = "nd"  # a way's node reference in OSM XML (tests/data/extract.osm)
 

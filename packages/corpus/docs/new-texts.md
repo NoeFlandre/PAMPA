@@ -29,8 +29,9 @@ polygon of the release keeps its published place.
 `grow/page.py` takes the main text with Trafilatura. Of the 64 pages of Andorra that v5.4 could read, 58 could be read
 again on 27 December 2026, and 39 of them had at least 90% of the same text. Sites change, so this is not a test.
 
-A page that is someone else's is left out (`grow/foreign.py`): a notice of sale, a text about online gambling, or a
-wait page. Old addresses are often bought for these.
+A page that is someone else's is left out (`grow/foreign.py`): a notice of sale, an empty server, a wait page, or a text
+about online gambling, drugs or loans. Old addresses are often bought for these. A site that was broken into and shows
+such a text is left out too, even when some of its own text is still there.
 
 What was read is kept in the `--work` folder (`pages.parquet`, `entities.parquet`, `articles.parquet`). A second run asks
 only the addresses it lacks. Remove a file to ask its addresses again.
