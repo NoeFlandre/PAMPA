@@ -7,12 +7,12 @@
   "evals_heldout_regions.pdf": {
     "dataset": "assessment",
     "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
-    "sha256": "a4427278e6b5d5e7574574662ac58aa6ebdd99e6cd61cb2b890ed7c23a7c1b65"
+    "sha256": "e81604bdb255e6431e38120c0d27df470101911a9900cb8b0d54ce8e44c1f3e5"
   },
   "evals_knn_llm.pdf": {
     "dataset": "assessment",
     "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
-    "sha256": "68a1b7ec03289ee1f0c9abc573181973b76bce1108ab670b8c9afce0ba1320a9"
+    "sha256": "66d9e248c01e696923c865e572f0fe6989cab1d903ac471dbcc6023d9ca53f6a"
   },
   "evals_landuse_translation.pdf": {
     "dataset": "assessment",

@@ -72,6 +72,6 @@ def test_split_panels_draw_each_split_on_its_own_map_with_its_held_out_count() -
     np.testing.assert_allclose(np.asarray(test.get_facecolor())[0], to_rgba(TEST))
     np.testing.assert_allclose(np.asarray(neighbours.get_facecolor())[0], to_rgba(NEIGHBOURS))
     assert [text.get_text() for text in figure.legends[0].get_texts()] == [
-        "Neighbour regions",
+        "Neighbor regions",
         "Held-out test regions",
     ]

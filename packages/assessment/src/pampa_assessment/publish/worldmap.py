@@ -19,7 +19,7 @@ from pampa_assessment.publish.geometry import outline, polygon_rings
 
 # The KNN split in two greens of the map ramp: the regions the neighbours learn from, and the held-out test.
 NEIGHBOURS, TEST = "#b7db9c", "#2f4a1b"
-SPLIT_LEGEND = ("Neighbour regions", "Held-out test regions")
+SPLIT_LEGEND = ("Neighbor regions", "Held-out test regions")
 PANEL_SIZE = (12.0, 3.2)  # inches: two maps of the world's shape side by side, the legend under them
 
 if TYPE_CHECKING:

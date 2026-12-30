@@ -104,7 +104,7 @@ def by_k_chart(pools: list[Variant]) -> Figure:
     for heading, pool in best_pools(pools):
         _k_panel(row[headings.index(heading)], f"{heading}\n{short_name(pool)}", pool)
     for axes in row:
-        axes.set_xlabel("Neighbours k (log scale)", color=TEXT, fontsize=FONT)
+        axes.set_xlabel("Neighbors k (log scale)", color=TEXT, fontsize=FONT)
     row[0].set_ylabel("F1, level 1", color=TEXT, fontsize=FONT)
     figure.subplots_adjust(left=0.05, right=0.99, bottom=0.17, top=0.72)
     _k_legend(figure)
@@ -126,8 +126,8 @@ def _k_panel(axes: Axes, title: str, pool: Variant) -> None:
 KStyle = tuple[str, str, str | None, float, float, float]
 K_SERIES: tuple[KStyle, ...] = (
     ("Majority class", GREY, None, 1.2, 0.55, 0.12),
-    ("Location only, nearest neighbours", GREY, "D", 1.8, 1.0, 0.18),
-    ("Text, nearest neighbours", GREEN, "o", 2.2, 1.0, 0.18),
+    ("Location only, nearest neighbors", GREY, "D", 1.8, 1.0, 0.18),
+    ("Text, nearest neighbors", GREEN, "o", 2.2, 1.0, 0.18),
     ("Text, language model", GREEN, None, 1.4, 0.45, 0.10),
 )
 # Each metric of the k chart and its line style: micro solid, macro dashed.
