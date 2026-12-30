@@ -20,7 +20,7 @@ from pampa_common import countries, parquet
 from pampa_common.crosscheck import Check, differences, unsaid
 from pampa_common.text_keys import text_key
 
-from pampa_corpus import contracts, rebuild
+from pampa_corpus import contracts, issues, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
@@ -104,6 +104,15 @@ def labels_broken(root: Path) -> pl.DataFrame:
             ).with_columns(file=pl.lit(file))
             for file, column in zip(DECISIONS, attach.COLUMNS.values(), strict=True)
         )
+
+
+def issues_broken(root: Path) -> pl.DataFrame:
+    """The web pages whose sentences do not say, all of them, what ``issues.PAGES`` lists."""
+    listed = pl.scan_parquet(root / issues.PAGES).select("url", issues.COLUMN)
+    rows = _scan(root, DATA).filter(source="website").select("url", issues.COLUMN).unique()
+    marked = rows.filter(pl.col(issues.COLUMN).is_not_null())
+    shown = pl.concat([marked, rows.join(listed, on="url", how="semi")]).unique()
+    return differences(_collect(shown).lazy(), listed, on="url")
 
 
 def decisions_broken(root: Path) -> pl.DataFrame:
@@ -383,6 +392,7 @@ CHECKS = (
         (DATA, *DECISIONS),
         labels_broken,
     ),
+    Check("every sentence of a suspect web page says so", (DATA, issues.PAGES), issues_broken),
     Check("every decision has its answer or its failure", DECISIONS, decisions_broken),
     Check("every sentence has its polygons in shapes", (DATA, SHAPES), polygons_broken),
     Check("every sentence has the place of its first polygon", (DATA, SHAPES), places_broken),

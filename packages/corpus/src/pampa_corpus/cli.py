@@ -704,6 +704,16 @@ def label_columns(
         typer.echo(f"{len(attach.label_columns(folder, Path(scratch)))} files written")
 
 
+@app.command("text-issues")
+def text_issues(
+    folder: Annotated[Path, typer.Option(help="A local copy of the release, with data/ and texts/website/.")],
+) -> None:
+    """Say beside every sentence of data/ whether its web page no longer shows the place."""
+    from pampa_corpus import issues
+
+    typer.echo(f"{len(issues.issue_column(folder))} files written")
+
+
 @app.command("crosscheck")
 def crosscheck_release(
     folder: Annotated[Path, typer.Option(help="Where to download the release, or where it already is.")],

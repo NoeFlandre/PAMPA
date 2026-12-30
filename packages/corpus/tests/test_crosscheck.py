@@ -10,7 +10,7 @@ import shapely
 from pampa_common.digest import sha256_text
 from typer.testing import CliRunner
 
-from pampa_corpus import cli, crosscheck, hub, rebuild
+from pampa_corpus import cli, crosscheck, hub, issues, rebuild
 from pampa_corpus.build.release import REPO
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement
@@ -75,6 +75,7 @@ def _data(shapes: pl.DataFrame) -> pl.DataFrame:
         translation_flags=pl.when(kind == "nllb").then(pl.lit(["length_ratio_outlier"])),
         label_lfm25=pl.Series([row[7] for row in SENTENCES]),
         label_gemma4=pl.Series([row[8] for row in SENTENCES]),
+        text_issue=pl.when(source="website").then(pl.lit("gambling")),
     )
     places = shapes.select("polygon_id", *crosscheck.PLACE)
     return rows.join(places, on="polygon_id", how="left", maintain_order="left").drop("polygon_id")
@@ -125,6 +126,7 @@ def _texts(root: Path) -> None:
     descriptions = pl.DataFrame({"description_identity": ["d"], "sentences": [["A lake."]]})
     _write(root, f"texts/osm/descriptions/{ONE}", descriptions)
     _write(root, f"texts/website/pages/{ONE}", pl.DataFrame({"url": ["https://a.org"]}))
+    _write(root, issues.PAGES, pl.DataFrame({"url": ["https://a.org"], "text_issue": ["gambling"]}))
 
 
 def _explorer(root: Path, data: pl.DataFrame) -> None:
@@ -310,6 +312,10 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("every sentence has one decision", WEB, _first("text", "Another meadow.")),
     ("every sentence has one decision", WEB, _first("label_lfm25", "failed")),
     ("every sentence has one decision", WEB, _first("label_gemma4", "no")),
+    ("every sentence of a suspect", WEB, _first("text_issue", None)),
+    ("every sentence of a suspect", WEB, _first("text_issue", "spam")),
+    ("every sentence of a suspect", issues.PAGES, _lose),
+    ("every sentence of a suspect", issues.PAGES, _first("url", "https://b.org")),
     ("every decision has", LFM, _first("decision", "maybe")),
     ("every decision has", LFM, _first("failure", "truncated")),
     ("every decision has", LFM, lambda rows: _first("answer", None)(_first("decision", "maybe")(rows))),

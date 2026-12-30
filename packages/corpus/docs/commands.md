@@ -61,6 +61,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `grow`: Read the web pages and articles of a...
 * `grow-check`: Split the stored texts of a region again,...
 * `label-columns`: Write each model&#x27;s label beside every...
+* `text-issues`: Say beside every sentence of data/ whether...
 * `crosscheck`: Check that a release&#x27;s tables agree with...
 
 ## `pampa-corpus translate-plan`
@@ -834,6 +835,21 @@ $ pampa-corpus label-columns [OPTIONS]
 **Options**:
 
 * `--folder <path>`: A local copy of the release, with data/ and labels/.  [required]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus text-issues`
+
+Say beside every sentence of data/ whether its web page no longer shows the place.
+
+**Usage**:
+
+```console
+$ pampa-corpus text-issues [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: A local copy of the release, with data/ and texts/website/.  [required]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus crosscheck`
