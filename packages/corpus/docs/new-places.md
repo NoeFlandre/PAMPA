@@ -33,5 +33,8 @@ this order: `gained_scan_job.sh`, `split_new_*`, `label_new_*`, `plan_job.sh` an
 one does only what is empty, so nothing published is computed again. The places of the new rows are not final before a
 rebuild.
 
+The split jobs also take the articles of `texts/wikipedia` that no release split: 124,599 in v5.4, about 480,000
+sentences ([ADR 0008](adr/0008-close-editions.md)).
+
 The articles of an entity come from Wikidata's monthly dump of its links (1.9 GB, checked), not from a request per
 entity as in `grow`.

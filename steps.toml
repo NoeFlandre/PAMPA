@@ -33,7 +33,7 @@ note = "pampa-corpus grow adds new web pages and articles, with their sentences 
 [[corpus.steps]]
 name = "the sentences of added texts"
 makes = ["data/**"]
-uses = ["texts/added/**"]
+uses = ["texts/added/**", "texts/wikipedia/**"]
 needs = "texts that `pampa-corpus gained-texts` wrote"
 run = [
   "FIRST=0 WORKERS=8 SHARDS=8 packages/corpus/scripts/g5k/gained_scan_job.sh",

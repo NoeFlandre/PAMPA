@@ -113,6 +113,41 @@ def fetched_texts() -> dict[str, bytes]:
     return {shard(f"texts/{name}"): parquet(table) for name, table in tables.items()}
 
 
+def close_editions() -> dict[str, bytes]:
+    """More tables of `texts/`: an article that no release split, and one that has sentences.
+
+    Their editions are close to a language of SaT, but it does not know their codes.
+    """
+    articles = pl.DataFrame(
+        {
+            "document_id": ["never-split", "split"],
+            "language": ["arz", "simple"],
+            "project": ["wikipedia"] * 2,
+            "revision_id": [500, 501],
+            "wikidata": ["Q1", "Q2"],
+            "title": ["Place 0", "Place 1"],
+            "page_id": [50, 51],
+        }
+    )
+    sections = articles.select("document_id", "project", "language", "revision_id").with_columns(
+        section_index=pl.lit(0, pl.Int64), text=pl.Series(["Ghaba. Bohayra.", "A wood."])
+    )
+    known = sentence("wikipedia", "eng_Latn", "A wood.", 1)
+    known["url"] = "https://simple.wikipedia.org/w/index.php?oldid=501"
+    links = articles.select(
+        "document_id",
+        polygon_id=pl.Series(["way/1", "way/2"]),
+        osm_type=pl.lit("way"),
+        osm_id=pl.Series([1, 2]),
+    )
+    return {
+        shard("texts/wikipedia/documents", 1, 2): parquet(articles),
+        shard("texts/wikipedia/sections"): parquet(sections),
+        shard("texts/osm/wiki_links", 1, 2): parquet(links),
+        shard("data/wikipedia/eng_Latn"): parquet(rows([known])),
+    }
+
+
 def relevant(text: str) -> str:
     """The label that both models give: a sentence that names a forest is relevant."""
     return "yes" if "forest" in text.lower() else "no"

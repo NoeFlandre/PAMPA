@@ -88,7 +88,8 @@ Not covered, for now:
 | Id | the source, the address, the sentence's place in the page | the source, the revision, its place in the article |
 
 SaT was trained on 85 languages. A page in another one is split too, but its language is `und_Zzzz` when GlotLID is less than
-90% sure. Editions of Wikipedia in other languages are left out ([ADR 0005](adr/0005-unsplit-texts.md)).
+90% sure. The 11 editions of Wikipedia that are close to one of the 85, such as Simple English, are split too
+([ADR 0008](adr/0008-close-editions.md)). Those in other languages are left out ([ADR 0005](adr/0005-unsplit-texts.md)).
 
 The models run on a processor, with the libraries of the `grow` extra: `uv sync --extra grow`.
 

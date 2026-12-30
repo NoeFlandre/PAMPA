@@ -412,7 +412,7 @@ def label_new_fill(pr: PullRequest, work: Work = Path("/tmp/pampa-label-new-fill
 
 @app.command("split-new-plan")
 def split_new_plan(pr: PullRequest, work: Work = Path("/tmp/pampa-split-new")) -> None:
-    """Queue the texts that a pull request has in texts/added, to split into sentences (CPU job)."""
+    """Queue the texts of texts/added in a pull request, and the articles never split (CPU job)."""
     from pampa_corpus.bucket import Bucket
     from pampa_corpus.grow import splitting
 

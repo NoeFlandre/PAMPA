@@ -1,5 +1,7 @@
 """Split the texts of ``texts/added`` into sentences, and add them to ``data/`` in their pull request.
 
+The articles that no release split (``grow.unsplit``) go with them, in the same jobs.
+
     plan (CPU job)   the texts with their content, in work shards
     work (GPU jobs)  ``pampa_corpus.workqueue``: SaT and GlotLID, as ``grow.split`` does for one region
     fill (CPU job)   one commit: the files of ``data/`` that the new sentences join
@@ -20,15 +22,16 @@ from pampa_common.log import say, stage
 from pampa_corpus import hub, workqueue
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
-from pampa_corpus.grow import add, find, gained, split, stored, wiki
+from pampa_corpus.grow import add, find, gained, split, stored, unsplit, wiki
 from pampa_corpus.grow.fetched import FOLDER
 from pampa_corpus.translate.models import GlotLid
 
 BUCKET = "NoeFlandre/georeset-split"
 MEMORY_GB = 12
-MESSAGE = "Add the sentences of the new places"
-PER_SHARD = {"pages": 2_000, "articles": 4_000}  # texts and documents: a few minutes on one GPU
-_KEY = {"pages": "url", "articles": "document_id"}
+MESSAGE = "Add the sentences of the new places, and of the articles never split"
+# Texts and documents in a work shard: a few minutes on one GPU.
+PER_SHARD = {"pages": 2_000, "articles": 4_000, "unsplit": 4_000}
+_KEY = {"pages": "url", "articles": "document_id", "unsplit": "document_id"}
 
 Texts = tuple[dict[str, pl.DataFrame], pl.DataFrame]
 
@@ -66,6 +69,7 @@ def plan(pr: int, scratch: Path, bucket: Bucket) -> dict[str, int]:
     """Queue the texts of pull request ``pr``; returns how many work shards each kind has left."""
     bucket.create()
     texts, _ = _texts(pr, scratch)
+    texts["unsplit"] = unsplit.sections(hub.pull_request_revision(REPO, pr))
     done = set(bucket.files("results/"))
     queued: dict[str, int] = {}
     for name, table in texts.items():
@@ -123,9 +127,10 @@ def fill(pr: int, folder: Path, scratch: Path, bucket: Bucket) -> int:
     the release has the polygon. The rebuild then gives every row its final places.
     """
     sentences = _sentences(bucket, scratch)
-    _, links = _texts(pr, scratch)
-    sentences = sentences.join(links.select("doc_key").unique(), on="doc_key", how="semi")
+    _, added = _texts(pr, scratch)
     rev, release = hub.pull_request_revision(REPO, pr), scratch / "release"
+    links = pl.concat([added, unsplit.links(rev)])
+    sentences = sentences.join(links.select("doc_key").unique(), on="doc_key", how="semi")
     candidates = pl.read_parquet(folder / gained.POLYGONS / "*.parquet")
     rows = add.placed(sentences, find.places(candidates, links, rev).documents)
     stored.fetch_files_for(rows, rev, release)

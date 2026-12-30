@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 from huggingface_hub import CommitOperationAdd
 from lines import cpu, dispatch, gpu
-from release import REPO, extract_files, fetched_texts, page, parquet, shard
+from release import REPO, close_editions, extract_files, fetched_texts, page, parquet, shard
 
 from pampa_corpus import geofabrik
 from pampa_corpus.grow import split, splitting
@@ -53,6 +53,7 @@ def new_places(corpus):
     }  # fmt: skip
     added = {
         **fetched_texts(),
+        **close_editions(),
         shard("texts/added/pages"): parquet(pl.DataFrame(pages)),
         shard("texts/added/articles"): parquet(pl.DataFrame(article)),
     }
@@ -81,3 +82,5 @@ def test_the_new_texts_are_split_by_jobs_that_can_die(new_places):
     new = made.filter(pl.col("url").str.ends_with("oldid=1077"))
     assert new["text"].to_list() == ["Un lac profond. ", "Il est froid."]
     assert new["polygon_ids"].to_list() == [["relation/3", "relation/4"]] * 2
+    never_split = pl.read_parquet(corpus.hub.read(REPO, shard("data/wikipedia/arz_Arab"), "refs/pr/1"))
+    assert never_split["text"].to_list() == ["Ghaba. ", "Bohayra."]

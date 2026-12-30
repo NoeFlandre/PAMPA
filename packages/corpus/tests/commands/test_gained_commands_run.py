@@ -173,7 +173,8 @@ def test_the_new_texts_are_split_into_sentences_in_their_pull_request(listed, ga
         CommitOperationAdd(str(path.relative_to(tmp_path / "out")), path.read_bytes())
         for path in sorted((tmp_path / "out").rglob("*.parquet"))
     ]
-    texts = [CommitOperationAdd(name, content) for name, content in release.fetched_texts().items()]
+    stored = {**release.fetched_texts(), **release.close_editions()}
+    texts = [CommitOperationAdd(name, content) for name, content in stored.items()]
     gained.commit(REPO, "dataset", "refs/pr/1", [*added, *texts], "The new texts")
     before = {path: gained.read(REPO, path, "refs/pr/1") for path in gained.files(REPO, "refs/pr/1")}
 
@@ -182,16 +183,16 @@ def test_the_new_texts_are_split_into_sentences_in_their_pull_request(listed, ga
     with pytest.raises(CannotRunError, match="No text was split"):
         run(*fill)
     planned = str(run("split-new-plan", "--pr", 1, "--work", tmp_path / "plan"))
-    assert json.loads(planned[planned.rindex("{") :]) == {"pages": 1, "articles": 1}
+    assert json.loads(planned[planned.rindex("{") :]) == {"pages": 1, "articles": 1, "unsplit": 1}
     with pytest.raises(CannotRunError, match="Work shards are left"):
         run(*fill)
-    assert json.loads(run("split-new-pending"))[0]["remaining"] == 2
-    assert "2 shards split" in run("split-new-work", "--work", tmp_path / "gpu")
+    assert json.loads(run("split-new-pending"))[0]["remaining"] == 3
+    assert "3 shards split" in run("split-new-work", "--work", tmp_path / "gpu")
     assert splitting.work(tmp_path / "gpu", 0, 60, Bucket(splitting.BUCKET)) == 0
     again = str(run("split-new-plan", "--pr", 1, "--work", tmp_path / "again"))
-    assert json.loads(again[again.rindex("{") :]) == {"pages": 0, "articles": 0}
+    assert json.loads(again[again.rindex("{") :]) == {"pages": 0, "articles": 0, "unsplit": 0}
 
-    assert "2 sentences added" in run(*fill)
+    assert "4 sentences added" in run(*fill)
     after = {path: gained.read(REPO, path, "refs/pr/1") for path in gained.files(REPO, "refs/pr/1")}
     changed = [path for path, content in after.items() if before.get(path) != content]
     made = pl.concat(
@@ -208,3 +209,14 @@ def test_the_new_texts_are_split_into_sentences_in_their_pull_request(listed, ga
         ("wikipedia", "Un lac profond.", "fra_Latn", ["relation/2", "relation/3"]),
     ]
     assert made["label_lfm25"].null_count() == made["translation"].null_count() == 2
+
+    # The article never split comes with them, at its published place. The other one is not split twice.
+    never_split = pl.read_parquet(after[release.shard("data/wikipedia/arz_Arab")])
+    assert never_split.select("text", "language", "polygon_ids", "name").rows() == [
+        ("Ghaba. ", "arz_Arab", ["way/1"], "Place 0"),
+        ("Bohayra.", "arz_Arab", ["way/1"], "Place 0"),
+    ]
+    english = release.shard("data/wikipedia/eng_Latn")
+    assert after[english] == before[english]
+    again = str(run("split-new-plan", "--pr", 1, "--work", tmp_path / "after"))
+    assert json.loads(again[again.rindex("{") :])["unsplit"] == 0
