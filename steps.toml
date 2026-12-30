@@ -115,6 +115,15 @@ on = "a computer with 16 GB of memory"
 command = "label-columns"
 
 [[corpus.steps]]
+name = "the web pages that no longer show their place, beside the sentences"
+makes = ["data/**"]
+uses = ["data/**", "texts/website/suspect_pages/*"]
+run = ["pampa-corpus text-issues --folder <folder of the version>"]
+on = "a computer with 16 GB of memory"
+command = "text-issues"
+note = "It reads the list and does not make it: a new web page is not in it."
+
+[[corpus.steps]]
 name = "the EUNIS labels of the polygons"
 makes = ["polygons/eunis/*"]
 uses = ["polygons/shapes/*"]

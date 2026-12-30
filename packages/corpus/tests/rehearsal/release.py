@@ -144,6 +144,7 @@ def sentence(source: str, language: str, text: str, place: int, *, translated: b
         "translation_flags": None,
         "label_lfm25": relevant(text),
         "label_gemma4": relevant(text),
+        "text_issue": None,
     }
     if translated:
         row["text_en"] = text if english else text.upper()
@@ -155,7 +156,9 @@ def sentence(source: str, language: str, text: str, place: int, *, translated: b
 
 def rows(sentences: Sequence[dict[str, Any]]) -> pl.DataFrame:
     """Rows of `data/`, with the types they are published in."""
-    return pl.DataFrame(sentences, schema_overrides={"text_en": pl.String, **TRANSLATED})
+    return pl.DataFrame(
+        sentences, schema_overrides={"text_en": pl.String, "text_issue": pl.String, **TRANSLATED}
+    )
 
 
 def published_sentences() -> dict[str, list[dict[str, Any]]]:
