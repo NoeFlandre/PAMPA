@@ -55,6 +55,8 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `geofabrik-map`: Count the polygons of every Geofabrik...
 * `extract`: Write the polygons of an extract that one...
 * `extract-compare`: Count the polygons that the shared rule...
+* `gained-scan`: List the places that the shared rule adds...
+* `gained-list`: List the pages and articles that the new...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
@@ -728,6 +730,41 @@ $ pampa-corpus extract-compare [OPTIONS] {pbf}
 
 **Options**:
 
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gained-scan`
+
+List the places that the shared rule adds in every extract, and what their tags name (needs osmium).
+
+**Usage**:
+
+```console
+$ pampa-corpus gained-scan [OPTIONS]
+```
+
+**Options**:
+
+* `--out <path>`: Folder of the tables of each extract.  [required]
+* `--part K/N`: Only the extracts whose number is K mod N.  [default: 0, 1]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gained]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gained-list`
+
+List the pages and articles that the new places name and a release does not have.
+
+**Usage**:
+
+```console
+$ pampa-corpus gained-list [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: The folder gained-scan wrote.  [required]
+* `--revision <str>`: Tag, commit or refs/pr/N of the Corpus to compare with.  [required]
+* `--out <path>`: Folder of the lists to write.  [required]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gained]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus text-lengths`

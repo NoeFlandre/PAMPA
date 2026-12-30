@@ -66,6 +66,23 @@ Not covered, for now:
 - **Polygons of other regions.** A new document has only the polygons of the extract that was read.
 - **New `description` tags.** Their language came from another model.
 
+## The places that the shared rule adds
+
+The next version keeps the same objects for every source ([ADR 0007](adr/0007-same-objects.md)). Two commands list what
+that adds over all the extracts, and what must be read for it:
+
+```bash
+pampa-corpus gained-scan --out gained/ --part 0/4   # needs osmium, one extract on disk at a time
+pampa-corpus gained-list --folder gained/ --revision v5.4 --out listed/
+```
+
+`listed/pages.parquet` and `listed/articles.parquet` have one row per address that the release does not have, with the
+places that name it. `listed/known.parquet` links the other places to a text of the release. Both commands go on where
+they stopped or start again without harm, and upload nothing.
+
+The articles of an entity come from Wikidata's monthly dump of its links (1.9 GB, checked), not from a request per entity
+as in `grow`.
+
 ## From a text to its sentences
 
 `pampa_corpus.grow.split` does what was done for the published rows, so the same text gives the same rows.
