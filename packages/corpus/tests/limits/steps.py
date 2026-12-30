@@ -199,7 +199,7 @@ def make_rebuild(folder: Path, size: int) -> None:
     empty = {
         "wikipedia/documents": documents,
         "wikivoyage/documents": documents,
-        "osm/wiki_links": {"document_id": string, "osm_id": number},
+        "osm/wiki_links": {"polygon_id": string, "document_id": string, "osm_type": string, "osm_id": number},
         "osm/descriptions": tags,
     }
     for table, schema in empty.items():

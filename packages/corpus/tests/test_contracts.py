@@ -62,6 +62,10 @@ def test_a_broken_invariant_is_reported_with_its_folder(tmp_path, changes, probl
             id="a-polygon-repeated-in-a-table-of-links",
         ),
         pytest.param(
+            {"polygon_id": ["way/1", "way/1"], "url": ["https://a.org", "https://b.org"]},
+            id="a-polygon-with-two-addresses",
+        ),
+        pytest.param(
             {"text": [None, "Un pré."], "text_status": ["fetch_error", "success"]},
             id="a-missing-text-whose-table-says-why",
         ),

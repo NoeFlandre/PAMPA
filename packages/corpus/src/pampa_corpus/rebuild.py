@@ -8,7 +8,7 @@ each with its own polygon table, id scheme and centroid. From v5.0 they come fro
   Every polygon gets its attributes by one rule (``places``), whichever source kept it.
 * **links** from a text to its polygons: a website's URL is the polygon's own ``website`` or
   ``contact:website`` tag; an article's polygons are those its fetch resolved (``texts/osm/wiki_links``,
-  OSM ids taken back from libosmium's area ids, #226); a description's polygon is the one whose tag it is
+  whose older rows hold libosmium's area ids, #226); a description's polygon is the one whose tag it is
   (``texts/osm/descriptions``).
 * **sentences** and everything the models gave them (labels, translations, vectors) are the release's own,
   keyed by row ``id``: they are not made again. ``doc_keys`` finds each row's text again, so that the row
@@ -41,7 +41,7 @@ from pampa_common.files import save_text
 from pampa_common.log import counted, say
 from pampa_common.rows import rows as typed_rows
 
-from pampa_corpus import extract, geofabrik, hub
+from pampa_corpus import extract, geofabrik, hub, links
 from pampa_corpus.build.assemble import (
     META_COLUMNS,
     doc_meta,
@@ -53,7 +53,8 @@ from pampa_corpus.build.assemble import row_id as build_row_id
 from pampa_corpus.build.pipeline import POLYGONS_PER_SHARD, ROWS_PER_SHARD
 from pampa_corpus.build.release import REPO
 from pampa_corpus.build.write import ROW_GROUP_SIZE, SHAPE_ROW_GROUP, write_stream
-from pampa_corpus.normalize.osm import polygon_id, primary_tag
+from pampa_corpus.links import article_place
+from pampa_corpus.normalize.osm import area_polygon_id, polygon_id, primary_tag
 from pampa_corpus.normalize.regions import SUFFIX, located
 
 FULL_TURN = 360  # degrees of longitude
@@ -159,19 +160,9 @@ def website_links(extracted: pl.DataFrame) -> pl.DataFrame:
     return pl.concat(urls).drop_nulls().unique().sort(LINK_COLUMNS)
 
 
-def area_polygon_id(area_id: pl.Expr) -> pl.Expr:
-    """The ``polygon_id`` of a libosmium area id: 2 x a way's id, or 2 x a relation's id + 1 (#226)."""
-    osm_type = pl.when(area_id % 2 == 0).then(pl.lit("way")).otherwise(pl.lit("relation"))
-    return polygon_id(osm_type, area_id // 2)
-
-
 def wiki_links(links: pl.DataFrame) -> pl.DataFrame:
-    """(document, polygon) of ``texts/osm/wiki_links``, whose ``osm_id`` holds libosmium area ids."""
-    return (
-        links.select(doc_key="document_id", polygon_id=area_polygon_id(pl.col("osm_id")))
-        .unique()
-        .sort(LINK_COLUMNS)
-    )
+    """(document, polygon) of ``texts/osm/wiki_links``."""
+    return links.select(doc_key="document_id", polygon_id=article_place()).unique().sort(LINK_COLUMNS)
 
 
 def description_links(tags: pl.DataFrame) -> pl.DataFrame:
@@ -455,7 +446,7 @@ def _texts_links(texts: Path) -> tuple[pl.LazyFrame, Keys]:
     read = lambda table, columns: pl.read_parquet(texts / "texts" / table / "*.parquet", columns=columns)  # noqa: E731
     tags = read("osm/descriptions", ["description_identity", "osm_type", "osm_id", "sentences"])
     links = pl.concat(
-        [wiki_links(read("osm/wiki_links", ["document_id", "osm_id"])), description_links(tags)]
+        [wiki_links(read("osm/wiki_links", ["document_id", "polygon_id", "osm_id"])), description_links(tags)]
     )
     columns = ["document_id", "language", "project", "revision_id"]
     documents = pl.concat([read(f"{p}/documents", columns) for p in ARTICLES])
@@ -500,9 +491,12 @@ def polygon_places(files: Iterable[Path], kept: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+REBUILT = ("data/", "polygons/shapes/", f"{links.FOLDER}/")
+
+
 def replaced(files: Iterable[str], adds: Mapping[str, object]) -> list[str]:
-    """The ``data/`` and ``polygons/shapes/`` files of ``files`` that ``adds`` does not write again."""
-    return sorted(f for f in files if f.startswith(("data/", "polygons/shapes/")) and f not in adds)
+    """The files of ``files`` in the folders of the rebuild that ``adds`` does not write again."""
+    return sorted(f for f in files if f.startswith(REBUILT) and f not in adds)
 
 
 class SourceChanges(TypedDict):
@@ -647,21 +641,24 @@ def _upload(pr: int, out: Path) -> None:
     adds = {str(p.relative_to(out)): p for p in sorted(out.rglob("*")) if p.is_file()}
     stale = replaced(hub.list_files(REPO, hub.pull_request_revision(REPO, pr)), adds)
     hub.commit_to_pr(
-        REPO, pr, hub.operations(adds, stale), "v5.0: data/ and polygons/shapes/ from the extracts"
+        REPO,
+        pr,
+        hub.operations(adds, stale),
+        "v5.0: data/, polygons/shapes/ and texts/osm/ from the extracts",
     )
 
 
 def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
-    """Write v5.0's ``data/`` and ``polygons/shapes/`` to ``work/out``, with the report it returns.
+    """Write v5.0's ``data/``, ``polygons/shapes/`` and ``texts/osm/`` to ``work/out``, and return the report.
 
     ``work`` holds the staged extracts (``_stage_extract``), ``texts`` and ``release`` the downloaded files.
     """
     out = work / "out"
     parquet.reads((work / "links").glob("*.parquet"))  # each names the extracts it comes from
     text_links, keys = _texts_links(texts)
-    links = pl.concat([pl.scan_parquet(work / "links" / "*.parquet"), text_links])
+    tagged = pl.scan_parquet(work / "links" / "*.parquet")
     with log.stage("polygons kept and documents placed"):
-        kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), links)
+        kept, docs = places(pl.scan_parquet(work / "stage" / "*.parquet"), pl.concat([tagged, text_links]))
     say(f"{kept.height:,} polygons, {docs.height:,} documents placed; rewriting data/")
     files = sorted((release / "polygons" / "shapes").glob("*.parquet"))
     known = polygon_places(files, kept)
@@ -670,6 +667,8 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
         rewrite(folder, work, keys, docs, known) for folder in counted(folders, "folders of data/ rewritten")
     ]
     carried = pl.concat(part.carried for part in done)
+    with log.stage("the places of each text written"):
+        links.write(texts, tagged.collect(), carried, out)
     published = pl.scan_parquet(files)
     extra = carried_polygons(carried, kept, published)
     ids = pl.concat([kept["polygon_id"], extra["polygon_id"]])
@@ -689,7 +688,7 @@ def build(pr: int, work: Path, texts: Path, release: Path) -> Report:
 
 
 def run(pr: int, work: Path, workers: int) -> Report:
-    """Build v5.0's ``data/`` and ``polygons/shapes/`` from the extracts and ``texts/`` of PR ``pr``.
+    """Build ``data/``, ``polygons/shapes/`` and ``texts/osm/`` from the extracts and the texts of PR ``pr``.
 
     Nothing is uploaded unless every row of the release finds its text and its places, and every column but
     the places is unchanged. A website row whose page has no polygon in the extracts keeps its release

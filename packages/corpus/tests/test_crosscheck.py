@@ -120,11 +120,15 @@ def _texts(root: Path) -> None:
             root, f"texts/{wiki}/sections/{ONE}", pl.DataFrame({"section_id": [wiki], "document_id": [wiki]})
         )
     # 4 is the libosmium area of way/2.
-    links = pl.DataFrame({"polygon_id": ["way/4"], "document_id": ["wikipedia"], "osm_id": [4]})
+    links = pl.DataFrame({"polygon_id": ["a-latest:way:4"], "document_id": ["wikipedia"], "osm_id": [4]})
     _write(root, f"texts/osm/wiki_links/{ONE}", links)
-    descriptions = pl.DataFrame({"description_identity": ["d"], "sentences": [["A lake."]]})
+    descriptions = pl.DataFrame(
+        {"polygon_id": ["way/1"], "description_identity": ["d"], "sentences": [["A lake."]]}
+    )
     _write(root, f"texts/osm/descriptions/{ONE}", descriptions)
     _write(root, f"texts/website/pages/{ONE}", pl.DataFrame({"url": ["https://a.org"]}))
+    tagged = pl.DataFrame({"polygon_id": ["way/1"], "url": ["https://a.org"]})
+    _write(root, f"texts/osm/website_links/{ONE}", tagged)
 
 
 def _explorer(root: Path, data: pl.DataFrame) -> None:
@@ -365,6 +369,20 @@ def test_a_wrong_table_breaks_its_promise(release, promise, file, spoil):
 def test_a_text_or_a_link_without_its_other_end_is_named(release, file, column, value, missing):
     _write(release, file, _first(column, value)(pl.read_parquet(release / file)))
     assert set(_found(release, "every sentence, section and link")["missing"]) == {missing}
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "value", "missing"),
+    [
+        ("website_links", "url", "https://b.org", "place of a page"),
+        ("website_links", "polygon_id", "way/404", "polygon"),
+        ("descriptions", "polygon_id", "way/404", "polygon"),
+    ],
+)
+def test_a_page_or_a_description_without_its_place_is_named(release, table, column, value, missing):
+    file = f"texts/osm/{table}/{ONE}"
+    _write(release, file, _first(column, value)(pl.read_parquet(release / file)))
+    assert _found(release, "every web page and description")["missing"].to_list() == [missing]
 
 
 def test_a_place_that_differs_by_a_rounding_is_the_same(release):
