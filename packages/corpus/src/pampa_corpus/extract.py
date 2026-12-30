@@ -23,15 +23,22 @@ Not reproduced, because the export cannot see them: the website handler also dro
 location (its last node is another node at the first node's place: ``_is_closed_way``), and a way whose area
 pyosmium delivered before the way callback (way 669648295 of the 994 in Albania).
 
+``RULES`` are these published rules, and the default. ``SHARED_RULES`` are those of the next version (ADR
+0007): every source keeps the same objects, closed ways and relations, without the administrative boundaries.
+Only the tag that a source reads still differs. ``compare`` counts what they change in one extract:
+
+    pampa-corpus extract-compare luxembourg-latest.osm.pbf
+
 ``extract`` writes OSM ids. The wiki polygons on the Hub carry libosmium's area ids instead (2 x the way id,
 2 x the relation id + 1): their run predates the bundle's switch from ``Area.id`` to ``Area.orig_id()``.
 """
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import ParseResult, unquote, urlparse
 
 import polars as pl
@@ -224,6 +231,11 @@ def wiki_shape(osm_type: str, geometry: shapely.Geometry) -> bool:
     return osm_type == "way" or int(shapely.get_num_geometries(geometry)) > 1
 
 
+def shared_shape(_osm_type: str, geometry: shapely.Geometry) -> bool:
+    """A polygon or a multipolygon, whatever its OSM type and its number of rings."""
+    return isinstance(geometry, shapely.Polygon | shapely.MultiPolygon) and not geometry.is_empty
+
+
 # --- the driver ------------------------------------------------------------------------------------------
 
 
@@ -249,6 +261,16 @@ RULES: dict[Source, Rule] = {
 }
 
 
+def _not_administrative(tagged: Callable[[Tags], bool]) -> Callable[[Tags], bool]:
+    """The tag rule ``tagged``, without the administrative boundaries (countries, regions, towns)."""
+    return lambda tags: tags.get("boundary") != "administrative" and tagged(tags)
+
+
+SHARED_RULES: dict[Source, Rule] = {
+    source: Rule(_not_administrative(rule.tags), shared_shape, rule.marker) for source, rule in RULES.items()
+}
+
+
 def select(polygons: pl.DataFrame, rule: Rule) -> pl.DataFrame:
     """The polygons of ``geofabrik.rows`` that ``rule`` keeps, as ``SCHEMA``."""
     polygons = polygons.filter(pl.col("tags").str.contains(rule.marker, literal=True))
@@ -264,14 +286,19 @@ def select(polygons: pl.DataFrame, rule: Rule) -> pl.DataFrame:
     ).filter(pl.Series(kept, dtype=pl.Boolean))
 
 
-def extract_all(pbf: Path) -> dict[Source, pl.DataFrame]:
-    """The polygons of ``pbf`` each source kept, as ``SCHEMA``, from one ``osmium export``."""
-    frames: dict[Source, list[pl.DataFrame]] = {source: [pl.DataFrame(schema=SCHEMA)] for source in Source}
+def _read[Key: Hashable](pbf: Path, rules: Mapping[Key, Rule]) -> dict[Key, pl.DataFrame]:
+    """The polygons of ``pbf`` each rule keeps, as ``SCHEMA``, from one ``osmium export``."""
+    frames = {key: [pl.DataFrame(schema=SCHEMA)] for key in rules}
     for chunk in counted(geofabrik.export(pbf), f"pieces of {pbf.name} read"):
         polygons = geofabrik.rows(chunk)
-        for source, rule in RULES.items():
-            frames[source].append(select(polygons, rule))
-    return {source: pl.concat(parts) for source, parts in frames.items()}
+        for key, rule in rules.items():
+            frames[key].append(select(polygons, rule))
+    return {key: pl.concat(parts) for key, parts in frames.items()}
+
+
+def extract_all(pbf: Path, rules: Mapping[Source, Rule] = RULES) -> dict[Source, pl.DataFrame]:
+    """The polygons of ``pbf`` each source keeps with ``rules``: the published ones, or ``SHARED_RULES``."""
+    return _read(pbf, rules)
 
 
 def extract(pbf: Path, source: Source, out: Path) -> int:
@@ -280,3 +307,34 @@ def extract(pbf: Path, source: Source, out: Path) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     parquet.save(out, polygons)
     return polygons.height
+
+
+class Change(NamedTuple):
+    """How many polygons a source has with each rule, and those that only one of the two keeps."""
+
+    source: Source
+    published: int
+    shared: int
+    gained: int
+    lost: int
+
+
+def _both(pbf: Path) -> dict[Source, tuple[pl.DataFrame, pl.DataFrame]]:
+    """The polygons of ``pbf`` each source keeps with the published rule, and with the shared one."""
+    rules = {
+        (source, rules is SHARED_RULES): rules[source] for rules in (RULES, SHARED_RULES) for source in Source
+    }
+    kept = _read(pbf, rules)
+    return {source: (kept[source, False], kept[source, True]) for source in Source}
+
+
+def _without(polygons: pl.DataFrame, others: pl.DataFrame) -> pl.DataFrame:
+    return polygons.join(others, on=["osm_type", "osm_id"], how="anti", maintain_order="left")
+
+
+def compare(pbf: Path) -> list[Change]:
+    """What the shared rules change in ``pbf`` for each source."""
+    return [
+        Change(source, old.height, new.height, _without(new, old).height, _without(old, new).height)
+        for source, (old, new) in _both(pbf).items()
+    ]

@@ -54,6 +54,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `geofabrik-count`: Write the H3 cell of every polygon of a...
 * `geofabrik-map`: Count the polygons of every Geofabrik...
 * `extract`: Write the polygons of an extract that one...
+* `extract-compare`: Count the polygons that the shared rule...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build v5.0&#x27;s data/ and polygons/shapes/...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
@@ -709,6 +710,24 @@ $ pampa-corpus extract [OPTIONS] {pbf} {out}
 **Options**:
 
 * `--source <description|website|wiki>`: The upstream dataset whose selection to apply.  [required]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus extract-compare`
+
+Count the polygons that the shared rule gains and loses in an extract, per source (needs osmium).
+
+**Usage**:
+
+```console
+$ pampa-corpus extract-compare [OPTIONS] {pbf}
+```
+
+**Arguments**:
+
+* `pbf <path>`: A Geofabrik extract (.osm.pbf).  [required]
+
+**Options**:
+
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus text-lengths`

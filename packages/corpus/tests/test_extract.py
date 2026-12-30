@@ -315,3 +315,76 @@ def test_any_tags_survive_the_trip_through_osmiums_rows(tags):
     assert [json.loads(text) for text in polygons["tags"]] == [tags]
     for rule in extract.RULES.values():
         assert extract.select(polygons, rule).height <= 1
+
+
+# --- the shared rule: the same objects for every source --------------------------------------------------
+
+EVERY_TAG = {"description": "x", "website": "https://x.org", "wikidata": "Q1"}
+
+
+@pytest.mark.parametrize("source", list(extract.Source))
+@pytest.mark.parametrize(
+    ("osm_type", "tags", "geometry", "kept"),
+    [
+        ("relation", {"natural": "water"}, SQUARE, True),  # a lake with one outer ring
+        ("relation", {"natural": "water"}, TWO_SQUARES, True),
+        ("way", {"natural": "water"}, SQUARE, True),
+        ("relation", {"boundary": "protected_area"}, SQUARE, True),
+        ("way", {}, BOW_TIE, True),  # repaired
+        ("relation", {"boundary": "administrative"}, SQUARE, False),  # a town
+        ("relation", {"boundary": "administrative"}, TWO_SQUARES, False),
+        ("way", {"boundary": "administrative"}, SQUARE, False),
+        ("relation", {}, SLIVER, False),
+        ("relation", {}, ACROSS, False),
+        ("relation", {}, shapely.Point(0, 0), False),
+        ("relation", {}, None, False),
+    ],
+)
+def test_the_shared_rule_is_the_same_for_every_source(source, osm_type, tags, geometry, kept):
+    assert extract.SHARED_RULES[source].keeps(osm_type, EVERY_TAG | tags, geometry) is kept
+
+
+@pytest.mark.parametrize("source", list(extract.Source))
+def test_the_shared_rule_still_asks_for_the_tag_of_the_source(source):
+    assert not extract.SHARED_RULES[source].keeps("relation", {"natural": "water"}, SQUARE)
+
+
+def test_the_published_rules_stay_the_default(tmp_path, monkeypatch):
+    _fake_osmium(monkeypatch, _rows(("relation", 1, EVERY_TAG, _hex(SQUARE))))
+    published = extract.extract_all(Path("x.osm.pbf"))
+    assert {source: frame.height for source, frame in published.items()} == {
+        extract.Source.DESCRIPTION: 1, extract.Source.WEBSITE: 0, extract.Source.WIKI: 0,
+    }  # fmt: skip
+    _fake_osmium(monkeypatch, _rows(("relation", 1, EVERY_TAG, _hex(SQUARE))))
+    shared = extract.extract_all(Path("x.osm.pbf"), extract.SHARED_RULES)
+    assert [frame.height for frame in shared.values()] == [1, 1, 1]
+
+
+def test_compare_counts_the_polygons_gained_and_lost(monkeypatch):
+    lake, town = EVERY_TAG | {"natural": "water"}, EVERY_TAG | {"boundary": "administrative"}
+    polygons = [("way", 1, lake), ("relation", 1, lake), ("relation", 2, town), ("way", 2, town)]
+    _fake_osmium(monkeypatch, _rows(*((*polygon, _hex(SQUARE)) for polygon in polygons)))
+    assert extract.compare(Path("x.osm.pbf")) == [
+        extract.Change(extract.Source.DESCRIPTION, published=4, shared=2, gained=0, lost=2),
+        extract.Change(extract.Source.WEBSITE, published=2, shared=2, gained=1, lost=1),
+        extract.Change(extract.Source.WIKI, published=2, shared=2, gained=1, lost=1),
+    ]
+
+
+def test_the_extract_compare_command(monkeypatch):
+    _fake_osmium(monkeypatch, _rows(("relation", 1, EVERY_TAG, _hex(SQUARE))))
+    result = CliRunner().invoke(cli.app, ["extract-compare", "x.osm.pbf"])
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[-3:] == [
+        "description: 1 published, 1 with the shared rule, 0 gained, 0 lost",
+        "website: 0 published, 1 with the shared rule, 1 gained, 0 lost",
+        "wiki: 0 published, 1 with the shared rule, 1 gained, 0 lost",
+    ]
+
+
+# CI installs osmium-tool, so there a missing osmium fails these tests instead of skipping them (#434).
+@pytest.mark.skipif(shutil.which("osmium") is None and not os.environ.get("CI"), reason="needs osmium-tool")
+def test_the_shared_rule_reads_a_real_extract():
+    kept = [("way", 1), ("relation", 1), ("relation", 2), ("relation", 5)]
+    polygons = extract.extract_all(FIXTURE, extract.SHARED_RULES)
+    assert all(frame.select("osm_type", "osm_id").rows() == kept for frame in polygons.values())

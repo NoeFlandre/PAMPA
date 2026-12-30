@@ -9,3 +9,4 @@ The decisions that shape every package, and how to write a record, are in
 | [0004](0004-repair-failed-labels.md) | Failed labels are repaired in their round, and say how they were reached |
 | [0005](0005-unsplit-texts.md) | Texts the splitter left whole become sentences, or leave the release |
 | [0006](0006-vectors-for-either-model.md) | A sentence that either model calls relevant has a vector |
+| [0007](0007-same-objects.md) | Every text source keeps the same OpenStreetMap objects |

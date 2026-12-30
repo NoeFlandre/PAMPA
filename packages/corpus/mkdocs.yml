@@ -17,4 +17,5 @@ nav:
       - adr/0004-repair-failed-labels.md
       - adr/0005-unsplit-texts.md
       - adr/0006-vectors-for-either-model.md
+      - adr/0007-same-objects.md
   - Status: status.md
