@@ -140,15 +140,14 @@ def test_sample_places_are_the_polygons_of_each_sentence_sample(tmp_path: Path) 
         ("eunis/photos/lfm25", ["e"]),  # photos have no places map
     ):
         (tmp_path / folder / "llm").mkdir(parents=True)
-        rows = {"polygon_id": ids, "source_revision": ["abc"] * len(ids)}
-        pl.DataFrame(rows).write_parquet(tmp_path / folder / "llm" / "predictions.parquet")
+        pl.DataFrame({"polygon_id": ids}).write_parquet(tmp_path / folder / "llm" / "predictions.parquet")
 
     places = sample_places(tmp_path)
 
-    assert {folder: (ids.to_list(), revision) for folder, (ids, revision) in places.items()} == {
-        "eunis/sentences/yes/lfm25": (["d"], "abc"),
-        "worldcover/sentences/matched/gemma4": (["c"], "abc"),
-        "worldcover/sentences/yes/lfm25": (["a", "b"], "abc"),
+    assert {folder: ids.to_list() for folder, ids in places.items()} == {
+        "eunis/sentences/yes/lfm25": ["d"],
+        "worldcover/sentences/matched/gemma4": ["c"],
+        "worldcover/sentences/yes/lfm25": ["a", "b"],
     }
 
 

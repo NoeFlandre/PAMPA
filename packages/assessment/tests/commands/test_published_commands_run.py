@@ -13,7 +13,7 @@ from pampa_common.card_check import types
 from pools import root_of, roots
 
 from pampa_assessment import settings
-from pampa_assessment.cli.published import HELD_OUT_INPUTS
+from pampa_assessment.cli.published import HELD_OUT_INPUTS, POLYGON_TABLES
 from pampa_assessment.layout import BALANCED, LLM_HELD_OUT, LLM_PREDICTIONS, MAP, ROOT_POOLS, SUMMARY
 from pampa_assessment.publish.comparison.figures import TEXTS_FIGURE
 from pampa_assessment.publish.pools import CAPTIONER_SCORES, HERO
@@ -132,6 +132,27 @@ def test_sources_scores_the_land_use_sentences_per_source(changed, located, resu
     scores = pl.read_parquet(tmp_path / "copy" / SOURCE_SCORES)
     assert scores.group_by("task", "labelling_round").len()["len"].to_list() == [32] * 4
     assert set(scores["source"]) == {"all", *SOURCES}
+
+
+def test_polygon_ids_takes_the_ids_of_an_old_corpus_back(changed, located, results, tmp_path):
+    """Half of the polygons go by an area id, 2 x a way's id, as in the pools made before Corpus v5.0."""
+    located(SENTENCES)
+    pool = FEW[0]
+    llm, *places = (f"{pool}/{path}" for path in POLYGON_TABLES)
+    published = {path: pl.read_parquet(results.read(RESULTS, path)) for path in (llm, *places)}
+    number = pl.col("polygon_id").str.strip_prefix("way/").cast(pl.Int64)
+    old = pl.when(number % 4 == 0).then("way/" + (number * 2).cast(pl.String)).otherwise("polygon_id")
+    spoilt = {llm: published[llm].with_columns(polygon_id=old)}
+    for path in places:
+        spoilt[path] = published[path].with_columns(id=old).drop("polygon_id")
+    spoil(results, {path: parquet(table) for path, table in spoilt.items()})
+
+    assert changed("polygon-ids", "--folder", tmp_path / "copy") == {llm, *places}
+
+    for path, table in published.items():
+        assert pl.read_parquet(tmp_path / "copy" / path).drop("id").equals(table.drop("id"))
+    for path in places:
+        assert pl.read_parquet(tmp_path / "copy" / path)["id"].equals(spoilt[path]["id"])
 
 
 def test_retag_names_the_model_of_the_tables_that_lost_it(changed, results, tmp_path):

@@ -105,7 +105,7 @@ One row per text, with the answer of the language model. Files: `*/photos/*/llm/
 | `id` | string | no | Id of the text in its source: the sentence, or `<platform>/<photo_id>` for a caption | any |
 | `text` | string | no | The text given to the model: a sentence or a photo caption | any |
 | `region` | string | no | Region of the source corpus, or the platform of the photo | any |
-| `polygon_id` | string | no | OpenStreetMap polygon the sentence describes. For a caption, the same as `id` | any |
+| `polygon_id` | string | no | OpenStreetMap polygon the sentence describes, by its id in the Corpus since `v5.0`. For a caption, the same as `id` | any |
 | `cell` | string | no | H3 cell (resolution 5) used for sampling | any |
 | `lat` | float64 | no | Latitude of the place | any |
 | `lon` | float64 | no | Longitude of the place | any |

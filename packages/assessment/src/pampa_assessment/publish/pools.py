@@ -182,16 +182,16 @@ def draw_maps(rows: pl.DataFrame, out: Path, maps: Maps) -> list[Path]:
 PLACES = "*/sentences/*/*"  # the folders with a places (polygons) map of their sample
 
 
-def sample_places(snapshot: Path) -> dict[str, tuple[pl.Series, str]]:
-    """The polygons each places map needs, by folder path: its sample's polygon ids and their corpus revision.
+def sample_places(snapshot: Path) -> dict[str, pl.Series]:
+    """The ids of the polygons each places map needs, by folder path.
 
-    Both come from the folder's published ``llm/predictions.parquet``: one row per sampled unit.
+    They come from the folder's published ``llm/predictions.parquet``: one row per sampled unit.
     """
-    places: dict[str, tuple[pl.Series, str]] = {}
+    places: dict[str, pl.Series] = {}
     for predictions in sorted(snapshot.glob(f"{PLACES}/{LLM_PREDICTIONS}")):
-        rows = pl.read_parquet(predictions, columns=["polygon_id", "source_revision"])
+        rows = pl.read_parquet(predictions, columns=["polygon_id"])
         folder = predictions.parent.parent.relative_to(snapshot).as_posix()
-        places[folder] = (rows["polygon_id"].unique().sort(), rows["source_revision"][0])
+        places[folder] = rows["polygon_id"].unique().sort()
     return places
 
 
