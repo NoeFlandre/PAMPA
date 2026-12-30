@@ -19,4 +19,5 @@ nav:
       - adr/0005-unsplit-texts.md
       - adr/0006-vectors-for-either-model.md
       - adr/0007-same-objects.md
+      - adr/0008-close-editions.md
   - Status: status.md

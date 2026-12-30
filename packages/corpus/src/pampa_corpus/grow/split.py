@@ -36,7 +36,12 @@ SAT_LANGUAGES = frozenset((
     "pl", "ps", "pt", "ro", "ru", "si", "sk", "sl", "sq", "sr", "sv", "ta", "te", "tg", "th",
     "tr", "uk", "ur", "uz", "vi", "xh", "yi", "yo", "zh", "zu",
 ))  # fmt: skip
-# Their GlotLID labels: SaT trained on Norwegian, Kurdish and Chinese as a whole.
+# Editions of a language that SaT knows under another code, or of one close to it (ADR 0008).
+CLOSE_EDITIONS = frozenset((
+    "simple", "nn", "zh-yue", "be-tarask", "ckb",  # English, Norwegian, Chinese, Belarusian, Kurdish
+    "sh", "hr", "bs", "arz", "azb", "pnb",  # close to Serbian, Arabic, Azerbaijani, Punjabi
+))  # fmt: skip
+# The GlotLID labels of ``SAT_LANGUAGES``: SaT trained on Norwegian, Kurdish and Chinese as a whole.
 _LABELS = {normalize(code, "wikimedia") for code in SAT_LANGUAGES} | {"nno_Latn", "ckb_Arab", "yue_Hani"}
 _KNOWN = frozenset(label.partition("_")[0] for label in _LABELS)
 SURE = 0.9  # below it, GlotLID's guess of a language that SaT does not know is most often wrong
@@ -47,6 +52,8 @@ _LETTERS = 2
 
 PUBLISHED = ["id", "text", "language", "source", "url"]  # the columns of ``data/`` that a text gives
 COLUMNS = [*PUBLISHED, "doc_key"]
+# What ``articles`` needs of ``texts/wikipedia/sections``.
+SECTION = ["document_id", "project", "language", "revision_id", "section_index", "text"]
 
 
 class Splitter(Protocol):
@@ -133,9 +140,11 @@ def pages(texts: pl.DataFrame, split: Splitter, identifier: Identifier) -> pl.Da
 def articles(sections: pl.DataFrame, split: Splitter) -> pl.DataFrame:
     """The rows of articles, given their sections (``texts/wikipedia/sections``).
 
-    The editions in a language that SaT does not know are left out, as in every release.
+    The editions in a language that SaT does not know, nor a close one, are left out.
     """
-    kept = sections.filter(pl.col("language").is_in(SAT_LANGUAGES)).sort("document_id", "section_index")
+    kept = sections.filter(pl.col("language").is_in(SAT_LANGUAGES | CLOSE_EDITIONS)).sort(
+        "document_id", "section_index"
+    )
     sentences = split(kept["text"].to_list(), lines=False)
     return _rows(
         kept.join(rebuild.permalinks(kept), left_on="document_id", right_on="doc_key", maintain_order="left")

@@ -98,5 +98,28 @@ def test_edit_links_and_lines_of_citations_leave_an_article():
     assert found["id"].to_list() == ids("wikivoyage", "d", 0, 2)
 
 
+@pytest.mark.parametrize(
+    ("edition", "language"),
+    [
+        ("simple", "eng_Latn"),
+        ("nn", "nno_Latn"),
+        ("zh-yue", "yue_Hani"),
+        ("be-tarask", "bel_Cyrl"),
+        ("ckb", "ckb_Arab"),
+        ("sh", "hbs_Latn"),
+        ("hr", "hrv_Latn"),
+        ("bs", "bos_Latn"),
+        ("arz", "arz_Arab"),
+        ("azb", "azb_Arab"),
+        ("pnb", "pnb_Arab"),
+    ],
+)
+def test_an_edition_close_to_a_language_of_sat_is_split_under_its_own_language(edition, language):
+    found = split.articles(sections(("d", 0, "One. |Two."), language=edition), on_bars)
+    assert found["text"].to_list() == ["One. ", "Two."]
+    assert set(found["language"]) == {language}
+    assert set(found["url"]) == {f"https://{edition}.wikipedia.org/w/index.php?oldid=7"}
+
+
 def test_an_edition_that_sat_does_not_know_is_left_out():
     assert split.articles(sections(("d", 0, "Text."), language="tt"), on_bars).is_empty()

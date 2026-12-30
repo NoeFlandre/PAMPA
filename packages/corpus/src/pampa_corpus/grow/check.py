@@ -31,7 +31,6 @@ from pampa_corpus.grow import add, split, stored
 from pampa_corpus.translate.models import GlotLid
 
 PAGE = ["url", "text", "sentences"]
-SECTION = ["document_id", "project", "language", "revision_id", "section_index", "text"]
 EXAMPLES = 10
 
 
@@ -43,7 +42,7 @@ def texts(
     pages = stored.read(rev, ["texts/website/pages/"], PAGE, ds.field("url").isin(urls.to_arrow()))
     ids = rebuild.permalinks(documents).join(rows, on="url", how="semi")["doc_key"].unique()
     folders = [f"texts/{project}/sections/" for project in rebuild.ARTICLES]
-    sections = stored.read(rev, folders, SECTION, ds.field("document_id").isin(ids.to_arrow()))
+    sections = stored.read(rev, folders, split.SECTION, ds.field("document_id").isin(ids.to_arrow()))
     return pages.drop_nulls("sentences").unique("url", keep="first", maintain_order=True), sections
 
 

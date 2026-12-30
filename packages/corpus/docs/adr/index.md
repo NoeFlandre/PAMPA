@@ -10,3 +10,4 @@ The decisions that shape every package, and how to write a record, are in
 | [0005](0005-unsplit-texts.md) | Texts the splitter left whole become sentences, or leave the release |
 | [0006](0006-vectors-for-either-model.md) | A sentence that either model calls relevant has a vector |
 | [0007](0007-same-objects.md) | Every text source keeps the same OpenStreetMap objects |
+| [0008](0008-close-editions.md) | Wikipedia editions close to a language of SaT are split too |
