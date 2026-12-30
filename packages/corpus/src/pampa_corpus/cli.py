@@ -631,6 +631,34 @@ def gained_list(
         typer.echo(f"{count:,} {what}")
 
 
+@app.command("gained-read")
+def gained_read(
+    folder: Annotated[Path, typer.Option(help="The folder gained-list wrote. What is read goes beside.")],
+    sample: Annotated[
+        int | None, typer.Option(min=1, help="Read only the texts of this many places, for a trial.")
+    ] = None,
+    budget_minutes: Annotated[
+        float, typer.Option(help="Start no new file after this many minutes. One takes up to 20.")
+    ] = 100,
+) -> None:
+    """Read the pages and articles of the new places, once per second for Wikimedia. No upload."""
+    from pampa_corpus.grow import reading
+
+    reading.read(folder, sample=sample, budget_minutes=budget_minutes)
+
+
+@app.command("gained-texts")
+def gained_texts(
+    folder: Annotated[Path, typer.Option(help="The folder gained-list wrote, once gained-read is done.")],
+    out: Annotated[Path, typer.Option(help="Folder of the tables, as the Hub has them.")],
+) -> None:
+    """Write what was read as the tables of texts/added, checked against the lists. No upload."""
+    from pampa_corpus.grow import fetched
+
+    for what, count in fetched.write(folder, out).items():
+        typer.echo(f"{count:,} {what}")
+
+
 @app.command("text-lengths")
 def text_lengths(
     revision: Annotated[

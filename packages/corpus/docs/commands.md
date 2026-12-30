@@ -57,6 +57,8 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `extract-compare`: Count the polygons that the shared rule...
 * `gained-scan`: List the places that the shared rule adds...
 * `gained-list`: List the pages and articles that the new...
+* `gained-read`: Read the pages and articles of the new...
+* `gained-texts`: Write what was read as the tables of...
 * `text-lengths`: Length of each source&#x27;s text at the...
 * `rebuild`: Build data/, polygons/ and texts/osm/ from...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
@@ -765,6 +767,39 @@ $ pampa-corpus gained-list [OPTIONS]
 * `--revision <str>`: Tag, commit or refs/pr/N of the Corpus to compare with.  [required]
 * `--out <path>`: Folder of the lists to write.  [required]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gained]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gained-read`
+
+Read the pages and articles of the new places, once per second for Wikimedia. No upload.
+
+**Usage**:
+
+```console
+$ pampa-corpus gained-read [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: The folder gained-list wrote. What is read goes beside.  [required]
+* `--sample <int range>`: Read only the texts of this many places, for a trial.  [x&gt;=1]
+* `--budget-minutes <float>`: Start no new file after this many minutes. One takes up to 20.  [default: 100]
+* `--help`: Show this message and exit.
+
+## `pampa-corpus gained-texts`
+
+Write what was read as the tables of texts/added, checked against the lists. No upload.
+
+**Usage**:
+
+```console
+$ pampa-corpus gained-texts [OPTIONS]
+```
+
+**Options**:
+
+* `--folder <path>`: The folder gained-list wrote, once gained-read is done.  [required]
+* `--out <path>`: Folder of the tables, as the Hub has them.  [required]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus text-lengths`

@@ -53,7 +53,7 @@ class ArticlePage(NamedTuple):
 _SECTION = pl.Struct({"section_index": pl.Int64, "heading": pl.String, "level": pl.Int64, "text": pl.String})
 _READ = {"url": pl.String, "text_status": pl.String, "reason": pl.String}
 _ENTITY = {**_READ, "articles": pl.List(pl.String)}
-_ARTICLE = {**_READ, "page_id": pl.Int64, "revision_id": pl.Int64, "sections": pl.List(_SECTION)}
+ARTICLE = {**_READ, "page_id": pl.Int64, "revision_id": pl.Int64, "sections": pl.List(_SECTION)}
 
 
 def edition(url: str) -> tuple[str, str]:
@@ -156,7 +156,7 @@ def articles(
     document in the release is not looked up again, nor is an article read twice under two names.
     """
     addresses = _addresses(_unknown(named(polygons), rev), web, work)
-    pages = kept(work / "articles.parquet", addresses["url"], _ARTICLE, lambda url: read_article(web, url))
+    pages = kept(work / "articles.parquet", addresses["url"], ARTICLE, lambda url: read_article(web, url))
     editions = pl.DataFrame(
         [edition(url) for url in pages["url"]], schema=dict.fromkeys(_PAGE[:2], pl.String), orient="row"
     )
