@@ -9,6 +9,7 @@
 [![uv](https://img.shields.io/badge/built%20with-uv-DE5FE9)](https://docs.astral.sh/uv/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
+[![Paper](https://img.shields.io/badge/arXiv-2612.48898-B31B1B)](https://arxiv.org/abs/2612.48898)
 [![Project page](https://img.shields.io/badge/Project%20page-docs-8A2BE2)](https://noeflandre.github.io/PAMPA/)
 [![Corpus](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-Corpus-FFD21E)](https://huggingface.co/datasets/NoeFlandre/PAMPA-Corpus)
 [![Photos](https://img.shields.io/badge/%F0%9F%A4%97%20Dataset-Photos-FFD21E)](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos)
@@ -139,7 +140,7 @@ to read it as it ran.
 
 ## 📝 Citation
 
-To cite PAMPA as a whole, use [`CITATION.cff`](CITATION.cff), or "Cite this repository" on GitHub. To cite one dataset,
+To cite PAMPA as a whole, cite the paper: [PAMPA: Photos And Multilingual Polygon Annotations](https://arxiv.org/abs/2612.48898). To cite the code, use [`CITATION.cff`](CITATION.cff), or "Cite this repository" on GitHub. To cite one dataset,
 use the citation on its card. Each package also has its own `CITATION.cff`.
 
 ## ⚖️ License
