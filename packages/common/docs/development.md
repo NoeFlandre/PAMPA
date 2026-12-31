@@ -43,7 +43,7 @@ They need the network or a lot of time, so they do not run on every pull request
 | Night | Mutation, `make mutate` in a package | a share of caught mutants under `MUTATION_FLOOR` (Makefile). On Sundays it runs on all the code |
 | Night | Card, `make card` in a package | a published card whose files, columns, types or headings are not those of `tables.py` and `card.skeleton` |
 | Night | Audit, `make audit` | a known security flaw in a locked library, in one a web page loads by link, or in the system packages of a job image |
-| Day | Live, `make live` | an explorer or the website that does not answer. It opens an issue, and closes it once a visit works |
+| Day | Live, `make live` | an explorer, its tools for AI assistants or the website that does not answer. It opens an issue, and closes it once a visit works |
 | Week | Readers, `make links` and `make examples` | a dead link or a broken code example in the website, the READMEs and the cards |
 | Week | Inputs, `make inputs` | an outside model, map or file that changed or disappeared |
 | Week | Limits, `make limits` in a package | a heavy step over its [memory or time](#limits-on-memory-and-time) |

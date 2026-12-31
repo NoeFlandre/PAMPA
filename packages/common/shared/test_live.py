@@ -4,6 +4,7 @@ Shared by both explorer Spaces (each links it into its tests/). Its visit of an 
 ``test_browser.py``.
 """
 
+import json
 from pathlib import Path
 
 import live
@@ -54,6 +55,56 @@ def test_a_broken_website_names_the_step(website, monkeypatch, broken, step):
     found = website(**broken)
     assert found.startswith(step)
     assert "Aria snapshot" not in found  # the text of the whole page
+
+
+def spoken(*places: str) -> dict:
+    """What a tool answers with these results."""
+    return {"content": [{"type": "text", "text": json.dumps({"results": places})}]}
+
+
+TOOLS = {"tools": [{"name": "Explorer_search"}, {"name": "Explorer_around"}]}
+WORKS = {"tools/list": TOOLS, "Explorer_search": spoken("a park"), "Explorer_around": spoken("Paris")}
+
+
+@pytest.fixture
+def assistant():
+    """A visit of the tools of an explorer that gives these answers."""
+
+    def visit(**answers: dict) -> str | None:
+        def fulfill(route) -> None:
+            if route.request.method == "GET":
+                return route.fulfill(body="Gradio MCP Server", content_type="text/html")
+            asked = route.request.post_data_json
+            result = (WORKS | answers)[asked["params"].get("name", asked["method"])]
+            body = (
+                f"event: message\r\ndata: {json.dumps({'jsonrpc': '2.0', 'id': 1, 'result': result})}\r\n\r\n"
+            )
+            return route.fulfill(body=body, content_type="text/event-stream")
+
+        with sync_playwright() as playwright, chromium(playwright) as browser:
+            page = browser.new_page()
+            page.route("**/*", fulfill)
+            return live.failure(page, live.Live("Tools", "https://site.test/mcp/", live.tools))
+
+    return visit
+
+
+def test_tools_that_work(assistant):
+    assert assistant() is None
+
+
+@pytest.mark.parametrize(
+    ("broken", "step", "why"),
+    [
+        ({"tools/list": {"tools": TOOLS["tools"][:1]}}, "List the tools", "Explorer_search"),
+        ({"Explorer_search": spoken()}, "Search for “a park”", "nothing"),
+        ({"Explorer_around": spoken() | {"isError": True}}, "Look around Paris", "isError"),
+    ],
+)
+def test_broken_tools_name_the_step(assistant, broken, step, why):
+    found = assistant(**broken)
+    assert found.startswith(step)
+    assert why in found
 
 
 class Pages:

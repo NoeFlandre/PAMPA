@@ -1,15 +1,16 @@
-"""One visit to each live page, as a reader makes it: both explorers on Hugging Face, and the website.
+"""One visit to each live page, as a reader makes it: both explorers, their assistant tools, and the website.
 
-The visit of an explorer clicks the map and runs one search. The visit of the website filters its timeline
-and clicks its map. Hugging Face can be slow, or have to wake the explorer up, so a page that fails is tried
-again for 35 minutes. Every day the Live workflow runs this and opens an issue for each page that never
-worked (``.github/scripts/live-issues.sh``).
+The visit of an explorer clicks the map and runs one search. The visit of its tools calls each one, as an
+assistant does. The visit of the website filters its timeline and clicks its map. Hugging Face can be slow, or
+have to wake the explorer up, so a page that fails is tried again for 35 minutes. Every day the Live workflow
+runs this and opens an issue for each page that never worked (``.github/scripts/live-issues.sh``).
 
 It writes one Markdown file per page to a folder: what failed, or nothing when the page works. From the root:
 
     make live
 """
 
+import json
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -23,8 +24,24 @@ from visitor import KEEP_THE_MAP, Visitor, chromium
 PARIS = (48.85, 2.35)
 PATIENCE = 120  # seconds for each step: a search may wait for a GPU, then load the model on the processor
 CLICKS = 3  # on a map that is still settling, a reader clicks again
+TOOLS = 2  # of each explorer: the search, then what is around a point
 ANSWER = PATIENCE / CLICKS  # seconds for the cell of each click
 WAITS = (5 * 60, 10 * 60, 20 * 60)  # seconds before each new try
+
+# Asks the tools at the address of the page, as an assistant does, and gives the result.
+ASK = """async ([method, params, patience]) => {
+  const answer = await fetch(location.href, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    signal: AbortSignal.timeout(patience),
+  });
+  const text = await answer.text();
+  const [, data] = text.match(/^data: (.*)$/m) ?? [];
+  const result = data && JSON.parse(data).result;
+  if (!result || result.isError) throw new Error(`The tools answer ${answer.status}: ${text.slice(0, 500)}`);
+  return result;
+}"""
 
 
 @dataclass(frozen=True)
@@ -56,6 +73,28 @@ def explorer(page: Page) -> Iterator[str]:
     expect(visitor.legend).to_contain_text("search matches", timeout=1_000 * PATIENCE)
 
 
+def tools(page: Page) -> Iterator[str]:
+    """Call both tools of an explorer: the search, then what is around a point."""
+
+    def ask(method: str, **params: object) -> dict:
+        return page.evaluate(ASK, [method, params, 1_000 * PATIENCE])
+
+    def call(tool: str, **arguments: object) -> None:
+        [content] = ask("tools/call", name=tool, arguments=arguments)["content"]
+        if not json.loads(content["text"])["results"]:
+            raise AssertionError(f"{tool} finds nothing.")
+
+    yield "List the tools"
+    names = [tool["name"] for tool in ask("tools/list")["tools"]]
+    if len(names) != TOOLS:
+        raise AssertionError(f"The tools are {names}.")
+    search, around = names
+    yield "Search for “a park”"
+    call(search, query="a park")
+    yield "Look around Paris"
+    call(around, lat=PARIS[0], lon=PARIS[1])
+
+
 def website(page: Page) -> Iterator[str]:
     """Filter the timeline of the website, then open its map."""
     yield "Read the title"
@@ -75,6 +114,8 @@ def website(page: Page) -> Iterator[str]:
 PAGES = [
     Live("Corpus Explorer", "https://noeflandre-pampa-corpus-explorer.hf.space/", explorer),
     Live("Photos Explorer", "https://noeflandre-pampa-photos-explorer.hf.space/", explorer),
+    Live("Corpus Explorer tools", "https://noeflandre-pampa-corpus-explorer.hf.space/gradio_api/mcp/", tools),
+    Live("Photos Explorer tools", "https://noeflandre-pampa-photos-explorer.hf.space/gradio_api/mcp/", tools),
     Live("Website", "https://noeflandre.github.io/PAMPA/", website),
 ]
 

@@ -22,7 +22,7 @@ examples:  ## Run the code examples of the same pages, reading only first rows (
 
 # The Space's environment holds Playwright. Only its development tools are installed, not PyTorch.
 REPORTS ?= live-reports
-live:  ## Visit both live explorers and the website in a real browser, and write what fails to REPORTS (needs the network)
+live:  ## Visit both live explorers, their tools for AI assistants and the website in a real browser, and write what fails to REPORTS (needs the network)
 	cd packages/corpus/space && uv run --locked --isolated --only-group dev \
 	  python ../../common/tools/visitors/live.py $(abspath $(REPORTS))
 
