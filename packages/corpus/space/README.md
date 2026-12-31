@@ -101,6 +101,8 @@ folder of the corpus dataset. Without a GPU, search runs on the CPU.
 
 ## Citation
 
+Paper: [PAMPA: Photos And Multilingual Polygon Annotations](https://arxiv.org/abs/2612.48898)
+
 ```bibtex
 @misc{flandre2026pampa,
   title  = {PAMPA Corpus},

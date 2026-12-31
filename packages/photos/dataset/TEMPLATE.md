@@ -503,6 +503,8 @@ Each Hub tag and its [code release](https://github.com/NoeFlandre/PAMPA/releases
 
 ## Citation
 
+Paper: [PAMPA: Photos And Multilingual Polygon Annotations](https://arxiv.org/abs/2612.48898)
+
 ```bibtex
 @misc{{flandre2026pampaphotos,
   author       = {{Flandre, No{{\'e}} Y. and Aniraj, Ananthu and Interdonato, Roberto and Riffaud de Turckheim, Hugo and Beery, Sara and Lobry, Sylvain and Marcos, Diego}},

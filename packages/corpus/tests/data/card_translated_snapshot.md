@@ -391,6 +391,8 @@ The changes per version, newest first:
 
 ## Citation
 
+Paper: [PAMPA: Photos And Multilingual Polygon Annotations](https://arxiv.org/abs/2612.48898)
+
 ```bibtex
 @misc{flandre2026pampacorpus,
   author       = {Flandre, No{\'e} Y. and Aniraj, Ananthu and Interdonato, Roberto and Riffaud de Turckheim, Hugo and Beery, Sara and Lobry, Sylvain and Marcos, Diego},
