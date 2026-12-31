@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import polars as pl
 import pytest
 
+from pampa_assessment.neighbours.knn import CARD_K, with_parent
+from pampa_assessment.publish.sources import TAGS, TEXT_SOURCES, scores_per_source
 from pampa_assessment.score.metrics import label_counts, score
 from pampa_assessment.score.scoring import label_sets
-from pampa_assessment.score.sources import METHODS, SOURCES, source_scores
+from pampa_assessment.score.sources import METHODS, SCHEMA, SOURCES, source_scores
 from support import cell
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pampa_assessment.legend import Legend
 
 PLACES = ("paris", "rome", "oslo")
@@ -122,3 +127,73 @@ def test_every_source_is_scored_on_the_same_draws_of_the_regions(legend: Legend)
     found = rows_of(source_scores(pl.concat(copies), legend), "same", "knn")["website"]
     assert (found["micro_f1_gap"], found["micro_f1_gap_low"], found["micro_f1_gap_high"]) == (0, 0, 0)
     assert found["micro_f1_low"] < found["micro_f1_high"]
+
+
+def test_the_scores_are_the_same_every_time_and_of_the_first_level(legend: Legend) -> None:
+    scores = source_scores(held_out(), legend)
+    assert scores.equals(source_scores(held_out(), legend))
+    assert set(scores["level"]) == {1}
+
+
+POOL = "eunis/sentences/yes/lfm25"
+TRAIN = 10  # the texts of a pool outside the test region
+
+
+def write_pool(root: Path, sources: list[str | None]) -> None:
+    """Write a pool: its first ``TRAIN`` texts lie in Rome, the others in Paris, the test region."""
+    ids = [f"s{i}" for i in range(len(sources))]
+    gold = [GOLD[i % len(GOLD)] for i in range(len(ids))]
+    places = ["rome" if i < TRAIN else "paris" for i in range(len(ids))]
+    texts = pl.DataFrame({"id": ids, "text": ids, "gold_identifiers": gold, "predicted": gold})
+    tables = {
+        "llm/predictions": texts.with_columns(cell=pl.Series([cell(place) for place in places])),
+        "knn/regions": with_parent(pl.DataFrame({"cell": [cell("rome"), cell("paris")]})).with_columns(
+            test=pl.Series([False, True])
+        ),
+    }
+    for method in ("knn", "location"):
+        tables[f"{method}/predictions"] = texts[TRAIN:].select("id", "predicted", k=pl.lit(CARD_K))
+    for name, table in tables.items():
+        path = root / POOL / f"{name}.parquet"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        table.write_parquet(path)
+    summary = dict.fromkeys(("labelling_round", "source_revision", "model", "model_revision"), "one")
+    (root / POOL / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    known = pl.DataFrame({"id": ids, "source": sources}).drop_nulls()
+    (root / TEXT_SOURCES).parent.mkdir()
+    known.write_parquet(root / TEXT_SOURCES)
+
+
+def test_each_row_says_how_many_training_texts_come_from_its_source(tmp_path: Path, legend: Legend) -> None:
+    # Of the ten training texts, seven are of Wikipedia and three of a website.
+    write_pool(tmp_path, [*["wikipedia"] * 7, *["website"] * 3, *SOURCES * 5])
+    scores = scores_per_source(tmp_path, [POOL], {"eunis": legend})
+    counts = dict(scores.select("source", "training_texts").unique().iter_rows())
+    assert counts == {"all": 10, "wikipedia": 7, "website": 3, "osm_description": 0, "wikivoyage": 0}
+
+
+def test_each_row_leads_with_its_pool_and_only_the_neighbours_have_a_k(
+    tmp_path: Path, legend: Legend
+) -> None:
+    write_pool(tmp_path, [*["wikipedia"] * 10, *SOURCES * 5])
+    scores = scores_per_source(tmp_path, [POOL], {"eunis": legend})
+    first = [*TAGS, "mix", "source", "training_texts", "method", "k"]
+    assert scores.columns == [*first, *(name for name in SCHEMA if name not in first)]
+    ks = dict(scores.select("method", "k").unique().iter_rows())
+    assert ks == {"majority": None, "llm": None, "knn": CARD_K, "location": CARD_K}
+
+
+def test_a_text_without_a_known_source_still_counts_among_all(tmp_path: Path, legend: Legend) -> None:
+    write_pool(tmp_path, [*["wikipedia"] * 10, *SOURCES * 5, None])
+    found = rows_of(scores_per_source(tmp_path, [POOL], {"eunis": legend}), "sampled", "llm")
+    assert found["all"]["texts"] == 21
+    assert sum(found[source]["texts"] for source in SOURCES) == 20
+
+
+@pytest.mark.parametrize("table", [TEXT_SOURCES, f"{POOL}/knn/predictions.parquet"])
+def test_a_text_listed_twice_is_refused(tmp_path: Path, legend: Legend, table: str) -> None:
+    write_pool(tmp_path, [*["wikipedia"] * 10, *SOURCES * 5])
+    rows = pl.read_parquet(tmp_path / table)
+    pl.concat([rows, rows.tail(1)]).write_parquet(tmp_path / table)
+    with pytest.raises(pl.exceptions.ComputeError, match="join keys did not fulfill"):
+        scores_per_source(tmp_path, [POOL], {"eunis": legend})
