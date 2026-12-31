@@ -6,10 +6,13 @@ Shared by both explorer Spaces (each links it into its tests/). What a result ho
 import asyncio
 import json
 
+import live
 import pytest
 from mcp import ClientSession, types
 from mcp.client.streamable_http import streamable_http_client
+from playwright.sync_api import sync_playwright
 from serving import served
+from visitor import chromium
 
 from explorer_base.tools import FARTHEST, LONGEST, MOST, NOTE, quoted
 
@@ -117,3 +120,13 @@ def test_a_long_text_is_cut_and_a_short_one_is_not():
     assert quoted(" a river ") == "a river"
     assert quoted("a" * LONGEST) == "a" * LONGEST
     assert quoted("a" * (LONGEST + 1)) == "a" * LONGEST + "…"
+
+
+def test_the_daily_visit_works_on_the_tools(everywhere, monkeypatch):
+    with (
+        served(everywhere, monkeypatch) as url,
+        sync_playwright() as playwright,
+        chromium(playwright) as browser,
+    ):
+        page = live.Live("Tools", f"{url}gradio_api/mcp/", live.tools)
+        assert live.failure(browser.new_page(), page) is None

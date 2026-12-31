@@ -1,8 +1,8 @@
 # Every day, visit the live pages in a real browser as a reader does: click the map of both explorers and search,
-# and open the website (packages/common/tools/visitors/live.py). A page that still fails after 35 minutes of new
-# tries gets one GitHub issue, which closes by itself once a visit works (.github/scripts/live-issues.sh). The job
-# itself fails only if the check breaks. One visit a day, because the explorers share Hugging Face limits with
-# their readers. A pull request that changes the check runs it too, without touching the issues.
+# call their tools for AI assistants, and open the website (packages/common/tools/visitors/live.py). A page that
+# still fails after 35 minutes of new tries gets one GitHub issue, which closes by itself once a visit works
+# (.github/scripts/live-issues.sh). The job itself fails only if the check breaks. One visit a day, because the
+# explorers share Hugging Face limits with their readers. A pull request that changes the check runs it too, without touching the issues.
 name: Live
 
 on:
