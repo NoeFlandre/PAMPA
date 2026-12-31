@@ -9,7 +9,7 @@ from pampa_common.tables import Column, page
 from pampa_assessment.answer.pipeline import RESULT_SCHEMA
 from pampa_assessment.publish import configs, results, sources
 from pampa_assessment.score.sources import ALL, METHODS, SCHEMA, SOURCES
-from pampa_assessment.tables import ANSWER_FIELDS, DATASET, _scores
+from pampa_assessment.tables import ANSWER_FIELDS, DATASET, _described, _gap, _scores
 
 TABLES = {table.config: table for table in DATASET.tables}
 
@@ -53,3 +53,24 @@ def test_a_group_of_scores_has_both_f1_with_the_ends_of_their_intervals() -> Non
     assert macro.columns[0].name == "baseline_macro_f1"
     assert not micro.on_card
     assert not macro.on_card
+
+
+def test_a_gap_to_wikipedia_may_be_empty_and_has_the_ends_of_its_interval() -> None:
+    gap = _gap("macro")
+    assert gap.meaning == (
+        "The macro F1 of the source minus that of Wikipedia, same mix and method, and its 95% interval. "
+        "Null for Wikipedia, Wikivoyage and `all`"
+    )
+    assert gap.columns == (
+        Column("macro_f1_gap", "float64"),
+        Column("macro_f1_gap_low", "float64"),
+        Column("macro_f1_gap_high", "float64"),
+    )
+    assert not gap.on_card
+
+
+def test_a_column_for_the_docs_page_is_always_filled_and_stays_off_the_card() -> None:
+    plain, listed = _described("id", "The id"), _described("n", "The rank", "int64", ("1", "2"))
+    assert (plain.meaning, plain.columns) == ("The id", (Column("id", "string", required=True),))
+    assert listed.columns == (Column("n", "int64", ("1", "2"), required=True),)
+    assert not plain.on_card
