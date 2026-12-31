@@ -98,4 +98,6 @@ EXPLORER_DATA=/path/to/explorer uv run python app.py
 `EXPLORER_DATA` is a copy of the [`explorer/`](https://huggingface.co/datasets/NoeFlandre/PAMPA-Photos/tree/main/explorer)
 folder of the dataset (about 14 GB). Without a GPU, search runs on the CPU.
 
+Paper: [PAMPA: Photos And Multilingual Polygon Annotations](https://arxiv.org/abs/2612.48898)
+
 To cite, see [`CITATION.cff`](https://github.com/NoeFlandre/PAMPA/blob/main/packages/photos/CITATION.cff).
