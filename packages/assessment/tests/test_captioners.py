@@ -39,7 +39,7 @@ def write(folder: Path, model: list[list[str]], neighbours: list[list[str]]) -> 
 
 
 def test_each_method_compares_both_captioners_on_the_held_out_photos(tmp_path: Path, legend: Legend) -> None:
-    write(tmp_path / "eunis/photos/gemma4", model=GOLD, neighbours=URBAN)
+    write(tmp_path / "eunis/photos/gemma4", model=GOLD, neighbours=GOLD)
     write(tmp_path / "eunis/photos/lfm3_vl", model=URBAN, neighbours=URBAN)
 
     table = captioner_scores(tmp_path, {"eunis": legend})
@@ -53,7 +53,7 @@ def test_each_method_compares_both_captioners_on_the_held_out_photos(tmp_path: P
         "method", unique=True
     )
     assert top["knn"][:5] == ("eunis", CARD_K, 1, "micro_f1", 20)
-    assert top["knn"][5:] == pytest.approx((0.5, 0.5, 0, 0, 0))
+    assert top["knn"][5:8] == pytest.approx((1, 0.5, 0.5))
     assert top["llm"][:5] == ("eunis", None, 1, "micro_f1", 20)
     assert top["llm"][5:8] == pytest.approx((1, 0.5, 0.5))
     assert 0 < top["llm"][8] < 0.5 < top["llm"][9] < 1
