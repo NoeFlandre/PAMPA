@@ -2,8 +2,9 @@
 
 import polars as pl
 import pytest
+from pampa_common.marks import Mark
 
-from pampa_assessment.neighbours.agreement import answer_marks, neighbour_gaps, score_gaps
+from pampa_assessment.neighbours.agreement import SAME_CLASSES, answer_marks, neighbour_gaps, score_gaps
 from support import nearest_by_dot
 
 
@@ -71,5 +72,9 @@ def test_answers_count_as_the_same_by_their_classes_not_their_words() -> None:
     )
     ours = published.head(2).with_columns(raw_output=pl.Series(["it is MA2", "R1 R2"]))
     marks = answer_marks(published.select("id").head(3), ours, published.lazy())
-    assert [mark.value for mark in marks] == [pytest.approx(2 / 3), 1.0, 0.5]
+    assert marks == [
+        Mark("texts answered", 2 / 3, at_least=1.0),
+        Mark("answers with the published classes", 1.0, at_least=SAME_CLASSES),
+        Mark("answers with the published words", 0.5),
+    ]
     assert [mark.passes for mark in marks] == [False, True, True]
