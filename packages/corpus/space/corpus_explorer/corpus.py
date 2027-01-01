@@ -164,7 +164,8 @@ class Corpus(Sample):
         at = same.filter(pl.col("cell") == cell)["at"]
         if at.len() == 0:
             return pl.DataFrame(schema={"cell": pl.String, "similarity": pl.Float32})
-        scores = self.alike[same["at"].to_numpy()] @ self.alike[at[0]]
+        # The vectors of one size follow each other in the file: a slice reads them without a copy.
+        scores = self.alike[same["at"][0] : same["at"][-1] + 1] @ self.alike[at[0]]
         kept = self._kept(*filters, resolution=resolution)["cell"].implode()
         found = same.select("cell", similarity=pl.Series(scores)).filter(
             (pl.col("cell") != cell) & pl.col("cell").is_in(kept)
