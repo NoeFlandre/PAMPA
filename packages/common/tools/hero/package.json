@@ -7,6 +7,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@fontsource/fira-sans": "5.3.1"
+    "@fontsource/fira-sans": "6.0.0"
   }
 }
