@@ -37,14 +37,14 @@ def _polygons(data: pl.LazyFrame, by: str) -> pl.DataFrame:
 COLUMNS = ["source", "sentences", "words", "polygons", "languages", "regions", "landuse"]
 
 
-def _distincts(data: pl.LazyFrame, by: str) -> pl.DataFrame:
-    """Distinct polygons, languages and regions per group."""
-    out = _polygons(data, by)
-    languages = data.select(by, iso_language(pl.col("language"))).drop_nulls()
-    out = out.join(_distinct(languages, by, "languages"), on=by, how="left").with_columns(
+def _distincts(data: pl.LazyFrame) -> pl.DataFrame:
+    """Distinct polygons, languages and regions per source."""
+    out = _polygons(data, "source")
+    languages = data.select("source", iso_language(pl.col("language"))).drop_nulls()
+    out = out.join(_distinct(languages, "source", "languages"), on="source", how="left").with_columns(
         pl.col("languages").fill_null(0)
     )
-    return out.join(_distinct(data.select(by, "region"), by, "regions"), on=by)
+    return out.join(_distinct(data.select("source", "region"), "source", "regions"), on="source")
 
 
 def _shares(data: pl.LazyFrame) -> dict[str, pl.Expr]:
@@ -78,13 +78,13 @@ def by_source(data: pl.LazyFrame) -> pl.DataFrame:
             **{name: share.mean() for name, share in shares.items()},
         )
     )
-    per_source = counts.join(_distincts(data, "source"), on="source").select(columns)
+    per_source = counts.join(_distincts(data), on="source").select(columns)
     total = counts.select(
         source=pl.lit("total"),
         sentences=pl.col("sentences").sum(),
         words=pl.col("words").sum(),
         **{name: (pl.col(name) * pl.col("sentences")).sum() / pl.col("sentences").sum() for name in shares},
-    ).join(_distincts(data.with_columns(source=pl.lit("total")), "source"), on="source")
+    ).join(_distincts(data.with_columns(source=pl.lit("total"))), on="source")
     return pl.concat(
         [per_source.sort("sentences", "source", descending=[True, False]), total.select(columns)]
     )
@@ -188,9 +188,9 @@ def pca(x: np.ndarray, k: int) -> Pca:
 CLIP = (2, 98)
 
 
-def unit_scale(scores: np.ndarray, limits: np.ndarray | None = None) -> np.ndarray:
-    """Each column scaled to [0, 1] between ``limits`` (default: its own), clipped outside."""
-    lo, hi = np.percentile(scores, CLIP, axis=0) if limits is None else limits
+def unit_scale(scores: np.ndarray) -> np.ndarray:
+    """Each column scaled to [0, 1] between its own ``CLIP`` percentiles, clipped outside."""
+    lo, hi = np.percentile(scores, CLIP, axis=0)
     return np.clip((scores - lo) / np.where(hi > lo, hi - lo, 1), 0, 1)
 
 

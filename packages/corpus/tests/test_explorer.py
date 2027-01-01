@@ -167,7 +167,7 @@ def test_build_writes_the_space_data_and_its_manifest(release, tmp_path):
     cells = pl.read_parquet(out / "cells.parquet")
     assert sentences.height == 6
     assert cells.filter(pl.col("cell") == _cell(PARIS))["sampled"].item() == 4
-    assert explorer.read_index(out / "index.faiss").ntotal == 6 + 5
+    assert faiss.read_index(str(out / "index.faiss")).ntotal == 6 + 5
     assert json.loads((out / "manifest.json").read_text()) == manifest
     assert manifest["revision"] == "abc123"
     assert manifest["sentences"] == 6
