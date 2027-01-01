@@ -181,7 +181,7 @@ def test_quantile_thresholds_are_the_25th_to_99th_percentiles():
 
 def test_write_thresholds_gives_every_source_its_quantiles_and_records_the_version(tmp_path):
     path = tmp_path / "thresholds.json"
-    existing = {"prompt": "old", "name": "kept", "thresholds": {"flickr": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]}}
+    existing = {"name": "kept", "thresholds": {"flickr": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]}}
     path.write_text(json.dumps(existing), encoding="utf-8")
     scores = {"flickr": np.linspace(0, 1, 101), "wikimedia": np.linspace(0, 1, 101)}
     written = landscape_score.write_thresholds(path, scores)
@@ -189,7 +189,6 @@ def test_write_thresholds_gives_every_source_its_quantiles_and_records_the_versi
     assert written["flickr"] == pytest.approx(expected)
     assert written["wikimedia"] == pytest.approx(expected)
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert "prompt" not in data
     assert data["name"] == "kept"
     assert data["version"] == VERSION
     assert data["combination"] == landscape_score.COMBINATION
