@@ -41,6 +41,7 @@ $ pampa-assessment [OPTIONS] COMMAND [ARGS]...
 * `finalize`: Score the answers and draw the maps
 * `publish`: Upload one pool to the Hub, in one pull...
 * `crosscheck`: Check that a release's tables agree with...
+* `rebuild-check`: Make some pools again from the maps and...
 * `redraw-maps`: Redraw every published map, in one pull...
 * `refresh-card`: Redraw the root card's charts, the results...
 * `folder-cards`: Rewrite every pool folder's short card and...
@@ -484,6 +485,24 @@ $ pampa-assessment crosscheck [OPTIONS]
 **Options**:
 
 * `--folder <path>`: Where to download the release, or where it already is  [required]
+* `--revision <str>`: Tag, commit or refs/pr/N of the dataset  [default: main]
+* `--help`: Show this message and exit.
+
+## `pampa-assessment rebuild-check`
+
+Make some pools again from the maps and the sample, and compare them
+
+**Usage**:
+
+```console
+$ pampa-assessment rebuild-check [OPTIONS]
+```
+
+**Options**:
+
+* `--pool eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4`: A pool to make again. Repeat it for more  [required]
+* `--region <str>`: The region whose true classes are read on the maps again  [required]
+* `--work <path>`: The folder of the downloads. The maps in it are used again  [required]
 * `--revision <str>`: Tag, commit or refs/pr/N of the dataset  [default: main]
 * `--help`: Show this message and exit.
 

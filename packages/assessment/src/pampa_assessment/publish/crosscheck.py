@@ -44,7 +44,7 @@ from pampa_assessment.score.held_out import held_out_scores
 from pampa_assessment.score.scoring import score_prefixes, summarize
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from pampa_assessment.legend import Legend
@@ -64,7 +64,7 @@ ANSWERS = ["id", "position", "cell", "gold_identifiers", "predicted", "parse_err
 
 def checks(legends: Mapping[str, Legend]) -> list[Check]:
     """Every check of the dataset; ``legends`` holds each task's classes."""
-    each = partial(_each_pool, legends)
+    each = partial(each_pool, legends)
     llm, methods = f"**/{LLM_PREDICTIONS}", tuple(f"**/{method}/{PREDICTIONS}" for method in SCORED)
     split = (llm, f"**/{KNN_DIR}/{REGIONS}")
     return [
@@ -114,13 +114,15 @@ def _legend(legends: Mapping[str, Legend], pool: str) -> Legend:
     return legends[pool.split("/", maxsplit=1)[0]]
 
 
-def _each_pool(legends: Mapping[str, Legend], broken: PoolCheck) -> Callable[[Path], pl.DataFrame]:
-    """``broken`` over every pool: the rows at fault, led by the ``folder`` they are in."""
+def each_pool(
+    legends: Mapping[str, Legend], broken: PoolCheck, pools: Sequence[str] | None = None
+) -> Callable[[Path], pl.DataFrame]:
+    """``broken`` over ``pools`` (none: all): the rows at fault, led by the ``folder`` they are in."""
 
     def everywhere(root: Path) -> pl.DataFrame:
         found = [
             broken(root / name, _legend(legends, name)).select(pl.lit(name).alias("folder"), pl.all())
-            for name in ROOT_POOLS
+            for name in pools or ROOT_POOLS
         ]
         return pl.concat(found, how="diagonal_relaxed")
 
@@ -260,7 +262,7 @@ def scores_broken(folder: Path, legend: Legend) -> pl.DataFrame:
 def _all_unlike(root: Path, again: Mapping[str, pl.DataFrame]) -> pl.DataFrame:
     """``_unlike`` for every table of ``again``, named by its path under ``root``."""
     wrong = [_unlike(root / name, table).with_columns(table=pl.lit(name)) for name, table in again.items()]
-    return pl.concat(wrong, how="diagonal")
+    return pl.concat(wrong, how="diagonal_relaxed")  # a table without a score has no types
 
 
 def balanced_broken(legends: Mapping[str, Legend], root: Path) -> pl.DataFrame:

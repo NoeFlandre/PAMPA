@@ -1085,6 +1085,54 @@
     "type": "<str>"
    }
   },
+  "rebuild-check": {
+   "handler": "_rebuild_check",
+   "help": "Make some pools again from the maps and the sample, and compare them",
+   "pool": {
+    "default": "None",
+    "flags": [
+     "--pool"
+    ],
+    "help": "A pool to make again. Repeat it for more",
+    "metavar": "eunis/sentences/yes/lfm25|eunis/sentences/no/lfm25|eunis/sentences/yes/gemma4|eunis/sentences/no/gemma4|eunis/photos/gemma4|eunis/photos/lfm3_vl|worldcover/sentences/yes/lfm25|worldcover/sentences/no/lfm25|worldcover/sentences/yes/gemma4|worldcover/sentences/no/gemma4|worldcover/photos/gemma4|worldcover/photos/lfm3_vl|eunis/sentences/translated/lfm25|eunis/sentences/translated/gemma4|eunis/sentences/matched/lfm25|eunis/sentences/matched/gemma4|worldcover/sentences/translated/lfm25|worldcover/sentences/translated/gemma4|worldcover/sentences/matched/lfm25|worldcover/sentences/matched/gemma4",
+    "repeated": true,
+    "required": true,
+    "type": "<list[str]>"
+   },
+   "region": {
+    "default": "None",
+    "flags": [
+     "--region"
+    ],
+    "help": "The region whose true classes are read on the maps again",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<str>"
+   },
+   "revision": {
+    "default": "main",
+    "flags": [
+     "--revision"
+    ],
+    "help": "Tag, commit or refs/pr/N of the dataset",
+    "metavar": null,
+    "repeated": false,
+    "required": false,
+    "type": "<str>"
+   },
+   "work": {
+    "default": "None",
+    "flags": [
+     "--work"
+    ],
+    "help": "The folder of the downloads. The maps in it are used again",
+    "metavar": null,
+    "repeated": false,
+    "required": true,
+    "type": "<path>"
+   }
+  },
   "redraw-maps": {
    "handler": "_redraw_maps",
    "help": "Redraw every published map, in one pull request",

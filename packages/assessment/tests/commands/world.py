@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 TILES = tuple(product((45, 48, 51), (0, 3, 6)))  # the lower-left corners, (lat, lon)
 SPOTS = tuple(product((0.4, 1.4, 2.4), (0.3, 1.0, 1.8, 2.6)))  # the places of each tile, from its corner
+REGION = "testland"
 TAG = "etag"  # the checksum of every tile, as the bucket gives it
 PLACES = tuple((lat + north, lon + east) for (lat, lon), (north, east) in product(TILES, SPOTS))
 LAND_USE = len(PLACES)  # the sentences about land use of each language
@@ -62,7 +63,7 @@ def sentences() -> pl.DataFrame:
                     "text_en": english,
                     "translation_language": None if translation == "original" else language,
                     "polygon_ids": [f"way/{polygon}"],
-                    "region": "testland",
+                    "region": REGION,
                     "lat": lat,
                     "lon": lon,
                     "folder": f"data/website/{language}",
@@ -84,7 +85,9 @@ def polygons() -> pl.DataFrame:
         lat, lon = PLACES[polygon // 2]
         west = lon + SIDE * (polygon % 2)
         square = shapely.to_wkb(shapely.box(west, lat, west + SIDE, lat + SIDE))
-        rows.append({"polygon_id": f"way/{polygon}", "lat": lat, "lon": lon, "geometry": square})
+        rows.append(
+            {"polygon_id": f"way/{polygon}", "lat": lat, "lon": lon, "geometry": square, "region": REGION}
+        )
     return pl.DataFrame(rows)
 
 
