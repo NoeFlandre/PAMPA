@@ -1,0 +1,61 @@
+# Every week, make a small part of the Photos and of the Assessment again with the real code, and compare it with what
+# is published (rebuild_check.py of each package). The Rebuild workflow does the same for the Corpus. The tests run the
+# same code on small made-up tables. The newest state of each dataset is read, so a new version changes nothing here.
+# A job fails when a value is not the published one, and its summary names a few. A pull request that changes the code
+# of these steps runs it too. It reads the Hub and writes nothing to it, and needs no GPU.
+name: Rebuild samples
+
+on:
+  schedule:
+    - cron: "53 6 * * 1"  # Mondays, 06:53 UTC
+  pull_request:
+    paths:
+      - .github/workflows/rebuild-samples.yml
+      - packages/assessment/Makefile
+      - packages/assessment/uv.lock
+      - packages/assessment/src/pampa_assessment/neighbours/**
+      - packages/assessment/src/pampa_assessment/prepare/**
+      - packages/assessment/src/pampa_assessment/publish/crosscheck.py
+      - packages/assessment/src/pampa_assessment/publish/rebuild_check.py
+      - packages/assessment/src/pampa_assessment/score/**
+      - packages/common/src/pampa_common/countries.py
+      - packages/common/src/pampa_common/crosscheck.py
+      - packages/common/src/pampa_common/remote.py
+      - packages/photos/Makefile
+      - packages/photos/uv.lock
+      - packages/photos/src/pampa_photos/caption/caption_similarity.py
+      - packages/photos/src/pampa_photos/curate/**
+      - packages/photos/src/pampa_photos/embed/**
+      - packages/photos/src/pampa_photos/publish/rebuild_check.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    name: rebuild (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [photos, assessment]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: true
+          cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
+      # The log has a line when a check starts and ends. The summary leaves them out.
+      - run: |
+          make --silent rebuild-check | tee >(grep -v ": started\|: done in" >> "$GITHUB_STEP_SUMMARY")
+        shell: bash  # with pipefail, so that a failed check fails the step
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
