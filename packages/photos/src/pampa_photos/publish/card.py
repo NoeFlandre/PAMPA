@@ -42,8 +42,8 @@ CARD_DIR = Path("dataset")
 CODE_URL = "https://github.com/NoeFlandre/PAMPA/tree/main/packages/photos"
 CODE = f"[`packages/photos`]({CODE_URL})"  # the card's link to the code (``pampa_common.card``)
 HERO = layout.HERO
-# The figures kept in dataset/ and uploaded with the card: the hero and the caption-similarity figures.
-ASSETS = (HERO, layout.CAPTION_AGREEMENT_HISTOGRAM, layout.CAPTION_AGREEMENT_MAP)
+# The figures kept in dataset/ and uploaded with the card: the hero and the figures of the captions.
+ASSETS = (HERO, layout.CAPTION_COUNTS, layout.CAPTION_AGREEMENT_HISTOGRAM, layout.CAPTION_AGREEMENT_MAP)
 CARD_FOLDERS = ("index", FLAGS_DIR, "scores", POLYGONS_DIR, "captions")  # what the card is built from
 # The card's frozen structure in dataset/ (headings in order, table columns). Only generated numbers change
 # between releases: a change of structure rewrites it in the same pull request
