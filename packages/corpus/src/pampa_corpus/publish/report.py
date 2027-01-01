@@ -154,7 +154,7 @@ def build_card(layout: Layout, repo_id: str) -> Path:
     """Draw the figures, compute the statistics, write the STAC Collection and the card; return its path."""
     from pampa_corpus.publish import figures
 
-    data = attach.corpus(layout.out, layout.work)
+    data = attach.corpus(layout.out)
     draw_maps(data, layout.out)
     figures.language_bars(
         stats.top_languages(data, card.TOP_LANGUAGES), layout.out / "assets" / "languages.png"

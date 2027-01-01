@@ -148,7 +148,7 @@ command = "label-corpus-worldcover"
 [[corpus.steps]]
 name = "the vectors of the relevant sentences"
 makes = ["embeddings/*"]
-uses = ["data/**", "labels/{model}/decisions.parquet"]
+uses = ["data/**"]
 needs = "relevant sentences that are new, gone, or with a changed `text`"
 run = [
   "PR=<n> FOLDER=embeddings packages/corpus/scripts/g5k/embed_plan_job.sh",
@@ -161,7 +161,7 @@ command = "embed-fill"
 [[corpus.steps]]
 name = "the vectors of the English translations"
 makes = ["embeddings_en/*"]
-uses = ["data/**", "labels/{model}/decisions.parquet"]
+uses = ["data/**"]
 needs = "relevant sentences that are new, gone, or with a changed `text_en`"
 run = [
   "PR=<n> FOLDER=embeddings_en packages/corpus/scripts/g5k/embed_plan_job.sh",
@@ -174,7 +174,7 @@ command = "embed-fill"
 [[corpus.steps]]
 name = "the maps of what places talk about"
 makes = ["assets/map_pc*.png"]
-uses = ["data/**", "labels/lfm25/decisions.parquet", "embeddings/*", "embeddings_en/*"]
+uses = ["data/**", "embeddings/*", "embeddings_en/*"]
 run = ["PR=<n> packages/corpus/scripts/g5k/pca_compute_job.sh"]
 on = "CPU job"
 note = "The card draws them: run its step after this one."

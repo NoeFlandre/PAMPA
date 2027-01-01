@@ -15,9 +15,9 @@ from pampa_common.digest import sha256_text
 from pampa_common.failures import CannotRunError
 
 from pampa_corpus import pca, rebuild
-from pampa_corpus.label import attach, repair
 from pampa_corpus.label import config as label_config
 from pampa_corpus.label import jobs as label_jobs
+from pampa_corpus.label import repair
 from pampa_corpus.publish import report, themes
 from pampa_corpus.translation_benchmark import config, generate, jobs
 
@@ -373,8 +373,8 @@ def test_a_sample_of_the_corpus_is_taken_at_one_commit(tmp_path, hub, monkeypatc
     rows = pl.DataFrame({"id": ["1"], "text": ["a"], "landuse": [True], "more": [0]})
     given: list[Any] = []
 
-    def corpus(folder, scratch):
-        given.append((folder, scratch))
+    def corpus(folder):
+        given.append(folder)
         return rows.lazy()
 
     def balanced(found, count, seed):
@@ -384,12 +384,11 @@ def test_a_sample_of_the_corpus_is_taken_at_one_commit(tmp_path, hub, monkeypatc
     monkeypatch.setattr(label_jobs.attach, "corpus", corpus)
     monkeypatch.setattr(label_jobs, "balanced", balanced)
     label_jobs._corpus_sample(10, 3, tmp_path)
-    assert given == [(tmp_path, tmp_path / "scratch"), (["id", "text", "landuse"], 10, 3)]
-    decisions = f"{attach.folder(attach.CURRENT)}/decisions.parquet"
+    assert given == [tmp_path, (["id", "text", "landuse"], 10, 3)]
     assert hub.calls == [
         ("revision", label_jobs.REPO),
         ("list_files", label_jobs.REPO, MAIN),
-        ("snapshot", label_jobs.REPO, MAIN, tmp_path, [*label_jobs.spread(names, 4), decisions]),
+        ("snapshot", label_jobs.REPO, MAIN, tmp_path, label_jobs.spread(names, 4)),
     ]
 
 
@@ -417,7 +416,7 @@ def test_the_maps_are_computed_from_the_pull_request_and_put_in_the_bucket(tmp_p
         (work / "themes" / name).mkdir(parents=True)
         (work / "themes" / name / "map.json").touch()
 
-    monkeypatch.setattr(pca.attach, "corpus", lambda folder, scratch: (folder, scratch))
+    monkeypatch.setattr(pca.attach, "corpus", lambda folder: folder)
     monkeypatch.setattr(pca, "sentence_shards", lambda data, folder, scratch: ((data, folder), scratch))
     monkeypatch.setattr(pca, "pools", lambda *shards: [(name, shards, "vectors", ["fra_Latn"])])
     monkeypatch.setattr(pca.themes, "compute", compute)
@@ -425,10 +424,9 @@ def test_the_maps_are_computed_from_the_pull_request_and_put_in_the_bucket(tmp_p
     opened: Any = bucket
     pca.compute(5, work, opened)
     folder = work / "release"
-    shards = (((folder, work), folder), work, folder)
+    shards = ((folder, folder), work, folder)
     assert given["computed"] == (shards, "vectors", work, themes.CORPORA[name], ["fra_Latn"])
-    decisions = f"{attach.folder(attach.CURRENT)}/decisions.parquet"
-    patterns = ["data/*", decisions, "embeddings/*", "embeddings_en/*"]
+    patterns = ["data/*", "embeddings/*", "embeddings_en/*"]
     assert hub.calls == [("snapshot", pca.REPO, f"head of 5 in {pca.REPO}", folder, patterns)]
     assert bucket.created
     assert bucket.sent == [(work / "themes" / name / "map.json", f"themes/{name}/map.json")]
