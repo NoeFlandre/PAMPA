@@ -19,14 +19,14 @@ import socket
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
 from http.client import HTTPException, HTTPResponse, IncompleteRead
 from types import MappingProxyType
-from typing import TYPE_CHECKING, NamedTuple, override
+from typing import TYPE_CHECKING, NamedTuple, cast, override
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -128,6 +128,19 @@ def ask(url: str, headers: Mapping[str, str] = _ASKED) -> Answer:
         if answer.status == HTTPStatus.OK:  # neither an error page nor a part of a file (``grow.archive``)
             content = unpacked(content, given.get("content-encoding", ""), MAX_BYTES + 1)
         return Answer(int(answer.status or 0), given, content)
+
+
+@contextmanager
+def stream(url: str) -> Generator[HTTPResponse]:
+    """The content of a large file, to be read bit by bit."""
+    request = Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310 (`crawls.HOST`)
+    try:
+        answer = build_opener(_NoRedirect).open(request, timeout=TIMEOUT_S)
+    except HTTPError as error:
+        error.close()
+        raise ConnectionError(f"{url}: http_{error.code}") from None
+    with answer:
+        yield cast("HTTPResponse", answer)  # pragma: no mutate (types only)
 
 
 def _of_a_page(url: str) -> bool:

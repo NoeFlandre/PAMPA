@@ -28,7 +28,7 @@ def _pages(urls: pl.Series, visitor: web.Web, work: Path, *, lost: bool) -> pl.D
     read = [pages.filter(text_status="success").select("url", "text")]
     gone = pages.filter(pl.col("reason").is_in(web.LOST))["url"]
     if lost and not gone.is_empty():
-        archive, columns = CommonCrawl(work / "crawls"), dict.fromkeys(Copy._fields, pl.String)
+        archive, columns = CommonCrawl(work / "crawls", gone), dict.fromkeys(Copy._fields, pl.String)
         copies = kept(work / "copies.parquet", gone, columns, archive.page)
         read.append(copies.filter(text_status="success").select("url", "text"))
     return pl.concat(read).sort("url")
