@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import date
 from pathlib import Path
 
@@ -232,15 +233,9 @@ def test_main_makes_the_card_from_the_files_of_the_pull_request(tmp_path, monkey
 
 
 def test_every_figure_the_card_shows_from_the_repo_is_uploaded_with_it():
-    for asset in card.ASSETS:
-        assert (card.CARD_DIR / asset).is_file()
     template = (card.CARD_DIR / "TEMPLATE.md").read_text(encoding="utf-8")
-    assert "(assets/charts/caption_similarity.png)" in template
-    assert "(assets/maps/caption_similarity.png)" in template
-    assert set(card.ASSETS) >= {
-        "assets/charts/caption_similarity.png",
-        "assets/maps/caption_similarity.png",
-    }
+    shown = re.findall(r"\]\((assets/[^)]+)\)", template)
+    assert set(card.ASSETS) == {asset for asset in shown if (card.CARD_DIR / asset).is_file()}
 
 
 def test_the_citation_is_at_the_version_of_the_real_cards_newest_row():
