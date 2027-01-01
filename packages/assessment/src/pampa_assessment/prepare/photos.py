@@ -116,15 +116,14 @@ def keyed_photos(photos: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def labelled_head(head: pl.DataFrame, codes: list[int | None], limit: int) -> pl.DataFrame:
-    """Keep the ordered photos that have a code, the first ``limit``, as gold.
+def labelled_head(head: pl.DataFrame, codes: list[int | None]) -> pl.DataFrame:
+    """Keep the ordered photos that have a code, as gold.
 
     Positions are renumbered from 0 so the work items stay contiguous blocks.
     """
     return (
         head.with_columns(pl.Series("code", codes, dtype=pl.Int64))
         .filter(pl.col("code").is_not_null())
-        .head(limit)
         .with_columns(pl.concat_list([pl.col("code")]).alias("gold_codes"))
         .drop("code", "position")
         .with_row_index("position")
