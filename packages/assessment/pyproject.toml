@@ -123,10 +123,10 @@ extend-exclude = [
 # Optional extras (`figures`, `labelling`, `location`, the GPU libraries) are imported where they are used, so the base
 # install runs.
 "src/pampa_assessment/*/{embedding,engine,eunis,labelling,location,root_card,search,worldcover,worldmap}.py" = ["PLC0415"]
-"tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
+"tests/scripts/**" = ["S603", "S607"]  # run the job scripts' shell
 # Typer reads the options, and their types, from the signature at run time; each command imports its step when it
 # runs.
-"src/pampa_assessment/cli/*.py" = ["FBT001", "FBT002", "PLR0917", "TC001", "TC002", "TC003", "PLC0415"]
+"src/pampa_assessment/cli/*.py" = ["FBT002", "TC001", "TC003", "PLC0415"]
 # Card templates: a Markdown paragraph is one line.
 "src/pampa_assessment/publish/comparison/*.py" = ["E501"]
 
@@ -162,10 +162,6 @@ ignore_names = [
     "gold_per_sentence", "predicted_per_sentence", "baseline_class", "baseline_share",
     # tables.DATASET, which pampa_common.card_check and the Tables page read by its name
     "DATASET",
-    # an HTTP error's attribute, which pampa_common.retry reads by its name
-    "response",
-    # launch.FolderStore: called by the launcher of pampa_common
-    "close",
     # the tests' stand-in for the sites: called by the launcher of pampa_common
     "room_gb",
     # keys of the TypedDict classes: vulture does not see `row["gap"]`, the type check does
