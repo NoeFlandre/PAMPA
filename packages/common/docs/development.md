@@ -100,7 +100,7 @@ in one to three minutes and with no GPU. The fake Grid'5000 is in `packages/comm
 | File | What it stands for |
 |---|---|
 | `cluster.py` | the sites, their homes, the queue of OAR, and a clock that jumps to the next event |
-| `commands.py` | `oarsub`, `ssh`, `rsync`, `apptainer`, `curl`, `nvidia-smi` and others |
+| `command.py`, `commands.py` | `oarsub`, `ssh`, `rsync`, `apptainer`, `curl`, `nvidia-smi` and others |
 | `hub.py` | the Hub, behind the real `huggingface_hub`. It refuses a commit to `main` |
 | `inside/` | the GPU libraries. One text always gives one answer |
 | `fixtures.py` | the pytest fixtures, and what a test calls |

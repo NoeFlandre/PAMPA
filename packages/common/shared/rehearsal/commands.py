@@ -1,4 +1,4 @@
-"""The commands of the fake Grid'5000: `commands.py NAME ARGS...` does what the job scripts need of NAME.
+"""The commands of the fake Grid'5000: `main(NAME, *ARGS)` does what the job scripts need of NAME.
 
 Each one refuses what the real one refuses (a missing log folder, a wrong token, an image CI has not pushed),
 so that a script that would fail on Grid'5000 fails here. Standard library only: they start in milliseconds.
@@ -371,10 +371,10 @@ def osmium(args: list[str]) -> None:
         shutil.copyfileobj(extract, sys.stdout.buffer)
 
 
-if __name__ == "__main__":
-    name, *arguments = sys.argv[1:]
+def main(name: str, *arguments: str) -> None:
+    """Run the command `name`."""
     known: Callable[[list[str]], None] = globals()[name.replace("-", "_")]
     try:
-        known(arguments)
+        known(list(arguments))
     except KeyError as missing:
         fail(f"{name} {shlex.join(arguments)}: the rehearsal does not know {missing}")
