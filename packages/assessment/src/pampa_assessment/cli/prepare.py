@@ -47,7 +47,7 @@ def _prepare_worldcover(
     from pampa_assessment.prepare.pool import add_cells, select_sentences
     from pampa_assessment.prepare.sampling import round_robin
     from pampa_assessment.prepare.worldcover import legend_table as worldcover_legend
-    from pampa_assessment.publish.pools import worldcover_folder
+    from pampa_assessment.publish.pools import sentences_folder
     from pampa_assessment.publish.record import write_record
 
     root.mkdir(parents=True, exist_ok=True)
@@ -65,7 +65,7 @@ def _prepare_worldcover(
         "landuse": landuse,
         "round": round_,
         "task": "worldcover",
-        "folder": worldcover_folder(landuse, round_),
+        "folder": sentences_folder("worldcover", landuse, round_),
     }
     write_record(root, record)
     say(f"pool {size:,}, order {order.height:,}")
@@ -489,7 +489,7 @@ def _prepare_photos_worldcover(
     head = round_robin(keyed_photos(photos), settings.SEED, oversample)
     raster = _write_worldcover_vrt(out)
     codes = label_points(head["lon"].to_list(), head["lat"].to_list(), raster, workers)
-    labelled = labelled_head(head, codes, len(codes))
+    labelled = labelled_head(head, codes)
     pool = labelled.select("id", "cell", "polygon_id", "gold_codes", "region", "lat", "lon")
     order = with_captions(labelled.head(settings.LIMIT), *captions)
     parquet.save(out / "pool.parquet", pool)

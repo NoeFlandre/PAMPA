@@ -229,12 +229,6 @@ def variant_prefix(landuse: str, labelling_round: str = settings.DEFAULT_ROUND) 
     return f"{EUNIS_FOLDER}sentences/{landuse}/{model}/"
 
 
-def worldcover_folder(landuse: str, labelling_round: str) -> str:
-    """Return the folder of a WorldCover run: worldcover/sentences/<yes|no>/<model>."""
-    model = settings.ROUND_FOLDERS[labelling_round]
-    return f"{WORLDCOVER_FOLDER}sentences/{landuse}/{model}"
-
-
 def photo_folder(captioner: str, task: str) -> str:
     """Return a photo run's folder: eunis/photos/<captioner>, or the WorldCover one."""
     top = WORLDCOVER_FOLDER if task == "worldcover" else EUNIS_FOLDER
@@ -242,10 +236,10 @@ def photo_folder(captioner: str, task: str) -> str:
 
 
 def sentences_folder(task: str, sentences: str, labelling_round: str) -> str:
-    """Return the folder of a yes pool's run on other sentences than the English.
+    """Return the folder of a run on sentences: <eunis|worldcover>/sentences/<sentences>/<model>.
 
-    ``sentences`` is ``translated`` or ``matched`` (a key of ``card.SENTENCES``), for example
-    ``eunis/sentences/translated/lfm25`` or ``worldcover/sentences/matched/gemma4``.
+    ``sentences`` is ``yes`` or ``no`` for the English ones, ``translated`` or ``matched`` (a key of
+    ``card.SENTENCES``) for the others of a yes pool, for example ``worldcover/sentences/matched/gemma4``.
     """
     model = settings.ROUND_FOLDERS[labelling_round]
     top = WORLDCOVER_FOLDER if task == "worldcover" else EUNIS_FOLDER

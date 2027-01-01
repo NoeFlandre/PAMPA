@@ -159,10 +159,10 @@ def test_keyed_photos_without_gold_has_no_gold_column() -> None:
 
 def test_labelled_head_keeps_coded_photos_and_renumbers_positions() -> None:
     head = pl.DataFrame({"id": ["a", "b", "c", "d"], "position": [0, 1, 2, 3]})
-    kept = labelled_head(head, [10, None, 30, 40], limit=2)
-    assert kept["id"].to_list() == ["a", "c"]
-    assert kept["position"].to_list() == [0, 1]
-    assert kept["gold_codes"].to_list() == [[10], [30]]
+    kept = labelled_head(head, [10, None, 30, 40])
+    assert kept["id"].to_list() == ["a", "c", "d"]
+    assert kept["position"].to_list() == [0, 1, 2]
+    assert kept["gold_codes"].to_list() == [[10], [30], [40]]
 
 
 def test_caption_folder_is_the_name_of_the_captioner_model() -> None:
@@ -198,7 +198,7 @@ def test_for_captioner_keeps_every_column_the_workers_read() -> None:
 
 def test_labelled_head_drops_the_code_and_keeps_the_position_type() -> None:
     head = pl.DataFrame({"id": ["a"], "position": [5]})
-    kept = labelled_head(head, [10], limit=1)
+    kept = labelled_head(head, [10])
     assert kept.columns == ["position", "id", "gold_codes"]
     assert kept.schema["position"] == pl.Int64
 

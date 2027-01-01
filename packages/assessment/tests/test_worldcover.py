@@ -133,11 +133,11 @@ def test_label_points_reads_the_class_under_each_point(tmp_path: Path) -> None:
     assert label_points(lons, lats, path, workers=2) == [10, 30, None]
 
 
-def test_worldcover_folder_names_the_no_pool_apart() -> None:
-    from pampa_assessment.publish.pools import worldcover_folder
+def test_the_folder_of_a_worldcover_run_names_the_no_pool_apart() -> None:
+    from pampa_assessment.publish.pools import sentences_folder
 
-    assert worldcover_folder("yes", "gemma4-e4b-p2fb4856") == "worldcover/sentences/yes/gemma4"
-    assert worldcover_folder("no", "lfm25-dspark-p2fb4856") == "worldcover/sentences/no/lfm25"
+    assert sentences_folder("worldcover", "yes", "gemma4-e4b-p2fb4856") == "worldcover/sentences/yes/gemma4"
+    assert sentences_folder("worldcover", "no", "lfm25-dspark-p2fb4856") == "worldcover/sentences/no/lfm25"
 
 
 def test_label_corpus_keeps_the_shapes_order_and_names_each_class(tmp_path: Path) -> None:
