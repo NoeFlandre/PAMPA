@@ -1,6 +1,8 @@
 # PAMPA Assessment
 ## Results
 ## What changes the signal
+| Eval | Predictor | Micro FN Gemma | Micro FN LFM | Difference | Macro FN Gemma | Macro FN LFM | Difference |
+| Eval | Source | Texts | Most common class | Location | Neighbours | Language model | Location, same mix | Neighbours, same mix | Language model, same mix |
 ## Using the data
 ## Dataset structure
 | Column | Meaning |
