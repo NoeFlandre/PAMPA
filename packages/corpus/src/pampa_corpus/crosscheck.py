@@ -26,7 +26,6 @@ from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
 from pampa_corpus.tables import LICENSES
 
-PARTS = agreement.PARTS
 TOLERANCE = 1e-6  # relative for areas, in degrees for coordinates
 DATA = "data/*/*/*.parquet"
 SHAPES = "polygons/shapes/*.parquet"
@@ -271,29 +270,23 @@ def explorer_rows_broken(root: Path) -> pl.DataFrame:
 def _said(root: Path) -> pl.DataFrame:
     """Sentences per source and language, and how many each model labelled ``yes`` or gave no answer for.
 
-    The columns are those of ``stats.by_source``. Joined on one part of the ids at a time.
+    The columns are those of ``stats.by_source``. The labels are those of ``data/``, which ``labels_broken``
+    compares with the decisions.
     """
-    rows = _scan(root, DATA).select("id", "source", "language")
-    lfm, gemma = (pl.scan_parquet(root / file).select("id", "decision") for file in DECISIONS)
+    lfm, gemma = (pl.col(column) for column in attach.COLUMNS.values())
     by = ["source", "language"]
-    counts = []
-    for part in range(PARTS):
-        mine = pl.col("id").hash(seed=0) % PARTS == part
-        joined = rows.filter(mine)
-        for model, table in (("lfm", lfm), ("model", gemma)):
-            joined = joined.join(table.filter(mine).select("id", **{model: "decision"}), on="id", how="left")
-        counts.append(
-            _collect(
-                joined.group_by(by).agg(
-                    sentences=pl.len(),
-                    landuse=(pl.col("lfm") == "yes").sum(),
-                    gemma=(pl.col("model") == "yes").sum(),
-                    lfm_failed=(pl.col("lfm") == "failed").sum(),
-                    gemma_failed=(pl.col("model") == "failed").sum(),
-                )
-            )
+    counts = (
+        _scan(root, DATA)
+        .group_by(by)
+        .agg(
+            sentences=pl.len(),
+            landuse=(lfm == "yes").sum(),
+            gemma=(gemma == "yes").sum(),
+            lfm_failed=(lfm == "failed").sum(),
+            gemma_failed=(gemma == "failed").sum(),
         )
-    return pl.concat(counts).group_by(by).agg(pl.exclude(by).sum().cast(pl.Int64))
+    )
+    return _collect(counts.with_columns(pl.exclude(by).cast(pl.Int64)))
 
 
 def explorer_counts_broken(root: Path) -> pl.DataFrame:
@@ -352,7 +345,7 @@ def summaries_broken(root: Path) -> pl.DataFrame:
 
 
 def _by_source(root: Path) -> pl.DataFrame:
-    """``stats.by_source``, with the labels of ``_said``: joined whole, they do not fit in 16 GB."""
+    """``stats.by_source``, with the labels of ``_said``."""
     said = _said(root).drop("language")
     total = said.select(pl.lit("total").alias("source"), pl.exclude("source"))
     shares = [name for name in said.columns if name not in ("source", "sentences")]
@@ -440,7 +433,7 @@ CHECKS = (
     ),
     Check(
         "the Explorer's counts are those of the labels",
-        (DATA, *DECISIONS, "explorer/breakdown.parquet"),
+        (DATA, "explorer/breakdown.parquet"),
         explorer_counts_broken,
     ),
     Check("every relevant text has one vector", (*DECISIONS, EMBEDDINGS), embeddings_broken),
