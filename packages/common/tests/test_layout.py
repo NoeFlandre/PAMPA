@@ -1,8 +1,6 @@
 """``pampa_common.layout``: the file names and footer metadata every published table shares."""
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
 
 from pampa_common import layout
 
@@ -14,23 +12,9 @@ def test_shard_file_is_the_hub_naming():
     assert layout.shard_file(41, 198) == "train-00041-of-00198.parquet"
 
 
-@given(st.integers(0, 99_998), st.integers(1, 99_999))
-def test_shard_file_numbers_round_trip(index, count):
-    if index >= count:
-        with pytest.raises(ValueError, match="index"):
-            layout.shard_file(index, count)
-        return
-    assert layout.shard_index(layout.shard_file(index, count)) == (index, count)
-
-
 def test_shard_file_says_which_indexes_exist():
     with pytest.raises(ValueError, match=r"^shard index 3 is outside 0\.\.2$"):
         layout.shard_file(3, 3)
-
-
-def test_shard_index_rejects_other_names():
-    with pytest.raises(ValueError, match=r"shard-00007\.parquet"):
-        layout.shard_index("shard-00007.parquet")
 
 
 def test_provenance_is_parquet_footer_metadata():

@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-_SHARD = re.compile(r"^train-(?P<index>\d{5})-of-(?P<count>\d{5})\.parquet$")
 _COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 _MODEL = re.compile(r"^[\w.-]+/[\w.-]+$")
 # The one short name of each model: in folder names, config names and the `captioner` column.
@@ -31,15 +30,6 @@ def shard_file(index: int, count: int) -> str:
         msg = f"shard index {index} is outside 0..{count - 1}"
         raise ValueError(msg)
     return f"train-{index:05d}-of-{count:05d}.parquet"
-
-
-def shard_index(name: str) -> tuple[int, int]:
-    """(index, count) of a shard file name, the inverse of `shard_file`."""
-    match = _SHARD.match(name)
-    if match is None:
-        msg = f"{name} is not a train-NNNNN-of-MMMMM.parquet shard"
-        raise ValueError(msg)
-    return int(match["index"]), int(match["count"])
 
 
 def provenance(*, model: str, model_revision: str, code_commit: str, **extra: str) -> dict[bytes, bytes]:
