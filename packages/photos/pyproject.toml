@@ -274,18 +274,18 @@ exclude_also = ["if __name__ == .__main__.:"]
 # --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
 
 [tool.columns]
-datasets = ["pampa_photos.tables"]
+datasets = ["pampa_corpus.tables", "pampa_photos.tables"]
 
 # The names of the tables and files that no tables.py describes, for the files of the code that do not make them.
 [tool.columns.others]
 "the photo table before v2.0" = ["Photo_ID"]
 "the iNaturalist landscape subset" = ["latitude", "longitude", "observed_on", "url_medium"]
-"the sample photos of the cluster viewer" = ["id", "samples"]
+"the sample photos of the cluster viewer" = ["samples"]
 "the answer of the Mapillary API" = ["thumb_1024_url"]
 "the photos of a map cell" = ["cell", "h3_cell", "resolution"]
 "the parts of a Creative Commons licence" = ["parts", "port", "version"]
 "the STAC collection" = ["extent"]
-"the Natural Earth maps, in GeoJSON" = ["features", "geometry"]
+"the Natural Earth maps, in GeoJSON" = ["features"]
 "a file on the Hub" = ["size"]
 "a photo ready for the model" = ["pixel_values"]
 "the sides of a chart" = ["bottom", "left", "right", "top"]

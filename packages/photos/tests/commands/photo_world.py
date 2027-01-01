@@ -132,7 +132,9 @@ def publish(hub: FakeHub, private: str) -> None:
     hub.publish(REPO, {**files, landscape.SUBSET_FILE: parquet(_inaturalist().to_arrow())})
     hub.publish(private, {".gitattributes": b""})
     square = shapely.to_wkb(shapely.box(1.9, 1.9, 2.1, 2.1))
-    shapes = pl.DataFrame({"polygon_id": ["way/1"], "area_m2": [1e6], "geometry": [square]})
+    shapes = pl.DataFrame(
+        {"polygon_id": ["way/1"], "area_m2": [1e6], "geometry": [square], "region": ["testland"]}
+    )
     path = "polygons/shapes/train-00000-of-00001.parquet"
     hub.publish(polygons.CORPUS, {path: parquet(shapes.to_arrow())}, tags=(polygons.CORPUS_VERSION,))
     vectors = np.random.default_rng(0).normal(size=(len(INATURALIST), DIM)).astype(np.float32)

@@ -460,6 +460,19 @@ def crosscheck(
     step.main(folder or work_root() / "crosscheck", revision, embeddings=embeddings)
 
 
+@app.command("rebuild-check")
+@reads(WORK)
+def rebuild_check(
+    region: Annotated[str, typer.Option(help="the region whose Corpus polygons are looked up again")],
+    revision: Annotated[str, typer.Option(help="tag, commit or refs/pr/N of the dataset")] = "main",
+) -> None:
+    """Make the published columns of a few photos again and compare them (exit 1 on a difference)."""
+    from pampa_photos.publish import rebuild_check as step
+
+    if step.check(revision, work_root() / "rebuild-check", ALL_SOURCES, region):
+        raise typer.Exit(1)
+
+
 @app.command()
 @reads(WORK, PULL_REQUEST, REQUESTS_PER_SECOND)
 def explorer(

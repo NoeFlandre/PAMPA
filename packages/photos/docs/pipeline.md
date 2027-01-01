@@ -39,6 +39,7 @@ card                  dataset card, statistics computed from the index          
 explorer              the sample of the explorer Space, step by step or `all`    -> the Space and its data repository
 verify                every file under 50 MB (except those named in `LARGE_FILES`), one file per shard number, each photo once -> report, exit status 1 on failure
 crosscheck            the tables, card and STAC file of a version agree with each other -> report, exit status 1 on failure
+rebuild-check         the columns of a few photos, made again from their images and vectors -> report, exit status 1 on a difference
 private               the images whose license does not allow sharing them, to the private repo -> the private dataset
 ```
 
