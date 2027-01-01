@@ -101,7 +101,8 @@ every 100 addresses in `listed/read/`, so copy that folder somewhere safe and ru
 from two addresses at once: the limit of Wikimedia is for all of them together. A run stops when Wikimedia stays busy, and loses nothing.
 
 `gained-texts` writes `texts/added/pages`, `texts/added/articles` and `texts/added/known`. An address without a text is
-there too, with the reason.
+there too, with the reason. It checks each page again with `grow/foreign.py`, which may have learned to recognise more since
+the page was read.
 
 The articles of an entity come from Wikidata's monthly dump of its links (1.9 GB, checked), not from a request per entity
 as in `grow`.
