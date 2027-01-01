@@ -116,7 +116,8 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           PYTHONS: ${{ matrix.package == 'common' && '3.11 3.12 3.14' || '3.14' }}
-          TARGETS: ${{ github.event_name == 'push' && 'check HAS_SPACE=' || 'type crap' }}  # crap runs the tests
+          # On a pull request nothing runs beside the tests (crap runs them): they can have every processor.
+          TARGETS: ${{ github.event_name == 'push' && 'check HAS_SPACE=' || 'type crap TEST_PROCESSES=4' }}
         run: |
           failed=0
           for python in $PYTHONS; do
