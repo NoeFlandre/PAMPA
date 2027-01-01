@@ -93,6 +93,7 @@ def every_pool(tmp_path_factory):
         hub = stand_in(folder / "hugging-face", monkeypatch)
         set_up(hub, serve(monkeypatch), folder / "tile.tif", monkeypatch)
         monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
+        monkeypatch.setattr(worldmap, "DPI", 50)
         pools.make(run_command, hub, folder, monkeypatch)
         hub.publish(settings.RESULTS_DATASET, {"README.md": CARD.encode()})
         run_command("publish-comparison", *pools.roots(folder))
