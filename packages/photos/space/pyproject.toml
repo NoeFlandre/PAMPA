@@ -29,7 +29,6 @@ dev = [
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8",
-    "radon>=6.0.1",
     "ruff>=0.17.2",
     "ty>=0.0.91",
     "vulture>=2.16",
