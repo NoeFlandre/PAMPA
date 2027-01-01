@@ -20,7 +20,7 @@ from pampa_common import countries, parquet
 from pampa_common.crosscheck import Check, differences, unsaid
 from pampa_common.text_keys import text_key
 
-from pampa_corpus import contracts, facts, issues, links, rebuild
+from pampa_corpus import contracts, facts, issues, known_errors, links, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
@@ -402,6 +402,14 @@ CHECKS = (
         labels_broken,
     ),
     Check("every sentence of a suspect web page says so", (DATA, issues.PAGES), issues_broken),
+    Check(
+        "every known error of a text has its mark, by the rules of today",
+        (DATA, issues.PAGES),
+        known_errors.unmarked,
+    ),
+    Check(
+        "no known error of the texts is more common than accepted", (DATA, issues.PAGES), known_errors.jumps
+    ),
     Check("every decision has its answer or its failure", DECISIONS, decisions_broken),
     Check("every sentence has its polygons in shapes", (DATA, SHAPES), polygons_broken),
     Check("every sentence has the place of its first polygon", (DATA, SHAPES), places_broken),
