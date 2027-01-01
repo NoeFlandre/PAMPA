@@ -163,3 +163,56 @@ def test_a_hash_covers_the_key_and_the_shared_columns():
     table = pl.LazyFrame({"id": ["a", "a", "a"], "x": [1, 1, 2], "own": [1, 2, 3]})
     hashes = crosscheck._hashes(table, ["id"], ["x"])
     assert (hashes["key"].n_unique(), hashes["row"].is_duplicated().to_list()) == (1, [True, True, False])
+
+
+LAT, AREA = 42.5, 3e12
+
+
+def _table(**changed) -> pl.LazyFrame:
+    """One row, with some of its columns ``changed``."""
+    row = {"key": "k", "lat": LAT, "area_m2": AREA, "ids": ["way/1"], "name": None}
+    types = {"lat": pl.Float64, "area_m2": pl.Float64, "name": pl.String}
+    return pl.DataFrame([{**row, **changed}], schema_overrides=types).lazy()
+
+
+@pytest.mark.parametrize(
+    "noise",
+    [
+        {},
+        {"lat": LAT + 1e-14},
+        {"area_m2": AREA + 1e-2},  # the last digits of a large area
+        {"lat": LAT + 6e-8},  # rounded to another number than LAT, and still close
+        {"lat": LAT + 6e-8, "area_m2": AREA - 1e4},
+    ],
+)
+def test_the_last_digits_of_a_number_are_not_a_difference(noise):
+    assert crosscheck.changed(_table(**noise), _table(), "key").is_empty()
+
+
+@pytest.mark.parametrize(
+    ("other", "columns"),
+    [
+        ({"lat": LAT + 1e-5}, ["lat"]),
+        ({"lat": None}, ["lat"]),
+        ({"area_m2": AREA * 1.00001}, ["area_m2"]),
+        ({"name": "Park", "ids": ["way/1", "way/2"]}, ["ids", "name"]),
+        ({"name": "Park", "lat": LAT + 6e-8}, ["name"]),
+    ],
+)
+def test_the_columns_that_differ_are_named(other, columns):
+    for tables in ((_table(**other), _table()), (_table(), _table(**other))):
+        assert crosscheck.changed(*tables, "key").rows() == [("k", "different", columns)]
+
+
+def test_a_small_number_is_compared_as_it_is():
+    near, far = _table(lat=1e-9), _table(lat=1e-5)
+    assert crosscheck.changed(near, _table(lat=0.0), "key").is_empty()
+    assert crosscheck.changed(far, _table(lat=0.0), "key")["columns"].to_list() == [["lat"]]
+
+
+def test_a_row_of_one_table_only_is_named():
+    both = pl.concat([_table(), _table(key="rebuilt")]), pl.concat([_table(key="published"), _table()])
+    assert crosscheck.changed(*both, "key").rows() == [
+        ("published", "only published", None),
+        ("rebuilt", "only rebuilt", None),
+    ]

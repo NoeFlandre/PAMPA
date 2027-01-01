@@ -367,7 +367,6 @@ datasets = ["pampa_corpus.tables"]
 "the outputs of the two labellers" = ["generated_tokens", "raw_output"]
 "the texts of a rebuild" = [
     "doc_key", "document_id", "position", "project", "revision_id",
-    "wikipedia", "wikivoyage",
 ]
 "the texts of the Hub's texts/ folder" = ["fetch_status", "section_index", "text_status", "title", "wikidata"]
 "the facts of Wikidata, as fetched" = [

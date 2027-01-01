@@ -20,6 +20,7 @@ from pathlib import Path
 import polars as pl
 import pyarrow.dataset as ds
 from pampa_common import parquet
+from pampa_common.crosscheck import changed
 from pampa_common.log import say, stage
 from pampa_common.marks import Mark, share
 
@@ -72,7 +73,7 @@ def added_again(release: Path, work: Path) -> Mark:
     add.add(new, work, work)
     modelled = pl.exclude(new.columns)
     published = rows.with_columns(pl.when(~pl.col("url").is_in(gone["url"].implode())).then(modelled))
-    wrong = rebuild_check.changed(pl.scan_parquet(work / rebuild_check.DATA), published, "id")
+    wrong = changed(pl.scan_parquet(work / rebuild_check.DATA), published, "id")
     return _told("rows as published once added again", wrong, rows.select(pl.len()).collect().item(), 1.0)
 
 
@@ -91,7 +92,7 @@ def check(revision: str, work: Path, region: str, at_least: float) -> list[Mark]
     published = rows.filter(
         pl.col("source").is_in(rebuild.ARTICLES) | pl.col("url").is_in(pages["url"].implode())
     )
-    wrong = rebuild_check.changed(made.lazy(), published.lazy(), "id")
+    wrong = changed(made.lazy(), published.lazy(), "id")
     return [
         added_again(release, again),
         _told("sentences made again", wrong, published.height, at_least),
