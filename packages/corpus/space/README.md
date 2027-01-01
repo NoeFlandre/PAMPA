@@ -93,6 +93,7 @@ The code and how the data is built are in
 repository. To run the app on your machine:
 
 ```bash
+uv sync --group gpu
 EXPLORER_DATA=/path/to/explorer uv run python app.py
 ```
 
