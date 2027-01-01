@@ -326,6 +326,14 @@ def test_one_request_gives_the_answer_as_it_is(server, path, status):
     assert answer.headers["x-agent"] == "PAMPA/1.0 (https://github.com/NoeFlandre/PAMPA)"
 
 
+def test_a_large_file_is_read_bit_by_bit(server):
+    with web.stream(server + "/page") as file:
+        assert file.read(3) == web.ask(server + "/page").content[:3]
+        assert file.headers["X-Agent"] == web.USER_AGENT
+    with pytest.raises(ConnectionError, match="http_410"), web.stream(server + "/gone"):
+        pass
+
+
 def test_a_page_that_arrives_cut_is_an_error(server, monkeypatch):
     with pytest.raises(IncompleteRead):
         web.ask(f"{server}/cut")

@@ -329,8 +329,9 @@ def test_the_pages_that_the_release_could_not_read_are_read_again_only_when_aske
     monkeypatch.setattr(web, "Web", partial(web.Web, ask=answers))
 
     class Archive:
-        def __init__(self, folder):
-            assert folder == tmp_path / "lost" / "crawls"
+        def __init__(self, folder, urls):
+            assert folder.name == "crawls"
+            assert list(urls) == [LOST_PAGE]
 
         def page(self, url):
             assert url == LOST_PAGE
@@ -345,7 +346,7 @@ def test_the_pages_that_the_release_could_not_read_are_read_again_only_when_aske
     captured = pl.read_parquet(tmp_path / "lost" / "copies.parquet")["captured"]
     assert captured.to_list() == ["20210101000000"]
 
-    def never(_folder):
+    def never(*_):
         raise AssertionError
 
     monkeypatch.setattr(grow_run, "CommonCrawl", never)  # no page is lost
