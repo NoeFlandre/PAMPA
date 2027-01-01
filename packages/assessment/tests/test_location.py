@@ -19,7 +19,6 @@ from pampa_assessment.neighbours.location import (
     kilometres,
     location_inputs,
     nearest_km,
-    read_located,
     run_located,
     sphere_vectors,
 )
@@ -193,32 +192,6 @@ def write_answers(folder: Path, predictions: pl.DataFrame, metrics: pl.DataFrame
     metrics.write_parquet(folder / "metrics.parquet")
 
 
-def test_read_located_pairs_each_text_and_place_test_with_its_baseline(
-    tmp_path: Path, legend: Legend
-) -> None:
-    same = answers(GOLD, GOLD)
-    for name in ("knn", "location", "knn_places", "location_places"):
-        write_answers(tmp_path / name, same, scores({1: 1.0}))
-    pool = read_located(tmp_path, legend)
-    assert pool is not None
-    assert pool.places is not None
-    assert pool.texts["gap"].to_list() == pytest.approx([0.0] * pool.texts.height)
-
-
-def test_read_located_has_no_place_table_without_a_place_test(tmp_path: Path, legend: Legend) -> None:
-    same = answers(GOLD, GOLD)
-    for name in ("knn", "location"):
-        write_answers(tmp_path / name, same, scores({1: 1.0}))
-    pool = read_located(tmp_path, legend)
-    assert pool is not None
-    assert pool.places is None
-
-
-def test_read_located_skips_a_pool_without_the_baseline(tmp_path: Path, legend: Legend) -> None:
-    write_answers(tmp_path / "knn", answers(GOLD, GOLD), scores({1: 1.0}))
-    assert read_located(tmp_path, legend) is None
-
-
 def test_location_inputs_name_every_test_file_of_each_pool() -> None:
     inputs = location_inputs(["eunis/photos/gemma4"])
     assert "eunis/photos/gemma4/knn/predictions.parquet" in inputs
@@ -232,12 +205,24 @@ def test_compare_pools_writes_each_gap_table_beside_its_baseline(tmp_path: Path,
     for name in ("knn", "location"):
         write_answers(done / name, same, scores({1: 1.0}))
     write_answers(tmp_path / "eunis" / "photos" / "lfm3_vl" / "knn", same, scores({1: 1.0}))
-    pools, written = compare_pools(
-        tmp_path, ["eunis/photos/gemma4", "eunis/photos/lfm3_vl"], {"eunis": legend}
-    )
-    assert list(pools) == ["eunis/photos/gemma4"]
+    written = compare_pools(tmp_path, ["eunis/photos/gemma4", "eunis/photos/lfm3_vl"], {"eunis": legend})
     assert written == [done / "location" / "gap.parquet"]
-    assert pl.read_parquet(written[0]).height == pools["eunis/photos/gemma4"].texts.height
+    assert pl.read_parquet(written[0]).equals(gap(same, same, legend))
+
+
+def test_compare_pools_pairs_each_place_test_with_its_own_baseline(tmp_path: Path, legend: Legend) -> None:
+    right, wrong = answers(GOLD, GOLD), answers(GOLD, GOLD[::-1])
+    for name, rows in (
+        ("knn", right),
+        ("location", right),
+        ("knn_places", right),
+        ("location_places", wrong),
+    ):
+        write_answers(tmp_path / "eunis" / name, rows, scores({1: 1.0}))
+    texts, places = compare_pools(tmp_path, ["eunis"], {"eunis": legend})
+    assert (texts.parent.name, places.parent.name) == ("location", "location_places")
+    assert pl.read_parquet(texts).equals(gap(right, right, legend))
+    assert pl.read_parquet(places).equals(gap(right, wrong, legend))
 
 
 def capital_pool() -> pl.DataFrame:

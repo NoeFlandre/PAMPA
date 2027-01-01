@@ -13,7 +13,7 @@ same test texts, is what the words add to the place.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from itertools import chain
 from typing import TYPE_CHECKING, TypedDict
 
 import h3
@@ -49,21 +49,10 @@ if TYPE_CHECKING:
 EARTH_RADIUS_KM = 6371.0088
 # Each pool folder holds the baseline beside the text's knn/ and knn_places/.
 GAP = "gap.parquet"
+# Each location test, and the test of the text it is compared with.
+GAPS = {GEO_DIR: KNN_DIR, GEO_PLACES_DIR: PLACES_DIR}
 # The files of each test folder that the comparison reads.
 TEST_FILES = (PREDICTIONS, METRICS_FILE, SUMMARY)
-
-
-@dataclass(frozen=True)
-class Located:
-    """One pool's gap tables, per text and per place (sentence pools only)."""
-
-    texts: pl.DataFrame
-    places: pl.DataFrame | None
-
-    def tables(self) -> list[tuple[str, pl.DataFrame]]:
-        """Return each gap table with the folder it belongs in."""
-        pairs = ((GEO_DIR, self.texts), (GEO_PLACES_DIR, self.places))
-        return [(folder, table) for folder, table in pairs if table is not None]
 
 
 def sphere_vectors(frame: pl.DataFrame) -> pl.DataFrame:
@@ -107,16 +96,6 @@ def nearest_km(neighbours: pl.DataFrame) -> float:
     return float(np.median(kilometres(closest)))
 
 
-def read_located(folder: Path, legend: Legend) -> Located | None:
-    """Return a downloaded pool folder's gap tables, or None while it has no baseline."""
-    if not (folder / GEO_DIR / PREDICTIONS).exists():
-        return None
-    places = None
-    if (folder / GEO_PLACES_DIR / PREDICTIONS).exists():
-        places = gap(_answers(folder / PLACES_DIR), _answers(folder / GEO_PLACES_DIR), legend)
-    return Located(gap(_answers(folder / KNN_DIR), _answers(folder / GEO_DIR), legend), places)
-
-
 def _answers(folder: Path) -> pl.DataFrame:
     return pl.read_parquet(folder / PREDICTIONS)
 
@@ -156,24 +135,22 @@ def location_inputs(pools: Collection[str]) -> list[str]:
     ]
 
 
-def compare_pools(
-    snapshot: Path, names: Collection[str], legends: Mapping[str, Legend]
-) -> tuple[dict[str, Located], list[Path]]:
+def compare_pools(snapshot: Path, names: Collection[str], legends: Mapping[str, Legend]) -> list[Path]:
     """Compare every downloaded pool that has the baseline; write its gap tables beside it.
 
-    Return the compared pools and the files written. A pool's eval is the first part of its name.
+    Return the files written. A pool's eval is the first part of its name.
     """
-    pools = {
-        name: pool
-        for name in names
-        if (pool := read_located(snapshot / name, legends[name.split("/", 1)[0]]))
-    }
-    written = [
-        _write_gap(snapshot / name / folder, table)
-        for name, pool in counted(pools.items(), "pools compared")
-        for folder, table in pool.tables()
+    pools = [name for name in names if (snapshot / name / GEO_DIR / PREDICTIONS).exists()]
+    compared = [_compare(snapshot / n, legends[n.split("/", 1)[0]]) for n in counted(pools, "pools compared")]
+    return list(chain.from_iterable(compared))
+
+
+def _compare(pool: Path, legend: Legend) -> list[Path]:
+    """Compare each location test of a pool with its text test; only sentence pools have one per place."""
+    tests = [
+        (pool / test, pool / text) for test, text in GAPS.items() if (pool / test / PREDICTIONS).exists()
     ]
-    return pools, written
+    return [_write_gap(test, gap(_answers(text), _answers(test), legend)) for test, text in tests]
 
 
 def run_located(

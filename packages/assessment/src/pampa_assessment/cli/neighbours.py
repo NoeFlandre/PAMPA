@@ -275,7 +275,7 @@ def _location_gap(
 
     # One download of both tests' answers, then one commit of every gap table.
     head = snapshot_head(snapshot, location_inputs(ROOT_POOLS), pr)
-    _, written = compare_pools(snapshot, ROOT_POOLS, load_legends(snapshot))
+    written = compare_pools(snapshot, ROOT_POOLS, load_legends(snapshot))
     say(
         commit_to_hub(
             uploads_of(written, snapshot),
