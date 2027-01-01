@@ -382,13 +382,6 @@ class _Api:
             if path in held
         ]
 
-    def upload_file(self, *, path_or_fileobj: Any, path_in_repo: str, repo_id: str, **options: Any) -> Any:
-        from huggingface_hub import CommitOperationAdd
-
-        options["commit_message"] = options.get("commit_message") or f"Upload {path_in_repo}"
-        options.pop("commit_description", None)
-        return self.create_commit(repo_id, [CommitOperationAdd(path_in_repo, path_or_fileobj)], **options)
-
     def upload_folder(  # noqa: PLR0913 (the inputs of the library's own function)
         self,
         *,
