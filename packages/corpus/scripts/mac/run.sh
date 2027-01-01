@@ -20,7 +20,7 @@ case "$1" in
     "$PY" - <<'END'
 import subprocess, sys
 log = open("run.log", "ab")
-run = ["caffeinate", "-is", sys.executable, "-u", "mac_embed.py", "work"]
+run = ["caffeinate", "-is", sys.executable, "-u", "mac_embed.py", "plan", "work"]
 open("pid", "w").write(str(subprocess.Popen(run, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True).pid))
 END
     echo started ;;

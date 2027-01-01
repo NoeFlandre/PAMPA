@@ -4,10 +4,11 @@ plan    the missing texts, in parts of 50,000, into the private bucket (once)
 check   2,000 published texts embedded here and compared with their published vectors
 work    part after part: download, embed, upload, delete. Stop it at any time and start it again: it goes on.
 
-`work` moves at most 30 GB in all (see meter.py), or what the file `limit` says, and then waits.
+`plan` and `work` move at most 30 GB in all (see meter.py), or what the file `limit` says, and then waits.
 """
 
 import json
+import pickle
 import shutil
 import subprocess
 import sys
@@ -17,9 +18,10 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from huggingface_hub import hf_hub_download
+from huggingface_hub import HfFileSystem, hf_hub_download
 from pampa_common import harrier, parquet
 from pampa_common.digest import sha256_text
+from pampa_common.hub import token
 from pampa_common.marks import vector_marks
 
 from meter import Meter
@@ -47,6 +49,23 @@ def fetch(name):
     return Path(hf_hub_download(REPO, name, repo_type="dataset", revision=RELEASE, local_dir=SCRATCH / "release"))
 
 
+def fetch_columns(name):
+    """Only the columns that `split` reads, a sixth less to download than the whole file."""
+    for attempt in range(5):
+        try:
+            with HfFileSystem(token=token()).open(f"datasets/{REPO}@{RELEASE}/{name}", cache_type="none") as file:
+                table = pq.ParquetFile(file, pre_buffer=True).read(columns=COLUMNS)
+            break
+        except Exception as error:
+            if attempt == 4:
+                raise
+            say(f"error, trying again in a minute: {error!r}"[:500])
+            time.sleep(60)
+    path = SCRATCH / "columns.parquet"
+    pq.write_table(table, path)
+    return path
+
+
 def split(path):
     """Of one data file: the hashes of the texts that have a vector, and the texts only Gemma calls relevant."""
     rows = pl.read_parquet(path, columns=COLUMNS)
@@ -62,9 +81,15 @@ def missing(names, get, drop):
     """Per folder, the distinct texts without a vector, and how many texts have one."""
     old, new = {f: [] for f in NEW}, {f: [] for f in NEW}
     for i, name in enumerate(names):
-        path = get(name)
-        had, only = split(path)
-        drop(path)
+        kept = SCRATCH / "read" / f"{i:03d}.pickle"  # a plan that was cut goes on, without a second download
+        if not kept.exists():
+            path = get(name)
+            whole = pickle.dumps(split(path))
+            drop(path)
+            kept.parent.mkdir(exist_ok=True)
+            kept.with_suffix(".new").write_bytes(whole)
+            kept.with_suffix(".new").replace(kept)
+        had, only = pickle.loads(kept.read_bytes())
         for f in NEW:
             old[f].append(had[f])
             new[f].append(only[f])
@@ -88,6 +113,10 @@ def queue(bucket, texts, files):
             continue
         keys = pl.Series("key", [sha256_text(t) for t in rows["text"]])
         pairs = embedding._work_shards(rows.select(keys, "text"), f, SCRATCH / "work")
+        for local, path in pairs:
+            here = PARTS / path.removeprefix("work/")
+            here.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(local, here)
         for start in range(0, len(pairs), 20):
             bucket.put(pairs[start : start + 20])
             say(f"plan: {f}, {min(start + 20, len(pairs))} of {len(pairs)} parts queued")
@@ -101,12 +130,14 @@ def queue(bucket, texts, files):
 
 
 def plan(bucket):
+    SCRATCH.mkdir(exist_ok=True)
     bucket.create()
     if all(bucket.files(f"plan/{f}.json") for f in NEW):
         return say("plan: already done")
     files = sorted(hub.list_files(REPO, hub.revision_of(REPO, RELEASE)))
     data = [name for name in files if name.startswith("data/") and name.endswith(".parquet")]
-    queue(bucket, missing(data, fetch, Path.unlink), files)
+    queue(bucket, missing(data, fetch_columns, Path.unlink), files)
+    shutil.rmtree(SCRATCH / "read")
     say("plan: done")
 
 
@@ -245,14 +276,15 @@ def work(bucket, encode, meter):
 
 
 if __name__ == "__main__":
-    queue_ = Bucket(embedding.BUCKET)
+    meter = Meter(HERE, LIMIT_GB)
+    meter.start()
+    queue_ = SparingBucket(embedding.BUCKET)
     for step in sys.argv[1:]:
         if step == "plan":
             plan(queue_)
+            say(f"{meter.used / 1e9:.2f} GB moved in all")
         elif step == "check":
             SCRATCH.mkdir(exist_ok=True)
             check(encoder())
         elif step == "work":
-            meter = Meter(HERE, LIMIT_GB)
-            meter.start()
-            work(SparingBucket(embedding.BUCKET), encoder(), meter)
+            work(queue_, encoder(), meter)
