@@ -335,7 +335,7 @@ def benchmark_broken(root: Path) -> pl.DataFrame:
 
 def summaries_broken(root: Path) -> pl.DataFrame:
     """What ``labels/agreement.json`` and the STAC Collection say that the data does not."""
-    given = agreement.read(root, *(attach.folder(name) for name in (attach.CURRENT, attach.GEMMA))).json()
+    given = agreement.agreement(_scan(root, DATA)).json()
     wrong = unsaid((root / agreement.PATH).read_text(encoding="utf-8"), given)
     box = stac.bbox(_scan(root, DATA).select("lat", "lon"))
     said = json.loads((root / stac.PATH).read_text(encoding="utf-8"))["extent"]["spatial"]["bbox"][0]
@@ -375,9 +375,7 @@ def _card_lines(root: Path) -> Iterator[str]:
         f"{card.fmt(redetected)} of the {card.fmt(stats.translation_languages(data))} source languages"
     )
     yield f"{languages} come only from {card.fmt(sentences)} web sentences"
-    labels = card.label_counts(
-        agreement.read(root, *(attach.folder(r) for r in (attach.CURRENT, attach.GEMMA)))
-    )
+    labels = card.label_counts(agreement.agreement(data))
     yield f"| Relevant | {labels['lfm_relevant']} | {labels['gemma_relevant']} |"
     yield f"| No usable answer | {labels['lfm_failed']} | {labels['gemma_failed']} |"
     yield f"agree on {labels['agree_share']} of the {labels['both_decided']} sentences"
@@ -444,12 +442,12 @@ CHECKS = (
     ),
     Check(
         "agreement.json and the STAC Collection say what the data gives",
-        (DATA, *DECISIONS, agreement.PATH, stac.PATH),
+        (DATA, agreement.PATH, stac.PATH),
         summaries_broken,
     ),
     Check(
         "the card's numbers are those of the data",
-        (DATA, SHAPES, *DECISIONS, *(f"{folder}/*.parquet" for folder in HABITATS.values()), "README.md"),
+        (DATA, SHAPES, *(f"{folder}/*.parquet" for folder in HABITATS.values()), "README.md"),
         card_broken,
     ),
 )

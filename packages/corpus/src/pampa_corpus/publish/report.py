@@ -139,13 +139,11 @@ def english_context(work: Path) -> card.English | None:
 
 
 @stage("comparison of the labelling rounds")
-def labels_context(out: Path) -> agreement.Agreement | None:
-    """Both labelling rounds compared, written to ``labels/agreement.json``, if the release has both."""
-    rounds = [attach.folder(name) for name in (attach.CURRENT, attach.GEMMA)]
-    if not all((out / name / "decisions.parquet").is_file() for name in rounds):
-        return None
-    labels = agreement.read(out, *rounds)
-    save_text(out / agreement.PATH, labels.json())
+def labels_context(data: pl.LazyFrame, out: Path) -> agreement.Agreement:
+    """Both labelling rounds compared, from the labels beside the sentences, written to ``agreement.PATH``."""
+    labels, path = agreement.agreement(data), out / agreement.PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    save_text(path, labels.json())
     return labels
 
 
@@ -160,7 +158,7 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         stats.top_languages(data, card.TOP_LANGUAGES), layout.out / "assets" / "languages.png"
     )
     polygons = pl.scan_parquet(layout.out / "polygons" / "shapes" / "*.parquet")
-    labels = labels_context(layout.out)
+    labels = labels_context(data, layout.out)
     texts = stats.with_text(data, polygons)
     areas = stats.polygon_areas(texts)
     figures.area_histogram(

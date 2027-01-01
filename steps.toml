@@ -194,7 +194,7 @@ makes = [
   "assets/map_website.png",
   "assets/map_wikimedia.png",
 ]
-uses = ["data/**", "labels/{model}/decisions.parquet", "polygons/**", "embeddings/*", "embeddings_en/*"]
+uses = ["data/**", "polygons/**", "embeddings/*", "embeddings_en/*"]
 run = ["PR=<n> packages/corpus/scripts/g5k/card_render_job.sh"]
 on = "CPU job"
 

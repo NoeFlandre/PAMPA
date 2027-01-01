@@ -154,15 +154,8 @@ def test_the_card_s_files_come_with_the_vectors_counted_not_downloaded(tmp_path,
     )
     monkeypatch.setattr(pca.hub, "revision_of", lambda repo, ref: f"commit of {ref}")
     monkeypatch.setattr(
-        pca.hub, "snapshot", lambda repo, rev, out, patterns: calls.append((rev, out, patterns))
-    )
-    monkeypatch.setattr(
         pca.hub, "count_rows", lambda repo, rev, folder: {"embeddings": 3, "embeddings_en": 2}[folder]
     )
     pca._fetch_counted("v1", tmp_path / "out", tmp_path)
-    decisions = ["labels/lfm25/decisions.parquet", "labels/gemma4/decisions.parquet"]
-    assert calls == [
-        (tmp_path / "out", tmp_path, "v1"),
-        ("commit of v1", tmp_path / "out", decisions),
-    ]
+    assert calls == [(tmp_path / "out", tmp_path, "v1")]
     assert report.vector_counts(tmp_path) == {"embeddings": 3, "embeddings_en": 2}

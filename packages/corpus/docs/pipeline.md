@@ -149,7 +149,7 @@ The `rebuild` rows come from slices of v5.3, and the others from made-up data ne
 real files has not been run on such a computer yet. With `rebuild --workers 4`, the largest extract (Italy, 4.5 times
 Denmark) fits. Close other programs before `explorer-build`, which takes about 14 minutes on 4 cores.
 
-Disk: `rebuild` needs about 150 GB free. `card-render` and `pca-propose` download about 20 GB, `pca-compute` and
+Disk: `rebuild` needs about 150 GB free. `card-render` and `pca-propose` download about 12 GB, `pca-compute` and
 `explorer-build` about 90 GB, and `explorer-build` needs 20 GB more for its temporary files.
 
 ## The raw extracts

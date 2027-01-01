@@ -4,24 +4,18 @@ import json
 
 import polars as pl
 
-from pampa_corpus.label.agreement import JSON_KEYS, Agreement, agreement, read
+from pampa_corpus.label.agreement import JSON_KEYS, Agreement, agreement
 
-LFM = pl.DataFrame(
+ROWS = pl.LazyFrame(
     {
-        "id": ["a", "b", "c", "d", "e", "f"],
-        "decision": ["yes", "no", "failed", "failed", "yes", "no"],
-    }
-)
-GEMMA = pl.DataFrame(
-    {
-        "id": ["a", "b", "c", "d", "e", "f"],
-        "decision": ["yes", "yes", "no", "yes", "failed", "no"],
+        "label_lfm25": ["yes", "no", "failed", "failed", "yes", "no"],
+        "label_gemma4": ["yes", "yes", "no", "yes", "failed", "no"],
     }
 )
 
 
 def test_agreement_counts_each_round_and_the_sentences_both_decided_alike():
-    result = agreement(LFM.lazy(), GEMMA.lazy())
+    result = agreement(ROWS)
 
     assert result == Agreement(
         rows=6,
@@ -36,7 +30,7 @@ def test_agreement_counts_each_round_and_the_sentences_both_decided_alike():
 
 
 def test_json_keeps_the_keys_of_labels_agreement_json():
-    data = json.loads(agreement(LFM.lazy(), GEMMA.lazy()).json())
+    data = json.loads(agreement(ROWS).json())
 
     assert tuple(data) == JSON_KEYS
     assert data == {
@@ -49,27 +43,13 @@ def test_json_keeps_the_keys_of_labels_agreement_json():
     }
 
 
-def test_read_takes_each_rounds_decisions_from_its_folder(tmp_path):
-    for name, table in (("labels/lfm25", LFM), ("labels/gemma4", GEMMA)):
-        (tmp_path / name).mkdir(parents=True)
-        table.write_parquet(tmp_path / name / "decisions.parquet")
-
-    assert read(tmp_path, "labels/lfm25", "labels/gemma4") == agreement(LFM.lazy(), GEMMA.lazy())
-
-
-def test_a_sentence_only_one_round_holds_counts_as_a_row_that_round_alone_decided():
-    result = agreement(LFM.head(3).lazy(), GEMMA.tail(4).lazy())  # a to c, and c to f
-    assert result == Agreement(
-        rows=6,
-        lfm_yes=1,
-        gemma_yes=1,
-        lfm_failed=1,
-        gemma_failed=1,
-        both_decided=0,
-        agree=0,
+def test_a_sentence_not_labelled_yet_counts_as_a_row_and_nothing_else():
+    rows = pl.LazyFrame({"label_lfm25": ["yes", None, None], "label_gemma4": [None, "failed", None]})
+    assert agreement(rows) == Agreement(
+        rows=3, lfm_yes=1, gemma_yes=0, lfm_failed=0, gemma_failed=1, both_decided=0, agree=0
     )
 
 
 def test_json_is_indented_by_two_and_ends_with_a_line_break():
-    text = agreement(LFM.lazy(), GEMMA.lazy()).json()
+    text = agreement(ROWS).json()
     assert text == json.dumps(json.loads(text), indent=2) + "\n"
