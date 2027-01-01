@@ -96,7 +96,7 @@ def outside(corpus: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(worldcover, "label_wkb", _labels)
     monkeypatch.setattr("pampa_assessment.prepare.photos.point_codes", _codes)
     monkeypatch.setattr(worldcover, "label_points", _codes)
-    monkeypatch.setattr(prepare, "_write_worldcover_vrt", lambda folder: folder)
+    monkeypatch.setattr(worldcover, "write_map", lambda folder: folder)
     monkeypatch.setattr(hub_io, "eunis_legend", lambda _folder: pl.DataFrame({"code": [1101]}))
 
 
