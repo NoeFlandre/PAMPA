@@ -12,8 +12,8 @@ import polars as pl
 from pampa_corpus.translate import languages
 
 THRESHOLD = 0.9  # GlotLID probability above which a website sentence's own language replaces its page's
-ORIGINAL, NLLB, UNSUPPORTED, UNSPLIT = "original", "nllb", "unsupported", "unsplit"
-COLUMNS = ("id", "text", "language", "source", "status")
+ORIGINAL, NLLB, UNSUPPORTED = "original", "nllb", "unsupported"
+COLUMNS = ("id", "text", "language", "source")
 
 
 def overrides(rows: pl.DataFrame, labels: list[str], probabilities: list[float]) -> pl.DataFrame:
@@ -46,8 +46,6 @@ def routed(rows: pl.LazyFrame, detected: pl.LazyFrame) -> pl.LazyFrame:
     kind = (
         pl.when(language == languages.ENGLISH)
         .then(pl.lit(ORIGINAL))
-        .when(pl.col("status") == UNSPLIT)
-        .then(pl.lit(UNSPLIT))
         .when(code.is_null())
         .then(pl.lit(UNSUPPORTED))
         .otherwise(pl.lit(NLLB))

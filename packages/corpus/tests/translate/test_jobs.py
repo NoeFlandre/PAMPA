@@ -67,8 +67,8 @@ def test_fetch_and_upload_model(bucket, tmp_path, steps):
 
 
 def test_planned_units(bucket):
-    bucket.data.update({"plan/fra_Latn.json": b"", "plan/unlabelled.json": b""})
-    assert jobs.planned(bucket) == {"fra_Latn", "unlabelled"}
+    bucket.data.update({"plan/fra_Latn.json": b"", "plan/deu_Latn.json": b""})
+    assert jobs.planned(bucket) == {"fra_Latn", "deu_Latn"}
 
 
 def test_plan_unit_paths_and_report(bucket, tmp_path, monkeypatch):
@@ -153,7 +153,7 @@ def test_plan_all_plans_the_units_not_planned_yet(bucket, tmp_path, monkeypatch,
     assert bucket.calls == [("create",)]
     assert _Pool.made == [(3, "spawn", jobs._init_identify)]
     assert listed == [(jobs.REPO, "sha")]
-    assert done == [("fra_Latn", "sha", tmp_path), ("unlabelled", "sha", tmp_path)]
+    assert done == [("fra_Latn", "sha", tmp_path)]
     done.clear()
     jobs.plan_all(tmp_path, 1, ["deu_Latn", "ita_Latn"], Revision("sha"))
     assert done == [("ita_Latn", "sha", tmp_path)]

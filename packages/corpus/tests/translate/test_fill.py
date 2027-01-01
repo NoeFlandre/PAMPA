@@ -118,7 +118,7 @@ def test_fill_all_commits_the_filled_files_of_every_unit_to_the_pull_request(
 
     def fill_unit(unit, o, b, s):
         calls.append(("fill", unit, b is bucket, s))
-        return [o / "data/w/fra_Latn/a.parquet"] if unit == "fra_Latn" else []
+        return [o / "data/w/fra_Latn/a.parquet"]
 
     monkeypatch.setattr(fill, "fill_unit", fill_unit)
     monkeypatch.setattr(
@@ -132,9 +132,6 @@ def test_fill_all_commits_the_filled_files_of_every_unit_to_the_pull_request(
         ("get", fill.REPO, "s", out, ["data/*/fra_Latn/*.parquet"]),
         ("fill", "fra_Latn", True, scratch),
         ("say", "fra_Latn: 1 files filled"),
-        ("get", fill.REPO, "s", out, ["unlabelled/*.parquet"]),
-        ("fill", "unlabelled", True, scratch),
-        ("say", "unlabelled: 0 files filled"),
         ("pr", fill.REPO, 7, {"data/w/fra_Latn/a.parquet": out / "data/w/fra_Latn/a.parquet"}, fill.MESSAGE),
     ]
-    assert {"units filled: started, 2 to do"} <= steps()
+    assert {"units filled: started, 1 to do"} <= steps()

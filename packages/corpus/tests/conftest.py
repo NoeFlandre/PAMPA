@@ -117,7 +117,7 @@ def _rows(source: str, language: str, texts: list[tuple[str, str]], polygon: str
 
 @pytest.fixture
 def layout(tmp_path):
-    """A small release on disk: two sentence partitions, the unlabelled rows and three polygons."""
+    """A small release on disk: two sentence partitions and three polygons."""
     layout = Layout(tmp_path / "work", tmp_path / "out")
     one = "train-00000-of-00001.parquet"
     website = _rows(
@@ -140,21 +140,9 @@ def layout(tmp_path):
         "way/1",
         "centro-latest",
     ).insert_column(2, pl.Series("landuse", [True, False]))
-    unlabelled = (
-        _rows(
-            "wikipedia",
-            "fra_Latn",
-            [("27845c4f9d08291d54a6eab1b8de3475", "Q1 sentence 2")],
-            "way/1",
-            "centro-latest",
-        )
-        .insert_column(2, pl.Series("status", ["failed"]))
-        .insert_column(3, pl.Series("failure_reason", [None]))
-    )
     for folder, rows in [
         ("data/website/eng_Latn", website),
         ("data/wikipedia/fra_Latn", wiki),
-        ("unlabelled", unlabelled),
     ]:
         (layout.out / folder).mkdir(parents=True)
         rows.write_parquet(layout.out / folder / one)

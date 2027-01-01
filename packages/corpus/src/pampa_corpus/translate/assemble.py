@@ -18,10 +18,6 @@ def translation_columns(
     frame: pl.DataFrame, overrides: pl.DataFrame, translations: pl.DataFrame
 ) -> pl.DataFrame:
     """The four new columns for ``frame``'s rows, in order."""
-    if "status" not in frame.columns:
-        # pragma: no mutate start (a null of any type is not UNSPLIT)
-        frame = frame.with_columns(status=pl.lit(None, dtype=pl.String))
-        # pragma: no mutate end
     routed = route.routed(frame.select(route.COLUMNS).lazy(), overrides.lazy())
     joined = routed.join(translations.lazy(), on="key", how="left", maintain_order="left").collect()
     is_nllb = pl.col("translation") == route.NLLB

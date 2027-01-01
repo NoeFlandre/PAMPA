@@ -1,4 +1,4 @@
-"""Plan one unit (a language folder of the release, or ``unlabelled``): what to translate, deduplicated.
+"""Plan one unit (a language folder of the release): what to translate, deduplicated.
 
 For each published shard of the unit: detect the language of its website sentences, route every row,
 keep the distinct texts NLLB must translate. The unit's texts are sorted by language then length (so that
@@ -16,32 +16,29 @@ from pampa_common.files import save_text
 
 from pampa_corpus.translate import route
 
-UNLABELLED = "unlabelled"
 SHARD_CHARS = 1_500_000
 DATA_FILE_DEPTH = 4  # data/<source>/<language>/<file>.parquet
 Identify = Callable[[list[str]], tuple[list[str], list[float]]]
 
 
 def units(paths: Iterable[str]) -> list[str]:
-    """Language folders of ``data/<source>/<language>/`` (each once), then ``unlabelled``."""
+    """Language folders of ``data/<source>/<language>/`` (each once)."""
     languages = {
         Path(p).parts[2] for p in paths if p.startswith("data/") and len(Path(p).parts) == DATA_FILE_DEPTH
     }
-    return [*sorted(languages), UNLABELLED]
+    return sorted(languages)
 
 
 def pattern(unit: str) -> str:
     """The files of one unit in the release."""
-    return f"{UNLABELLED}/*.parquet" if unit == UNLABELLED else f"data/*/{unit}/*.parquet"
+    return f"data/*/{unit}/*.parquet"
 
 
 def rows(path: Path) -> pl.DataFrame:
-    """A published shard's ``route.COLUMNS``, untranslated rows only; labelled shards lack ``status``."""
+    """A published shard's ``route.COLUMNS``, untranslated rows only."""
     frame = pl.read_parquet(path)
     if "translation" in frame.columns:
         frame = frame.filter(pl.col("translation").is_null())
-    if "status" not in frame.columns:
-        frame = frame.with_columns(status=pl.lit(None, dtype=pl.String))
     return frame.select(route.COLUMNS)
 
 
