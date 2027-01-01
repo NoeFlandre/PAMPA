@@ -3,6 +3,8 @@
 plan    the missing texts, in parts of 50,000, into the private bucket (once)
 check   2,000 published texts embedded here and compared with their published vectors
 work    part after part: download, embed, upload, delete. Stop it at any time and start it again: it goes on.
+
+`work` moves at most 30 GB in all (see meter.py), or what the file `limit` says, and then waits.
 """
 
 import json
@@ -14,10 +16,13 @@ from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pyarrow.parquet as pq
 from huggingface_hub import hf_hub_download
 from pampa_common import harrier, parquet
 from pampa_common.digest import sha256_text
 from pampa_common.marks import vector_marks
+
+from meter import Meter
 
 from pampa_corpus import embedding, hub, workqueue
 from pampa_corpus.bucket import Bucket
@@ -30,6 +35,8 @@ COLUMNS = ["text", "text_en", "translation", "label_lfm25", "label_gemma4"]
 HERE = Path(__file__).resolve().parent
 SCRATCH, STOP = HERE / "scratch", HERE / "STOP"
 FREE_GB = 20
+PARTS = HERE / "parts"  # the queued parts that this Mac still has: they are not downloaded
+LIMIT_GB, PART_BYTES = 30, 90e6  # data in all, and the most that one part moves
 
 
 def say(text):
@@ -164,20 +171,46 @@ def check(encode):
     say("check: PASS")
 
 
-def waits():
+class SparingBucket(Bucket):
+    """The bucket, with less data to move: parts read from this Mac when it has them, vectors packed better."""
+
+    def get(self, files):
+        far = []
+        for path, local in files:
+            here = PARTS / path.removeprefix("work/")
+            if here.exists():
+                shutil.copyfile(here, local)
+                parquet.reads([local])
+            else:
+                far.append((path, local))
+        if far:
+            super().get(far)
+
+    def put(self, files):
+        for local, path in files:
+            if path.startswith("results/"):
+                table = pq.read_table(local)
+                split_bytes = ["vector.list.element"]
+                pq.write_table(table, local, compression="zstd", use_dictionary=False, use_byte_stream_split=split_bytes)
+        super().put(files)
+
+
+def waits(meter):
     """Why the next part must wait, or nothing."""
     if shutil.disk_usage(HERE).free < FREE_GB * 1e9:
         return f"less than {FREE_GB} GB free on the disk"
+    if meter.left() < PART_BYTES:
+        return f"{meter.used / 1e9:.2f} GB moved, the next part could pass the limit of {meter.limit() / 1e9:.0f} GB"
     power = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, check=False).stdout
     return "on battery" if "Battery Power" in power else ""
 
 
-def work(bucket, encode):
+def work(bucket, encode, meter):
     SCRATCH.mkdir(exist_ok=True)
     worker = workqueue.Worker(bucket, lambda rows: embedding.embed_shard(encode, rows), SCRATCH, 0, 0)
     last = ""
     while not STOP.exists():
-        why = waits()
+        why = waits(meter)
         if why:
             if why != last:
                 say(f"paused: {why}")
@@ -195,8 +228,16 @@ def work(bucket, encode):
                     return
                 time.sleep(600)  # a part claimed by a run that was cut is free again after 75 minutes
                 continue
-            worker.process(shard, time.time())
-            say(f"{len(bucket.files('results/'))} parts done, {len(bucket.files('work/'))} left")
+            began, before = time.time(), meter.used
+            worker.process(shard, began)
+            (PARTS / f"{shard}.parquet").unlink(missing_ok=True)
+            done, left = len(bucket.files("results/")), len(bucket.files("work/"))
+            seconds, moved = time.time() - began, meter.used - before
+            forecast = (meter.used + left * moved) / 1e9
+            say(
+                f"{done} parts done, {left} left, {moved / 1e6:.0f} MB for this one, {meter.used / 1e9:.2f} GB in all, "
+                f"{forecast:.1f} GB at the end, {left * seconds / 3600:.1f} h left"
+            )
         except Exception as error:  # the network or the Hub: the part stays in the queue
             say(f"error, trying again in a minute: {error!r}"[:500])
             time.sleep(60)
@@ -212,4 +253,6 @@ if __name__ == "__main__":
             SCRATCH.mkdir(exist_ok=True)
             check(encoder())
         elif step == "work":
-            work(queue_, encoder())
+            meter = Meter(HERE, LIMIT_GB)
+            meter.start()
+            work(SparingBucket(embedding.BUCKET), encoder(), meter)

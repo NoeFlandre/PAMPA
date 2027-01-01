@@ -1,5 +1,5 @@
 #!/bin/bash
-# bash run.sh start | stop | status. "start" goes on where the last run stopped.
+# bash run.sh start | stop | status | limit GB. "start" goes on where the last run stopped.
 cd "$(dirname "$0")" || exit 1
 export UV_CACHE_DIR=$PWD/uv UV_PYTHON_INSTALL_DIR=$PWD/py HF_HOME=$PWD/hf HF_TOKEN_PATH=$HOME/.cache/huggingface/token
 export HF_XET_CACHE=$PWD/hf/xet HF_XET_CHUNK_CACHE_SIZE_BYTES=0 HF_HUB_DISABLE_PROGRESS_BARS=1 TMPDIR=$PWD/tmp UV_LINK_MODE=hardlink
@@ -24,6 +24,7 @@ run = ["caffeinate", "-is", sys.executable, "-u", "mac_embed.py", "work"]
 open("pid", "w").write(str(subprocess.Popen(run, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True).pid))
 END
     echo started ;;
+  limit) echo "$2" > limit; echo "may move $2 GB in all" ;;
   stop) touch STOP; echo "stops after the part in progress (about 5 minutes)" ;;
-  status) running && echo running || echo "not running"; tail -3 run.log; du -sh . ;;
+  status) running && echo running || echo "not running"; tail -3 run.log; echo "bytes moved: $(cat traffic)"; du -sh . ;;
 esac
