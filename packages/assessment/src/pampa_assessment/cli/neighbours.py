@@ -12,7 +12,6 @@ from pampa_common.log import say
 
 from pampa_assessment import settings
 from pampa_assessment.cli.options import Folder, Pool, PullRequest, Root, Snapshot, Workers, choice
-from pampa_assessment.identifiers import Cell
 from pampa_assessment.layout import KNN_DIR, LLM_PREDICTIONS, METRICS, PLACES_DIR, ROOT_POOLS, SUMMARY
 
 if TYPE_CHECKING:
@@ -102,19 +101,12 @@ def _knn_embed(
     say(record)
 
 
-def sample_area(sample: pl.DataFrame) -> frozenset[Cell]:
-    """Return the test regions of a sample, drawn with the seed every run shares."""
-    from pampa_assessment.neighbours.knn import TEST_SHARE, choose_test_area, with_parent
-
-    return choose_test_area(with_parent(sample)["parent"].to_list(), settings.SEED, TEST_SHARE)
-
-
 def neighbour_sets(root: Path, legend: Legend, *, located: bool = False) -> Sets:
     """Return the split of the root's sample; ``located``: each text's vector is its place, not its words."""
     import polars as pl
     from pampa_common import parquet
 
-    from pampa_assessment.neighbours.knn import build_sets, read_vectors
+    from pampa_assessment.neighbours.knn import build_sets, read_vectors, sample_area
     from pampa_assessment.neighbours.location import sphere_vectors
 
     parquet.reads(root.glob("*.parquet"))
@@ -221,7 +213,7 @@ def _knn_compare(root: Root, pool: Pool) -> None:
     from pampa_common.hub import Hub
 
     from pampa_assessment.neighbours.agreement import neighbour_gaps, score_gaps
-    from pampa_assessment.neighbours.knn import read_vectors, split
+    from pampa_assessment.neighbours.knn import read_vectors, sample_area, split
     from pampa_assessment.neighbours.search import CpuNearest
 
     names = [f"{pool}/{KNN_DIR}/{name}" for name in ("neighbours.parquet", METRICS)]

@@ -8,7 +8,10 @@ On 3,000 polygons sampled from Corpus v4.0.2, this gives the published labels ex
 
 from __future__ import annotations
 
+import zipfile
 from typing import TYPE_CHECKING
+
+from pampa_common import pinned
 
 from pampa_assessment.chunks import map_chunks, parts
 from pampa_assessment.prepare.labelling import NODATA, WGS84, Label, label_polygon, label_table
@@ -28,6 +31,17 @@ CORPUS_FOLDER = "polygons/eunis"
 def names(legend: pl.DataFrame) -> dict[int, str]:
     """Each habitat code's label in the detailed legend, e.g. 8602 -> ``U62 - Mediterranean, ...``."""
     return dict(zip(legend["Code"].to_list(), legend["Label"].to_list(), strict=True))
+
+
+def fetch_map(folder: Path) -> Path:
+    """The pinned map in ``folder``, downloaded from Zenodo once."""
+    raster = folder / MAP_MEMBER
+    if not raster.is_file():
+        archive = pinned.fetch(MAP_URL, MAP_CHECKSUM, folder)
+        with zipfile.ZipFile(archive) as zipped:
+            zipped.extract(MAP_MEMBER, folder)
+        archive.unlink()
+    return raster
 
 
 def label_polygons(wkbs: Sequence[bytes], raster_path: Path | str) -> list[Label]:

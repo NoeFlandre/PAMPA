@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import polars as pl
 from pampa_common import pinned
+from pampa_common.files import save_text
 
 from pampa_assessment.chunks import map_chunks, parts
 from pampa_assessment.prepare.labelling import Label, label_polygon, label_table, point_codes
@@ -191,3 +192,11 @@ def _label_chunk(chunk: tuple[list[bytes], str]) -> list[Label]:
 def tile_keys() -> list[str]:
     """Return the keys of every map tile in ESA's public bucket, refused if a tile changed."""
     return pinned.objects(BUCKET, TILES, TILES_SHA256)
+
+
+def write_map(folder: Path) -> Path:
+    """Write the VRT over ESA's public map tiles into ``folder``: the map, read over HTTP where it is used."""
+    folder.mkdir(parents=True, exist_ok=True)
+    raster = folder / "worldcover.vrt"
+    save_text(raster, vrt([(*tile_corner(key), tile_url(key)) for key in tile_keys()]))
+    return raster

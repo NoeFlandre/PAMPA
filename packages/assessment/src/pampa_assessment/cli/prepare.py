@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Annotated
 
 import typer
-from pampa_common.files import save, save_text
+from pampa_common.files import save
 from pampa_common.log import counted, say, stage
 
 from pampa_assessment import settings
@@ -118,12 +118,12 @@ def _worldcover_order(head: pl.DataFrame, shapes: pl.LazyFrame, root: Path, work
     """Label the polygons of an ordered head and keep the first sentences with gold."""
     import polars as pl
 
-    from pampa_assessment.prepare.worldcover import label_wkb
+    from pampa_assessment.prepare.worldcover import label_wkb, write_map
     from pampa_assessment.prepare.worldcover import with_gold as with_worldcover_gold
 
     wanted = shapes.filter(pl.col("polygon_id").is_in(head["polygon_id"].unique().implode())).collect()
     head = head.join(wanted, on="polygon_id", how="inner").sort("position")
-    labels = label_wkb(head["geometry"].to_list(), _write_worldcover_vrt(root), workers)
+    labels = label_wkb(head["geometry"].to_list(), write_map(root), workers)
     return with_worldcover_gold(head.drop("geometry"), labels, settings.LIMIT)
 
 
@@ -316,16 +316,6 @@ def _prepare(
     say(f"pool {size:,} sentences, order {order.height:,} rows")
 
 
-def _write_worldcover_vrt(folder: Path) -> Path:
-    """Write the VRT over ESA's public WorldCover tiles into ``folder``."""
-    from pampa_assessment.prepare.worldcover import tile_corner, tile_keys, tile_url, vrt
-
-    folder.mkdir(parents=True, exist_ok=True)
-    raster = folder / "worldcover.vrt"
-    save_text(raster, vrt([(*tile_corner(key), tile_url(key)) for key in tile_keys()]))
-    return raster
-
-
 def _label_part(
     task: str, part: str, revision: str, out: Path, label: Callable[[pl.DataFrame], pl.DataFrame]
 ) -> None:
@@ -352,32 +342,15 @@ def _label_corpus_worldcover(
     out: Folder,
     workers: Workers = 64,
 ) -> None:
-    from pampa_assessment.prepare.worldcover import label_corpus
+    from pampa_assessment.prepare.worldcover import label_corpus, write_map
 
     def label(shapes: pl.DataFrame) -> pl.DataFrame:
         raster = out / "worldcover.vrt"
         if not raster.is_file():
-            _write_worldcover_vrt(out)
+            write_map(out)
         return label_corpus(shapes, raster, workers)
 
     _label_part("worldcover", file, revision, out, label)
-
-
-def _eunis_map(folder: Path) -> Path:
-    """The pinned EUNIS wall-to-wall map in ``folder``, downloaded from Zenodo once."""
-    import zipfile
-
-    from pampa_common import pinned
-
-    from pampa_assessment.prepare import eunis
-
-    raster = folder / eunis.MAP_MEMBER
-    if not raster.is_file():
-        archive = pinned.fetch(eunis.MAP_URL, eunis.MAP_CHECKSUM, folder)
-        with zipfile.ZipFile(archive) as zipped:
-            zipped.extract(eunis.MAP_MEMBER, folder)
-        archive.unlink()
-    return raster
 
 
 @app.command("label-corpus-eunis", help="EUNIS labels of one file of the corpus' polygons")
@@ -391,7 +364,7 @@ def _label_corpus_eunis(
     from pampa_assessment.prepare import eunis
 
     def label(shapes: pl.DataFrame) -> pl.DataFrame:
-        return eunis.label_corpus(shapes, _eunis_map(out), eunis.names(eunis_legend(out)), workers)
+        return eunis.label_corpus(shapes, eunis.fetch_map(out), eunis.names(eunis_legend(out)), workers)
 
     _label_part("eunis", file, revision, out, label)
 
@@ -482,12 +455,12 @@ def _prepare_photos_worldcover(
         with_captions,
     )
     from pampa_assessment.prepare.sampling import round_robin
-    from pampa_assessment.prepare.worldcover import label_points
+    from pampa_assessment.prepare.worldcover import label_points, write_map
 
     captions = [captions_of(compact, captioner) for captioner in ("gemma4", "lfm3_vl")]
     photos = paired_photos(stored_index(index), *captions)
     head = round_robin(keyed_photos(photos), settings.SEED, oversample)
-    raster = _write_worldcover_vrt(out)
+    raster = write_map(out)
     codes = label_points(head["lon"].to_list(), head["lat"].to_list(), raster, workers)
     labelled = labelled_head(head, codes)
     pool = labelled.select("id", "cell", "polygon_id", "gold_codes", "region", "lat", "lon")

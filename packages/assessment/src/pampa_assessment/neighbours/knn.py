@@ -23,6 +23,7 @@ import polars as pl
 from pampa_common.log import stage
 from pampa_common.text_keys import text_key
 
+from pampa_assessment import settings
 from pampa_assessment.identifiers import Cell
 from pampa_assessment.prepare.sampling import stable_key
 from pampa_assessment.score.scoring import (
@@ -68,6 +69,11 @@ def with_parent(frame: pl.DataFrame) -> pl.DataFrame:
     """Add the resolution-2 ``parent`` of each row's ``cell``."""
     parents = [parent_cell(cell) for cell in frame["cell"].to_list()]
     return frame.with_columns(pl.Series("parent", parents, dtype=pl.String))
+
+
+def sample_area(sample: pl.DataFrame) -> frozenset[Cell]:
+    """Return the test regions of a sample, drawn with the seed every run shares."""
+    return choose_test_area(with_parent(sample)["parent"].to_list(), settings.SEED, TEST_SHARE)
 
 
 @dataclass(frozen=True)
