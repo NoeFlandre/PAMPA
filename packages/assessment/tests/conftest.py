@@ -90,5 +90,6 @@ def pytest_configure() -> None:
 
 @pytest.fixture(autouse=True)
 def _little_land(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Maps draw no land: the world's land cells take seconds and much memory a map to draw."""
+    """Maps draw no land, and few pixels: both take seconds a map, and the land much memory."""
     monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
+    monkeypatch.setattr(worldmap, "DPI", 50)
