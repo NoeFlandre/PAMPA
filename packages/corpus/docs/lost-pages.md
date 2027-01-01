@@ -15,5 +15,13 @@ all. Those that are gone are then looked up in [Common Crawl](https://commoncraw
 - It asks once per second, and waits when the archive refuses. The lists of blocks of the crawls take 750 MB.
 - It does not work with `--propose` yet: a page read again would be in `texts/website/pages` twice.
 
+`read-lost` does this for all regions at once. It takes days, uploads nothing, and goes on where it stopped when it is run
+again. Then `grow --lost` with the same `--work` folder finds the pages of its region there:
+
+```bash
+uv run --extra grow pampa-corpus read-lost --work ~/lost
+uv run --extra grow pampa-corpus grow --lost --region andorra --work ~/lost
+```
+
 Never run two at once: the archive allows one reader. On 30 December 2026 it gave a whole index file in 17 seconds, and refused
 3 of 15 small reads of page copies at the first try. Each refusal costs a wait of 5 seconds or more.

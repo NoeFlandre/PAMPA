@@ -748,6 +748,17 @@ def grow_corpus(
         typer.echo(f"make next-steps DATASET=corpus REVISION=refs/pr/{number}")
 
 
+@app.command("read-lost")
+def read_lost(
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset.")] = "main",
+    work: Work = Path("/tmp/pampa-grow"),
+) -> None:
+    """Read the pages of all regions that a release could not, or an archive's copy. Days, no upload."""
+    from pampa_corpus.grow import run
+
+    typer.echo(f"{run.read_lost(revision, work):,} pages have a text now, in {work}")
+
+
 @app.command("grow-check")
 def grow_check(
     revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset to compare with.")],

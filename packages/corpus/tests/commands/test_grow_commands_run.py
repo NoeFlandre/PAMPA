@@ -352,3 +352,12 @@ def test_the_pages_that_the_release_could_not_read_are_read_again_only_when_aske
     monkeypatch.setattr(grow_run, "CommonCrawl", never)  # no page is lost
     pbf.write_bytes(release.extract_files({"x": [2]})["x.osm.pbf"])
     assert "pages: 1 success" in str(run("grow", *options, "--work", tmp_path / "none", "--lost"))
+
+    # All regions at once first, then a region finds its pages in the same folder and asks nobody.
+    work = ("--work", tmp_path / "all")
+    monkeypatch.setattr(grow_run, "CommonCrawl", Archive)
+    assert "2 pages have a text now" in str(run("read-lost", "--revision", commit, *work))
+    monkeypatch.setattr(web, "Web", partial(web.Web, ask=never))
+    printed = str(run("grow", *options, *work, "--lost"))
+    assert "pages: 1 success" in printed
+    assert (tmp_path / "all" / "out").exists()
