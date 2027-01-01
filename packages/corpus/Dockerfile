@@ -25,13 +25,14 @@ FROM label-base AS vllm-base
 
 # The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
 # same versions. When the nightly Audit workflow reports a flaw with a fix, move the day forward.
+# Debian says that the list of a past day expires after a week: apt must accept it, or no new build works after that.
 # The CUDA image's own list of NVIDIA packages keeps no past days: without it, the toolkit stays as it came.
 # osmium-tool (jobs): the polygons and headers of the Geofabrik extracts (pampa-corpus geofabrik-count, geofabrik-index).
 FROM ${FLAVOUR}-base AS system
 ARG FLAVOUR
 ARG APT_DAY=20261226T000000Z
 RUN rm -f /etc/apt/sources.list.d/cuda.list \
-    && echo "APT::Snapshot \"$APT_DAY\";" > /etc/apt/apt.conf.d/50snapshot \
+    && echo "APT::Snapshot \"$APT_DAY\"; Acquire::Check-Valid-Until \"false\";" > /etc/apt/apt.conf.d/50snapshot \
     && apt-get update && apt-get upgrade -y \
     && { [ "$FLAVOUR" != jobs ] || apt-get install -y --no-install-recommends osmium-tool; } \
     && rm -rf /var/lib/apt/lists/*
