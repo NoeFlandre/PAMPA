@@ -206,7 +206,7 @@ def test_a_text_needs_a_vector_when_one_model_says_yes_and_none_when_both_say_no
     assert found["text_sha256"].to_list() == [sha256_text(only_gemma[5])]
 
 
-def test_the_labels_are_counted_per_source_and_language_whatever_the_part_of_the_ids(release):
+def test_the_labels_are_counted_per_source_and_language(release):
     counted = crosscheck._said(release).sort("source")
     names = ["source", "language", "sentences", "landuse", "gemma", "lfm_failed", "gemma_failed"]
     assert counted.select(names).rows() == [
