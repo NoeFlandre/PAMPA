@@ -1,0 +1,215 @@
+"""Embed the texts of PAMPA issue 745 on a Mac, as one more worker of the queue that the Grid'5000 jobs use.
+
+plan    the missing texts, in parts of 50,000, into the private bucket (once)
+check   2,000 published texts embedded here and compared with their published vectors
+work    part after part: download, embed, upload, delete. Stop it at any time and start it again: it goes on.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+from huggingface_hub import hf_hub_download
+from pampa_common import harrier, parquet
+from pampa_common.digest import sha256_text
+from pampa_common.marks import vector_marks
+
+from pampa_corpus import embedding, hub, workqueue
+from pampa_corpus.bucket import Bucket
+from pampa_corpus.build.release import REPO
+
+RELEASE = "v5.4"
+NEW = {"embeddings": 6_821_761, "embeddings_en": 4_979_137}
+OLD = {"embeddings": 28_544_171, "embeddings_en": 22_432_864}
+COLUMNS = ["text", "text_en", "translation", "label_lfm25", "label_gemma4"]
+HERE = Path(__file__).resolve().parent
+SCRATCH, STOP = HERE / "scratch", HERE / "STOP"
+FREE_GB = 20
+
+
+def say(text):
+    print(time.strftime("%d/%m %H:%M:%S"), text, flush=True)
+
+
+def fetch(name):
+    return Path(hf_hub_download(REPO, name, repo_type="dataset", revision=RELEASE, local_dir=SCRATCH / "release"))
+
+
+def split(path):
+    """Of one data file: the hashes of the texts that have a vector, and the texts only Gemma calls relevant."""
+    rows = pl.read_parquet(path, columns=COLUMNS)
+    lfm, gemma = pl.col("label_lfm25"), pl.col("label_gemma4") == "yes"
+    had = (lfm == "yes") | ((lfm == "failed") & gemma)
+    english = pl.when(pl.col("translation") == "nllb").then("text_en")
+    rows = rows.select(had=had, only=gemma & ~had, embeddings="text", embeddings_en=english)
+    old = {f: rows.filter("had").select(pl.col(f).drop_nulls().unique().hash(7)).to_series() for f in NEW}
+    return old, {f: rows.filter("only").select(text=pl.col(f).drop_nulls().unique(maintain_order=True)) for f in NEW}
+
+
+def missing(names, get, drop):
+    """Per folder, the distinct texts without a vector, and how many texts have one."""
+    old, new = {f: [] for f in NEW}, {f: [] for f in NEW}
+    for i, name in enumerate(names):
+        path = get(name)
+        had, only = split(path)
+        drop(path)
+        for f in NEW:
+            old[f].append(had[f])
+            new[f].append(only[f])
+        if i % 25 == 0:
+            say(f"plan: {i + 1} of {len(names)} data files read")
+    found = {}
+    for f in NEW:
+        hashes = pl.concat(old.pop(f)).unique().alias("h").to_frame()
+        texts = pl.concat(new.pop(f)).unique("text", maintain_order=True).with_columns(h=pl.col("text").hash(7))
+        texts = texts.join(hashes, on="h", how="anti", maintain_order="left").select("text")
+        if (texts.height, hashes.height) != (NEW[f], OLD[f]):
+            raise SystemExit(f"{f}: {texts.height:,} new and {hashes.height:,} old texts, not the expected numbers")
+        found[f] = texts
+    return found
+
+
+def queue(bucket, texts, files):
+    """The parts of each folder in the bucket, as `embed-plan` writes them, the mark `plan/<folder>.json` last."""
+    for f, rows in texts.items():
+        if bucket.files(f"plan/{f}.json"):
+            continue
+        keys = pl.Series("key", [sha256_text(t) for t in rows["text"]])
+        pairs = embedding._work_shards(rows.select(keys, "text"), f, SCRATCH / "work")
+        for start in range(0, len(pairs), 20):
+            bucket.put(pairs[start : start + 20])
+            say(f"plan: {f}, {min(start + 20, len(pairs))} of {len(pairs)} parts queued")
+        none = SCRATCH / "orphans.parquet"
+        parquet.save(none, pl.DataFrame(schema={"file": pl.String, "key": pl.String}))
+        bucket.put([(none, f"orphans/{f}.parquet")])
+        mine = [name for name in files if name.startswith(f"{f}/")]
+        summary = {"needed": OLD[f] + NEW[f], "new": NEW[f], "orphans": 0, "files": mine}
+        bucket.put([(json.dumps(summary, indent=2).encode(), f"plan/{f}.json")])
+        shutil.rmtree(SCRATCH / "work")
+
+
+def plan(bucket):
+    bucket.create()
+    if all(bucket.files(f"plan/{f}.json") for f in NEW):
+        return say("plan: already done")
+    files = sorted(hub.list_files(REPO, hub.revision_of(REPO, RELEASE)))
+    data = [name for name in files if name.startswith("data/") and name.endswith(".parquet")]
+    queue(bucket, missing(data, fetch, Path.unlink), files)
+    say("plan: done")
+
+
+def encoder():
+    import torch
+    from sentence_transformers import SentenceTransformer
+
+    def load(device, dtype):
+        model = SentenceTransformer(
+            harrier.MODEL, revision=harrier.REVISION, device=device, model_kwargs={"dtype": dtype}
+        )
+        model.max_seq_length = harrier.MAX_TOKENS
+        return model
+
+    fast = load("mps", torch.float16)
+
+    def run(model, texts):
+        return model.encode(
+            texts, prompt=harrier.PROMPT, batch_size=32, normalize_embeddings=True, convert_to_numpy=True,
+            show_progress_bar=False,
+        ).astype(np.float32)
+
+    def encode(texts):
+        vectors = run(fast, texts)
+        torch.mps.empty_cache()
+        bad = np.flatnonzero(~(np.abs(np.linalg.norm(vectors, axis=1) - 1) < 0.01))  # a NaN is bad too
+        if len(bad):
+            say(f"{len(bad)} texts done again in float32")
+            vectors[bad] = run(load("cpu", torch.float32), [texts[i] for i in bad])
+        if not (np.abs(np.linalg.norm(vectors, axis=1) - 1) < 0.01).all():
+            raise ValueError("a vector is not of length 1")
+        return vectors
+
+    return encode
+
+
+def check(encode):
+    """Published texts of several languages, embedded here: exits with status 1 when their vectors differ."""
+    vectors = pl.read_parquet(fetch("embeddings/train-00005-of-00198.parquet"))
+    names = sorted(hub.list_files(REPO, hub.revision_of(REPO, RELEASE)))
+    texts, found = [], 0
+    for name in [n for n in names if n.startswith("data/") and "/train-00000-" in n][::6]:
+        path = fetch(name)
+        rows = pl.read_parquet(path, columns=["text", "label_lfm25"]).filter(label_lfm25="yes").select("text").unique()
+        path.unlink()
+        rows = rows.with_columns(text_sha256=pl.Series([sha256_text(t) for t in rows["text"]], dtype=pl.String))
+        kept = rows.join(vectors, on="text_sha256").head(200)
+        texts.append(kept.select("text", "vector"))
+        found += kept.height
+        if found >= 2000:
+            break
+    known = pl.concat(texts)
+    began = time.time()
+    made = encode(known["text"].to_list())
+    say(f"check: {known.height} texts in {time.time() - began:.0f} s")
+    marks = vector_marks(known["vector"].to_numpy(), made.astype(np.float16))
+    for mark in marks:
+        say(f"check: {mark.line}")
+    shutil.rmtree(SCRATCH / "release", ignore_errors=True)
+    if known.height < 1000 or not all(mark.passes for mark in marks):
+        raise SystemExit("check: FAIL")
+    say("check: PASS")
+
+
+def waits():
+    """Why the next part must wait, or nothing."""
+    if shutil.disk_usage(HERE).free < FREE_GB * 1e9:
+        return f"less than {FREE_GB} GB free on the disk"
+    power = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, check=False).stdout
+    return "on battery" if "Battery Power" in power else ""
+
+
+def work(bucket, encode):
+    SCRATCH.mkdir(exist_ok=True)
+    worker = workqueue.Worker(bucket, lambda rows: embedding.embed_shard(encode, rows), SCRATCH, 0, 0)
+    last = ""
+    while not STOP.exists():
+        why = waits()
+        if why:
+            if why != last:
+                say(f"paused: {why}")
+            last = why
+            time.sleep(60)
+            continue
+        last = ""
+        try:
+            worker.sweep()
+            shard = worker.next_shard()
+            if shard is None:
+                left = len(bucket.files("work/"))
+                say(f"done: {left} parts left in the queue")
+                if not left:
+                    return
+                time.sleep(600)  # a part claimed by a run that was cut is free again after 75 minutes
+                continue
+            worker.process(shard, time.time())
+            say(f"{len(bucket.files('results/'))} parts done, {len(bucket.files('work/'))} left")
+        except Exception as error:  # the network or the Hub: the part stays in the queue
+            say(f"error, trying again in a minute: {error!r}"[:500])
+            time.sleep(60)
+    say("stopped by the STOP file")
+
+
+if __name__ == "__main__":
+    queue_ = Bucket(embedding.BUCKET)
+    for step in sys.argv[1:]:
+        if step == "plan":
+            plan(queue_)
+        elif step == "check":
+            SCRATCH.mkdir(exist_ok=True)
+            check(encoder())
+        elif step == "work":
+            work(queue_, encoder())
