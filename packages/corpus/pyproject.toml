@@ -196,7 +196,7 @@ allow-star-arg-any = true  # **kwargs passed through to matplotlib
 # Wrappers of untyped GPU libraries (transformers, CTranslate2, fastText): their objects are Any.
 "src/pampa_corpus/label/tokenizer.py" = ["ANN401"]
 "src/pampa_corpus/translate/models.py" = ["ANN401"]
-"tests/translate/test_{facts,invented,numbers,recheck}.py" = ["RUF001"]  # sentences as they were published
+"tests/translate/test_{changed_facts,invented,numbers,recheck}.py" = ["RUF001"]  # sentences as they were published
 "tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 
 # --- Types (ty): every rule is an error ------------------------------------------
