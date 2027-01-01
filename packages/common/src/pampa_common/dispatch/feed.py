@@ -273,7 +273,6 @@ class Feeder:
             where=f"cluster='{pool.cluster}'",
             walltime=walltime,
             logs=self.project.logs,
-            exotic=pool.exotic,
         )
         return Submission(pool.site, pool.cluster, request)
 

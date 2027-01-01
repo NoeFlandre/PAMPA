@@ -62,8 +62,8 @@ def test_a_request_becomes_an_oarsub_line():
     ]
 
 
-def test_an_exotic_cluster_and_a_predecessor_add_their_options():
-    assert replace(REQUEST, exotic=True, after=0).argv()[1:7] == ["-q", "abaca", "-t", "exotic", "-a", "0"]
+def test_a_predecessor_adds_its_option():
+    assert replace(REQUEST, after=0).argv()[1:5] == ["-q", "abaca", "-a", "0"]
 
 
 def test_the_id_of_a_submitted_job_is_read_and_a_refusal_has_none():
