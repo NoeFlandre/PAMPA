@@ -235,10 +235,7 @@ forbidden_modules = [
 
 [tool.deptry.per_rule_ignores]
 # The groups (embed, gemma, lfm) are runtime dependencies of their steps: the image of each job installs them (Dockerfile).
-DEP004 = ["torch", "transformers", "vllm"]
-
-[tool.deptry.package_module_name_map]
-pillow = "PIL"
+DEP004 = ["torch"]
 
 [tool.pylint.similarities]
 min-similarity-lines = 4

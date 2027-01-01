@@ -168,10 +168,6 @@ do_not_mutate = ["src/pampa_common/worldmap.py"]
 process_isolation = "forkserver"
 forkserver_warmup = "none"
 
-[tool.deptry]
-[tool.deptry.package_module_name_map]
-huggingface-hub = "huggingface_hub"
-
 # --- Columns: every name of a column or a key that the code reads exists (pampa_common.columns) ---
 
 [tool.columns]

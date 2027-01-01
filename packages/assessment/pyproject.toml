@@ -100,10 +100,7 @@ dev = [
 # --- Formatting and linting -------------------------------------------------
 
 [tool.typos.default.extend-words]
-# The ND of CC BY-NC-ND, a script code (tha_Thai), a Spanish street (Calle) and a Grid'5000 cluster.
-nd = "nd"
-tha = "tha"
-calle = "calle"
+# A Grid'5000 cluster.
 grat = "grat"
 
 [tool.ruff]
