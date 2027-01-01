@@ -393,3 +393,9 @@ def test_the_page_and_the_readme_give_the_address_for_assistants(explorer):
     readme = Path(__file__).absolute().parents[1] / "README.md"
     assert ui.ASSISTANTS in ui._about(explorer.corpus)
     assert ui.ASSISTANTS in readme.read_text()
+
+
+def test_the_matches_of_the_last_search_come_in_the_order_of_the_sample(explorer):
+    hits = explorer._hits({2: 0.25, 0: 0.5})
+    assert hits.select("row", "score").rows() == [(0, 0.5), (2, 0.25)]
+    assert hits.drop("score").equals(explorer.corpus.sentences[[0, 2]])
