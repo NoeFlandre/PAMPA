@@ -17,6 +17,13 @@ CAPE_TOWN = h3_int.latlng_to_cell(-33.9, 18.4, 3)
 FIJI = h3_int.latlng_to_cell(-17.0, 180.0, 3)  # across the antimeridian
 CELLS = np.array([PARIS, CAPE_TOWN, FIJI], np.uint64)
 LAND = np.array([h3_int.latlng_to_cell(40.0, -100.0, 3), PARIS], np.uint64)
+LAND_RINGS = worldmap._land_rings  # before the tests replace it
+
+
+@pytest.fixture(autouse=True)
+def _little_land(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Maps draw the two cells of LAND: the world's land cells take 20 s a test to draw."""
+    monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: worldmap.cell_rings(LAND)[0])
 
 
 def _png(path: Path) -> bool:
@@ -24,7 +31,7 @@ def _png(path: Path) -> bool:
 
 
 def test_a_new_map_has_grey_land_under_everything_and_no_axes() -> None:
-    fig, ax = worldmap.new_map(land=LAND)
+    fig, ax = worldmap.new_map()
     (grey,) = ax.collections
     assert len(grey.get_paths()) == len(LAND)
     np.testing.assert_allclose(np.asarray(grey.get_facecolor())[0], to_rgba(worldmap.LAND))
@@ -33,11 +40,11 @@ def test_a_new_map_has_grey_land_under_everything_and_no_axes() -> None:
 
 
 def test_a_world_map_spans_the_world_and_a_framed_map_its_area() -> None:
-    _, ax = worldmap.new_map(land=LAND)
+    _, ax = worldmap.new_map()
     ring = world.outline()
     assert ax.get_xlim() == pytest.approx((ring[:, 0].min(), ring[:, 0].max()))
     assert ax.get_ylim() == pytest.approx((ring[:, 1].min(), ring[:, 1].max()))
-    _, europe = worldmap.new_map((-25.0, 45.0, 34.0, 72.0), land=LAND)
+    _, europe = worldmap.new_map((-25.0, 45.0, 34.0, 72.0))
     x, y = world.equal_earth(np.array([-25.0, 45.0]), np.array([34.0, 72.0]))
     west, east = europe.get_xlim()
     south, north = europe.get_ylim()
@@ -47,7 +54,7 @@ def test_a_world_map_spans_the_world_and_a_framed_map_its_area() -> None:
 
 
 def test_cells_are_drawn_on_both_sides_of_the_antimeridian() -> None:
-    _, ax = worldmap.new_map(land=LAND)
+    _, ax = worldmap.new_map()
     colours = np.array([[1, 0, 0, 1], [0, 1, 0, 1], [0, 0, 1, 1]], float)
     drawn = worldmap.draw_cells(ax, CELLS, colours)
     assert len(drawn.get_paths()) == 4  # Fiji twice
@@ -56,13 +63,13 @@ def test_cells_are_drawn_on_both_sides_of_the_antimeridian() -> None:
 
 def test_counts_map_bins_values_on_the_blue_ramp(tmp_path) -> None:
     path = worldmap.counts_map(
-        CELLS, np.array([1.0, 50.0, 1000.0]), tmp_path / "a" / "map.png", "Photos per cell", land=LAND
+        CELLS, np.array([1.0, 50.0, 1000.0]), tmp_path / "a" / "map.png", "Photos per cell"
     )
     assert _png(path)
 
 
 def test_a_map_saved_as_pdf_keeps_text_as_vectors_and_dense_cells_as_pixels(tmp_path) -> None:
-    fig, ax = worldmap.new_map(land=LAND)
+    fig, ax = worldmap.new_map()
     few = worldmap.draw_cells(ax, CELLS, np.ones((len(CELLS), 4)))
     many = worldmap.draw_cells(ax, np.repeat(CELLS[:1], worldmap.DENSE + 1), np.ones((worldmap.DENSE + 1, 4)))
 
@@ -74,9 +81,7 @@ def test_a_map_saved_as_pdf_keeps_text_as_vectors_and_dense_cells_as_pixels(tmp_
 
 
 def test_counts_map_of_no_cells(tmp_path) -> None:
-    assert _png(
-        worldmap.counts_map(np.array([], np.uint64), np.array([]), tmp_path / "m.png", "x", land=LAND)
-    )
+    assert _png(worldmap.counts_map(np.array([], np.uint64), np.array([]), tmp_path / "m.png", "x"))
 
 
 def test_counts_map_takes_given_bins_and_labels(tmp_path, monkeypatch) -> None:
@@ -87,7 +92,6 @@ def test_counts_map_takes_given_bins_and_labels(tmp_path, monkeypatch) -> None:
         np.array([0.1, 0.2, 0.3]),
         tmp_path / "m.png",
         "d",
-        land=LAND,
         edges=[0.0, 0.15, 0.4],
         labels=["low", "high"],
     )
@@ -96,14 +100,10 @@ def test_counts_map_takes_given_bins_and_labels(tmp_path, monkeypatch) -> None:
 
 
 def test_rgb_and_diverging_maps_write_png(tmp_path) -> None:
-    rgb = worldmap.rgb_map(CELLS, np.eye(3), tmp_path / "rgb.png", "A caption", land=LAND)
-    alpha = worldmap.rgb_map(
-        CELLS, np.column_stack([np.eye(3), [1, 0.5, 0.2]]), tmp_path / "a.png", "x", land=LAND
-    )
-    pc = worldmap.diverging_map(CELLS, np.array([-1.0, 0.0, 2.0]), 1.5, "PC1", tmp_path / "pc.png", land=LAND)
-    share = worldmap.range_map(
-        CELLS, np.array([0.8, 0.85, 0.9]), (0.82, 0.88), "Mean", tmp_path / "r.png", land=LAND
-    )
+    rgb = worldmap.rgb_map(CELLS, np.eye(3), tmp_path / "rgb.png", "A caption")
+    alpha = worldmap.rgb_map(CELLS, np.column_stack([np.eye(3), [1, 0.5, 0.2]]), tmp_path / "a.png", "x")
+    pc = worldmap.diverging_map(CELLS, np.array([-1.0, 0.0, 2.0]), 1.5, "PC1", tmp_path / "pc.png")
+    share = worldmap.range_map(CELLS, np.array([0.8, 0.85, 0.9]), (0.82, 0.88), "Mean", tmp_path / "r.png")
     assert all(_png(path) for path in (rgb, alpha, pc, share))
 
 
@@ -111,9 +111,7 @@ def test_shapes_map_draws_named_layers(tmp_path) -> None:
     square = [(2.0, 48.0), (3.0, 48.0), (3.0, 49.0), (2.0, 49.0)]
     fiji = [(179.0, -17.0), (-179.0, -17.0), (-179.0, -18.0), (179.0, -18.0)]
     layers = [worldmap.Shapes([square, fiji], "Places"), worldmap.Shapes([square], "Test", worldmap.CONTRAST)]
-    path = worldmap.shapes_map(
-        layers, tmp_path / "s.png", "Caption", land=LAND, extent=(-10.0, 20.0, 40.0, 55.0)
-    )
+    path = worldmap.shapes_map(layers, tmp_path / "s.png", "Caption", extent=(-10.0, 20.0, 40.0, 55.0))
     assert _png(path)
 
 
@@ -176,23 +174,21 @@ def test_log_edges_rise_from_one_past_the_top_in_at_most_the_levels_asked(top, l
 
 def test_a_map_framed_on_a_small_region_keeps_its_size(tmp_path) -> None:
     europe = worldmap.counts_map(
-        CELLS[:1], np.array([3.0]), tmp_path / "e.png", "x", land=LAND, extent=worldmap.area([2.3], [48.8])
+        CELLS[:1], np.array([3.0]), tmp_path / "e.png", "x", extent=worldmap.area([2.3], [48.8])
     )
-    world = worldmap.counts_map(CELLS[:1], np.array([3.0]), tmp_path / "w.png", "x", land=LAND)
+    world = worldmap.counts_map(CELLS[:1], np.array([3.0]), tmp_path / "w.png", "x")
     assert imread(europe).shape == imread(world).shape
 
 
-def test_a_map_draws_the_land_cells_of_its_resolution_by_default() -> None:
-    _, ax = worldmap.new_map(resolution=1)
-    (grey,) = ax.collections
-    assert len(grey.get_paths()) >= len(world.land_cells(1))
+def test_the_land_of_a_map_is_the_land_cells_of_its_resolution() -> None:
+    assert len(LAND_RINGS(1)) >= len(world.land_cells(1))
 
 
 def test_several_maps_share_one_figure_each_on_its_own_axes() -> None:
     fig = Figure()
     left, right = fig.subplots(1, 2)
-    worldmap.paint(left, land=LAND)
-    worldmap.paint(right, (-25.0, 45.0, 34.0, 72.0), land=LAND)
+    worldmap.paint(left)
+    worldmap.paint(right, (-25.0, 45.0, 34.0, 72.0))
     worldmap.draw_shapes(right, worldmap.Shapes([[(2.0, 48.0), (3.0, 48.0), (3.0, 49.0)]], "Paris"))
     assert [len(ax.collections) for ax in (left, right)] == [1, 2]
     assert not left.axison

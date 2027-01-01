@@ -66,27 +66,19 @@ class Shapes:
     colour: str = ACCENT
 
 
-def new_map(
-    extent: Extent | None = None, *, land: np.ndarray | None = None, resolution: int = MAP_RESOLUTION
-) -> tuple[Figure, Axes]:
-    """An empty map: the paper, the land cells of ``resolution`` (or ``land``) in grey, framed on ``extent``.
+def new_map(extent: Extent | None = None) -> tuple[Figure, Axes]:
+    """An empty map: the paper, the land cells in grey, framed on ``extent``.
 
     No ``extent``: the whole map, from ±180° over the maps' latitudes.
     """
     fig = Figure(figsize=SIZE, dpi=DPI, facecolor=SURFACE)
-    return fig, paint(fig.add_subplot(), extent, land=land, resolution=resolution)
+    return fig, paint(fig.add_subplot(), extent)
 
 
-def paint(
-    ax: Axes,
-    extent: Extent | None = None,
-    *,
-    land: np.ndarray | None = None,
-    resolution: int = MAP_RESOLUTION,
-) -> Axes:
+def paint(ax: Axes, extent: Extent | None = None) -> Axes:
     """Make ``ax`` an empty map, as ``new_map`` does: so one figure can hold several maps."""
     ax.set_facecolor(SURFACE)
-    rings = _land_rings(resolution) if land is None else cell_rings(land)[0]
+    rings = _land_rings(MAP_RESOLUTION)
     ax.add_collection(_clipped(ax, PolyCollection(rings, facecolors=LAND, edgecolors="none")), autolim=False)
     west, east, south, north = _world_frame() if extent is None else _frame(extent)
     ax.set_xlim(west, east)
@@ -173,7 +165,6 @@ def counts_map(
     path: Path,
     label: str,
     *,
-    land: np.ndarray | None = None,
     edges: Sequence[float] | None = None,
     labels: Sequence[str] | None = None,
     extent: Extent | None = None,
@@ -188,7 +179,7 @@ def counts_map(
         labels = edge_labels([int(edge) for edge in edges])
     bins = len(edges) - 1
     norm, cmap = BoundaryNorm(list(edges), bins), ramp(RAMP, bins)
-    fig, ax = new_map(extent, land=land)
+    fig, ax = new_map(extent)
     draw_cells(ax, cells, cmap(norm(values)))
     _bar(
         fig,
@@ -201,11 +192,9 @@ def counts_map(
     return save(fig, path)
 
 
-def rgb_map(
-    cells: np.ndarray, colours: np.ndarray, path: Path, text: str, *, land: np.ndarray | None = None
-) -> Path:
+def rgb_map(cells: np.ndarray, colours: np.ndarray, path: Path, text: str) -> Path:
     """``cells`` coloured by ``colours`` (RGB in [0, 1], or RGBA to fade some), with ``text`` as caption."""
-    fig, ax = new_map(land=land)
+    fig, ax = new_map()
     draw_cells(ax, cells, colours)
     caption(ax, text)
     return save(fig, path)
@@ -217,12 +206,10 @@ def range_map(
     limits: tuple[float, float],
     label: str,
     path: Path,
-    *,
-    land: np.ndarray | None = None,
 ) -> Path:
     """``cells`` coloured by ``values`` on the green ramp between ``limits``, clipped beyond."""
     cmap = LinearSegmentedColormap.from_list("ramp", list(RAMP))
-    return _scaled_map(cells, values, norm=Normalize(*limits), cmap=cmap, label=label, path=path, land=land)
+    return _scaled_map(cells, values, norm=Normalize(*limits), cmap=cmap, label=label, path=path)
 
 
 def diverging_map(
@@ -231,14 +218,10 @@ def diverging_map(
     limit: float,
     label: str,
     path: Path,
-    *,
-    land: np.ndarray | None = None,
 ) -> Path:
     """``cells`` coloured by ``values`` on the two-sided ramp from ``-limit`` to ``limit``, clipped beyond."""
     cmap = LinearSegmentedColormap.from_list("diverging", list(DIVERGING))
-    return _scaled_map(
-        cells, values, norm=Normalize(-limit, limit), cmap=cmap, label=label, path=path, land=land
-    )
+    return _scaled_map(cells, values, norm=Normalize(-limit, limit), cmap=cmap, label=label, path=path)
 
 
 def _scaled_map(
@@ -249,9 +232,8 @@ def _scaled_map(
     cmap: LinearSegmentedColormap,
     label: str,
     path: Path,
-    land: np.ndarray | None,
 ) -> Path:
-    fig, ax = new_map(land=land)
+    fig, ax = new_map()
     draw_cells(ax, cells, cmap(norm(np.asarray(values, float))))
     _bar(fig, ax, ScalarMappable(norm, cmap), label, extend="both")
     return save(fig, path)
@@ -262,11 +244,10 @@ def shapes_map(
     path: Path,
     text: str,
     *,
-    land: np.ndarray | None = None,
     extent: Extent | None = None,
 ) -> Path:
     """Layers of (lon, lat) shapes in flat colours, with a legend and ``text`` as caption."""
-    fig, ax = new_map(extent, land=land)
+    fig, ax = new_map(extent)
     for layer in layers:
         draw_shapes(ax, layer)
     handles = [Patch(color=layer.colour, label=layer.name) for layer in layers]
