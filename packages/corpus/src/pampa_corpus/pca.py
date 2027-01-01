@@ -121,14 +121,8 @@ def compute(pr: int, work: Path, bucket: Bucket) -> None:
     bucket.create()
     rev = hub.pull_request_revision(REPO, pr)
     folder = work / "release"
-    patterns = [
-        "data/*",
-        f"{attach.folder(attach.CURRENT)}/decisions.parquet",
-        "embeddings/*",
-        "embeddings_en/*",
-    ]
-    hub.snapshot(REPO, rev, folder, patterns)
-    data = attach.corpus(folder, work)
+    hub.snapshot(REPO, rev, folder, ["data/*", "embeddings/*", "embeddings_en/*"])
+    data = attach.corpus(folder)
     landuse, translated = sentence_shards(data, folder, work)
     for name, sentences, vectors, languages in pools(landuse, translated, folder):
         themes.compute(sentences, vectors, work, themes.CORPORA[name], languages=languages)

@@ -81,7 +81,8 @@ def make_release(folder: Path, size: int) -> None:
         for number, (source, language) in enumerate(PARTITIONS):
             part = numbers.filter(N // 10 % len(PARTITIONS) == number)
             rows = _sentences(part, places, source, language)
-            write(rows.drop("decision"), folder / "data" / source / language / name)
+            labels = dict.fromkeys(attach.COLUMNS.values(), "decision")
+            write(rows.with_columns(**labels).drop("decision"), folder / "data" / source / language / name)
             decisions.append(rows.select("id", text_key().alias("text_sha256"), "decision"))
             relevant.append(rows.filter(decision="yes").unique("text"))
         texts = pl.concat(relevant)
@@ -102,7 +103,7 @@ def explorer_build(folder: Path) -> int:
 def pca_compute(folder: Path) -> int:
     """``pca-compute`` between its downloads and its uploads: both maps."""
     scratch, cells = folder / "scratch", 0
-    landuse, translated = pca.sentence_shards(attach.corpus(folder, scratch), folder, scratch)
+    landuse, translated = pca.sentence_shards(attach.corpus(folder), folder, scratch)
     for name, sentences, vectors, languages in pca.pools(landuse, translated, folder):
         out = themes.compute(sentences, vectors, folder, themes.CORPORA[name], languages=languages)
         cells += rows_in(out / "hexagons.parquet")

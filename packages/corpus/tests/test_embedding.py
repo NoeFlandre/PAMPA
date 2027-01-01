@@ -166,14 +166,15 @@ def _release(scratch, held=("x", "gone")):
     data = scratch / "release" / "data" / "wikipedia" / "fra_Latn"
     data.mkdir(parents=True)
     pl.DataFrame(
-        {"id": ["1", "2"], "text": ["x", "y"], "text_en": ["X", "Y"], "translation": ["nllb", "nllb"]}
+        {
+            "id": ["1", "2"],
+            "text": ["x", "y"],
+            "text_en": ["X", "Y"],
+            "translation": ["nllb", "nllb"],
+            "label_lfm25": ["yes", "no"],
+            "label_gemma4": ["no", "yes"],
+        }
     ).write_parquet(data / "train-0.parquet")
-    labels = scratch / "release" / embedding.attach.folder(embedding.attach.CURRENT)
-    labels.mkdir(parents=True)
-    pl.DataFrame({"id": ["1", "2"], "decision": ["yes", "no"]}).write_parquet(labels / "decisions.parquet")
-    gemma = scratch / "release" / embedding.attach.folder(embedding.attach.GEMMA)
-    gemma.mkdir(parents=True)
-    pl.DataFrame({"id": ["1", "2"], "decision": ["no", "yes"]}).write_parquet(gemma / "decisions.parquet")
     keys = [key if key == "gone" else sha256_text(key) for key in held]
     _vectors(scratch / "release" / "embeddings" / "train-00000-of-00001.parquet", keys)
     _vectors(
@@ -195,8 +196,6 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
             scratch / "release",
             [
                 "data/*",
-                f"{embedding.attach.folder(embedding.attach.CURRENT)}/decisions.parquet",
-                f"{embedding.attach.folder(embedding.attach.GEMMA)}/decisions.parquet",
                 "embeddings/*",
                 "embeddings_en/*",
             ],

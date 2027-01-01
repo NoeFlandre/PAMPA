@@ -109,6 +109,8 @@ def _rows(source: str, language: str, texts: list[tuple[str, str]], polygon: str
             "name": [place] * n,
             "osm_tag": ["landuse=forest"] * n,
             "area_m2": [3.0] * n,
+            "label_lfm25": ["yes", "no"][:n],
+            "label_gemma4": ["yes"] * n,
             "url": ["u"] * n,
             "license": [licence] * n,
         }

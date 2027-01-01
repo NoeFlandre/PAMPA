@@ -4,8 +4,8 @@ A round is named from its model slug and its prompt hash, e.g. ``lfm25-dspark-p2
 is in ``labels/rounds.json``, under that name), and lives in ``labels/<alias>/`` of the dataset, its model's
 alias (``pampa_common.layout.MODEL_ALIASES``).
 
-A release before v2.0 carries ``landuse`` inline. From v2.0 the labels live in the current round's sidecar,
-so the flag is the round's ``yes`` decision, joined on id: ``corpus`` reads either.
+``label_columns`` repeats each round's decision beside the sentences, in ``data/`` (``COLUMNS``), since v5.4.
+``corpus`` reads the labels there, so that nothing joins 100 million ids to know them.
 """
 
 from collections import defaultdict
@@ -41,18 +41,6 @@ def _decisions(release: Path, round_name: str) -> pl.LazyFrame:
 
 
 GROUP_ROWS = 5_000_000  # rows whose labels are looked up at a time
-
-
-def _labels(release: Path, *, landuse: bool) -> list[pl.LazyFrame]:
-    """The columns each round adds, by ``id``: LFM2.5's when ``landuse``, and Gemma's if it is there."""
-    decision = pl.col("decision")
-    found: list[pl.LazyFrame] = []
-    if landuse:
-        lfm = _decisions(release, CURRENT)
-        found.append(lfm.select("id", landuse=decision == "yes", lfm_failed=~decision.is_in(["yes", "no"])))
-    if (release / folder(GEMMA) / "decisions.parquet").is_file():
-        found.append(_decisions(release, GEMMA).select("id", gemma="decision"))
-    return found
 
 
 def _groups(files: Sequence[Path]) -> list[list[Path]]:
@@ -99,17 +87,16 @@ def data_files(release: Path) -> list[Path]:
     return sorted((release / "data").glob("*/*/*.parquet"))
 
 
-def corpus(release: Path, scratch: Path) -> pl.LazyFrame:
+def corpus(release: Path) -> pl.LazyFrame:
     """The rows (``data/``) of the release downloaded in ``release``, with LFM2.5's booleans.
 
-    ``landuse``: LFM2.5 said yes; ``lfm_failed``: it gave no usable answer. With the Gemma round in the
-    release, ``gemma`` holds its decision: ``yes``, ``no`` or ``failed``. ``scratch`` keeps the labels found
-    for each row (``beside``), so it must stay as long as the result is used.
+    ``landuse``: LFM2.5 said yes; ``lfm_failed``: it gave no usable answer; ``gemma``: Gemma's decision,
+    ``yes``, ``no`` or ``failed``. Each is null for a sentence not labelled yet.
     """
-    files = data_files(release)
-    data = pl.scan_parquet(files)
-    labels = _labels(release, landuse="landuse" not in data.collect_schema().names())
-    return beside(files, labels, scratch / "labels") if labels else data
+    lfm, gemma = (pl.col(COLUMNS[name]) for name in (CURRENT, GEMMA))
+    return pl.scan_parquet(data_files(release)).with_columns(
+        landuse=lfm == "yes", lfm_failed=~lfm.is_in(["yes", "no"]), gemma=gemma
+    )
 
 
 def _with_labels(path: Path, labels: pl.DataFrame) -> None:

@@ -50,8 +50,6 @@ FOLDERS = tuple(KEY_COLUMN)
 ROWS_PER_SHARD = 50_000  # a few minutes on one GPU
 BATCH = 256
 MEMORY_GB = 16
-# What planning reads, besides the vectors of its folders: the rows, both rounds' decisions.
-READ = ["data/*", *(f"{attach.folder(name)}/decisions.parquet" for name in (attach.CURRENT, attach.GEMMA))]
 MESSAGE = "Vectors of the new and edited relevant sentences in {folder}; vectors no sentence uses dropped"
 
 Encode = Callable[[list[str]], np.ndarray]
@@ -204,8 +202,8 @@ def plan(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDER
 def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) -> dict[str, FolderPlan]:
     """Plan ``folders`` from the pull request's rows and vectors; returns each one's summary."""
     release = scratch / "release"
-    hub.snapshot(REPO, hub.pull_request_revision(REPO, pr), release, [*READ, *(f"{f}/*" for f in folders)])
-    texts = needed(attach.corpus(release, scratch))
+    hub.snapshot(REPO, hub.pull_request_revision(REPO, pr), release, ["data/*", *(f"{f}/*" for f in folders)])
+    texts = needed(attach.corpus(release))
     return {
         f: _plan_folder(f, sorted((release / f).glob("*.parquet")), texts[f], bucket, scratch)
         for f in counted(folders, "folders of vectors planned")
