@@ -318,6 +318,7 @@ map.on("click", (click) => openPlace(click, 0));
 // The cell of the map closest to `cell`, at most `reach` cells away.
 /** @type {(cell: string, reach: number) => string | undefined} */
 function nearest(cell, reach) {
+  if (!reach) return cells.some((d) => d[0] === cell) ? cell : undefined; // a click: no need to index every cell
   const known = new Set(cells.map((d) => d[0]));
   for (let steps = 0; steps <= reach; steps++) {
     const found = h3.gridDisk(cell, steps).find((near) => known.has(near));

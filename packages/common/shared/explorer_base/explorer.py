@@ -149,10 +149,10 @@ class Explorer(ABC):
         return gzip.compress(packed.encode(), compresslevel=5)
 
     def _hits(self, scores: Scores) -> pl.DataFrame:
-        """The rows of the last search, with their ``score``."""
-        columns = {"row": list(scores), "score": list(scores.values())}
-        frame = pl.DataFrame(columns, schema={"row": pl.UInt32, "score": pl.Float32})
-        return self.corpus.sentences.join(frame, on="row")
+        """The rows of the last search, in order, with their ``score``."""
+        rows = sorted(scores)  # a row's number is its place in the sample
+        found = self.corpus.sentences[rows]
+        return found.with_columns(score=pl.Series([scores[row] for row in rows], dtype=pl.Float32))
 
     def _cards(self, rows: pl.DataFrame, empty: str | None = None) -> str:
         """Every row of ``rows`` as a card, or the message ``empty``."""
