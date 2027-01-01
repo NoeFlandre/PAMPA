@@ -31,7 +31,7 @@ from pampa_assessment.layout import (
     SUMMARY,
 )
 from pampa_assessment.neighbours.knn import KS, score_knn, with_parent
-from pampa_assessment.neighbours.location import GAP, gap
+from pampa_assessment.neighbours.location import GAP, GAPS, gap
 from pampa_assessment.neighbours.places import score_places
 from pampa_assessment.publish.captioners import INPUTS, captioner_scores
 from pampa_assessment.publish.comparison.headline import held_out_texts, sample_sizes, text_takeaways
@@ -52,9 +52,8 @@ if TYPE_CHECKING:
     type PoolCheck = Callable[[Path, Legend], pl.DataFrame]
 
 NEIGHBOURS = f"{KNN_DIR}/neighbours.parquet"
-# The scores of each method's answers, and the location test each one is compared with.
+# The scores of each method's answers.
 SCORED = {KNN_DIR: score_knn, GEO_DIR: score_knn, PLACES_DIR: score_places, GEO_PLACES_DIR: score_places}
-GAPS = {GEO_DIR: KNN_DIR, GEO_PLACES_DIR: PLACES_DIR}
 # What tells the rows of a table of scores apart.
 ROW = ("prefix", "k", "bucket", "level", "metric", "task", "labelling_round", "mix", "source", "method")
 TOLERANCE = 1e-6  # between a published score and the same one computed again
