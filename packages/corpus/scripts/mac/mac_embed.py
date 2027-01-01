@@ -141,6 +141,14 @@ def plan(bucket):
     say("plan: done")
 
 
+def as_bfloat16(vectors):
+    """Each number to the nearest bfloat16, the precision of every published vector (and a fifth less to upload)."""
+    bits = vectors.astype(np.float32).view(np.uint32)
+    kept, rest = bits >> 16, bits & 0xFFFF
+    kept = kept + ((rest > 0x8000) | ((rest == 0x8000) & (kept & 1 == 1)))
+    return (kept.astype(np.uint32) << 16).view(np.float32)
+
+
 def encoder():
     import torch
     from sentence_transformers import SentenceTransformer
@@ -169,7 +177,7 @@ def encoder():
             vectors[bad] = run(load("cpu", torch.float32), [texts[i] for i in bad])
         if not (np.abs(np.linalg.norm(vectors, axis=1) - 1) < 0.01).all():
             raise ValueError("a vector is not of length 1")
-        return vectors
+        return as_bfloat16(vectors)
 
     return encode
 
