@@ -27,8 +27,7 @@ def filled(frame: pl.DataFrame, overrides: pl.DataFrame, translations: pl.DataFr
     """``frame``'s four translation columns, given to its rows without a ``translation``."""
     rows = frame.with_row_index("row")
     todo = rows.filter(pl.col("translation").is_null())
-    present = [name for name in route.COLUMNS if name in frame.columns]
-    new = assemble.translation_columns(todo.select(present), overrides, translations)
+    new = assemble.translation_columns(todo.select(route.COLUMNS), overrides, translations)
     joined = rows.join(
         pl.concat([todo.select("row"), new], how="horizontal"), on="row", how="left", suffix="_new"
     )

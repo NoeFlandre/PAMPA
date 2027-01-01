@@ -8,11 +8,8 @@ from pampa_corpus.translate import plan, route
 SCHEMA = {"id": pl.String, "text": pl.String, "language": pl.String, "source": pl.String}
 
 
-def _shard(path, rows, status=None):
-    frame = pl.DataFrame(rows, schema=SCHEMA, orient="row").with_columns(landuse=pl.lit(True))
-    if status:
-        frame = frame.with_columns(status=pl.lit(status))
-    frame.write_parquet(path)
+def _shard(path, rows):
+    pl.DataFrame(rows, schema=SCHEMA, orient="row").with_columns(landuse=pl.lit(True)).write_parquet(path)
     return path
 
 
@@ -22,35 +19,30 @@ def _identify(texts):
     return [label for label, _ in found], [p for _, p in found]
 
 
-def test_units_are_language_folders_then_unlabelled():
+def test_units_are_language_folders():
     paths = [
         "data/wikipedia/fra_Latn/train-0.parquet",
         "data/website/fra_Latn/train-0.parquet",
         "data/website/deu_Latn/train-0.parquet",
         "data/x.parquet",
         "polygons/train-0.parquet",
-        "unlabelled/train-0.parquet",
     ]
-    assert plan.units(paths) == ["deu_Latn", "fra_Latn", "unlabelled"]
+    assert plan.units(paths) == ["deu_Latn", "fra_Latn"]
 
 
 def test_pattern_of_a_unit():
     assert plan.pattern("fra_Latn") == "data/*/fra_Latn/*.parquet"
-    assert plan.pattern("unlabelled") == "unlabelled/*.parquet"
 
 
-def test_rows_select_the_routing_columns_and_add_a_missing_status(tmp_path):
-    labelled = plan.rows(_shard(tmp_path / "a.parquet", [("1", "t", "fra_Latn", "wikipedia")]))
-    assert labelled.columns == list(route.COLUMNS)
-    assert labelled["status"].to_list() == [None]
-    unlabelled = plan.rows(_shard(tmp_path / "b.parquet", [("1", "t", "fra_Latn", "website")], "unsplit"))
-    assert unlabelled["status"].to_list() == ["unsplit"]
+def test_rows_select_the_routing_columns(tmp_path):
+    rows = plan.rows(_shard(tmp_path / "a.parquet", [("1", "t", "fra_Latn", "wikipedia")]))
+    assert rows.columns == list(route.COLUMNS)
 
 
 def test_detect_looks_at_website_rows_only():
     frame = pl.DataFrame(
-        [("1", "Home", "hin_Deva", "website", None), ("2", "Home", "hin_Deva", "wikipedia", None)],
-        schema={**SCHEMA, "status": pl.String},
+        [("1", "Home", "hin_Deva", "website"), ("2", "Home", "hin_Deva", "wikipedia")],
+        schema=SCHEMA,
         orient="row",
     )
     assert plan.detect(frame, _identify).to_dicts() == [{"id": "1", "detected": "eng_Latn"}]
@@ -103,11 +95,6 @@ def test_an_empty_unit_writes_no_work_and_empty_routes(tmp_path):
     assert [remote for _, remote in files] == ["routes/lat_Latn.parquet", "plan/lat_Latn.json"]
     assert pl.read_parquet(files[0][0]).schema == {"id": pl.String, "detected": pl.String}
     assert json.loads(files[1][0].read_text()) == {"distinct": 0, "characters": 0}
-
-
-def test_rows_add_a_string_status(tmp_path):
-    labelled = plan.rows(_shard(tmp_path / "a.parquet", [("1", "t", "fra_Latn", "wikipedia")]))
-    assert labelled.schema["status"] == pl.String
 
 
 def _routed(rows):

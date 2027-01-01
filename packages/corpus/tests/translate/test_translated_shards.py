@@ -5,7 +5,7 @@ import pytest
 from pampa_corpus.translate import assemble, route
 
 
-def _table(*, status=False):
+def _table():
     columns = {
         "id": ["1", "2", "3", "4"],
         "text": ["Bonjour", "Hello", "Salve", "Hallo"],
@@ -14,8 +14,6 @@ def _table(*, status=False):
         "source": ["wikipedia", "website", "wikipedia", "website"],
         "polygon_ids": [["way/1"], ["way/2"], [], ["way/3"]],
     }
-    if status:
-        columns["status"] = ["failed"] * 4
     table = pa.table(columns)
     return table.replace_schema_metadata({b"k": b"v"})
 
@@ -52,12 +50,6 @@ def test_load_translations_deduplicates(tmp_path):
     TRANSLATIONS.head(1).write_parquet(tmp_path / "b.parquet")
     assert assemble.load_translations([tmp_path / "a.parquet", tmp_path / "b.parquet"]).equals(TRANSLATIONS)
     assert assemble.load_translations([]).schema == assemble.TRANSLATIONS_SCHEMA
-
-
-def test_translation_columns_keep_unsplit_rows_unsplit():
-    frame = pl.DataFrame(_table(status=True)).with_columns(status=pl.lit("unsplit"))
-    out = assemble.translation_columns(frame, OVERRIDES, TRANSLATIONS)
-    assert out["translation"].to_list() == ["unsplit", "original", "unsplit", "unsplit"]
 
 
 def test_translation_columns_keep_the_rows_order():

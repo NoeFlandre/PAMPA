@@ -393,7 +393,6 @@ datasets = ["pampa_corpus.tables"]
 ]
 "the manifest of an extract" = ["counts", "emitted_features"]
 "the STAC collection" = ["bbox", "extent", "spatial"]
-"the rows without a label, up to v3.1" = ["status"]
 "the rounds of the repair" = ["truncated"]
 "the checks of a translation" = [
     "empty", "length_ratio_outlier", "repetition_loop", "untranslated_copy", "wrong_language",
