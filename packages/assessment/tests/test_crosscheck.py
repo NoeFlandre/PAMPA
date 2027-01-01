@@ -4,6 +4,7 @@ import json
 import shutil
 from collections.abc import Callable
 from dataclasses import asdict
+from fnmatch import fnmatch
 from pathlib import Path
 
 import polars as pl
@@ -303,6 +304,9 @@ def test_the_command_downloads_a_revision_and_fails_on_a_broken_promise(
     [((repo, patterns), options)] = asked
     assert repo == settings.RESULTS_DATASET
     assert {"README.md", "**/llm/predictions.parquet"} <= set(patterns)
+    read = [path.relative_to(release).as_posix() for path in release.rglob("*.parquet")]
+    left = [path for path in read if not any(fnmatch(path, pattern) for pattern in patterns)]
+    assert left == []  # a check that reads a table asks for it
     assert options == {"revision": "refs/pr/7", "dest": release}
     (release / "README.md").write_text("")
     assert CliRunner().invoke(cli.app, command).exit_code == 1

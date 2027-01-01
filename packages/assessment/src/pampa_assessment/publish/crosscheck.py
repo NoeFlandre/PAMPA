@@ -85,7 +85,9 @@ def checks(legends: Mapping[str, Legend]) -> list[Check]:
             each(neighbours_broken),
         ),
         Check(
-            "every score is the one its answers give", (llm, *methods, f"**/{METRICS}"), each(scores_broken)
+            "every score is the one its answers give",
+            (llm, *methods, f"**/{METRICS}", f"**/{LLM_HELD_OUT}", f"**/{GAP}"),
+            each(scores_broken),
         ),
         Check(
             "the scores of each pair on shared cells are those its answers give",
