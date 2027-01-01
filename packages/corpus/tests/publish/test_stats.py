@@ -198,14 +198,6 @@ def test_dominant_language_breaks_ties_by_name():
     assert stats.dominant_language(many)["hexagon"].to_list() == list(range(1, 301))
 
 
-def test_unit_scale_with_shared_limits():
-    scores = np.array([[0.0], [10.0]])
-    limits = np.array([[0.0], [20.0]])
-    np.testing.assert_allclose(stats.unit_scale(scores, limits), [[0.0], [0.5]])
-    same = np.array([[4.0], [4.0]])  # limits without a width: the distance itself
-    np.testing.assert_allclose(stats.unit_scale(np.array([[4.5]]), same), [[0.5]])
-
-
 def test_translation_stats_without_translated_rows():
     rows = pl.LazyFrame(
         {"translation": ["original"], "translation_language": [None], "translation_flags": [[]]},

@@ -42,12 +42,12 @@ class Agreement:
         return json.dumps({key: values[key] for key in JSON_KEYS}, indent=2) + "\n"
 
 
-def agreement(lfm: pl.LazyFrame, gemma: pl.LazyFrame, parts: int = PARTS) -> Agreement:
+def agreement(lfm: pl.LazyFrame, gemma: pl.LazyFrame) -> Agreement:
     """The counts of the two rounds' decisions (``id``, ``decision``), joined on ``id``.
 
-    The ids are split into ``parts`` by hash, and each part joined on its own.
+    The ids are split into ``PARTS`` by hash, and each part joined on its own.
     """
-    counts = [_counts(lfm, gemma, pl.col("id").hash(seed=0) % parts == part) for part in range(parts)]
+    counts = [_counts(lfm, gemma, pl.col("id").hash(seed=0) % PARTS == part) for part in range(PARTS)]
     return Agreement(**{name: sum(part[name] for part in counts) for name in counts[0]})
 
 

@@ -257,13 +257,6 @@ def index(vectors: np.ndarray, ids: np.ndarray, factory: str = FACTORY) -> "fais
     return built
 
 
-def read_index(path: Path) -> "faiss.Index":
-    """Load a FAISS index from ``path``."""
-    import faiss
-
-    return faiss.read_index(str(path))
-
-
 @stage("principal axes")
 def principal_axes(vectors: np.ndarray, path: Path) -> tuple[np.ndarray, np.ndarray]:
     """The mean of ``vectors`` and their first ``REDUCED_DIMS`` principal axes, as columns.
