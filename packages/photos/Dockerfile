@@ -13,10 +13,11 @@ FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS system
 # The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
 # same versions. When the nightly Audit workflow reports a flaw with a fix, move the day forward.
+# The list of a past day says it expires after a week: apt must accept it, or no new build works after that.
 # gcc (gemma, lfm): vLLM's Triton compiles its CUDA driver module when an engine starts.
 ARG APT_DAY=20261226T000000Z
 ARG FLAVOUR=jobs
-RUN echo "APT::Snapshot \"$APT_DAY\";" > /etc/apt/apt.conf.d/50snapshot \
+RUN echo "APT::Snapshot \"$APT_DAY\"; Acquire::Check-Valid-Until \"false\";" > /etc/apt/apt.conf.d/50snapshot \
     && apt-get update && apt-get upgrade -y \
     && { [ "$FLAVOUR" = jobs ] || apt-get install -y --no-install-recommends gcc libc6-dev; } \
     && rm -rf /var/lib/apt/lists/*
