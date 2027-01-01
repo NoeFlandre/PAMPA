@@ -131,3 +131,17 @@ def test_the_texts_read_become_tables(listed, sites, run, tmp_path):
     articles = pl.read_parquet(tmp_path / "out/texts/added/articles/*.parquet").filter(text_status="success")
     assert articles.select("language", "page_id", "revision_id", "wikidata").row(0) == ("fr", 77, 1077, "Q9")
     assert [section["text"] for section in articles["sections"][0]] == ["Un lac profond."]
+
+
+def test_a_page_read_before_the_check_knew_it_is_left_out(listed, sites, run, tmp_path):
+    folder, _ = listed
+    run("gained-read", "--folder", folder)
+    for file in (folder / "read/pages").glob("*.parquet"):
+        text = pl.when(text_status="success").then(pl.lit("Situs judi: slot gacor, togel")).otherwise("text")
+        pl.read_parquet(file).with_columns(text=text).write_parquet(file)
+    assert "0 pages with a text" in str(run("gained-texts", "--folder", folder, "--out", tmp_path / "out"))
+    pages = pl.read_parquet(tmp_path / "out/texts/added/pages/*.parquet")
+    assert pages.select("text", "text_status", "reason").rows() == [
+        (None, "fetch_error", "squatted"),
+        (None, "fetch_error", "http_404"),
+    ]
