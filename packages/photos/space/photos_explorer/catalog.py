@@ -7,14 +7,12 @@ photo, in H3 cell order), `thumbs.parquet` (a WebP thumbnail per photo, same ord
 
 from __future__ import annotations
 
-import io
 import json
 from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
 import pyarrow.parquet as pq
-from PIL import Image
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,31 +31,7 @@ class Catalog:
         sizes = {len(self.thumbs), *(len(v) for v in self.vectors.values())}
         if sizes != {self.photos.height}:
             raise ValueError(f"{folder}: {self.photos.height} photos, but thumbnails and vectors of {sizes}")
-        # How much the two captions of a photo say the same thing: the cosine of their embeddings.
-        self.agreement = np.einsum("ij,ij->i", *(self.vectors[m] for m in MODELS))
-
-    def __len__(self) -> int:
-        return self.photos.height
 
     def thumb(self, index: int) -> bytes:
         """The WebP thumbnail of a photo (its longest side is at most 384 pixels)."""
         return self.thumbs[index].as_py()
-
-    def image(self, index: int) -> Image.Image:
-        """The thumbnail of a photo, opened."""
-        with Image.open(io.BytesIO(self.thumb(index))) as image:
-            image.load()
-            return image
-
-    def density(self) -> list[tuple[str, int]]:
-        """How many photos each H3 cell holds, for the map."""
-        return list(self.photos.group_by("cell").len().iter_rows())
-
-    def points(self, indices: list[int]) -> list[list[float]]:
-        """[lon, lat, index] of each photo, for the map."""
-        rows = self.photos[indices]
-        return [[lon, lat, i] for lon, lat, i in zip(rows["lon"], rows["lat"], indices, strict=True)]
-
-    def random(self, k: int, rng: np.random.Generator) -> list[int]:
-        """`k` different photos drawn at random."""
-        return rng.choice(len(self), size=k, replace=False).tolist()

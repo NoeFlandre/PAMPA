@@ -151,8 +151,8 @@ class Corpus(Sample):
 
     FILTERS: ClassVar[tuple[str, ...]] = ("platform",)
 
-    def __init__(self, folder: Path, catalog: Catalog | None = None) -> None:
-        self.catalog = catalog or Catalog(folder)
+    def __init__(self, folder: Path) -> None:
+        self.catalog = Catalog(folder)
         self.resolution = RESOLUTION
         self.resolutions: list[int] = list(RESOLUTIONS)
         self.sentences = self.catalog.photos.with_row_index("row")
