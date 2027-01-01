@@ -273,19 +273,12 @@ def landscape_stats(index: pl.DataFrame) -> dict[str, str]:
     }
 
 
-def _flag_totals(prefix: str, flags: pl.DataFrame, flagged: pl.Expr) -> dict[str, str]:
-    """Photos checked and flagged, as the placeholders `<prefix>_checked` and `<prefix>_flagged`."""
-    return {
-        f"{prefix}_checked": f"{flags.height:,}",
-        f"{prefix}_flagged": f"{int(flags.select(flagged.sum()).item()):,}",
-    }
-
-
 def shape_totals(shape: pl.DataFrame) -> dict[str, str]:
     """Photos checked for 360s, the 2:1 photos among them, the 360s, and the edge-score threshold."""
     threshold = wrap_max(shape)
     return {
-        **_flag_totals("shape", shape, pl.col("is_360")),
+        "shape_checked": f"{shape.height:,}",
+        "shape_flagged": f"{int(shape['is_360'].sum()):,}",
         "shape_candidates": f"{int(shape['edge_score'].is_not_null().sum()):,}",
         "shape_threshold": "none" if threshold is None else f"{threshold:.2f}",
     }
