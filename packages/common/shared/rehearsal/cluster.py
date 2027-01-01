@@ -22,8 +22,8 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -49,9 +49,11 @@ FAKE_CLOCK = ("LD_PRELOAD", "FAKETIME", "NO_FAKE_STAT", "TZ", "LC_ALL")
 LIMIT_S = 300  # a rehearsed job takes seconds: one that takes this long hangs
 
 
-@dataclass
-class Job:
-    """One OAR job: what oarsub was given, and what became of it."""
+class Job(SimpleNamespace):
+    """One OAR job: what oarsub was given, and what became of it.
+
+    Not a dataclass: each of the hundreds of fake commands of a test would wait for that import.
+    """
 
     id: int
     site: str
@@ -113,7 +115,7 @@ class Cluster:
             for name in names:
                 command = folder / name
                 base = Path(sys.executable).resolve()
-                command.write_text(f'#!/bin/sh\nexec "{base}" -S -E "{HERE / "commands.py"}" {name} "$@"\n')
+                command.write_text(f'#!/bin/sh\nexec "{base}" -S -E "{HERE / "command.py"}" {name} "$@"\n')
                 command.chmod(0o755)
 
     # --- The sites ---------------------------------------------------------------------------------------
@@ -173,7 +175,7 @@ class Cluster:
 
     def _save(self, job: Job) -> None:
         path = self.root / "jobs" / f"{job.id}.json"
-        path.with_suffix(".part").write_text(json.dumps(asdict(job)))
+        path.with_suffix(".part").write_text(json.dumps(vars(job)))
         path.with_suffix(".part").replace(path)
 
     def job(self, number: int) -> Job:
