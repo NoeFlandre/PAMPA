@@ -24,8 +24,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import polars as pl
-import pyarrow.dataset as ds
-from pampa_common import parquet, remote
+from pampa_common import parquet
 from pampa_common.crosscheck import Check, differences, run
 from pampa_common.hub import Hub, Revision
 
@@ -72,6 +71,9 @@ MAPS = {
 
 def fetch_shapes(region: str) -> pl.DataFrame:
     """The place and outline of each polygon of ``region``, in the Corpus the pools were drawn from."""
+    import pyarrow.dataset as ds  # the rebuild extra, which the job image does not hold
+    from pampa_common import remote
+
     return remote.read_folder(
         settings.SOURCE_DATASET,
         Revision(settings.SOURCE_DATASET_REVISION),
