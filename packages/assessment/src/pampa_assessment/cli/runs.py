@@ -69,7 +69,7 @@ def _finalize(root: Root) -> None:
         labelling_round=record.labelling_round,
         unit=record.unit,
         captioner=record.captioner,
-        source_revision=record.read_revision,
+        source_revision=record.source_revision,
         task=record.task,
         shapes=read_shapes(root),
         sentences=record.sentences,

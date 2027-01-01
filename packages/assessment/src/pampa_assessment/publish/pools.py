@@ -122,7 +122,9 @@ def finalize(
     answers = result_files(results)
     parquet.reads(answers)
     rows = pl.read_parquet(answers).sort("position")
-    inputs = replace(inputs, source_revision=inputs.source_revision or answers_revision(rows))
+    # The corpus pin may have moved since the run: it comes last.
+    revision = inputs.source_revision or answers_revision(rows) or settings.SOURCE_DATASET_REVISION
+    inputs = replace(inputs, source_revision=revision)
     if inputs.sources is not None:
         rows = rows.join(inputs.sources, on="id", how="left", maintain_order="left")
     metrics = score_prefixes(rows, inputs.legend, prefixes)
