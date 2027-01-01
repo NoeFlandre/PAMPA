@@ -178,7 +178,7 @@ def release(tmp_path: Path) -> Path:
     # At least one model says yes to each of the five sentences.
     vectors = pl.DataFrame({"text_sha256": [sha256_text(row[5]) for row in SENTENCES]})
     _write(root, f"embeddings/{ONE}", vectors)
-    counts = agreement.read(root, str(Path(LFM).parent), str(Path(GEMMA).parent))
+    counts = agreement.agreement(data.lazy())
     (root / "labels/agreement.json").write_text(counts.json())
     stac.write(data.lazy().select("lat", "lon"), root, "x/y")
     (root / "README.md").write_text("\n".join(crosscheck._card_lines(root)))
@@ -351,7 +351,7 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("the Explorer's counts", "explorer/breakdown.parquet", _more("relevant", 1)),
     ("every relevant text", f"embeddings/{ONE}", _lose),
     ("the relevance benchmark's", f"{crosscheck.BENCHMARK}/predictions.parquet", _first("predicted", "no")),
-    ("agreement.json and", GEMMA, _first("decision", "no")),
+    ("agreement.json and", WEB, _first("label_gemma4", "no")),
     ("agreement.json and", WEB, _more("lat", -1.0)),
     ("the card's numbers", SHAPES, _lose),
 ]

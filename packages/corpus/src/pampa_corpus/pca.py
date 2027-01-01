@@ -33,9 +33,6 @@ CORPORA = (themes.LANDUSE, themes.ENGLISH_POOL)  # the two maps, in the order of
 KEPT_ON_PR = ("assets", *hub.ROOT_FILES)  # the others are the release's, unchanged
 DROPPED_FLAGS = ("length_ratio_outlier", "wrong_language")  # translation checks that keep a text off the map
 CARD_MESSAGE = "Card, figures and STAC Collection of this release"
-# What the card reads besides data/ and polygons/: both rounds' decisions (not their raw/). It only counts the
-# vectors, 96 GB, which ``hub.count_rows`` does without downloading them.
-CARD_READ = [f"{attach.folder(name)}/decisions.parquet" for name in (attach.CURRENT, attach.GEMMA)]
 PLACE = ("language", "lat", "lon")
 
 
@@ -138,10 +135,12 @@ def fetch_themes(work: Path, bucket: Bucket) -> None:
 
 
 def _fetch_counted(release: str, out: Path, work: Path) -> None:
-    """What the card of ``release`` reads: files into ``out``, context and vector counts into ``work``."""
+    """What the card of ``release`` reads: files into ``out``, context and vector counts into ``work``.
+
+    The vectors, 96 GB, are only counted: ``hub.count_rows`` does it without downloading them.
+    """
     next_release.fetch_release(out, work, release)
     rev = hub.revision_of(REPO, release)
-    hub.snapshot(REPO, rev, out, CARD_READ)
     counts = {folder: hub.count_rows(REPO, rev, folder) for folder in KEY_COLUMN}
     save_text(work / report.VECTOR_COUNTS, json.dumps(counts))
 

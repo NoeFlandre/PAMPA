@@ -223,22 +223,10 @@ def test_draw_maps_draws_every_sentence_then_each_subset(tmp_path, monkeypatch):
 
 
 def test_labels_context_compares_both_rounds_and_writes_their_agreement(tmp_path):
-    for name, decision in ((attach.CURRENT, ["yes", "no"]), (attach.GEMMA, ["yes", "yes"])):
-        (tmp_path / attach.folder(name)).mkdir(parents=True)
-        table = pl.DataFrame({"id": ["a", "b"], "decision": decision, "failure": [None, None]})
-        table.with_columns(pl.col("failure").cast(pl.String)).write_parquet(
-            tmp_path / attach.folder(name) / "decisions.parquet"
-        )
-
-    labels = report.labels_context(tmp_path)
-
-    assert labels is not None
+    rows = pl.LazyFrame({"label_lfm25": ["yes", "no"], "label_gemma4": ["yes", "yes"]})
+    labels = report.labels_context(rows, tmp_path)
     assert (labels.both_decided, labels.agree) == (2, 1)
     assert json.loads((tmp_path / "labels" / "agreement.json").read_text())["disagree"] == 1
-
-
-def test_labels_context_is_none_without_both_rounds(tmp_path):
-    assert report.labels_context(tmp_path) is None
 
 
 def test_build_card_gives_the_card_every_context_read_from_the_release(layout, monkeypatch):
@@ -247,7 +235,8 @@ def test_build_card_gives_the_card_every_context_read_from_the_release(layout, m
         monkeypatch.setattr(
             report, f"{name}_context", lambda *paths, name=name: calls.setdefault(name, paths) and name
         )
-    rendered = []
+    rendered, data = [], attach.corpus(layout.out)
+    monkeypatch.setattr(report.attach, "corpus", lambda _release: data)
     monkeypatch.setattr(card, "render", lambda context: rendered.append(context) or "card")
     monkeypatch.setattr(report.citation, "write", lambda context, out: None)
     report.build_card(layout, "me/data")
@@ -256,7 +245,7 @@ def test_build_card_gives_the_card_every_context_read_from_the_release(layout, m
     assert (context.extras, context.english, context.worldcover) == ("extras", "english", "worldcover")
     out, work = layout.out, layout.work
     assert calls == {
-        "labels": (out,),
+        "labels": (data, out),
         "theme": (work, out),
         "translation": (out, work),
         "extras": (out,),
