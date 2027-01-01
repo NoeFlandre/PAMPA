@@ -10,8 +10,9 @@ FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf
 # GDAL needs libexpat, and vLLM's Triton compiles its CUDA driver module with gcc when an engine starts.
 # The system packages as they were on one day (Debian and Ubuntu keep every past day), so two builds install the
 # same versions. When the nightly Audit workflow reports a flaw with a fix, move the day forward.
+# The list of a past day says it expires after a week: apt must accept it, or no new build works after that.
 ARG APT_DAY=20261226T000000Z
-RUN echo "APT::Snapshot \"$APT_DAY\";" > /etc/apt/apt.conf.d/50snapshot \
+RUN echo "APT::Snapshot \"$APT_DAY\"; Acquire::Check-Valid-Until \"false\";" > /etc/apt/apt.conf.d/50snapshot \
     && apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends openssh-client rsync libexpat1 gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
