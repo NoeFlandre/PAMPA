@@ -10,7 +10,7 @@ from urllib.parse import unquote
 
 import polars as pl
 import pyarrow.dataset as ds
-from pampa_common import clock
+from pampa_common import clock, remote
 from pampa_common.digest import sha256_text
 
 from pampa_corpus import hub, rebuild
@@ -136,7 +136,7 @@ def of_articles(links: pl.DataFrame, read: pl.DataFrame, region: str) -> dict[st
 def _as_published(rows: pl.DataFrame, folder: str, rev: hub.Revision) -> pl.DataFrame:
     """``rows`` with the columns and the types of the published table in ``folder``."""
     first = stored.files_of(rev, f"{folder}/")[0]
-    columns = pl.DataFrame(hub.read_table(REPO, rev, first, where=ds.scalar(False))).schema
+    columns = pl.DataFrame(remote.read_table(REPO, rev, first, where=ds.scalar(False))).schema
     known = [
         pl.col(name).cast(kind) if name in rows.columns else pl.lit(None, kind).alias(name)
         for name, kind in columns.items()

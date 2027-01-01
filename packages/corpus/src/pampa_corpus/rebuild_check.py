@@ -15,7 +15,7 @@ Two differences are not faults:
 
 - A text that no polygon of the extracts names keeps its published polygons (``carried``, issue 307). These
   rows compare equal without being rebuilt, so more of them than expected is a failure.
-- The last digits of a centre or an area depend on the computer (``CLOSE``).
+- The last digits of a centre or an area depend on the computer (``crosscheck.CLOSE``).
 """
 
 import json
@@ -26,17 +26,14 @@ from functools import partial
 from pathlib import Path
 
 import polars as pl
-import polars.selectors as cs
 import pyarrow.dataset as ds
-from pampa_common import parquet
-from pampa_common.crosscheck import Check, differences, run
+from pampa_common import parquet, remote
+from pampa_common.crosscheck import Check, changed, run
 from pampa_common.log import counted
 
 from pampa_corpus import facts, hub, rebuild
 from pampa_corpus.build.release import REPO
 
-CLOSE = 1e-7  # relative above 1, else absolute: about 1 cm to 2 m on the ground
-DIGITS = 9  # significant digits compared first, finer than CLOSE
 DATA, SHAPES, REPORT = "data/*/*/*.parquet", "polygons/shapes/*.parquet", "provenance/v5/rebuild.json"
 DOCUMENTS = ["document_id", "language", "project", "revision_id"]  # what the rebuild reads of an article
 READERS = 8  # files read at once
@@ -49,7 +46,7 @@ def _save(
     rev: hub.Revision, dest: Path, columns: list[str] | None, where: ds.Expression | None, path: str
 ) -> None:
     """Write the rows ``where`` of one table of the release to ``path`` in ``dest``, if there are any."""
-    table = hub.read_table(REPO, rev, path, columns=columns, where=where)
+    table = remote.read_table(REPO, rev, path, columns=columns, where=where)
     if where is None or table.num_rows:
         parquet.save(dest / path, table)
 
@@ -78,30 +75,6 @@ def fetch(rev: hub.Revision, dest: Path, regions: Sequence[str]) -> None:
 
 
 # --- the comparison -----------------------------------------------------------------------------------------
-
-
-def _differs(name: str, dtype: pl.DataType) -> pl.Expr:
-    """Whether a row of ``differences`` has two values of ``name`` (numbers: more than ``CLOSE`` apart)."""
-    here, there = pl.col(name), pl.col(f"{name}_there")
-    if not dtype.is_float():
-        return here.ne_missing(there)
-    apart = (here - there).abs() > CLOSE * pl.max_horizontal(1.0, there.abs())
-    return apart.fill_null(here.is_null() != there.is_null())
-
-
-def changed(rebuilt: pl.LazyFrame, published: pl.LazyFrame, on: str) -> pl.DataFrame:
-    """The keys ``on`` that only one table has, or whose rows differ, with the ``columns`` that differ."""
-    rounded = cs.float().round_sig_figs(DIGITS)
-    rows = differences(rebuilt.with_columns(rounded), published.with_columns(rounded), on=on)
-    shared = {name: dtype for name, dtype in rows.schema.items() if f"{name}_there" in rows.columns}
-    names = [pl.when(_differs(name, dtype)).then(pl.lit(name)) for name, dtype in shared.items()]
-    found = pl.col("found").replace({"here": "only rebuilt", "there": "only published", "both": "different"})
-    return (
-        rows.select(on, found=found, columns=pl.concat_list(names).list.drop_nulls())
-        .filter((pl.col("found") != "different") | (pl.col("columns").list.len() > 0))
-        .with_columns(columns=pl.when(pl.col("found") == "different").then("columns"))
-        .sort(on)
-    )
 
 
 def _in_regions(table: pl.LazyFrame, regions: Sequence[str]) -> pl.LazyFrame:

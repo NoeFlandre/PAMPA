@@ -6,6 +6,7 @@ from pathlib import Path
 
 import polars as pl
 import pyarrow.dataset as ds
+from pampa_common import remote
 from pampa_common.log import counted
 
 from pampa_corpus import hub, rebuild_check
@@ -22,7 +23,9 @@ def read(rev: hub.Revision, folders: Sequence[str], columns: list[str], where: d
     """The rows ``where`` of the tables in ``folders`` of the release."""
     files = files_of(rev, *folders)
     with ThreadPoolExecutor(rebuild_check.READERS) as pool:
-        tables = pool.map(lambda path: hub.read_table(REPO, rev, path, columns=columns, where=where), files)
+        tables = pool.map(
+            lambda path: remote.read_table(REPO, rev, path, columns=columns, where=where), files
+        )
         return pl.concat(
             pl.DataFrame(table) for table in counted(tables, f"tables of {folders[0]} read", total=len(files))
         )
@@ -30,7 +33,7 @@ def read(rev: hub.Revision, folders: Sequence[str], columns: list[str], where: d
 
 def _first_region(rev: hub.Revision, path: str) -> str:
     """The first region of one file of ``data/``, which is in order of region."""
-    return str(pl.DataFrame(hub.read_table(REPO, rev, path, columns=["region"])).to_series().min())
+    return str(pl.DataFrame(remote.read_table(REPO, rev, path, columns=["region"])).to_series().min())
 
 
 def _joined(rows: pl.DataFrame, rev: hub.Revision, files: Sequence[str]) -> set[str]:

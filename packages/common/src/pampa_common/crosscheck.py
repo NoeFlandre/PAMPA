@@ -13,10 +13,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import polars as pl
+import polars.selectors as cs
 
 from pampa_common.log import say, stage
 
 EXAMPLES = 3  # rows at fault shown per failed check
+CLOSE = 1e-7  # two numbers this near are equal: relative above 1, else absolute
+DIGITS = 9  # significant digits compared first, finer than CLOSE
 PARTS = 16  # the keys of two tables are compared one part at a time, to keep the memory low
 
 
@@ -51,6 +54,33 @@ def differences(
     rows = joined.collect(engine="streaming").with_columns(found=_found(keys, shared))
     wrong = rows.filter(pl.col("found").is_not_null()).drop("_here", "_there")
     return wrong.sort(pl.all()).unique(keys, keep="first", maintain_order=True)  # the same row at each run
+
+
+def _differs(name: str, dtype: pl.DataType) -> pl.Expr:
+    """Whether a row of ``differences`` has two values of ``name`` (numbers: more than ``CLOSE`` apart)."""
+    here, there = pl.col(name), pl.col(f"{name}_there")
+    if not dtype.is_float():
+        return here.ne_missing(there)
+    apart = (here - there).abs() > CLOSE * pl.max_horizontal(1.0, there.abs())
+    return apart.fill_null(here.is_null() != there.is_null())
+
+
+def changed(rebuilt: pl.LazyFrame, published: pl.LazyFrame, on: str | list[str]) -> pl.DataFrame:
+    """The keys ``on`` that only one table has, or whose rows differ, with the ``columns`` that differ.
+
+    The last digits of a number depend on the computer, so they are not a difference (``CLOSE``).
+    """
+    rounded = cs.float().round_sig_figs(DIGITS)
+    rows = differences(rebuilt.with_columns(rounded), published.with_columns(rounded), on=on)
+    shared = {name: dtype for name, dtype in rows.schema.items() if f"{name}_there" in rows.columns}
+    names = [pl.when(_differs(name, dtype)).then(pl.lit(name)) for name, dtype in shared.items()]
+    found = pl.col("found").replace({"here": "only rebuilt", "there": "only published", "both": "different"})
+    return (
+        rows.select(on, found=found, columns=pl.concat_list(names).list.drop_nulls())
+        .filter((pl.col("found") != "different") | (pl.col("columns").list.len() > 0))
+        .with_columns(columns=pl.when(pl.col("found") == "different").then("columns"))
+        .sort(on)
+    )
 
 
 def _shared(here: pl.LazyFrame, there: pl.LazyFrame, keys: list[str]) -> list[str]:
