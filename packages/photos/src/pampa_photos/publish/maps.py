@@ -162,15 +162,13 @@ def with_h3_cells(photos: pl.DataFrame) -> pl.DataFrame:
 
 
 def platform_photos(api: HubApi, fs: HubFs, source: str) -> pl.DataFrame:
-    """One row per stored photo of a platform: photo_id, its H3 cell (CELL_RESOLUTION), its rank in it."""
+    """One row per stored photo of a platform: photo_id, its H3 cell (CELL_RESOLUTION)."""
     tables = reads.read_each(
         fs, hub.list_shards(api, source), ["photo_id", "lat", "lon", "status"], name=f"{source} shards read"
     )
     # A shard also has a row for each photo that its host refused.
     frames = [_EMPTY_PHOTOS, *(pl.DataFrame(table).filter(STORED).drop("status") for table in tables)]
-    return with_h3_cells(pl.concat(frames)).select(
-        "photo_id", "h3_cell", cell_rank=pl.int_range(pl.len()).over("h3_cell")
-    )
+    return with_h3_cells(pl.concat(frames)).select("photo_id", "h3_cell")
 
 
 def subset_maps(
@@ -178,7 +176,7 @@ def subset_maps(
 ) -> list[tuple[Path, str]]:
     """The counts map and the PCA map of one subset: (local file, Hub path) pairs.
 
-    `photos` has photo_id, h3_cell (UInt64) and cell_rank; `prefix` is the folder of the subset's embeddings.
+    `photos` has photo_id and h3_cell (UInt64); `prefix` is the folder of the subset's embeddings.
     """
     per_cell = photos.group_by("h3_cell").len().sort("h3_cell")
     counts = counts_map(

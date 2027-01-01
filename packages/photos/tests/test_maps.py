@@ -113,10 +113,10 @@ def test_platform_photos_gives_each_stored_photo_its_cell_and_its_rank_in_the_ce
     photos = maps.platform_photos(api, api, "flickr").sort("photo_id")
     assert photos.schema["h3_cell"] == pl.UInt64
     assert "flickr shards read: started, 1 to do" in steps()
-    assert photos.select("photo_id", "h3_cell", "cell_rank").rows() == [
-        ("a", PARIS, 0),
-        ("b", PARIS, 1),
-        ("c", TOKYO, 0),
+    assert photos.select("photo_id", "h3_cell").rows() == [
+        ("a", PARIS),
+        ("b", PARIS),
+        ("c", TOKYO),
     ]
 
 
@@ -124,7 +124,7 @@ def test_platform_photos_of_a_source_without_shards_is_empty(hub_root):
     api = FakeHub(hub_root)
     photos = maps.platform_photos(api, api, "kartaview")
     assert photos.height == 0
-    assert {"photo_id", "h3_cell", "cell_rank"} <= set(photos.columns)
+    assert photos.columns == ["photo_id", "h3_cell"]
 
 
 def test_subset_maps_writes_the_counts_and_the_pca_map_of_one_subset(hub_root, tmp_path, monkeypatch):
@@ -135,9 +135,7 @@ def test_subset_maps_writes_the_counts_and_the_pca_map_of_one_subset(hub_root, t
         )
     }
     api = FakeHub(hub_root, files)
-    photos = pl.DataFrame(
-        {"photo_id": ["1", "2", "3"], "h3_cell": [PARIS, PARIS, TOKYO], "cell_rank": [0, 1, 0]}
-    )
+    photos = pl.DataFrame({"photo_id": ["1", "2", "3"], "h3_cell": [PARIS, PARIS, TOKYO]})
     uploads = maps.subset_maps(api, api, "flickr", photos=photos, prefix="embeddings/flickr/", label=LABEL)
     assert [name for _, name in uploads] == [
         "assets/maps/photo_counts/flickr.png",
@@ -170,8 +168,6 @@ def test_subset_uploads_maps_the_landscape_subset_then_each_platform(
             "observed_on": ["2024-01-01"],
             "license": ["cc-by"],
             "url_medium": ["https://example.org/1.jpg"],
-            "h3_cell": [PARIS],
-            "cell_rank": [0],
         }
     )
     uploads = maps.subset_uploads(api, api, subset, platforms=("flickr",))
@@ -197,9 +193,9 @@ def test_subset_maps_names_its_subset_in_both_captions(hub_root, tmp_path, monke
         )
     }
     api = FakeHub(hub_root, files)
-    photos = pl.DataFrame(
-        {"photo_id": ["1", "2", "3"], "h3_cell": [PARIS, PARIS, TOKYO], "cell_rank": [0, 1, 0]}
-    ).with_columns(pl.col("h3_cell").cast(pl.UInt64))
+    photos = pl.DataFrame({"photo_id": ["1", "2", "3"], "h3_cell": [PARIS, PARIS, TOKYO]}).with_columns(
+        pl.col("h3_cell").cast(pl.UInt64)
+    )
     maps.subset_maps(api, api, "flickr", photos=photos, prefix="embeddings/flickr/", label=LABEL)
     assert len(captions) == 2
     assert all(LABEL in text for text in captions)
@@ -227,8 +223,6 @@ def test_subset_uploads_passes_each_subset_its_label_and_typed_photos(hub_root, 
             "observed_on": ["2024-01-01"],
             "license": ["cc-by"],
             "url_medium": ["https://example.org/1.jpg"],
-            "h3_cell": [PARIS],
-            "cell_rank": [0],
         }
     )
     maps.subset_uploads(api, api, subset, platforms=("flickr",))

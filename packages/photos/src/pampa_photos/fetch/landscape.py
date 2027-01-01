@@ -32,8 +32,6 @@ SUBSET_COLUMNS = [
     "observed_on",
     "license",
     "url_medium",
-    "h3_cell",
-    "cell_rank",
 ]
 
 

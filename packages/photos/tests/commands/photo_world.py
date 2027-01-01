@@ -122,8 +122,6 @@ def _inaturalist() -> pl.DataFrame:
             "observed_on": "2021-06-01",
             "license": "CC-BY-NC",
             "url_medium": [f"https://live.test/{photo}.jpg" for photo in INATURALIST],
-            "h3_cell": "85",
-            "cell_rank": 1,
         }
     )
 
