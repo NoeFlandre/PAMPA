@@ -97,13 +97,13 @@ extend = "../ruff.toml"
 "shared/check_image.py" = ["T201"]  # its report goes to the build's log
 "shared/*.py" = ["INP001"]  # files the Spaces and the tests link to, not part of the package
 "tests/killed.py" = ["S603"]  # the same file, by its link
-"shared/killed.py" = ["ANN401", "S101", "S603", "INP001"]  # a test's own check: it wraps any writer
+"shared/killed.py" = ["ANN401", "S101", "S603"]  # a test's own check: it wraps any writer
 "shared/fake_hub.py" = ["SLF001", "ANN401"]  # its routes name its own methods; it passes requests through
 # The rehearsals' stand-ins, for the tests only: they copy the untyped calls of the libraries they stand for.
-"shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201", "INP001"]
+"shared/rehearsal/**" = ["D102", "D103", "ANN401", "S101", "PLC0415", "T201"]
 "tools/**/*.py" = ["INP001"]  # stand-alone scripts, not part of the package
 "tools/visitors/{crowd,live}.py" = ["T201"]  # print their results
-"tools/read-cost/measure.py" = ["S603", "S607", "T201"]  # runs our own requests and their proxy, prints its table
+"tools/read-cost/measure.py" = ["S603", "T201"]  # runs our own requests and their proxy, prints its table
 "tools/visitors/visitor.py" = ["S101"]  # an assertion that fails is a failed visit
 
 [tool.ruff.lint.isort]

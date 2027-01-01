@@ -130,16 +130,15 @@ extend = "../ruff.toml"
 extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["D", "ANN", "S101", "S108", "S311", "PLR2004", "INP001", "SLF001", "ARG"]
+"**/tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
 "src/pampa_photos/g5k/models.py" = ["T201"]  # prints its answer to the job scripts
-"tests/scripts/**" = ["S106", "S603", "S607"]  # run the job scripts' shell with fake tokens
 # The GPU steps import torch, transformers and vllm where they load a model, and the location and polygons steps
 # import shapely where they use it. `maps` imports matplotlib where it draws: `crosscheck` counts cells with it.
 "src/pampa_photos/{caption/worker,caption/caption_embed,embed/images,embed/landscape_score,curate/location,curate/polygons,publish/maps}.py" = ["PLC0415"]
 "space/photos_explorer/search.py" = ["PLC0415"]
 # Typer reads the options from the signature; each command imports its step when it runs, so a job installs only
 # the libraries of its own steps.
-"src/pampa_photos/cli.py" = ["FBT001", "FBT002", "PLC0415", "PLR0913", "PLR0917"]
+"src/pampa_photos/cli.py" = ["FBT002", "PLC0415", "PLR0913", "PLR0917"]
 # Gradio calls each event function with the event's inputs, by position.
 "space/photos_explorer/ui.py" = ["FBT001"]
 
@@ -173,18 +172,12 @@ ignore_names = [
     "pytest_configure", "HF_TOKEN_PATH",
     # pytest reads it
     "pytestmark",
-    # autouse fixtures that every test uses
-    "_no_pacing", "_offline_borders", "_offline_links", "_every_cell_shown", "_little_land",
     # parameters of the Protocols that describe the Hub and vLLM (hub.HubApi, caption.Engine)
-    "repo_id", "repo_type", "path_in_repo", "recursive", "commit_message", "use_tqdm", "mode",
+    "repo_type", "path_in_repo", "recursive", "commit_message", "use_tqdm", "mode",
     # keys of the TypedDict classes: vulture does not see `row["lat"]`, the type check does
     "prompt_sha256", "temperature", "top_p", "top_k", "image_budget", "n_new_tokens", "generated_at",
     "fetch_url", "license", "country", "continent", "p05", "random_mean", "random_pair_mean",
     "Image_URL", "Latitude", "Longitude", "Captured_At",
-    # job caps per OAR queue, read by the queue's name (policy.Limits)
-    "abaca", "besteffort", "default",
-    # the GPU model of each pool (policy.POOLS): a column of the table, read by people, not by code
-    "gpu",
 ]
 
 [tool.importlinter]
