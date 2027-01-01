@@ -58,7 +58,6 @@ class Request:
     where: str
     walltime: timedelta
     logs: str
-    exotic: bool = False
     after: int | None = None
 
     def argv(self) -> list[str]:
@@ -68,7 +67,6 @@ class Request:
             "oarsub",
             "-q",
             self.queue,
-            *(["-t", "exotic"] if self.exotic else []),
             *([] if self.after is None else ["-a", str(self.after)]),
             "-n",
             self.name,

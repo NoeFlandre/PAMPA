@@ -448,12 +448,10 @@ def test_a_home_with_exactly_the_room_of_one_worker_gets_one(make, grid):
     assert set(grid.clusters()) == {"nancy/gres"}
 
 
-def test_an_exotic_cluster_and_a_short_night_shape_the_job(make, grid):
-    make(pools=(replace(CHUC, exotic=True),)).cycle(
-        NIGHT.replace(hour=6, minute=15, second=40) + minutes(1440)
-    )
+def test_a_short_night_shapes_the_job(make, grid):
+    make(pools=(CHUC,)).cycle(NIGHT.replace(hour=6, minute=15, second=40) + minutes(1440))
     request = grid.submitted[0][1]
-    assert (request.exotic, request.queue, request.command) == (True, "default", "bash worker.sh 134")
+    assert (request.queue, request.command) == ("default", "bash worker.sh 134")
 
 
 def test_a_cluster_gets_no_more_waiting_workers_than_its_cap(make, grid):

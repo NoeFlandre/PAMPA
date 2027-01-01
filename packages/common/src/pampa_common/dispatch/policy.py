@@ -39,7 +39,6 @@ class Pool:
     memory_gb: int
     queue: str
     bf16: bool = True
-    exotic: bool = False
 
     @property
     def place(self) -> str:
