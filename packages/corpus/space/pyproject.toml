@@ -17,16 +17,16 @@ dependencies = [
     "mcp>=1.26,<2",  # the tools for AI assistants (explorer_base/tools.py), as gradio[mcp] asks
     "polars>=1.30",
     "scipy>=1.14",
-    "sentence-transformers>=5.1",
-    "spaces>=0.40",
-    "torch>=2.8,<2.14",
 ]
 
 [dependency-groups]
+# What the Space adds on ZeroGPU: the query encoder. Tests replace it with a fake.
+gpu = ["sentence-transformers>=5.1", "spaces>=0.40", "torch>=2.8,<2.14"]
 dev = ["playwright>=1.55", "pytest>=9.0", "pytest-cov>=7.0", "pytest-xdist>=3.8", "radon>=6.0", "ruff>=0.17", "ty>=0.0.91"]
 
 [tool.uv]
 package = false
+default-groups = ["dev"]
 
 [tool.uv.audit]
 # No fixed release of these exists yet. `make audit` reports them again once one does.
@@ -53,3 +53,7 @@ source = ["corpus_explorer", "../../common/shared/explorer_base"]
 # Its own ty settings (ZeroGPU's Python), so the parent repository's strict rules do not apply here yet.
 [tool.ty.environment]
 python-version = "3.12"
+
+[tool.ty.analysis]
+# The query encoder's imports, from the `gpu` group: ty passes with or without it installed.
+allowed-unresolved-imports = ["torch", "sentence_transformers", "spaces"]

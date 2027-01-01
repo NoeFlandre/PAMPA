@@ -1059,9 +1059,6 @@ dependencies = [
     { name = "mcp" },
     { name = "polars" },
     { name = "scipy" },
-    { name = "sentence-transformers" },
-    { name = "spaces" },
-    { name = "torch" },
 ]
 
 [package.dev-dependencies]
@@ -1073,6 +1070,11 @@ dev = [
     { name = "radon" },
     { name = "ruff" },
     { name = "ty" },
+]
+gpu = [
+    { name = "sentence-transformers" },
+    { name = "spaces" },
+    { name = "torch" },
 ]
 
 [package.metadata]
@@ -1086,9 +1088,6 @@ requires-dist = [
     { name = "mcp", specifier = ">=1.26,<2" },
     { name = "polars", specifier = ">=1.30" },
     { name = "scipy", specifier = ">=1.14" },
-    { name = "sentence-transformers", specifier = ">=5.1" },
-    { name = "spaces", specifier = ">=0.40" },
-    { name = "torch", specifier = ">=2.8,<2.14" },
 ]
 
 [package.metadata.requires-dev]
@@ -1100,6 +1099,11 @@ dev = [
     { name = "radon", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.17" },
     { name = "ty", specifier = ">=0.0.91" },
+]
+gpu = [
+    { name = "sentence-transformers", specifier = ">=5.1" },
+    { name = "spaces", specifier = ">=0.40" },
+    { name = "torch", specifier = ">=2.8,<2.14" },
 ]
 
 [[package]]
