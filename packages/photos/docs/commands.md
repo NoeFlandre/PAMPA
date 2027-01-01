@@ -44,6 +44,7 @@ $ pampa-photos [OPTIONS] COMMAND [ARGS]...
 * `card`: The dataset card, with statistics from the...
 * `verify`: File sizes and duplicate photos on the Hub...
 * `crosscheck`: Whether the tables, the borders and the...
+* `rebuild-check`: Make the published columns of a few photos...
 * `explorer`: The sample of the explorer Space: one...
 * `landscape-mosaic`: Mosaics of the landscape score bands, for...
 
@@ -544,6 +545,23 @@ $ pampa-photos crosscheck [OPTIONS]
 * `--folder <path>`: where the release is, or goes (default: crosscheck/ in PHOTOS_WORK)
 * `--revision <str>`: tag, commit or refs/pr/N of the dataset  [default: main]
 * `--embeddings`: check the vectors too (tens of GB)
+* `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
+* `--help`: Show this message and exit.
+
+## `pampa-photos rebuild-check`
+
+Make the published columns of a few photos again and compare them (exit 1 on a difference).
+
+**Usage**:
+
+```console
+$ pampa-photos rebuild-check [OPTIONS]
+```
+
+**Options**:
+
+* `--region <str>`: the region whose Corpus polygons are looked up again  [required]
+* `--revision <str>`: tag, commit or refs/pr/N of the dataset  [default: main]
 * `--work FOLDER`: the work folder (default: work)  [env var: PHOTOS_WORK]
 * `--help`: Show this message and exit.
 

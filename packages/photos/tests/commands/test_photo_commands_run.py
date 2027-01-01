@@ -17,6 +17,7 @@ from pampa_common import countries, hub, worldmap
 from pampa_common.dispatch.worksite import WorkSite
 from pampa_common.hub import CommitOperationAdd
 from pampa_common.retry import Pacer
+from photos import parquet
 from rehearsal.cluster import TOKEN
 from rehearsal.in_process import gpu_libraries, runner, serve, stand_in
 
@@ -235,6 +236,68 @@ def test_the_photos_of_three_spots_are_in_the_polygon_of_the_corpus(dataset, mon
     stored = read(dataset, "index").filter(pl.col("status") == "ok", pl.col("lat") < 5)
     assert links.height == stored.height
     assert f"polygons: {stored.height} photos in 1 polygons" in said
+
+
+@pytest.fixture
+def flagged(dataset, monkeypatch):
+    """The dataset with its flags and its polygons, and the model that embedded the photos."""
+    monkeypatch.setenv("PHOTOS_PR", run("open-pr", "Flags").strip())
+    for command in ("shape", "location", "caption-similarity", "polygons"):
+        run(command)
+    dataset.merge(REPO, len(dataset.pull_requests(REPO)))
+    monkeypatch.delenv("PHOTOS_PR")
+    with gpu_libraries(monkeypatch):
+        yield dataset
+
+
+REBUILD = ("rebuild-check", "--region", "testland")
+
+
+def test_the_published_columns_are_made_again_and_nothing_is_uploaded(flagged):
+    before = flagged.pull_requests(REPO)
+    assert "8 held, 0 failed, 0 skipped" in run(*REBUILD)
+    assert "8 held, 0 failed, 0 skipped" in run(*REBUILD)  # in the folder of the run before
+    assert flagged.pull_requests(REPO) == before
+
+
+FIRST = pl.int_range(pl.len()) == 0
+OTHER = [1.0] + [0.0] * 767
+FAULTS = {
+    "the images give the published sizes and edge scores": ("flags", pl.col("width") + 1),
+    "the edge scores give the published 360s": ("flags", ~pl.col("is_360")),
+    "the index gives the published location flags": ("flags", pl.col("sea_km") + 1),
+    "the captions give the published flags": ("flags", ~pl.col("aircraft_view")),
+    "the caption vectors give the published similarity": ("flags", pl.col("caption_similarity") - 0.1),
+    "the image vectors give the published landscape scores": ("scores", pl.col("score_landscape") + 0.01),
+    "the model gives the published image vectors": (
+        "embeddings",
+        pl.when(FIRST).then(pl.lit(OTHER, dtype=pl.List(pl.Float32))).otherwise("vector").alias("vector"),
+    ),
+    "the photos are in the published polygons": ("polygons", pl.lit("way/1").alias("photo_id")),
+}
+
+
+@pytest.mark.parametrize("promise", FAULTS)
+def test_a_published_value_that_is_not_made_again_fails(flagged, promise):
+    folder, change = FAULTS[promise]
+    files = {path: flagged.read(REPO, path) for path in flagged.files(REPO)}
+    path = next(path for path in sorted(files) if path.startswith(f"{folder}/mapillary/"))
+    flagged.publish(
+        REPO, {**files, path: parquet(pl.read_parquet(files[path]).with_columns(change).to_arrow())}
+    )
+    assert f"FAILED: {promise}: " in run(*REBUILD, code=1)
+
+
+def test_a_refused_date_that_has_come_since_is_still_refused(flagged, monkeypatch):
+    """The run took place before 2020-05-09, the date of some photos, which it refused."""
+    files = {path: flagged.read(REPO, path) for path in flagged.files(REPO)}
+    index = read(flagged, "index").select("platform", "photo_id", late=pl.col("captured_at") > "2020-05-09")
+    for path in [path for path in files if path.startswith("flags/")]:
+        flags = pl.read_parquet(files[path]).join(index, on=["platform", "photo_id"], maintain_order="left")
+        flags = flags.with_columns(bad_timestamp=pl.col("bad_timestamp") | pl.col("late")).drop("late")
+        files[path] = parquet(flags.to_arrow())
+    flagged.publish(REPO, files)
+    assert "8 held" in run(*REBUILD)
 
 
 def test_the_card_is_made_from_the_flags_and_the_figures(dataset, monkeypatch):
