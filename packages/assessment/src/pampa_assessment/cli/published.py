@@ -12,7 +12,7 @@ import typer
 from pampa_common.log import counted, say
 
 from pampa_assessment import settings
-from pampa_assessment.cli.options import PullRequest, Snapshot
+from pampa_assessment.cli.options import PullRequest, Snapshot, choice
 from pampa_assessment.layout import (
     KNN_DIR,
     LLM_PREDICTIONS,
@@ -48,6 +48,23 @@ def _crosscheck(
         lambda patterns: Hub().snapshot(settings.RESULTS_DATASET, patterns, revision=revision, dest=folder),
         embeddings=False,
     )
+
+
+@app.command("rebuild-check", help="Make some pools again from the maps and the sample, and compare them")
+def _rebuild_check(
+    pool: Annotated[
+        list[str], choice(ROOT_POOLS, "--pool", help_text="A pool to make again. Repeat it for more")
+    ],
+    region: Annotated[str, typer.Option(help="The region whose true classes are read on the maps again")],
+    work: Annotated[Path, typer.Option(help="The folder of the downloads. The maps in it are used again")],
+    revision: Annotated[str, typer.Option(help="Tag, commit or refs/pr/N of the dataset")] = "main",
+) -> None:
+    from pampa_assessment.cli.hub_io import load_legends
+    from pampa_assessment.publish import rebuild_check
+
+    work.mkdir(parents=True, exist_ok=True)
+    if rebuild_check.check(revision, work, load_legends(work), pools=pool, region=region):
+        raise typer.Exit(1)
 
 
 @app.command("redraw-maps", help="Redraw every published map, in one pull request")

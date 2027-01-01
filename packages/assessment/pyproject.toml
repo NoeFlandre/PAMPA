@@ -48,6 +48,8 @@ labelling = [
     "rasterio>=1.4",
     "shapely>=2.0.6",
 ]
+# The weekly rebuild of some published results (rebuild_check.py) reads part of a file on the Hub.
+rebuild = ["pampa-common[parquet]", "pyarrow>=26.0.0"]
 
 [tool.uv.audit]
 # No fixed release of these exists yet. `make audit` reports them again once one does.
@@ -76,7 +78,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pampa-common[tools]",
-    "pampa-assessment[figures,location]",
+    "pampa-assessment[figures,location,rebuild]",
     "coverage>=7.17.3",
     "pyproj>=3.7",
     "rasterio>=1.4",

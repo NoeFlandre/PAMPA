@@ -40,6 +40,7 @@ uv run pampa-assessment --help
 | `figures` | the maps and charts: `finalize`, `dispatch`, `redraw-maps`, `refresh-card` | 90 MB |
 | `location` | the location-only neighbours: `knn-geo` | 110 MB |
 | `labelling` | the true classes, from the EUNIS and WorldCover rasters: `prepare-worldcover`, `prepare-photos`, `prepare-photos-worldcover`, `label-corpus-eunis`, `label-corpus-worldcover` | 130 MB |
+| `rebuild` | the weekly check that some published pools can be made again: `rebuild-check`, which also needs `location` and `labelling` | 190 MB |
 
 The `gpu` extra is for the GPU jobs, whose image installs every extra.
 
