@@ -3,7 +3,7 @@
  "labelling_round": "gemma4-e4b-p2fb4856",
  "unit": "sentence",
  "captioner": "",
- "source_revision": "2d89d7c40c3fc7f87b4d34f94eeb172a7182a49e",
+ "source_revision": "data",
  "task": "eunis",
  "sentences": "original",
  "model": "Qwen/Qwen3.5-9B",

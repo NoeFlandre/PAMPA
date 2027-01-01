@@ -157,6 +157,17 @@ def test_finalize_writes_what_the_root_card_reads(
     check_golden(f"finalize_{name}.json", (final / "summary.json").read_text())
 
 
+def test_a_run_that_recorded_no_revision_says_the_one_its_answers_name(
+    tmp_path: Path, legend_table: pl.DataFrame
+) -> None:
+    root = _root(tmp_path, legend_table, {"landuse": "yes"})
+    answers = root / "results" / "item-00000.parquet"
+    pl.read_parquet(answers).with_columns(source_revision=pl.lit("a631910c06")).write_parquet(answers)
+    result = CliRunner().invoke(cli.app, ["finalize", "--root", str(root)])
+    assert result.exit_code == 0, result.output
+    assert json.loads((root / "final" / "summary.json").read_text())["source_revision"] == "a631910c06"
+
+
 @pytest.mark.parametrize(("publish", "marker"), [(True, "PUBLISHED"), (False, "COLLECTED")])
 def test_finish_scores_the_run_publishes_it_unless_held_and_marks_the_root(
     tmp_path: Path,
