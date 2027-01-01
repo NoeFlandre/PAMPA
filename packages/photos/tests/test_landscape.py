@@ -13,8 +13,6 @@ SUBSET = pl.DataFrame(
         "observed_on": ["2024-05-01", "2023-01-02", "2024-05-01"],
         "license": ["CC0", "CC-BY-NC", "CC0"],
         "url_medium": ["https://x/7/medium.jpg", "https://x/8/medium.jpg", "https://x/7/medium.jpg"],
-        "h3_cell": [1, 2, 1],
-        "cell_rank": [0, 1, 2],
     }
 )
 
