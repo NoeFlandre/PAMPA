@@ -32,11 +32,8 @@ RUN --mount=type=bind,source=assessment/pyproject.toml,target=pyproject.toml \
     uv export --frozen --no-dev --no-emit-project --no-emit-local --no-header $EXTRAS -o /pylock.toml
 
 # The dependencies installed from that file, a layer that BuildKit keys on its content: it is rebuilt only
-# when a dependency changes. A
-# compiler builds fasttext-wheel, which has no Python 3.13 wheel and whose sdist misses <cstdint> on recent GCC.
+# when a dependency changes.
 FROM base AS deps
-ENV CXXFLAGS="-include cstdint"
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
 COPY --from=lock /pylock.toml /pylock.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv /opt/venv && uv pip install --python /opt/venv -r /pylock.toml
