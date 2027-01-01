@@ -142,10 +142,7 @@ def commit(
 
 
 class CommitBuffer:
-    """Stage local files and send them in batches of about `limit` bytes.
-
-    With `keep_local` the files stay on disk after their commit (the card reads the index parts from disk).
-    """
+    """Stage local files and send them in batches of about `limit` bytes. A file sent is deleted here."""
 
     def __init__(
         self,
@@ -153,14 +150,12 @@ class CommitBuffer:
         message: str,
         *,
         limit: int = COMMIT_BYTES,
-        keep_local: bool = False,
         repo: str = REPO,
     ) -> None:
         self._api = api
         self._repo = repo
         self._message = message
         self._limit = limit
-        self._keep_local = keep_local
         self._staged: list[tuple[Path, str]] = []
         self._size = 0
 
@@ -176,9 +171,8 @@ class CommitBuffer:
         if not self._staged:
             return
         commit(self._api, self._staged, [], self._message, repo=self._repo)
-        if not self._keep_local:
-            for local, _ in self._staged:
-                local.unlink()
+        for local, _ in self._staged:
+            local.unlink()
         self._staged, self._size = [], 0
 
 

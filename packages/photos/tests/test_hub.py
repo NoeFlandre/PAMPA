@@ -121,16 +121,16 @@ def test_commit_buffer_waits_for_the_limit_then_commits(tmp_path, hub_root):
     assert not second.exists()
 
 
-def test_commit_buffer_flush_sends_the_rest_and_can_keep_local_files(tmp_path, hub_root):
+def test_commit_buffer_flush_sends_the_rest_once(tmp_path, hub_root):
     fake = FakeHub(hub_root)
-    buffer = hub.CommitBuffer(fake, "batch", keep_local=True)
+    buffer = hub.CommitBuffer(fake, "batch")
     local = tmp_path / "a.bin"
     local.write_bytes(b"x")
     buffer.add(local, "index/part-00000.parquet")
     buffer.flush()
     buffer.flush()
     assert fake.uploads == [("index/part-00000.parquet", "batch")]
-    assert local.exists()
+    assert not local.exists()
 
 
 def test_repo_path_builds_the_shard_path():
