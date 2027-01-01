@@ -22,6 +22,12 @@ def extract_of(region: str, work: Path) -> Path:
     )
 
 
+def failed_addresses(rev: hub.Revision) -> pl.Series:
+    """Every address of the release that it could not read, of all regions."""
+    could_not = ds.field("text_status").isin(FAILED)
+    return stored.read(rev, ["texts/website/pages/"], ["url"], could_not)["url"].unique().sort()
+
+
 def new_addresses(links: pl.DataFrame, rev: hub.Revision, *, lost: bool = False) -> pl.DataFrame:
     """The ``links`` (``rebuild.website_links``) to web pages that the release never tried to read.
 

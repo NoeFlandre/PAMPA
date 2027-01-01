@@ -34,6 +34,15 @@ def _pages(urls: pl.Series, visitor: web.Web, work: Path, *, lost: bool) -> pl.D
     return pl.concat(read).sort("url")
 
 
+def read_lost(revision: str, work: Path) -> int:
+    """Read every page that the release could not, or a copy, and say how many have a text now.
+
+    They are kept in ``work``, where ``grow`` with ``lost`` finds them for its region.
+    """
+    addresses = find.failed_addresses(hub.revision_of(REPO, revision))
+    return _pages(addresses, web.Web(), work, lost=True).height
+
+
 def grow(revision: str, region: str, pbf: Path | None, work: Path, *, lost: bool = False) -> list[Path]:
     """The files that change or are new, in ``work/out``, once the new texts of ``region`` joined.
 

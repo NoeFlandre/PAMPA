@@ -63,6 +63,7 @@ $ pampa-corpus [OPTIONS] COMMAND [ARGS]...
 * `rebuild`: Build data/, polygons/ and texts/osm/ from...
 * `rebuild-check`: Rebuild a region, or the whole Corpus,...
 * `grow`: Read the web pages and articles of a...
+* `read-lost`: Read the pages of all regions that a...
 * `grow-check`: Split the stored texts of a region again,...
 * `label-columns`: Write each model&#x27;s label beside every...
 * `text-issues`: Say beside every sentence of data/ whether...
@@ -877,6 +878,22 @@ $ pampa-corpus grow [OPTIONS]
 * `--lost`: Also read the pages that the release could not, or an archive&#x27;s copy.
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow]
 * `--propose`: Open a draft pull request of the dataset with the files.
+* `--help`: Show this message and exit.
+
+## `pampa-corpus read-lost`
+
+Read the pages of all regions that a release could not, or an archive&#x27;s copy. Days, no upload.
+
+**Usage**:
+
+```console
+$ pampa-corpus read-lost [OPTIONS]
+```
+
+**Options**:
+
+* `--revision <str>`: Tag, commit or refs/pr/N of the dataset.  [default: main]
+* `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-grow]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus grow-check`
