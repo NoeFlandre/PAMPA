@@ -117,6 +117,13 @@ It reports each check with a few of the rows at fault, and exits with status 1 i
 an hour. When the vectors change, add `--embeddings` (Corpus and Photos), on Grid'5000: they are large. Name any
 check that still fails in the pull request, with the reason.
 
+For the Corpus it also reads the texts, and looks for the errors that they are known to have: web pages that show gambling or
+a domain for sale, translations that invent or change a fact. It fails in two cases:
+
+- **An error has no mark.** Run `pampa-corpus check-translations` and `pampa-corpus text-issues` on the version again.
+- **An error is more common than accepted**, by a tenth and by 20 rows. Read some of the new texts first. When they are
+  acceptable, write the new counts in `packages/corpus/src/pampa_corpus/known_errors.py` (`SIZES` and `ACCEPTED`), in a pull request that says why.
+
 ## Code of conduct
 
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

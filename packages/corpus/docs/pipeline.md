@@ -89,6 +89,9 @@ web page listed in `texts/website/suspect_pages/`, it says what the page showed 
 once and nothing is removed. Run the command again when the list changes. A Wikipedia text that is
 only edit links gets `edit_footer`.
 
+`crosscheck` counts these issues and the flags of the translations before each version, with the web pages of someone else
+that no list names (`known_errors`). It refuses a version where one of them is clearly more common than in the last one.
+
 `pampa_corpus.label.new` labels the sentences whose columns are empty, with both models, as the rounds did. A text that
 already has a label keeps it. The published decisions stay as they are, and the new ones come after them. The new
 outputs get a file of their own in `raw/`. An answer that cannot be read stays `failed`.
