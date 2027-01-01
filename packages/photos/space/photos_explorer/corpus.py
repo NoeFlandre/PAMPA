@@ -22,7 +22,7 @@ import polars as pl
 
 from explorer_base.cache import Kept
 from explorer_base.sample import Cell, Filter, Sample, keep
-from photos_explorer.catalog import MODELS, Catalog
+from photos_explorer.catalog import MODELS, Catalog, unit
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -62,11 +62,6 @@ def _no_places() -> pl.DataFrame:
 def _platforms(filters: Sequence[Filter]) -> tuple[str, ...]:
     """The platforms the page's only filter keeps, sorted. None is no filter."""
     return tuple(sorted(filters[0] or ())) if filters else ()
-
-
-def _unit(vectors: np.ndarray) -> np.ndarray:
-    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-    return vectors / np.maximum(norms, 1e-12)
 
 
 def _pca_colours(means: np.ndarray) -> list[str]:
@@ -130,7 +125,7 @@ class Places:
             for start in range(0, len(at), CHUNK):
                 part = at[start : start + CHUNK]
                 sums[slot[self.code[part]]] += self.weighted[part]
-        return self.cells[places], _unit(sums)
+        return self.cells[places], unit(sums)
 
 
 def _full_data(folder: Path, resolutions: Sequence[int]) -> tuple[dict[int, pl.DataFrame], dict[int, Places]]:
@@ -167,11 +162,7 @@ class Corpus(Sample):
             "areas": self.areas,
             "revision": self.catalog.revision,
         }
-        # Caption vectors: row 2*i is photo i's Gemma caption, row 2*i+1 its LFM caption.
-        stacked = np.stack([self.catalog.vectors[m] for m in MODELS], axis=1).reshape(
-            -1, self.catalog.vectors[MODELS[0]].shape[1]
-        )
-        self.index = _unit(stacked).astype(np.float32)
+        self.index = self.catalog.captions
         # Pools are big (about 1 GB at the finest size): only the last few, for similar places, are kept.
         # Colours are small: many are.
         self.places = Kept(self._places, PLACES_KEPT)
