@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from pampa_photos.hub import HubApi, HubFs
 
 COMMIT_FILES = 1000
+MESSAGE = "Density cap: remove the photos above the cap"
 FOLDERS: tuple[str, ...] = (
     "data",
     f"captions/{layout.GEMMA}",
@@ -95,8 +96,6 @@ def rewrite(
     paths: Sequence[str],
     dropped: set[tuple[str, str]],
     work: Path,
-    *,
-    message: str = "Density cap: remove the photos above the cap",
 ) -> dict[str, int]:
     """Rewrite each file that holds a dropped photo without its rows, and delete the files left empty.
 
@@ -110,14 +109,14 @@ def rewrite(
     for path in counted(paths, "files checked"):
         _apply(path, hub.read_table(fs, path), dropped, work, adds=adds, deletes=deletes, counts=counts)
         if len(adds) + len(deletes) >= COMMIT_FILES:
-            _flush(api, adds, deletes, message)
-    _flush(api, adds, deletes, message)
+            _flush(api, adds, deletes)
+    _flush(api, adds, deletes)
     return counts
 
 
-def _flush(api: HubApi, adds: list[tuple[Path, str]], deletes: list[str], message: str) -> None:
+def _flush(api: HubApi, adds: list[tuple[Path, str]], deletes: list[str]) -> None:
     """Commit the staged files and deletions, then free the local copies and empty both lists."""
-    hub.commit(api, adds, deletes, message)
+    hub.commit(api, adds, deletes, MESSAGE)
     for local, _ in adds:
         local.unlink()
     adds.clear()

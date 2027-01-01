@@ -323,7 +323,6 @@ def write_thresholds(path: Path, scores_by_source: dict[str, np.ndarray]) -> dic
     """
     data = json.loads(path.read_text(encoding="utf-8"))
     written = {s: quantile_thresholds(v) for s, v in scores_by_source.items()}
-    data.pop("prompt", None)  # the single-prompt score of version 1, replaced by this version
     data.update(version=VERSION, combination=COMBINATION, prompts=list(PROMPTS))
     data["thresholds"] = {s: list(t) for s, t in written.items()}
     with replacing(path) as part:
