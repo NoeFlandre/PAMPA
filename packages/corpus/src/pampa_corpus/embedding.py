@@ -37,7 +37,7 @@ from pampa_common.log import counted, say, stage
 from pampa_common.text_keys import text_key
 from pampa_common.vectors import vector_column
 
-from pampa_corpus import hub, workqueue
+from pampa_corpus import defaults, hub, workqueue
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
 from pampa_corpus.build.rewrite import layout
@@ -45,7 +45,7 @@ from pampa_corpus.build.write import VECTOR_ROW_GROUP, write_table
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
 
-BUCKET = "NoeFlandre/georeset-embeddings"
+BUCKET = defaults.EMBED_BUCKET
 FOLDERS = tuple(KEY_COLUMN)
 ROWS_PER_SHARD = 50_000  # a few minutes on one GPU
 BATCH = 256
@@ -85,13 +85,13 @@ def encoder(
     return encode
 
 
-def work(scratch: Path, offset: int, budget_s: float, dtype: str | None = None) -> int:
+def work(scratch: Path, offset: int, budget_s: float, dtype: str | None = None, bucket: str = BUCKET) -> int:
     """Embed work shards until the queue is empty or ``budget_s`` runs out; return the shards done.
 
     ``dtype`` is what the launcher says the GPU can do (``torch_dtype``).
     """
     encode = encoder(torch_dtype(dtype))
-    return workqueue.Worker(Bucket(BUCKET), partial(embed_shard, encode), scratch, offset, budget_s).run()
+    return workqueue.Worker(Bucket(bucket), partial(embed_shard, encode), scratch, offset, budget_s).run()
 
 
 def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:

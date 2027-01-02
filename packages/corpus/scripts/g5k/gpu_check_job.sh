@@ -5,7 +5,8 @@
 #   clear                            delete the check's files from the buckets
 # Between plan and report, run translate_job.sh and embed_job.sh, by hand or through the dispatcher. The
 # translation needs the converted model in its bucket (convert_model.sh). Nothing is written to the dataset.
-# Usage: gpu_check_job.sh <plan|report|clear> [OPTIONS]
+# EMBED_BUCKET names another bucket for the embedding, in every step and in embed_job.sh, while a release uses its own.
+# Usage: [EMBED_BUCKET=<owner>/<bucket>] gpu_check_job.sh <plan|report|clear> [OPTIONS]
 set -euo pipefail
 STEP="${1:?usage: gpu_check_job.sh plan|report|clear [OPTIONS]}"
 source "$(dirname "$0")/env.sh"

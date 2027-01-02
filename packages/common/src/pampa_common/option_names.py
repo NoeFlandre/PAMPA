@@ -65,7 +65,7 @@ WORDS = {
     "--round": "a labelling round",
     "--landuse": "which land-use decisions to keep",
     "--mode": "a way to run the labelling model",
-    "--bucket": "the private storage of a labelling check",
+    "--bucket": "the private storage of a job or of its check",
     "--space": "the Space to update",
     "--sample-repo": "the dataset that holds an explorer's sample",
     "--site": "a site of Grid'5000",
