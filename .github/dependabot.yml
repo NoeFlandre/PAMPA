@@ -57,6 +57,7 @@ updates:
     ignore:
       - dependency-name: "@types/node"  # the major version is that of the Node that runs the scripts
         update-types: ["version-update:semver-major"]
+      - dependency-name: "@fontsource/fira-sans"  # the font of the published figures: a new one draws them again
   # The starting images of the job images, locked by digest. Monthly: each update rebuilds several GB of layers.
   - package-ecosystem: docker
     directories: [/packages/assessment, /packages/corpus, /packages/photos]
