@@ -403,3 +403,45 @@ def test_the_shared_rule_reads_a_real_extract():
     kept = [("way", 1), ("relation", 1), ("relation", 2), ("relation", 5)]
     polygons = extract.extract_all(FIXTURE, extract.SHARED_RULES)
     assert all(frame.select("osm_type", "osm_id").rows() == kept for frame in polygons.values())
+
+
+@pytest.mark.parametrize(
+    ("tags", "kept"),
+    [
+        ({"boundary": "administrative", "name": "x"}, False),
+        ({"boundary": "protected_area", "name": "x"}, True),
+        ({"name": "x"}, True),
+        ({"boundary": "protected_area"}, False),
+    ],
+)
+def test_a_rule_without_borders_keeps_what_the_rule_keeps_but_them(tags, kept):
+    assert extract._no_border(lambda found: "name" in found)(tags) is kept
+
+
+def test_an_address_that_cannot_be_read_has_no_part():
+    assert extract._parsed("https://[fr.wikipedia.org/wiki/Lac") == ("",) * 6
+
+
+@pytest.mark.parametrize("key", ["website", "fr", "note:fr"])
+def test_only_a_wikipedia_tag_names_an_article(key):
+    assert extract.wikipedia_pages({key: "Lac"}) == []
+
+
+def test_an_address_without_a_scheme_is_a_title():
+    assert extract._url_language("//fr.wikipedia.org/wiki/Lac") is None
+    assert extract._url_language("https://fr.wikipedia.org/wiki/Lac") == "fr"
+
+
+def test_the_marker_of_a_rule_is_plain_text():
+    polygons = geofabrik.rows(
+        _rows(("way", 1, {"a.c": "x"}, _hex(SQUARE)), ("way", 2, {"abc": "x"}, _hex(SQUARE)))
+    )
+    rule = extract.Rule(lambda _tags: True, lambda _type, _shape: True, '"a.c')
+    assert extract.select(polygons, rule)["osm_id"].to_list() == [1]
+
+
+def test_the_folder_of_the_output_is_made(tmp_path, monkeypatch):
+    _fake_osmium(monkeypatch, _rows(("way", 1, EVERY_TAG, _hex(SQUARE))))
+    out = tmp_path / "new" / "folder" / "x.parquet"
+    assert extract.extract(Path("x.osm.pbf"), extract.Source.WIKI, out) == 1
+    assert out.exists()
