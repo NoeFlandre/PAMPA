@@ -48,7 +48,7 @@ Then look at the four sites, from the frontend of Nancy, once `~/pampa-repo` is 
 PYTHONPATH=pampa-repo/packages/common/src python3 -m pampa_common.dispatch.look
 ```
 
-It only reads. For each site it prints `quota -w` and the largest folders as they are, then one line per mark.
+For each site it prints `quota -w` and the largest folders as they are, then one line per mark.
 
 **Pass:** status 0. Every home has 19 GB free (24.4 GB is the limit, and step 5 needs 18), its token works and only
 its owner can read it, and no job is left. Then compare the free space with `quota -w` by eye: the launcher relies on
@@ -57,35 +57,36 @@ than its row says. A folder of an earlier run that fills a home is deleted only 
 
 ## 2. Corpus: translate and embed
 
-2,000 published sentences are translated again and 2,000 texts embedded again, by the jobs of a release, in the two
-private buckets of these jobs. On each site, from a computer: `ssh <site> 'bash -s' < scripts/g5k/site_setup.sh` in
-`packages/corpus` (`BRANCH=<branch>` in front of `bash` for another branch than main). Then:
+2,000 published sentences are translated again and 2,000 texts embedded again, by the jobs of a release. The
+embedding uses its own private bucket: a release can make vectors meanwhile. On each site, from a computer:
+`ssh <site> 'bash -s' < scripts/g5k/site_setup.sh` in `packages/corpus` (`BRANCH=<branch>` in front of `bash` for
+another branch than main). Then:
 
 ```bash
-cpu 1:00 "bash ~/pampa-src/scripts/g5k/convert_model.sh"                     # once: the model goes to the bucket
-cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh plan --revision v5.4"
-gpu 1:00 "bash ~/pampa-src/scripts/g5k/translate_job.sh"                     # on both sites
-gpu 1:00 "bash ~/pampa-src/scripts/g5k/embed_job.sh"                         # on both sites
-cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh report"
-cpu 1:00 "bash ~/pampa-src/scripts/g5k/gpu_check_job.sh clear"               # once the report is kept
+MINE=<owner>/<bucket>                                                              # a new name: the check makes it
+cpu 1:00 "bash ~/pampa-src/scripts/g5k/convert_model.sh"                           # once: the model goes to the bucket
+cpu 1:00 "EMBED_BUCKET=$MINE bash ~/pampa-src/scripts/g5k/gpu_check_job.sh plan --revision v5.4"
+gpu 1:00 "bash ~/pampa-src/scripts/g5k/translate_job.sh"                           # on both sites
+gpu 1:00 "EMBED_BUCKET=$MINE bash ~/pampa-src/scripts/g5k/embed_job.sh"            # on both sites
+cpu 1:00 "EMBED_BUCKET=$MINE bash ~/pampa-src/scripts/g5k/gpu_check_job.sh report"
+cpu 1:00 "EMBED_BUCKET=$MINE bash ~/pampa-src/scripts/g5k/gpu_check_job.sh clear"  # once the report is kept
 ```
 
 **Pass:** every sentence and text came back, at least 95% of the translations and of their flags are the published ones,
 and the vectors have a cosine of at least 0.99 with the published ones, 0.999 on average.
-`plan` refuses to start when a bucket still holds the work of a release.
+`plan` refuses to start when a bucket still holds other work. Delete the new bucket at the end.
 
-**With the launcher.** Add `--broken` to `plan`: one more shard, that no job can do. Then replace the two `gpu`
-lines by the launcher, on the frontend of Nancy, with `translate.toml` and then `embed.toml`:
+**With the launcher.** Add `--broken` to `plan`: one more shard, that no job can do. Then replace the first
+`gpu` line by the launcher, on the frontend of Nancy. The embedding stays by hand:
 
 ```bash
 bash ~/pampa-repo/packages/common/scripts/dispatch_job.sh start ~/pampa-src/configs/translate.toml
 ```
 
-While the first one runs, `oardel` the running `translate.launcher` job once, not the waiting one.
+While it runs, `oardel` the running `translate.launcher` job once, not the waiting one.
 
 **Pass:** the waiting launcher takes over within minutes, jobs ran on two sites or more, `report` passes, and the last
-`translate.launcher` ends with status 4 after the line `given up, tried again by the next start: check/broken`. The
-launcher of `embed.toml` ends with status 0.
+`translate.launcher` ends with status 4 after the line `given up, tried again by the next start: check/broken`.
 
 ## 3. Corpus: relevance labels
 
