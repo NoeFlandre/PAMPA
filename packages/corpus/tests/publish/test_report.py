@@ -1,5 +1,4 @@
 import json
-from dataclasses import replace
 
 import polars as pl
 import pytest
@@ -7,33 +6,72 @@ from huggingface_hub import DatasetCard
 from pampa_common import worldmap
 
 from pampa_corpus.build import release
-from pampa_corpus.label import attach
 from pampa_corpus.publish import card, report, stac
 
+TRANSLATION = {"distinct": 2, "model": "m/x", "revision": "r", "threshold": 0.9, "release": "s"}
 
-def test_build_card(layout):
-    readme = report.build_card(layout, "me/data")
-    assert readme == layout.out / "README.md"
+
+def _write(path, table):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table.write_parquet(path)
+
+
+@pytest.fixture
+def release_files(layout, monkeypatch):
+    """The small release with everything the card reads: translations, EUNIS, WorldCover and maps."""
+    for path in layout.out.glob("data/*/*/*.parquet"):
+        pl.read_parquet(path).with_columns(
+            translation=pl.lit("nllb"),
+            translation_language="language",
+            translation_flags=pl.lit(["truncated"]),
+        ).write_parquet(path)
+    for name, codes in (("eunis", ["T1", None, None]), ("worldcover", [10, 20, None])):
+        labels = pl.DataFrame({"polygon_id": ["way/1", "way/2", "way/3"], f"max_{name}_share_code": codes})
+        _write(layout.out / "polygons" / name / "train-0.parquet", labels)
+    layout.work.mkdir(parents=True)
+    (layout.work / "vectors.json").write_text('{"embeddings": 3, "embeddings_en": 1}')
+    (layout.work / "translation.json").write_text(json.dumps(TRANSLATION))
+    monkeypatch.setattr(
+        report.themes,
+        "render",
+        lambda _work, _assets, corpus: card.Themes(corpus, "m", "p", len(corpus.name), 2, [0.5, 0.2]),
+    )
+    return layout
+
+
+def test_build_card(release_files):
+    out = release_files.out
+    readme = report.build_card(release_files, "me/data")
+    assert readme == out / "README.md"
     text = readme.read_text()
     assert 'load_dataset("me/data"' in text
     assert f"* **Code.** {release.CODE_URL}" in text
     assert DatasetCard(text).data.to_dict()["pretty_name"] == "PAMPA Corpus"
     assert "**4 sentences in 2 languages about 2 places of OpenStreetMap.**" in text
-    assert "regardless of the labels:" in text
+    assert "4 sentences have an English translation" in text
+    assert "`embeddings` holds 3 vectors" in text
+    assert "(7 distinct texts, 2 H3 cells)" in text  # the map of the relevant sentences
+    assert "(12 distinct texts, 2 H3 cells)" in text  # the map of those in English
+    assert "The same model embeds the 1 distinct translations" in text
+    assert "1 of the 3 polygons have a label" in text  # EUNIS
+    assert "2 of the 3 polygons have a label" in text  # WorldCover
     for name in ["map.png", *report.SENTENCE_MAPS]:
-        assert (layout.out / "assets" / name).exists()
-    assert (layout.out / "assets" / "languages.png").exists()
-    assert (layout.out / "assets" / "areas.png").exists()
-    assert json.loads((layout.out / stac.PATH).read_text())["id"] == "me-data"
+        assert (out / "assets" / name).exists()
+    assert (out / "assets" / "languages.png").exists()
+    assert (out / "assets" / "areas.png").exists()
+    assert json.loads((out / stac.PATH).read_text())["id"] == "me-data"
     assert f"]({stac.PATH})" in text
-    assert (layout.out / "assets" / "pipeline.svg").read_text().startswith("<svg ")
+    assert (out / "assets" / "pipeline.svg").read_bytes() == report.HERO.read_bytes()
     assert text.index("# PAMPA Corpus") < text.index("](assets/pipeline.svg)")
-    assert report.partitions(layout.out) == [("website", "eng_Latn"), ("wikipedia", "fra_Latn")]
+    assert report.partitions(out) == [("website", "eng_Latn"), ("wikipedia", "fra_Latn")]
 
 
-def test_plain_card_uses_plain_hero(layout):
-    report.build_card(layout, "me/data")
-    assert (layout.out / "assets" / "pipeline.svg").read_bytes() == report.HERO.read_bytes()
+@pytest.mark.parametrize("missing", ["vectors.json", "translation.json"])
+def test_build_card_refuses_a_release_without_all_its_numbers(release_files, missing):
+    """A card without one of its sections is never published."""
+    (release_files.work / missing).unlink()
+    with pytest.raises(FileNotFoundError, match=missing):
+        report.build_card(release_files, "me/data")
 
 
 def test_hero_is_the_pipeline_drawing_of_tools_hero():
@@ -57,21 +95,6 @@ def test_hero_alt_text_walks_the_pipeline():
     assert "Harrier embeds the relevant sentences" in alt  # embedding.py embeds only those
 
 
-def test_theme_context_renders_each_computed_pca_and_counts_its_vectors(tmp_path, monkeypatch):
-    work, out = tmp_path / "work", tmp_path / "out"
-    assert report.theme_context(work, out) == ()
-    (work / "themes" / "english_pool").mkdir(parents=True)
-    (work / "themes" / "english_pool" / "summary.json").write_text("{}")
-    (work / "vectors.json").write_text('{"embeddings": 3}')
-    rendered = card.Themes(report.themes.ENGLISH_POOL, "m", "p", 1, 1, [])
-    calls = []
-    monkeypatch.setattr(
-        report.themes, "render", lambda w, assets, corpus: calls.append((w, assets, corpus)) or rendered
-    )
-    assert report.theme_context(work, out) == (replace(rendered, vectors=3),)
-    assert calls == [(work, out / "assets", report.themes.ENGLISH_POOL)]
-
-
 def _translated(out, folder, rows):
 
     path = out / folder / "train-00000-of-00001.parquet"
@@ -91,7 +114,6 @@ def _translated(out, folder, rows):
 
 def test_translation_context_reads_the_summary_and_the_shards(tmp_path):
     out, work = tmp_path / "out", tmp_path / "work"
-    assert report.translation_context(out, work) is None
     _translated(
         out,
         "data/wikipedia/fra_Latn",
@@ -109,10 +131,8 @@ def test_translation_context_reads_the_summary_and_the_shards(tmp_path):
         ],
     )
     work.mkdir()
-    meta = {"distinct": 2, "model": "m/x", "revision": "r", "threshold": 0.9, "release": "s"}
-    (work / "translation.json").write_text(json.dumps(meta))
+    (work / "translation.json").write_text(json.dumps(TRANSLATION))
     context = report.translation_context(out, work)
-    assert context is not None
     assert context.kinds.rows() == [("nllb", 3), ("original", 1)]
     assert context.flags.rows() == [("truncated", 2, 2 / 3), ("empty", 1, 1 / 3)]
     assert (context.redetected, context.redetected_sentences) == (1, 1)
@@ -137,62 +157,27 @@ def test_translation_context_reads_its_files_by_their_exact_names(tmp_path, monk
     out, work = tmp_path / "out", tmp_path / "work"
     _translated(out, "data/wikipedia/fra_Latn", [("wikipedia", "fra_Latn", "nllb", "fra_Latn", [])])
     work.mkdir()
-    meta = {"distinct": 1, "model": "m/x", "revision": "r", "threshold": 0.9, "release": "s"}
-    (work / "translation.json").write_text(json.dumps(meta))
+    (work / "translation.json").write_text(json.dumps(TRANSLATION))
     scanned, scan = [], pl.scan_parquet
     monkeypatch.setattr(pl, "scan_parquet", lambda path: scanned.append(path) or scan(path))
-    assert report.translation_context(out, Seen(work)) is not None
+    report.translation_context(out, Seen(work))
     assert names == ["translation.json"]
     assert scanned == [out / "data" / "*" / "*" / "*.parquet"]
 
 
-@pytest.mark.parametrize(
-    ("folder", "column", "context", "counted"),
-    [
-        ("eunis", "max_eunis_share_code", report.extras_context, report.card.Extras),
-        ("worldcover", "max_worldcover_share_code", report.worldcover_context, report.card.WorldCover),
-    ],
-)
-def test_a_context_counts_the_labels_of_its_map(tmp_path, folder, column, context, counted):
-    assert context(tmp_path) is None
-    (tmp_path / "polygons" / folder).mkdir(parents=True)
-    pl.DataFrame({"polygon_id": ["way/1", "way/2", "way/3"], column: [10, None, 20]}).write_parquet(
-        tmp_path / "polygons" / folder / "train-0.parquet"
+@pytest.mark.parametrize("name", ["eunis", "worldcover"])
+def test_labelled_polygons_counts_those_with_a_label(tmp_path, name):
+    labels = pl.DataFrame(
+        {"polygon_id": ["way/1", "way/2", "way/3"], f"max_{name}_share_code": [10, None, 20]}
     )
-    assert context(tmp_path) == counted(labelled=2)
+    _write(tmp_path / "polygons" / name / "train-0.parquet", labels)
+    assert report.labelled_polygons(tmp_path, name) == 2
 
 
-def test_build_card_adds_the_eunis_labels(layout):
-
-    (layout.out / "polygons" / "eunis").mkdir(parents=True)
-    pl.DataFrame({"polygon_id": ["way/1"], "max_eunis_share_code": ["T1"]}).write_parquet(
-        layout.out / "polygons" / "eunis" / "train-0.parquet"
-    )
-    text = report.build_card(layout, "me/data").read_text()
-    assert "## EUNIS labels" in text
-    assert "1 of the 3 polygons have a label" in text
-
-
-def test_english_context_counts_the_vectors(tmp_path):
-    assert report.english_context(tmp_path) is None
-    (tmp_path / "vectors.json").write_text('{"embeddings": 3, "embeddings_en": 2}')
-    assert report.english_context(tmp_path) == report.card.English(embedded=2)
-    (tmp_path / "vectors.json").write_text('{"embeddings": 3, "embeddings_en": 0}')
-    assert report.english_context(tmp_path) is None
-
-
-def test_build_card_adds_the_english_vectors(layout):
-
-    layout.work.mkdir(parents=True)
-    (layout.work / "vectors.json").write_text('{"embeddings_en": 1}')
-    text = report.build_card(layout, "me/data").read_text()
-    assert "**Embeddings of the English translations.** The same model embeds the 1 distinct" in text
-
-
-def test_build_card_records_the_image_it_ran_from(layout, monkeypatch):
+def test_build_card_records_the_image_it_ran_from(release_files, monkeypatch):
     image = "cr.hf.co/noeflandre/pampa-corpus@sha256:" + "b" * 64
     monkeypatch.setenv("PAMPA_IMAGE", image)
-    text = report.build_card(layout, "me/data").read_text()
+    text = report.build_card(release_files, "me/data").read_text()
     assert f"* **Code.** {release.CODE_URL}, run from the container image `{image}`" in text
 
 
@@ -227,28 +212,3 @@ def test_labels_context_compares_both_rounds_and_writes_their_agreement(tmp_path
     labels = report.labels_context(rows, tmp_path)
     assert (labels.both_decided, labels.agree) == (2, 1)
     assert json.loads((tmp_path / "labels" / "agreement.json").read_text())["disagree"] == 1
-
-
-def test_build_card_gives_the_card_every_context_read_from_the_release(layout, monkeypatch):
-    calls = {}
-    for name in ("labels", "theme", "translation", "extras", "english", "worldcover"):
-        monkeypatch.setattr(
-            report, f"{name}_context", lambda *paths, name=name: calls.setdefault(name, paths) and name
-        )
-    rendered, data = [], attach.corpus(layout.out)
-    monkeypatch.setattr(report.attach, "corpus", lambda _release: data)
-    monkeypatch.setattr(card, "render", lambda context: rendered.append(context) or "card")
-    monkeypatch.setattr(report.citation, "write", lambda context, out: None)
-    report.build_card(layout, "me/data")
-    (context,) = rendered
-    assert (context.labels, context.themes, context.translation) == ("labels", "theme", "translation")
-    assert (context.extras, context.english, context.worldcover) == ("extras", "english", "worldcover")
-    out, work = layout.out, layout.work
-    assert calls == {
-        "labels": (data, out),
-        "theme": (work, out),
-        "translation": (out, work),
-        "extras": (out,),
-        "english": (work,),
-        "worldcover": (out,),
-    }

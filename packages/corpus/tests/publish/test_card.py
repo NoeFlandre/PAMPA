@@ -25,40 +25,26 @@ def test_table():
 
 
 def test_configs_give_one_config_per_kind_of_table():
-    configs = card.configs(("lfm25-dspark-p2fb4856", "gemma4-e4b-p2fb4856"))
-    assert [c["config_name"] for c in configs] == [
-        "sentences",
-        "labels_lfm25",
-        "labels_gemma4",
-        "shapes",
-    ]
-    assert configs[0]["default"] is True
-    assert [c["data_files"][0]["path"] for c in configs] == [
-        [
+    assert [c["config_name"] for c in card.CONFIGS if c.get("default")] == ["sentences"]
+    assert {c["config_name"]: c["data_files"][0]["path"] for c in card.CONFIGS} == {
+        "sentences": [
             "data/wikipedia/*/*.parquet",
             "data/wikivoyage/*/*.parquet",
             "data/website/*/*.parquet",
             "data/osm_description/*/*.parquet",
         ],
-        "labels/lfm25/decisions.parquet",
-        "labels/gemma4/decisions.parquet",
-        "polygons/shapes/*.parquet",
-    ]
+        "labels_lfm25": "labels/lfm25/decisions.parquet",
+        "labels_gemma4": "labels/gemma4/decisions.parquet",
+        "shapes": "polygons/shapes/*.parquet",
+        "embeddings": "embeddings/*.parquet",
+        "eunis": "polygons/eunis/*.parquet",
+        "worldcover": "polygons/worldcover/*.parquet",
+        "embeddings_en": "embeddings_en/*.parquet",
+    }
 
 
 def test_the_sentences_config_lists_every_source_once():
     assert sorted(card.SOURCES) == sorted(LICENSES)
-
-
-def test_folder_configs():
-    assert card.folder_configs(("labels/r/embeddings", "polygons/eunis")) == [
-        {
-            "config_name": "embeddings",
-            "data_files": [{"split": "train", "path": "labels/r/embeddings/*.parquet"}],
-        },
-        {"config_name": "eunis", "data_files": [{"split": "train", "path": "polygons/eunis/*.parquet"}]},
-    ]
-    assert card.folder_configs(()) == []
 
 
 @pytest.mark.parametrize(
@@ -80,6 +66,17 @@ def test_iso_codes():
     assert card.iso_codes(["fra_Latn", "fra_Cyrl", "und_Zzzz", "eng_Latn"]) == ["eng", "fra"]
 
 
+def _themes(corpus, texts, hexagons):
+    return card.Themes(
+        corpus=corpus,
+        model="org/model",
+        prompt="Instruct: x\nQuery: ",
+        texts=texts,
+        hexagons=hexagons,
+        explained=[0.4, 0.2, 0.1],
+    )
+
+
 def _context():
     by_source = pl.DataFrame(
         {
@@ -91,7 +88,20 @@ def _context():
             "regions": [2, 2],
             "landuse": [0.4, 0.4],
             "lfm_failed": [0.1, 0.1],
+            "gemma": [0.45, 0.45],
+            "gemma_failed": [0.05, 0.05],
         }
+    )
+    translation = card.Translation(
+        kinds=pl.DataFrame({"translation": ["nllb", "original"], "sentences": [7, 3]}),
+        flags=pl.DataFrame({"flag": ["truncated"], "sentences": [1], "share": [1 / 7]}),
+        distinct=6,
+        languages=2,
+        redetected=1,
+        redetected_sentences=3,
+        model="facebook/nllb-200-3.3B",
+        revision="1a07f7d195896b2114afcb79b7b57ab512e7b43e",
+        threshold=0.9,
     )
     return card.Context(
         repo_id="me/data",
@@ -102,30 +112,34 @@ def _context():
         areas=pl.DataFrame({"p10": [10.0], "p25": [25.0], "p50": [500.0], "p75": [20_000.0], "p90": [3e6]}),
         code_url="https://github.com/me/code",
         labels=LABELS,
+        landuse=_themes(themes.LANDUSE, 1234, 56),
+        pool=_themes(themes.ENGLISH_POOL, 1111, 44),
+        translation=translation,
+        eunis_labelled=6,
+        worldcover_labelled=5,
+        vectors=987,
+        english_vectors=4,
     )
 
 
 def test_render_is_a_valid_card():
     text = card.render(_context())
     meta = DatasetCard(text).data.to_dict()
-    assert meta["license"] == ["odbl", "cc-by-sa-4.0", "other", "cc0-1.0", "cc-by-2.0"]
+    assert meta["license"] == ["odbl", "cc-by-sa-4.0", "other", "cc0-1.0", "cc-by-2.0", "cc-by-4.0"]
     assert meta["language"] == ["fra"]
     assert meta["size_categories"] == ["n<1K"]
-    names = [c["config_name"] for c in meta["configs"]]
-    assert names == ["sentences", "labels_lfm25", "shapes"]
+    assert meta["configs"] == card.CONFIGS
     assert "# PAMPA Corpus" in text
     assert "| wikipedia | 10 | 50 | 3 | 1 | 2 | 40.0% |" in text
     assert "**total**" in text
     assert 'load_dataset("me/data", data_files="data/*/fra_Latn/*.parquet", split="train")' in text
     assert 'pl.col("label_lfm25") == "yes"' in text
-    configs = "`sentences` (default), `labels_lfm25`, `shapes`"
-    assert f"The configs are {configs}." in text
     assert "$" not in text.replace("$ ", "")
 
 
 def test_card_keeps_the_top_short_the_detail_maps_folded_and_no_emoji():
     """The card opens like the other PAMPA cards: plain links, then the main map; detail maps fold away."""
-    text = card.render(replace(_context(), translation=_translation()))
+    text = card.render(_context())
     top = text[: text.index("## How to use it")]
     assert "\N{WORLD MAP}" not in text
     assert "\N{BAR CHART}" not in text
@@ -133,26 +147,6 @@ def test_card_keeps_the_top_short_the_detail_maps_folded_and_no_emoji():
     assert "[**PAMPA Assessment**]" in top
     maps = text.index("<summary>Maps per source and of the relevant sentences</summary>")
     assert maps < text.index("](assets/map_website.png)") < text.index("</details>", maps)
-
-
-def test_source_table_gives_gemma_its_columns_when_by_source_has_them():
-    ctx = _context()
-    by_source = ctx.by_source.with_columns(gemma=pl.lit(0.45), gemma_failed=pl.lit(0.05))
-    text = card.render(replace(ctx, by_source=by_source))
-    assert "| Relevant (LFM2.5) | Relevant (Gemma) | No answer (LFM2.5) | No answer (Gemma) |" in text
-    assert "| 40.0% | 45.0% | 10.0% | 5.0% |" in text
-
-
-def test_card_gives_the_gemma_round_a_labels_config_when_by_source_has_it():
-    ctx = _context()
-    by_source = ctx.by_source.with_columns(gemma=pl.lit(0.45), gemma_failed=pl.lit(0.05))
-    text = card.render(replace(ctx, by_source=by_source))
-    names = [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]]
-    assert names[1:3] == ["labels_lfm25", "labels_gemma4"]
-
-
-def test_parts():
-    assert card.parts("<!-- a -->\nx\n\n<!-- b -->\n y\n") == {"a": "x\n", "b": " y"}
 
 
 def test_example_language_prefers_french_else_first():
@@ -181,188 +175,28 @@ def test_area(m2, text):
     assert card.area(m2) == text
 
 
-_LANDUSE = card.Corpus(
-    name="landuse",
-    source="data/*.parquet",
-    folder="embeddings",
-    what="relevant sentences",
-    unit="sentences",
-    selection="distinct sentences",
-    min_texts=50,
-)
-
-
-def _themes(corpus=_LANDUSE):
-    return card.Themes(
-        corpus=corpus,
-        model="org/model",
-        prompt="Instruct: x\nQuery: ",
-        texts=1234,
-        hexagons=56,
-        explained=[0.4, 0.2, 0.1],
-        vectors=987,
-    )
-
-
-def test_themed_card_lists_the_embeddings():
-    text = card.render(replace(_context(), themes=(_themes(),)))
-    assert [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]][-1] == "embeddings"
-    assert "\nembeddings/train-*.parquet                 relevant sentences, one vector each" in text
-    assert "`shapes`, `embeddings`." in text
-    assert "into 84 other languages.\n6. **Embeddings of the relevant sentences.** [`org/model`](" in text
-    assert "`embeddings` holds 987 vectors" in text
-    assert "`Instruct: x\\nQuery: `" in text
-    assert "$" not in text.replace("$ ", "")
-    assert "\n\n\n" not in text.split("---", 2)[2].replace("```\n\n", "")
-
-
-def test_english_pca_shares_the_sentences_vectors():
-    english = replace(
-        _LANDUSE,
-        name="english",
-        what="relevant sentences in English",
-        suffix="_english",
-    )
-    text = card.render(replace(_context(), themes=(_themes(), _themes(corpus=english))))
-    # Same vectors: one file line, one config, one method step.
-    assert text.count("embeddings/train-*.parquet ") == 1
-    configs = [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]]
-    assert configs.count("embeddings") == 1
-    assert "**Embeddings of the relevant sentences in English.**" not in text
-
-
-def _without_changelog(text: str) -> str:
-    """The card without its changelog, which names past versions' features."""
-    head, _, tail = text.partition("## Changelog")
-    return head + tail.partition("## Citation")[2]
-
-
-@pytest.mark.parametrize(
-    ("template", "parts"),
-    [
-        (card.THEMES_TEMPLATE, card.THEME_PARTS),
-        (card.TRANSLATION_TEMPLATE, card.TRANSLATION_PARTS),
-        (card.EXTRAS_TEMPLATE, card.EXTRAS_PARTS),
-        (card.ENGLISH_TEMPLATE, card.ENGLISH_PARTS),
-        (card.WORLDCOVER_TEMPLATE, card.WORLDCOVER_PARTS),
-    ],
-)
-def test_a_template_has_every_part(template, parts):
-    assert tuple(card.parts(template.read_text())) == parts
-
-
-def _translation():
-    return card.Translation(
-        kinds=pl.DataFrame({"translation": ["nllb", "original"], "sentences": [7, 3]}),
-        flags=pl.DataFrame({"flag": ["truncated"], "sentences": [1], "share": [1 / 7]}),
-        distinct=6,
-        languages=2,
-        redetected=1,
-        redetected_sentences=3,
-        model="facebook/nllb-200-3.3B",
-        revision="1a07f7d195896b2114afcb79b7b57ab512e7b43e",
-        threshold=0.9,
-    )
-
-
-def _extras():
-    return card.Extras(labelled=6)
-
-
-def _with_extras(**more):
-    return replace(_context(), extras=_extras(), **more)
-
-
-def test_card_with_extras_states_the_eunis_map_license():
-    text = card.render(_with_extras())
-    assert "cc-by-4.0" in DatasetCard(text).data.to_dict()["license"]
-    assert (
-        "* EUNIS labels (`polygons/eunis`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)" in text
-    )
-
-
-def test_card_with_eunis_and_worldcover_lists_cc_by_once():
-    text = card.render(_with_worldcover(extras=_extras()))
-    assert DatasetCard(text).data.to_dict()["license"].count("cc-by-4.0") == 1
-
-
-def _themes_on(folder):
-    corpus = card.Corpus("x", "s", folder, "w", "u", "sel", 1, "p")
-    return card.Themes(corpus, "m", "p", 1, 1, [])
-
-
-@pytest.mark.parametrize(
-    ("more", "step"),
-    [
-        ({}, 6),
-        ({"translation": _translation()}, 7),
-        ({"themes": (_themes_on("a"), _themes_on("a"), _themes_on("b"))}, 8),
-        ({"translation": _translation(), "themes": (_themes_on("a"),)}, 8),
-    ],
-)
-def test_english_step_follows_every_earlier_step(more, step):
-    assert card.english_step(_with_english(**more)) == step
-
-
-def _english():
-    return card.English(embedded=4)
-
-
-def _with_english(**more):
-    return replace(_context(), english=_english(), **more)
-
-
-def test_card_without_english_vectors_has_none_of_their_text():
-    assert "embeddings_en" not in _without_changelog(card.render(_with_extras()))
-    assert card.english_parts(_context()) == dict.fromkeys(card.ENGLISH_PARTS, "")
-
-
-def _pool():
-    return _themes(corpus=replace(_LANDUSE, name="english_pool", suffix="_english_pool", what="pool"))
-
-
-def _plain_with_pca():
-    return replace(_context(), themes=(_themes(), _pool()))
-
-
 def test_the_english_map_leaves_out_the_translations_the_card_names():
     assert pca.DROPPED_FLAGS == ("length_ratio_outlier", "wrong_language")
     names = " or ".join(f"`{flag}`" for flag in pca.DROPPED_FLAGS)
-    assert f"It leaves out the translations flagged {names}." in card.render(_plain_with_pca())
+    assert f"It leaves out the translations flagged {names}." in card.render(_context())
 
 
 def test_variance_names_each_axis_share_in_order():
-    assert card._variance(_themes()) == "40.0%, 20.0% and 10.0%"
+    assert card._variance(_context().landuse) == "40.0%, 20.0% and 10.0%"
 
 
-def test_pca_section_is_empty_without_both_maps():
-    assert card.pca_parts(_context()) == {"section": ""}
-    assert card.pca_parts(replace(_context(), themes=(_themes(),))) == {"section": ""}
-    assert "## Maps of the text" in card.render(_plain_with_pca())
+SNAPSHOT = Path(__file__).parents[1] / "data" / "card_snapshot.md"
 
 
-@pytest.mark.parametrize(
-    ("name", "context"),
-    [
-        ("card_snapshot.md", _context()),
-        ("card_translated_snapshot.md", replace(_context(), translation=_translation())),
-        ("card_extras_snapshot.md", _with_extras(translation=_translation())),
-        ("card_english_snapshot.md", _with_english(translation=_translation(), extras=_extras())),
-        ("card_pca_snapshot.md", _plain_with_pca()),
-    ],
-    ids=["plain", "translated", "extras", "english", "pca"],
-)
-def test_the_card_matches_its_snapshot(name, context):
-    """Every word of the card, so no other test here repeats what these five cards say.
+def test_the_card_matches_its_snapshot():
+    """Every word of the card, so no other test here repeats what it says.
 
     Regenerate with ``UPDATE_SNAPSHOTS=1`` after reviewing a change.
     """
-    snapshot = Path(__file__).parents[1] / "data" / name
-    text = card.render(context)
+    text = card.render(_context())
     if os.environ.get("UPDATE_SNAPSHOTS"):
-        snapshot.write_text(text)
-    assert text == snapshot.read_text()
-    assert "$" not in text.replace("$ ", "")
+        SNAPSHOT.write_text(text)
+    assert text == SNAPSHOT.read_text()
 
 
 def test_headline_counts_languages_not_their_scripts():
@@ -386,39 +220,8 @@ def test_card_closes_with_considerations_licence_changelog_and_citation():
     assert "| v2.6 | 2026-12-05 |" in text
 
 
-def _with_worldcover(**more):
-    return replace(_context(), worldcover=card.WorldCover(labelled=5), **more)
-
-
-def test_card_with_worldcover_lists_and_describes_its_labels():
-    text = card.render(_with_worldcover(extras=_extras()))
-    configs = [c["config_name"] for c in DatasetCard(text).data.to_dict()["configs"]]
-    assert configs.index("eunis") + 1 == configs.index("worldcover")
-    assert "5 of the 7 polygons have a label." in text
-    assert "\npolygons/worldcover/train-*.parquet " in text
-    assert text.index("## EUNIS labels") < text.index("## WorldCover labels") < text.index("## Files")
-    assert "cc-by-4.0" in DatasetCard(text).data.to_dict()["license"]
-    assert "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)" in text
-
-
-def _full():
-    """Every optional part at once: Gemma, translations, both maps' labels, English vectors, both PCAs."""
-    ctx = _context()
-    by_source = ctx.by_source.with_columns(gemma=pl.lit(0.45), gemma_failed=pl.lit(0.05))
-    return replace(
-        ctx,
-        by_source=by_source,
-        translation=_translation(),
-        extras=_extras(),
-        worldcover=card.WorldCover(labelled=5),
-        english=_english(),
-        themes=(_themes(), _pool()),
-    )
-
-
 def test_every_table_and_figure_of_the_card_has_a_legend():
-    for ctx in (_context(), _full()):
-        assert missing_legends(card.render(ctx)) == []
+    assert missing_legends(card.render(_context())) == []
 
 
 SKELETON = Path(card.__file__).parent / "templates" / "card.skeleton"
@@ -430,7 +233,7 @@ def test_the_full_card_has_the_frozen_structure():
     A section, heading or column added, renamed or dropped rewrites the skeleton in the same pull request,
     with the reason (``python -m pampa_common.skeleton write README.md SKELETON``).
     """
-    assert changes(card.render(_full()), SKELETON.read_text()) == []
+    assert changes(card.render(_context()), SKELETON.read_text()) == []
 
 
 def test_render_refuses_a_table_or_figure_without_a_legend(tmp_path, monkeypatch):
@@ -447,7 +250,7 @@ HUB = "https://huggingface.co/datasets/me/data/tree/main"
 
 
 def test_card_points_at_the_texts_the_provenance_and_the_benchmarks():
-    text = card.render(replace(_context(), translation=_translation()))
+    text = card.render(_context())
     for folder in ("texts", "benchmarks/relevance"):
         assert f"[`{folder}/`]({HUB}/{folder})" in text
     assert f"[`benchmarks/translation/`]({HUB}/benchmarks/translation)" in text
@@ -468,17 +271,10 @@ def test_card_licence_covers_the_sources_and_benchmarks():
 
 def test_card_links_no_satellite_repo():
     """The satellite repos are private: the card links the monorepo and ``provenance/`` only."""
-    text = card.render(replace(_context(), translation=_translation()))
+    text = card.render(_context())
     satellites = ("osm-polygon-", "filter-osm-datasets", "llms-xx-to-en", "benchmark-llms-landuse")
     assert not [s for s in satellites if f"github.com/NoeFlandre/{s}" in text]
     assert "* **Code.** https://github.com/me/code" in text
-
-
-def test_card_says_which_sentences_have_vectors_and_which_the_maps_show():
-    text = card.render(replace(_context(), themes=(_themes(themes.LANDUSE),)))
-    method = text.split("## How it was made\n", 1)[1].split("\n## ", 1)[0]
-    assert "the sentences that only Gemma labelled relevant. The maps leave them out." in method
-    assert "v3.5" not in method
 
 
 def test_card_cites_the_seven_authors_in_order():
@@ -487,23 +283,7 @@ def test_card_cites_the_seven_authors_in_order():
     assert "Riffaud de Turckheim, Hugo and Beery, Sara and Lobry, Sylvain and Marcos, Diego}," in text
 
 
-def test_a_release_without_both_rounds_prints_no_label_counts():
-    assert set(card.label_counts(None).values()) == {"n/a"}
-
-
 def test_card_body_has_no_semicolon():
     """Plain English, short sentences: no semicolon anywhere in the full card (Noé, 2026-12-13)."""
-    body = card.render(_full()).split("---", 2)[2]
+    body = card.render(_context()).split("---", 2)[2]
     assert ";" not in body
-
-
-def test_the_method_steps_skip_a_part_that_is_empty_or_absent():
-    first, second, third = card.METHOD_PARTS
-    assert card._method_steps({first: "one", second: "", third: "three"}) == "one\nthree"
-    assert card._method_steps({second: "two"}) == "two"
-
-
-def test_a_long_path_keeps_one_space_before_its_description():
-    column = card._FILES_COLUMN
-    assert card._files_cell("a" * (column - 1)) == "a" * (column - 1) + " "
-    assert card._files_cell("a" * column) == "a" * column + " "

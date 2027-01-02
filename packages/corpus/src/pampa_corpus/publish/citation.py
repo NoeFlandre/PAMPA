@@ -21,20 +21,20 @@ SPDX = {  # the Hub's licence ids as SPDX ids; ``other`` (the websites' text) ha
 }
 
 
-def text(ctx: card.Context) -> str:
-    """The ``CITATION.cff`` of the release ``ctx`` describes."""
+def text(repo_id: str) -> str:
+    """The ``CITATION.cff`` of ``repo_id``, at the version its card describes."""
     return dataset_cff(
-        repo_id=ctx.repo_id,
+        repo_id=repo_id,
         title=card.TITLE,
         abstract=stac.DESCRIPTION,
         version=card.version(),
-        licenses=[SPDX[name] for name in card.licenses(ctx) if name in SPDX],
+        licenses=[SPDX[name] for name in card.LICENSES if name in SPDX],
         keywords=card.TAGS,
     )
 
 
-def write(ctx: card.Context, out: Path) -> Path:
+def write(repo_id: str, out: Path) -> Path:
     """Write the release's ``CITATION.cff`` to ``out / PATH``."""
     path = out / PATH
-    save_text(path, text(ctx))
+    save_text(path, text(repo_id))
     return path

@@ -26,13 +26,9 @@ COMPONENTS = 3
 PCS = [f"pc{i}" for i in range(1, COMPONENTS + 1)]
 LANDUSE = card.Corpus(
     name="landuse",
-    source="data/*/*/*.parquet",
-    folder="embeddings",
     what="relevant sentences",
     unit="sentences",
-    selection="distinct `text` of the sentences LFM2.5 labelled relevant",
     min_texts=20,
-    coverage=" It also holds the sentences that only Gemma labelled relevant. The maps leave them out.",
 )
 # The relevant sentences in English, original and translated, pooled. Original English vectors are LANDUSE's
 # (``embeddings``), translations are ``embeddings_en``.
@@ -40,7 +36,6 @@ ENGLISH_POOL = replace(
     LANDUSE,
     name="english_pool",
     what="relevant sentences in English, original and translated",
-    selection="relevant sentences in English: those labelled so, and the English translations of the rest",
     suffix="_english_pool",
 )
 CORPORA = {corpus.name: corpus for corpus in (LANDUSE, ENGLISH_POOL)}

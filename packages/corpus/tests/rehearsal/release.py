@@ -248,6 +248,22 @@ def shapes() -> bytes:
     )
 
 
+def habitats(name: str) -> bytes:
+    """The labels of a map of habitats or land cover: every place has one, except the last."""
+    with_label = len(PLACES) - 1
+    return parquet(
+        pl.DataFrame(
+            {
+                "polygon_id": [f"way/{i + 1}" for i in range(len(PLACES))],
+                f"{name}_code": [[10, 30]] * with_label + [None],
+                f"{name}_shares": [[0.75, 0.25]] * with_label + [None],
+                f"max_{name}_share_code": [10] * with_label + [None],
+                "unlabelled_reason": [None] * with_label + ["nodata"],
+            }
+        )
+    )
+
+
 def files() -> dict[str, bytes]:
     """Every file of the published release."""
     data = published_sentences()
@@ -260,6 +276,8 @@ def files() -> dict[str, bytes]:
         **_vector_files("embeddings", "text_sha256", [row["text"] for row in kept]),
         **_vector_files("embeddings_en", "text_en_sha256", translated),
         shard("polygons/shapes"): shapes(),
+        shard("polygons/eunis"): habitats("eunis"),
+        shard("polygons/worldcover"): habitats("worldcover"),
         "README.md": CARD.encode(),
     }
 
