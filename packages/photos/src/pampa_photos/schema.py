@@ -4,36 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, TypedDict
+from typing import TypedDict
 
 import pyarrow as pa
 from pampa_common.layout import code_commit, provenance
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
 VECTOR = "vector"  # the column of every vectors table, its name in all the PAMPA datasets
 SHARD_IMAGE_BYTES = 40_000_000
 MAX_FILE_BYTES = 50_000_000
-
-
-def split_offsets(sizes: Sequence[int], budget: int) -> list[tuple[int, int]]:
-    """(start, length) of consecutive pieces. An item joins a piece while the piece stays within `budget`.
-
-    A new piece starts when the next item would overflow the budget. An item bigger than the budget is a piece
-    of its own. The last piece may be short.
-    """
-    pieces: list[tuple[int, int]] = []
-    start = total = 0
-    for i, size in enumerate(sizes):
-        if i > start and total + size > budget:
-            pieces.append((start, i - start))
-            start, total = i, 0
-        total += size
-    if start < len(sizes):
-        pieces.append((start, len(sizes) - start))
-    return pieces
-
 
 _IMAGE = pa.struct([pa.field("bytes", pa.binary()), pa.field("path", pa.string())])
 
