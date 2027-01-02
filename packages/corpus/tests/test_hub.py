@@ -204,6 +204,15 @@ def test_count_rows_adds_the_footers_of_a_folder_s_parquet_files(fake, steps):
     assert {"files of embeddings: started, 2 to do"} <= steps()
 
 
+def test_read_columns_gives_those_the_file_has(fake):
+    file = io.BytesIO()
+    pl.DataFrame({"key": ["a", "b"], "vector": [1, 2]}).write_parquet(file)
+    rev = hub.Revision(fake.publish(REPO, {"embeddings/0.parquet": file.getvalue()}))
+    fake.fail("file", 503, CUT)
+    found = hub.read_columns(REPO, rev, "embeddings/0.parquet", ["key", "region"])
+    assert found.to_pydict() == {"key": ["a", "b"]}
+
+
 def test_a_snapshot_makes_the_dataset_if_it_is_missing(fake, tmp_path):
     (tmp_path / "new.txt").write_text("new")
     hub.publish_snapshot(tmp_path, "me/new", "First", replaces=[])

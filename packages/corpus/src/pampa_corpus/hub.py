@@ -8,6 +8,7 @@ import shutil
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import retry
 from pampa_common.hub import (
@@ -80,6 +81,17 @@ def _rows_of(path: str) -> int:
     def read() -> int:
         with Hub().open(path) as file:
             return int(pq.read_metadata(file).num_rows)
+
+    return retry.retry(read)
+
+
+def read_columns(repo: str, rev: Revision, name: str, columns: Sequence[str]) -> pa.Table:
+    """Those of ``columns`` that the Parquet file ``name`` has, read without downloading the others."""
+
+    def read() -> pa.Table:
+        with Hub().open(f"datasets/{repo}@{rev}/{name}") as file:
+            table = pq.ParquetFile(file)
+            return table.read([column for column in columns if column in table.schema_arrow.names])
 
     return retry.retry(read)
 
