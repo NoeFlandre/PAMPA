@@ -128,11 +128,7 @@ def write_parts(index: pl.DataFrame, folder: Path) -> list[Path]:
 
 
 def run(api: HubApi, fs: HubFs, work: Path) -> pl.DataFrame:
-    """Build the index from the source table, the manifest and the shards on the Hub.
-
-    The new parts and the deletion of the old parts the new index replaces go in ONE commit, so the Hub
-    never shows a mix of the two indexes.
-    """
+    """Build the index from the source table, the manifest and the shards on the Hub."""
     raw = normalize_raw(source.table(source.RAW_COLUMNS))
     parquet.reads([work / "manifest.parquet"])
     manifest = pl.read_parquet(work / "manifest.parquet")
@@ -142,9 +138,8 @@ def run(api: HubApi, fs: HubFs, work: Path) -> pl.DataFrame:
         index = build_index(raw, manifest, attempts, embedded)
         index = countries.place(links.public(index, links.wikimedia_links())).select(INDEX_COLUMNS)
     parts = write_parts(index, work / "index")
-    names = {f"index/{part.name}" for part in parts}
-    stale = [path for path in hub.list_files(api, INDEX_PREFIX) if path not in names]
-    hub.commit(api, [(part, f"index/{part.name}") for part in parts], stale, "Update the photo index")
+    files = [(part, f"index/{part.name}") for part in parts]
+    hub.replace_table(api, INDEX_PREFIX, files, "Update the photo index")
     return index
 
 

@@ -141,6 +141,16 @@ def commit(
         api.create_commit(repo, operations, commit_message=message, repo_type="dataset")
 
 
+def replace_table(api: HubApi, prefix: str, files: list[tuple[Path, str]], message: str) -> None:
+    """Commit `files` (local file, repo path) as the whole table whose paths start with `prefix`.
+
+    Every other Parquet file of the table is deleted in the same commit, so the Hub never shows a mix of two
+    versions.
+    """
+    kept = {path for _, path in files}
+    commit(api, files, [path for path in list_files(api, prefix) if path not in kept], message)
+
+
 class CommitBuffer:
     """Stage local files and send them in batches of about `limit` bytes. A file sent is deleted here."""
 

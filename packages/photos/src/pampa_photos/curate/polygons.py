@@ -80,7 +80,5 @@ def main() -> None:
     for (source,), rows in links.group_by("platform", maintain_order=True):
         path = f"{POLYGONS_DIR}/{source}/{shard_file(0, 1)}"
         adds.append((parquet.save(work / path, rows, compression="zstd"), path))
-    written = {path for _, path in adds}
-    stale = [path for path in hub.list_files(api, f"{POLYGONS_DIR}/") if path not in written]
-    hub.commit(api, adds, stale, "The Corpus polygons of each photo")
+    hub.replace_table(api, f"{POLYGONS_DIR}/", adds, "The Corpus polygons of each photo")
     say(f"polygons: {links.select(KEYS).n_unique():,} photos in {links['polygon_id'].n_unique():,} polygons")
