@@ -164,6 +164,19 @@ def test_a_polygon_without_an_area_has_no_place(geometry):
         rebuild.place(geometry)
 
 
+def test_a_polygon_smaller_than_a_square_metre_has_a_place():
+    lat, lon, area = rebuild.place(shapely.box(2.0, 1.0, 2.000005, 1.000005))
+    assert (lat, lon) == pytest.approx((1.0, 2.0), abs=1e-4)
+    assert 0.1 < area < 0.5
+
+
+def test_a_shape_without_an_area_is_named_by_its_start_only():
+    line = shapely.Polygon([(i / 1000, i / 1000) for i in range(100)])
+    with pytest.raises(ValueError, match="no area") as stop:
+        rebuild.place(line)
+    assert str(stop.value) == f"no area, so no place: {line.wkt[:200]}"
+
+
 def _osm_degrees(limit: float) -> st.SearchStrategy[float]:
     """Degrees between plus and minus ``limit`` as OpenStreetMap stores them, with 7 decimals."""
     return st.integers(-round(limit * 10**7), round(limit * 10**7)).map(lambda n: n / 10**7)
@@ -252,6 +265,19 @@ def test_description_ids_are_one_per_sentence_or_one_for_an_unsplit_value():
         _row_id("osm_description", "c", 0),
     }
     assert ids["doc_key"].to_list() == ["a", "a", "b", "c"]
+
+
+def test_many_rows_keep_their_order_when_they_find_their_text():
+    count = 5000
+    urls = [f"https://{i * 7919 % count}" for i in range(count)]
+    wiki = pl.DataFrame({"url": sorted(urls), "doc_key": sorted(urls)})
+    ids = [f"{url} row" for url in urls]
+    rows = pl.DataFrame({"id": ids, "source": ["wikipedia"] * count, "url": urls})
+    descriptions = pl.DataFrame({"id": sorted(ids), "doc_key": sorted(ids)})
+    keys = rebuild.Keys.of(wiki, descriptions)
+    found = rebuild.doc_keys(rows, keys, descriptions)
+    assert found["id"].to_list() == ids
+    assert found["doc_key"].to_list() == urls
 
 
 def test_no_description_gives_typed_empty_ids():
@@ -484,6 +510,13 @@ def test_summed_adds_counts_and_keeps_the_farthest_moves():
         }
     )
     assert rebuild.summed(parts).rows() == [("website", 1, 0, 0, 0.1, 0.1), ("wikipedia", 5, 5, 1, 0.2, 0.3)]
+
+
+def test_documents_of_the_same_size_are_named_by_address():
+    urls = [f"https://{i}" for i in range(9, -1, -1)]
+    unplaced = pl.DataFrame({"url": urls, "region": "x", "polygon_ids": [["way/1"]] * 10})
+    told = rebuild.unplaced_problem("data/website/eng_Latn", unplaced)
+    assert [part.split(" ")[0] for part in told.partition("e.g. ")[2].split("; ")] == urls[:4:-1]
 
 
 def test_an_unplaced_problem_names_its_biggest_documents():
@@ -935,6 +968,7 @@ def test_a_run_says_where_it_is(inputs, monkeypatch, capsys):
         "extracts staged; downloading texts/ and the release",
         "texts/ and the release downloaded; reading links",
         "3 polygons, 6 documents placed; rewriting data/",
+        "the places of each text and the facts of each place written: started",
         "data/wikipedia/eng_Latn: 4 rows, 0 carried with their release polygons",
         "data/website/eng_Latn: 3 rows, 1 carried with their release polygons",
     ):

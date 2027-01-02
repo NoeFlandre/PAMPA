@@ -82,3 +82,16 @@ def test_sentences_take_the_places_of_their_document_and_the_licence_of_their_so
     assert found["region"].to_list() == ["b", "b"]
     with pytest.raises(ValueError, match=r"^2 documents have no polygon, such as Row 0\.$"):
         add.placed(rows("x", "x").select(split.COLUMNS), places.clear())
+
+
+def test_the_rows_of_a_region_keep_their_order_in_a_large_file(tmp_path):
+    (tmp_path / "in" / FILES[0]).parent.mkdir(parents=True)
+    old = published_rows(*["b"] * 3000)
+    old.write_parquet(tmp_path / "in" / FILES[0])
+    (file,) = add.add(new(*["a", "b", "c"] * 1000, start=3000), tmp_path / "in", tmp_path / "out")
+    found = pl.read_parquet(file)
+    assert found["region"].is_sorted()
+    assert found.filter(region="b")["text"].to_list() == [
+        *(f"Row {i}." for i in range(3000)),
+        *(f"Row {i}." for i in range(3001, 6000, 3)),
+    ]

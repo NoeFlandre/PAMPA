@@ -41,3 +41,8 @@ def test_the_encoding_is_the_declared_one_unless_the_page_is_valid_utf_8(content
 def test_an_encoding_of_several_bytes_is_believed():
     # These bytes are valid UTF-8 too, for other characters.
     assert decoded("专业".encode("gbk"), "text/html; charset=gb2312", URL) == "专业"
+
+
+def test_the_header_of_the_page_gives_its_encoding_to_the_main_text():
+    text = main_text(PAGE.encode("cp1251", "ignore"), url=URL, content_type="text/html; charset=windows-1251")
+    assert text == main_text(PAGE.encode("cp1251", "ignore").decode("cp1251").encode(), url=URL)

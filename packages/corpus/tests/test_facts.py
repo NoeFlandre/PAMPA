@@ -105,3 +105,23 @@ def test_a_height_is_in_metres(number, unit, metres):
 def test_a_fact_that_wikidata_calls_wrong_is_left_out():
     farm = {"value_entity_id": "Q489357", "value_label_en": "farmhouse"}
     assert facts.table(PLACES, _facts(farm | {"rank": "deprecated"})).is_empty()
+
+
+def test_the_most_frequent_name_wins_then_the_first_in_the_alphabet():
+    names = ["b", "b", "c", "c", "a", "Q5", ""]
+    rows = [{"value_entity_id": "Q5", "value_label_en": name} for name in names]
+    many = [{"value_entity_id": f"Q{100 + i}", "value_label_en": f"n{i}"} for i in range(200)]
+    found = facts._names(_facts(*rows, *many), "value_entity_id", "value_label_en")
+    assert found.filter(value_entity_id="Q5").row(0)[1] == "b"
+
+
+def test_a_height_is_rounded_to_the_centimetre_and_one_without_a_unit_is_left_out():
+    height = {"value_type": "quantity", "numeric_value": 1.0, "unit_entity_id": "Q3710"}
+    assert facts.table(PLACES, _facts(height))["value"].unique().to_list() == ["0.3"]
+    height["numeric_value"] = 7.0  # 2.1336 m
+    assert facts.table(PLACES, _facts(height))["value"].unique().to_list() == ["2.13"]
+
+
+def test_the_items_come_in_the_order_of_the_places():
+    found = facts.items([_extracted("Q9", "Q8", "Q7", "Q6")])
+    assert found["polygon_id"].to_list() == ["way/1", "way/2", "way/3", "way/4"]

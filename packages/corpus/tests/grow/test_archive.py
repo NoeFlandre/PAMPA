@@ -3,10 +3,12 @@ import io
 import json
 import threading
 from contextlib import contextmanager
+from http.client import BadStatusLine
 from types import SimpleNamespace
 
 import pytest
 
+from pampa_corpus.grow import archive
 from pampa_corpus.grow import crawls as index
 from pampa_corpus.grow.archive import CommonCrawl, Copy
 from pampa_corpus.grow.crawls import Files, key
@@ -24,6 +26,7 @@ NEW, OLD = "CC-MAIN-2023-50", "CC-MAIN-2021-31"
         ("http://WWW2.Lac.fr:80/Plan//Accès/", "fr,lac)/plan/acc%c3%a8s"),
         ("https://lac.fr:8443/a%20b?z=1&A=2&a=10", "fr,lac:8443)/a%20b?a=10&a=2&z=1"),
         ("https://lac.fr./?c1=1&c=2", "fr,lac)/?c=2&c1=1"),
+        ("https://lac.fr/?c1=0&c=x=1", "fr,lac)/?c=x=1&c1=0"),
     ],
 )
 def test_an_address_has_the_name_that_the_index_gives_it(url, name):
@@ -43,7 +46,7 @@ class Archive:
         self.files, self.asked, self.whole, self.folder, self.busy = {}, [], [], tmp_path, 0
         self.crawls = {}
         self.at_once = threading.Lock()
-        monkeypatch.setattr(index, "CRAWLS", {NEW: "", OLD: ""})
+        monkeypatch.setattr(index, "CRAWLS", {NEW: f"sha of {NEW}", OLD: f"sha of {OLD}"})
         monkeypatch.setattr(index.pinned, "fetch", self._clusters)
         self.waits, self.others, self.paces, self.cuts = [], [], [], []
         monkeypatch.setattr(index.retry, "Pacer", self._pacer)
@@ -53,7 +56,8 @@ class Archive:
         assert per_second == 1
         return SimpleNamespace(wait=lambda: self.paces.append(len(self.asked)))
 
-    def _clusters(self, url, _sha256, folder):
+    def _clusters(self, url, sha256, folder):
+        assert sha256 == f"sha of {folder.name}"
         assert url == f"{index.HOST}/cc-index/collections/{folder.name}/indexes/cluster.idx"
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / "cluster.idx"
@@ -68,7 +72,8 @@ class Archive:
             data = text if isinstance(text, bytes) else record(text)
             self.files[file] = b"before" + data + b"after"
             where = {"filename": file, "offset": "6", "length": str(len(data))}
-            told = json.dumps({"status": "200", "mime-detected": "text/html", **where, **about})
+            said = {"status": "200", "mime-detected": "text/html", **where, **about}
+            told = json.dumps({key: value for key, value in said.items() if value is not None})
             lines.append(f"{name} {captured} {told}")
         lines.sort()
         blocks, clusters = b"", ""
@@ -212,6 +217,10 @@ def test_a_whole_file_that_is_refused_or_arrives_cut_is_read_again(crawls, monke
     assert crawls.page("https://lac.fr")[0].text == TEXT
     assert crawls.waits == [5, 10]
     assert len(crawls.whole) == 4
+    crawls.forget()
+    crawls.cuts = [30] * 10
+    with pytest.raises(ConnectionError, match=r"^a file of the archive arrived cut$"):
+        crawls.page("https://lac.fr")
 
 
 def test_a_busy_archive_is_asked_again_later_and_later(crawls):
@@ -238,3 +247,51 @@ def test_the_encoding_that_the_site_gave_is_used(crawls):
     bare = record(TEXT, "Server: x")
     crawls.add(NEW, *crawls.others, ("fr,lac)/", "20231204000000", bare, {}))
     assert crawls.page("lac.fr")[0].text == TEXT
+
+
+def test_the_reader_of_a_page_is_told_its_address_and_its_type(crawls, monkeypatch):
+    asked = []
+    monkeypatch.setattr(archive, "main_text", lambda page, **told: asked.append((page, told)) or TEXT)
+    page = b"<p>Un lac.</p>\r\n\r\n<p>Un bois.</p>\r\n\r\n"
+    for head in (b"Server: x\r\nContent-TYPE:  text/html; about=a:b ", b"Server: x"):
+        data = gzip.compress(b"WARC/1.0\r\n\r\nHTTP/1.1 200 OK\r\n" + head + b"\r\n\r\n" + page)
+        crawls.add(NEW, *crawls.others, ("fr,lac)/", "20231204000000", data, {}))
+        crawls.page("lac.fr")
+        crawls.forget()
+    assert asked == [
+        (page, {"url": "lac.fr", "content_type": "text/html; about=a:b"}),
+        (page, {"url": "lac.fr", "content_type": ""}),
+    ]
+
+
+@pytest.mark.parametrize(("kind", "status"), [("text/html", "success"), ("image/png", "fetch_error")])
+def test_an_old_crawl_gives_only_the_type_that_the_site_said(crawls, kind, status):
+    about = {"mime-detected": None, "mime": kind}
+    crawls.add(NEW, *crawls.others, ("fr,lac)/", "20231204000000", TEXT, about))
+    assert crawls.page("lac.fr")[0].text_status == status
+
+
+def test_a_copy_without_a_type_is_not_a_page(crawls):
+    crawls.add(NEW, *crawls.others, ("fr,lac)/", "20231204000000", TEXT, {"mime-detected": None}))
+    assert crawls.page("lac.fr")[0].reason == "no_copy"
+
+
+def test_at_most_three_blocks_are_read_for_one_address(crawls, steps):
+    copies = [("fr,lac)/", f"2023120{day}000000", TEXT, {}) for day in range(1, 7)]
+    crawls.add(NEW, *crawls.others, *copies, per_block=1)
+    crawls.page("lac.fr")
+    assert len([path for path in crawls.asked if NEW in path and "cc-index" in path]) == 3
+    assert steps() == {f"files of the index of {crawl} read: started, 1 to do" for crawl in (NEW, OLD)}
+
+
+def test_an_answer_that_is_not_http_is_asked_again(crawls):
+    answers = [BadStatusLine("x"), Answer(206, {}, gzip.compress(b"Un lac."))]
+
+    def ask(_url, _headers):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    assert Files(ask=ask).read(index.Block("a.gz", 0, 9)) == b"Un lac."
+    assert crawls.waits == [5]

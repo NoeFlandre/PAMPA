@@ -1,5 +1,6 @@
 import pytest
 
+from pampa_corpus.grow import foreign as notices
 from pampa_corpus.grow.foreign import foreign
 
 LAKE = "Un grand lac entouré de forêts, où vivent des castors et des loutres."
@@ -60,3 +61,7 @@ def test_a_notice_is_short(notice, longest):
     before = longest - len(notice.split())
     assert foreign("mot " * before + notice)
     assert foreign("mot " * (before + 1) + notice) is None
+
+
+def test_one_pattern_finds_each_of_its_expressions():
+    assert notices._any("lac", r"bois \d").findall("un lac, un bois 3, un pré") == ["lac", "bois 3"]

@@ -32,14 +32,17 @@ def test_an_extract_gives_its_polygons_pages_and_articles(monkeypatch, tmp_path)
     ]
     assert tables[gained.PAGES].rows() == [("https://lac.org", "relation/1")]
     assert tables[gained.ARTICLES].rows() == [("relation/1", "Q7", None, None)]
-    assert tables[gained.DONE].rows() == [("description", 0), ("website", 1), ("wiki", 1)]
+    done = tables[gained.DONE]
+    assert done.columns == ["source", "polygons"]
+    assert done.rows() == [("description", 0), ("website", 1), ("wiki", 1)]
 
 
-def test_a_scan_goes_on_where_it_stopped(monkeypatch, tmp_path):
+def test_a_scan_goes_on_where_it_stopped(monkeypatch, tmp_path, capsys):
     _gains(monkeypatch)
     asked, out, work = [], tmp_path / "out", tmp_path / "work"
 
     def download(repo, path, rev, dest):
+        assert (repo, rev) == (geofabrik.EXTRACTS, geofabrik.EXTRACTS_REVISION)
         asked.append(path)
         dest.mkdir(exist_ok=True)
         (dest / path).touch()
@@ -53,3 +56,7 @@ def test_a_scan_goes_on_where_it_stopped(monkeypatch, tmp_path):
     assert sorted(path.name for path in work.iterdir()) == ["extracts.csv"]
     for folder in (gained.POLYGONS, gained.PAGES, gained.ARTICLES, gained.DONE):
         assert len(list((out / folder).iterdir())) == 2
+    assert set(pl.read_parquet(out / gained.POLYGONS / "b-latest.parquet")["stem"]) == {"b-latest"}
+    printed = capsys.readouterr().out
+    assert "Z extracts scanned: started, 2 to do\n" in printed
+    assert "Z b-latest: done\n" in printed

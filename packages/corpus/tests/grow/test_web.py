@@ -1,5 +1,6 @@
 import gzip
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from http.client import IncompleteRead
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -294,6 +295,8 @@ STATUS = {"/moved": 302, "/gone": 410, "/gone-cut": 410, "/packed-part": 206, "/
 
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/slow":
+            time.sleep(0.5)
         self.send_response(STATUS.get(self.path, 200))
         self.send_header("Location", "/elsewhere")
         self.send_header("X-Agent", self.headers["User-Agent"])
@@ -335,11 +338,21 @@ def test_a_large_file_is_read_bit_by_bit(server):
 
 
 def test_a_page_that_arrives_cut_is_an_error(server, monkeypatch):
-    with pytest.raises(IncompleteRead):
+    with pytest.raises(IncompleteRead) as cut:
         web.ask(f"{server}/cut")
+    assert (cut.value.partial, cut.value.expected) == (b"x" * 100, 1)
     assert web.ask(f"{server}/gone-cut").status == 410
     monkeypatch.setattr(web, "MAX_BYTES", 99)
     assert len(web.ask(f"{server}/cut").content) == 100
+    monkeypatch.setattr(web, "MAX_BYTES", 100)
+    with pytest.raises(IncompleteRead):
+        web.ask(f"{server}/cut")
+
+
+def test_a_site_that_says_nothing_for_long_is_an_error(server, monkeypatch):
+    monkeypatch.setattr(web, "TIMEOUT_S", 0.05)
+    with pytest.raises(TimeoutError):
+        web.ask(f"{server}/slow")
 
 
 def test_only_a_whole_page_is_unpacked(server, monkeypatch):
@@ -354,6 +367,8 @@ def test_one_request_stops_after_the_largest_page_and_the_longest_time(server, m
     monkeypatch.setattr(web, "_CHUNK", 10)
     monkeypatch.setattr(web, "MAX_BYTES", 25)
     assert len(web.ask(server).content) == 30
+    monkeypatch.setattr(web, "MAX_BYTES", 30)
+    assert len(web.ask(server).content) == 40  # one more part shows that the page is too large
     monkeypatch.setattr(web, "DEADLINE_S", -1.0)
     with pytest.raises(TimeoutError):
         web.ask(server)

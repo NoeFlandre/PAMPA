@@ -269,6 +269,7 @@ def test_a_pull_request_holds_the_release_and_what_the_new_sentences_need(
     options = ("--region", "testland", "--work", tmp_path / "work", "--pbf", with_article, "--propose")
     printed = str(run("grow", *options))
     assert printed.splitlines()[-1] == "make next-steps DATASET=corpus REVISION=refs/pr/1"
+    assert rebuilt.messages(REPO, "refs/pr/1") == ["New texts of testland"]
     names = rebuilt.files(REPO, "refs/pr/1")
     wiki = "texts/osm/wiki_links"
     for folder in (SHAPES, "texts/website/pages", wiki, WEBSITE_LINKS, "texts/wikipedia/documents"):
@@ -299,10 +300,12 @@ def test_a_pull_request_holds_the_release_and_what_the_new_sentences_need(
 
 def test_a_pull_request_adds_to_the_newest_version_only(stored, growing, run, tmp_path):
     stored.publish(REPO, {"README.md": b"newer"})
-    with pytest.raises(CannotRunError, match=r"^v9.1 is not the newest version"):
+    with pytest.raises(CannotRunError, match=r"^v9.1 is not the newest version") as old:
         run("grow", "--region", "testland", "--revision", "v9.1", "--work", tmp_path, "--propose")
-    with pytest.raises(CannotRunError, match=r"^--propose does not work with --lost"):
+    with pytest.raises(CannotRunError, match=r"^--propose does not work with --lost") as lost:
         run("grow", "--region", "testland", "--work", tmp_path, "--propose", "--lost")
+    assert old.value.do == "Run it again with --revision main."
+    assert lost.value.do == "Run it again without --propose. The files stay in the --work folder."
     assert growing == []
 
 
