@@ -160,6 +160,16 @@ def embed_pending(*, try_again: TryAgain = False) -> None:
     _pending(Bucket(embedding.BUCKET), embedding.pending, try_again=try_again)
 
 
+EmbedBucket = Annotated[
+    str,
+    typer.Option(
+        "--bucket",
+        envvar="EMBED_BUCKET",
+        help="Private bucket of the embedding jobs, another one for a check.",
+    ),
+]
+
+
 @app.command("embed-work")
 def embed_work(
     work: Work = Path("/tmp/pampa-embed"),
@@ -171,11 +181,12 @@ def embed_work(
             envvar="DTYPE", help="float16 on a GPU without bfloat16: the model then runs in float32."
         ),
     ] = None,
+    bucket: EmbedBucket = defaults.EMBED_BUCKET,
 ) -> None:
     """Embed work shards on this node's GPU until the time budget runs out (GPU job)."""
     from pampa_corpus import embedding
 
-    typer.echo(f"{embedding.work(work, offset, budget_minutes * 60, dtype)} shards embedded")
+    typer.echo(f"{embedding.work(work, offset, budget_minutes * 60, dtype, bucket)} shards embedded")
 
 
 @app.command("embed-fill")
@@ -456,12 +467,11 @@ def split_new_fill(
     typer.echo(f"{count:,} sentences added")
 
 
-def _checked() -> "tuple[Bucket, Bucket]":
+def _checked(embed_bucket: str) -> "tuple[Bucket, Bucket]":
     """The buckets of the translation and of the embedding."""
-    from pampa_corpus import embedding
     from pampa_corpus.bucket import Bucket
 
-    return Bucket(), Bucket(embedding.BUCKET)
+    return Bucket(), Bucket(embed_bucket)
 
 
 @app.command("gpu-check-plan")
@@ -470,29 +480,32 @@ def gpu_check_plan(
     work: Work = Path("/tmp/pampa-gpu-check"),
     sample: Annotated[int, typer.Option(help="Sentences to translate, and texts to embed.")] = 2000,
     seed: Annotated[int, typer.Option(help="Sampling seed.")] = 0,
+    bucket: EmbedBucket = defaults.EMBED_BUCKET,
     *,
     broken: Annotated[bool, typer.Option("--broken", help="Add a shard that crashes its jobs.")] = False,
 ) -> None:
     """Queue published sentences to translate and embed again, in the buckets of both jobs (CPU job)."""
     from pampa_corpus import gpu_check
 
-    gpu_check.plan(_checked(), revision, work, sample, seed, broken=broken)
+    gpu_check.plan(_checked(bucket), revision, work, sample, seed, broken=broken)
 
 
 @app.command("gpu-check-report")
-def gpu_check_report(work: Work = Path("/tmp/pampa-gpu-check")) -> None:
+def gpu_check_report(
+    work: Work = Path("/tmp/pampa-gpu-check"), bucket: EmbedBucket = defaults.EMBED_BUCKET
+) -> None:
     """Compare the new translations and vectors with the published ones; exit 1 if they differ too much."""
     from pampa_corpus import gpu_check
 
-    marks.settle(gpu_check.report(_checked(), work))
+    marks.settle(gpu_check.report(_checked(bucket), work))
 
 
 @app.command("gpu-check-clear")
-def gpu_check_clear() -> None:
+def gpu_check_clear(bucket: EmbedBucket = defaults.EMBED_BUCKET) -> None:
     """Delete what the check put in the buckets of both jobs, and only that."""
     from pampa_corpus import gpu_check
 
-    gpu_check.clear(_checked())
+    gpu_check.clear(_checked(bucket))
 
 
 @app.command("repair-benchmark")

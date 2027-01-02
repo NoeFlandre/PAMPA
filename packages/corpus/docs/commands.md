@@ -207,6 +207,7 @@ $ pampa-corpus embed-work [OPTIONS]
 * `--offset <int>`: Where in the shard list this job starts.  [default: 0]
 * `--budget-minutes <float>`: Time budget: no shard starts that may not end within these minutes.  [default: 50]
 * `--dtype <str>`: float16 on a GPU without bfloat16: the model then runs in float32.  [env var: DTYPE]
+* `--bucket <str>`: Private bucket of the embedding jobs, another one for a check.  [env var: EMBED_BUCKET; default: NoeFlandre/georeset-embeddings]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus embed-fill`
@@ -611,6 +612,7 @@ $ pampa-corpus gpu-check-plan [OPTIONS]
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gpu-check]
 * `--sample <int>`: Sentences to translate, and texts to embed.  [default: 2000]
 * `--seed <int>`: Sampling seed.  [default: 0]
+* `--bucket <str>`: Private bucket of the embedding jobs, another one for a check.  [env var: EMBED_BUCKET; default: NoeFlandre/georeset-embeddings]
 * `--broken`: Add a shard that crashes its jobs.
 * `--help`: Show this message and exit.
 
@@ -627,6 +629,7 @@ $ pampa-corpus gpu-check-report [OPTIONS]
 **Options**:
 
 * `--work <path>`: Work folder: downloads, and files that only later steps read.  [default: /tmp/pampa-gpu-check]
+* `--bucket <str>`: Private bucket of the embedding jobs, another one for a check.  [env var: EMBED_BUCKET; default: NoeFlandre/georeset-embeddings]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus gpu-check-clear`
@@ -641,6 +644,7 @@ $ pampa-corpus gpu-check-clear [OPTIONS]
 
 **Options**:
 
+* `--bucket <str>`: Private bucket of the embedding jobs, another one for a check.  [env var: EMBED_BUCKET; default: NoeFlandre/georeset-embeddings]
 * `--help`: Show this message and exit.
 
 ## `pampa-corpus repair-benchmark`

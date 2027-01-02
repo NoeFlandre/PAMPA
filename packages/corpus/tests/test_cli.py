@@ -72,7 +72,7 @@ def test_embed_commands_call_their_jobs(monkeypatch):
         embedding, "plan", lambda pr, s, b, f: calls.append(("plan", pr, s, b, f)) or {"n": 5}
     )
     monkeypatch.setattr(embedding, "pending", lambda bucket: f"pending {bucket}")
-    monkeypatch.setattr(embedding, "work", lambda s, o, b, d: calls.append(("work", s, o, b, d)) or 3)
+    monkeypatch.setattr(embedding, "work", lambda *given: calls.append(("work", *given)) or 3)
     monkeypatch.setattr(embedding, "fill", lambda pr, s, b, f: calls.append(("fill", pr, s, b, f)))
     runner = CliRunner()
     bucket = f"bucket {embedding.BUCKET}"
@@ -80,15 +80,17 @@ def test_embed_commands_call_their_jobs(monkeypatch):
     assert runner.invoke(cli.app, ["embed-pending"]).output == f"pending {bucket}\n"
     work = runner.invoke(cli.app, ["embed-work", "--work", "s", "--offset", "7", "--budget-minutes", "2"])
     assert work.output == "3 shards embedded\n"
-    assert runner.invoke(cli.app, ["embed-work"], env={"DTYPE": "float16"}).exit_code == 0
+    assert (
+        runner.invoke(cli.app, ["embed-work"], env={"DTYPE": "float16", "EMBED_BUCKET": "a/b"}).exit_code == 0
+    )
     assert (
         runner.invoke(cli.app, ["embed-fill", "--pr", "refs/pr/4", "--vectors", "embeddings"]).exit_code == 0
     )
     assert runner.invoke(cli.app, ["embed-fill", "--pr", "4", "--vectors", "other"]).exit_code == 2
     assert calls == [
         ("plan", 4, Path("/tmp/pampa-embed-plan"), bucket, embedding.FOLDERS),
-        ("work", Path("s"), 7, 120.0, None),
-        ("work", Path("/tmp/pampa-embed"), 0, 3000.0, "float16"),
+        ("work", Path("s"), 7, 120.0, None, embedding.BUCKET),
+        ("work", Path("/tmp/pampa-embed"), 0, 3000.0, "float16", "a/b"),
         ("fill", 4, Path("/tmp/pampa-embed-fill"), bucket, ("embeddings",)),
     ]
 

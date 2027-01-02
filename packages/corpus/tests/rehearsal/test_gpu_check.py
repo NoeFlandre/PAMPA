@@ -18,6 +18,21 @@ def test_published_sentences_are_translated_and_embedded_again(corpus):
     assert corpus.hub.pull_requests("NoeFlandre/PAMPA-Corpus") == ["refs/pr/1"]
 
 
+def test_the_embedding_is_checked_in_its_own_bucket_while_a_release_uses_the_other(corpus):
+    release, mine = "NoeFlandre/georeset-embeddings", "EMBED_BUCKET=NoeFlandre/check"
+    shard = corpus.hub.bucket(release) / "work/embeddings/00000.parquet"
+    shard.parent.mkdir(parents=True)
+    shard.write_bytes(b"work of a release")
+    corpus.job(cpu("convert_model.sh"))
+    corpus.job(cpu(mine, "gpu_check_job.sh plan --revision v5.3 --sample 20"))
+    corpus.job(gpu("translate_job.sh"))
+    corpus.job(gpu(mine, "embed_job.sh"))
+    assert corpus.job(cpu(mine, "gpu_check_job.sh report")).output().count("PASS") == 6
+    corpus.job(cpu(mine, "gpu_check_job.sh clear"))
+    assert corpus.hub.bucket_files("NoeFlandre/check", "") == []
+    assert corpus.hub.bucket_files(release, "") == ["work/embeddings/00000.parquet"]
+
+
 def test_the_report_fails_when_no_gpu_job_ran(corpus):
     corpus.job(cpu("gpu_check_job.sh plan --revision v5.3 --sample 20"))
     report = corpus.cluster.run(corpus.cluster.submit(cpu("gpu_check_job.sh report")))
