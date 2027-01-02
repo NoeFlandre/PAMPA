@@ -19,12 +19,18 @@ from explorer_base.encoder import Encode, with_fallback
 
 DATA_REPO = "NoeFlandre/PAMPA-Corpus"
 DATA_FOLDER = "explorer"  # the Space's data is this folder of the corpus dataset
+# The commit of the dataset to read, so a restart never picks up newer data. Update it to show new data.
+DATA_REVISION = "5b6def74885f8ae498a9b20b24518d552fab8e21"
 MODEL_REVISION = (
     "f9b9dc8d367d443f2479d27aa5d8d2850c0774ee"  # the revision of the model that embedded the corpus
 )
 DATA = Path(
     os.environ.get("EXPLORER_DATA")
-    or Path(snapshot_download(DATA_REPO, repo_type="dataset", allow_patterns=f"{DATA_FOLDER}/*"))
+    or Path(
+        snapshot_download(
+            DATA_REPO, repo_type="dataset", revision=DATA_REVISION, allow_patterns=f"{DATA_FOLDER}/*"
+        )
+    )
     / DATA_FOLDER
 )
 corpus = Corpus(DATA)
