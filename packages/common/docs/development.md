@@ -84,6 +84,8 @@ They need the network or a lot of time, so they do not run on every pull request
 
 `tables.py` in each package is the one description of its published tables. The nightly card check, the contracts, the
 card's column tables and the Tables page read it. To add or change a column, edit it first, then run `make tables`.
+When the Hub already has a change whose pull request is still open here, the card check passes with a warning that names
+the pull request.
 
 - **Contracts** (`contracts.py`) read each table before it is sent to the Hub: keys unique, places on the globe, scores
   between 0 and 1, allowed values. A broken table raises `ContractError` and nothing is sent.
