@@ -238,6 +238,7 @@ def test_publish_without_data_sends_only_the_app(fake_hub, tmp_path):
     assert result.exit_code == 0, result.output
     assert fake_hub.files(explorer.SPACE, "refs/pr/1", "spaces") == {"app.py": b"app"}
     assert fake_hub.pulls(explorer.DATA_REPO) == []
+    assert "DATA_REVISION" not in result.output
 
 
 def test_publish_sends_the_files_shared_by_both_explorers(fake_hub):
@@ -271,6 +272,7 @@ def test_publish_opens_a_pull_request_for_the_data_then_one_for_the_app(fake_hub
         f"https://huggingface.co/datasets/{explorer.DATA_REPO}/discussions/1",
         f"https://huggingface.co/spaces/{explorer.SPACE}/discussions/1",
     ]
+    assert "set DATA_REVISION in space/app.py" in result.output  # the Space reads one exact commit
 
 
 def test_principal_axes_keep_the_sample_s_text_vectors_on_its_main_axes(release):

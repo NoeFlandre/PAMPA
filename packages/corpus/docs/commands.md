@@ -689,7 +689,8 @@ $ pampa-corpus explorer-build [OPTIONS]
 
 Open a pull request with the explorer&#x27;s data, if given, on its dataset, and one with the app.
 
-Prints their URLs. Merge the data first: the app reads it from the dataset.
+Prints their URLs. The app reads the data at the commit DATA_REVISION of its app.py. To show new data,
+merge it, set DATA_REVISION to the merged commit, then run this again without --folder.
 
 **Usage**:
 

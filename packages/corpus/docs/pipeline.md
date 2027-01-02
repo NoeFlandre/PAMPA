@@ -127,8 +127,10 @@ sentences are left out.
 `pampa-corpus explorer-build --revision <tag or commit>` writes the data of the
 [Corpus Explorer](https://huggingface.co/spaces/NoeFlandre/PAMPA-Corpus-Explorer): the map cells of every sentence that LFM2.5 labelled relevant, a
 sample of about 1.5 million with its FAISS index, the mean vectors of the places, and a manifest.
-`explorer-publish --folder <out>` opens two pull requests, the data on the dataset and the app on the Space. Merge the data
-first, because the app reads it. Without `--folder`, only the app goes.
+`explorer-publish --folder <out>` opens a pull request for the data and one for the app.
+
+The Space reads the commit `DATA_REVISION` of `space/app.py`. To show new data, merge it, set that commit, then run
+`explorer-publish`.
 
 ## Memory and disk
 
