@@ -5,6 +5,7 @@ license:
 - other
 - cc0-1.0
 - cc-by-2.0
+- cc-by-4.0
 pretty_name: PAMPA Corpus
 language:
 - fra
@@ -32,15 +33,35 @@ configs:
   data_files:
   - split: train
     path: labels/lfm25/decisions.parquet
+- config_name: labels_gemma4
+  data_files:
+  - split: train
+    path: labels/gemma4/decisions.parquet
 - config_name: shapes
   data_files:
   - split: train
     path: "polygons/shapes/*.parquet"
+- config_name: embeddings
+  data_files:
+  - split: train
+    path: "embeddings/*.parquet"
+- config_name: eunis
+  data_files:
+  - split: train
+    path: "polygons/eunis/*.parquet"
+- config_name: worldcover
+  data_files:
+  - split: train
+    path: "polygons/worldcover/*.parquet"
+- config_name: embeddings_en
+  data_files:
+  - split: train
+    path: "embeddings_en/*.parquet"
 ---
 
 # PAMPA Corpus
 
-**10 sentences in 1 languages about 3 places of OpenStreetMap.** Each sentence has its place, its language and two land-use labels.
+**10 sentences in 1 languages about 3 places of OpenStreetMap.** Each sentence has its place, its language and two land-use labels. 7 sentences have an English translation, and 3 are in English already.
 
 The corpus in one picture:
 
@@ -92,10 +113,10 @@ The sentences that LFM2.5 labelled relevant:
 
 The corpus per source:
 
-| Source | Sentences | Words | Polygons | Languages | Regions | Relevant (LFM2.5) | No answer (LFM2.5) |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| wikipedia | 10 | 50 | 3 | 1 | 2 | 40.0% | 10.0% |
-| **total** | 10 | 50 | 3 | 1 | 2 | 40.0% | 10.0% |
+| Source | Sentences | Words | Polygons | Languages | Regions | Relevant (LFM2.5) | Relevant (Gemma) | No answer (LFM2.5) | No answer (Gemma) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| wikipedia | 10 | 50 | 3 | 1 | 2 | 40.0% | 45.0% | 10.0% | 5.0% |
+| **total** | 10 | 50 | 3 | 1 | 2 | 40.0% | 45.0% | 10.0% | 5.0% |
 
 *Table: counts per source. Relevant is the share of sentences labelled `yes`. No answer is the share with no usable label.*
 
@@ -189,10 +210,21 @@ For another part, put its pattern after `--include`:
 | Labels, with the reason of each failure | `labels/*/decisions.parquet` | 9 GB |
 | Full replies of the labelling models | `labels/*/raw/*` | 115 GB |
 | Vectors of the sentences that a model labelled relevant | `embeddings/*` | 54 GB |
+| Vectors of the English translations | `embeddings_en/*` | 42 GB |
 | Fetched pages and articles | `texts/*` | 13 GB |
 | Benchmarks that chose the models | `benchmarks/*` | 2 GB |
 
 *Table: the parts of the corpus and what each one downloads.*
+
+Read the English text only, whatever the original language:
+
+```python
+english = (
+    pl.scan_parquet("hf://datasets/me/data/data/wikivoyage/*/*.parquet")
+    .select("id", "text_en", "translation")
+    .collect()
+)
+```
 
 ## Data fields
 
@@ -213,6 +245,10 @@ Each row of `sentences` has these fields:
 | `area_m2` | float | The area of the first polygon, in m² |
 | `url` | string | The web page, the OSM object or the exact Wikipedia revision |
 | `license` | string | `ODbL-1.0`, `CC-BY-SA-4.0` or `other` |
+| `text_en` | string | The sentence in English, null when not translated |
+| `translation` | string | `original` (already English), `nllb` (translated) or `unsupported` |
+| `translation_language` | string | The NLLB code of the source language, for example `fra_Latn` |
+| `translation_flags` | list[string] | The checks that the translation failed, for example `wrong_language` |
 | `label_lfm25`, `label_gemma4` | string | Whether the sentence describes land use, says each model: `yes`, `no`, or `failed` when it gave no usable answer. The same as `decision` in `labels/` |
 | `text_issue` | string | Why the text is probably not about the place, null when nothing was found. The web page now shows: `gambling`, `takeover` (likely another owner), `spam` (adult, drugs, pharmacy or loans), `domain_notice` (for sale, parked or expired) or `hosting_notice` (suspended or empty site). In Wikipedia and Wikivoyage, `edit_footer`: only the links that edit an infobox |
 
@@ -220,7 +256,7 @@ Each row of `sentences` has these fields:
 
 The `shapes` config has one row per polygon, with its `geometry` ([GeoParquet](https://geoparquet.org), WGS 84) and the fields of the place.
 
-Each labelling model has its folder in `labels/` (`lfm25` is [`LiquidAI/LFM2.5-2.6B`](https://huggingface.co/LiquidAI/LFM2.5-2.6B)). Its `decisions.parquet` has one row per sentence, and `data/` repeats its `decision`:
+Each labelling model has its folder in `labels/` (`lfm25` is [`LiquidAI/LFM2.5-2.6B`](https://huggingface.co/LiquidAI/LFM2.5-2.6B) and `gemma4` is [`google/gemma-4-E4B-it`](https://huggingface.co/google/gemma-4-E4B-it)). Its `decisions.parquet` has one row per sentence, and `data/` repeats its `decision`:
 
 | Field | Type | Description |
 |---|---|---|
@@ -234,6 +270,112 @@ Each labelling model has its folder in `labels/` (`lfm25` is [`LiquidAI/LFM2.5-2
 
 `raw/` keeps the full output of the model, with its reasoning.
 
+## Maps of the text
+
+An embedding model turns each relevant sentence into a list of numbers. Sentences about similar things get similar numbers. These maps colour each area of the world by its kind of text. Areas with similar colours have similar text.
+
+The relevant sentences in their original languages (1,234 distinct texts, 56 H3 cells):
+
+![Colour map of the relevant sentences: red, green, blue = axes 1, 2, 3](assets/map_pca.png)
+
+*Figure: red, green and blue are axes 1, 2 and 3. They explain 40.0%, 20.0% and 10.0% of the variance.*
+
+<details>
+<summary>Each axis on its own</summary>
+
+The score of each cell on one axis:
+
+![Axis 1 (red)](assets/map_pc1.png)
+![Axis 2 (green)](assets/map_pc2.png)
+![Axis 3 (blue)](assets/map_pc3.png)
+
+*Figure: axes 1 to 3, from top to bottom. Green is negative and purple is positive.*
+
+</details>
+
+The relevant sentences in English, original and translated (1,111 distinct texts, 44 H3 cells):
+
+![Colour map of the relevant sentences in English, original and translated: red, green, blue = axes 1, 2, 3](assets/map_pca_english_pool.png)
+
+*Figure: red, green and blue are axes 1, 2 and 3. They explain 40.0%, 20.0% and 10.0% of the variance.*
+
+<details>
+<summary>Each axis on its own</summary>
+
+The score of each cell on one axis:
+
+![Axis 1 (red)](assets/map_pc1_english_pool.png)
+![Axis 2 (green)](assets/map_pc2_english_pool.png)
+![Axis 3 (blue)](assets/map_pc3_english_pool.png)
+
+*Figure: axes 1 to 3, from top to bottom. Green is negative and purple is positive.*
+
+</details>
+
+<details>
+<summary>How the maps are made</summary>
+
+1. **Embed.** [`org/model`](https://huggingface.co/org/model) embeds the 1,234 distinct `text` of the sentences LFM2.5 labelled relevant. The English map uses the English ones among them, and the distinct English translations of the others. It leaves out the translations flagged `length_ratio_outlier` or `wrong_language`.
+2. **Average.** Each H3 cell of about 250 km² takes the average of its sentences. A cell with fewer than 20 sentences stays grey.
+3. **Find the main directions.** [PCA](https://en.wikipedia.org/wiki/Principal_component_analysis) finds the three directions in which the cells differ most. The variance of an axis is the share of the differences that it explains.
+4. **Colour.** The scores on axes 1, 2 and 3 become red, green and blue.
+
+</details>
+
+## English translations
+
+[`facebook/nllb-200-3.3B`](https://huggingface.co/facebook/nllb-200-3.3B) translated 7 sentences (6 distinct texts from 2 source languages):
+
+| `translation` | Sentences |
+|---:|---:|
+| `nllb` | 7 |
+| `original` | 3 |
+
+*Table: sentences per `translation` value.*
+
+[`benchmarks/translation/`](https://huggingface.co/datasets/me/data/tree/main/benchmarks/translation) chose NLLB-200 3.3B from 17 open models. On the same 730,445 segments, it ranks 2nd on chrF++ (62.5), 4th on COMET-22 (0.877) and 5th on MetricX-24 (3.39), with 11% of the parameters of the largest model. Each sentence is translated alone, with greedy decoding.
+
+`translation_flags` marks the translations that fail a check:
+
+| Check | Sentences | Share of translated |
+|---|---:|---:|
+| truncated | 1 | 14.3% |
+
+*Table: translated sentences per failed check.*
+
+Four of the flags mark English that reads well but is wrong:
+
+* `invented`: it has nothing to do with the source. NLLB does this mostly for names, links, coordinates and footnotes.
+* `number_changed`: another number, for example 1883–1940 written 18831940.
+* `unit_changed`: another unit with the same number, a wrong conversion, or dollars for euros.
+* `direction_changed`: French "à l’est" (to the east) translated as west.
+
+To leave them out:
+
+```python
+wrong = ["invented", "number_changed", "unit_changed", "direction_changed"]
+right = pl.col("translation_flags").list.set_intersection(wrong).list.len() == 0
+```
+
+<details>
+<summary>More details</summary>
+
+* **Source language.** NLLB translates from the language in `translation_language`. Most of the time, it is the `language` of the row. But a web page gives one `language` to all its sentences, and some of them are in another language. So GlotLID v3 also reads each web sentence. If it finds another language with a probability of 0.9 or more, NLLB translates from that language. This is why NLLB translates from more languages than the `language` column has. 1 of the 2 source languages come only from 3 web sentences.
+* **Chinese.** Text with more Traditional than Simplified characters is read as Traditional.
+* **Not supported.** Latin, Western Frisian, Uzbek in Cyrillic, and romanized Indic and Arabic text.
+* **Checks.** They are rules, so they make mistakes: about 9 in 10 of the sentences that `invented`, `number_changed` and `unit_changed` mark are really wrong (40 to 50 read by hand for each). They also miss errors. About 4% of the relevant sentences that pass them all still have a wrong fact (110 read).
+* **Length.** The output can have 3 times the tokens of the source, up to 1,020. An output that reaches the limit gets the flag `truncated`.
+
+</details>
+
+## EUNIS labels
+
+`polygons/eunis` gives each polygon its [EUNIS](https://zenodo.org/records/16985100) habitat classes and their shares. The shares count the pixels of the EUNIS map inside the polygon. 6 of the 7 polygons have a label. Join on `polygon_id`.
+
+## WorldCover labels
+
+`polygons/worldcover` gives each polygon its [ESA WorldCover 2021](https://esa-worldcover.org/en/data-access) land-cover classes and their shares, in the layout of the EUNIS labels. 5 of the 7 polygons have a label. Join on `polygon_id`.
+
 ## Files
 
 ```
@@ -241,6 +383,10 @@ data/<source>/<language>/train-*.parquet   the sentences
 labels/<model>/decisions.parquet           one label per sentence
 labels/<model>/raw/train-*.parquet         the full model outputs
 polygons/shapes/train-*.parquet            the polygon shapes
+embeddings/train-*.parquet                 relevant sentences, one vector each
+polygons/eunis/train-*.parquet             the EUNIS habitat label of each polygon
+polygons/worldcover/train-*.parquet        the WorldCover land-cover label of each polygon
+embeddings_en/train-*.parquet              English translations, one vector each
 texts/<source>/<table>/train-*.parquet     the fetched pages and articles
 benchmarks/                                the benchmarks that chose the models
 provenance/                                the upstream cards, manifests and code
@@ -249,7 +395,7 @@ stac/collection.json                       the area and dates, as a STAC Collect
 CITATION.cff                               how to cite this version
 ```
 
-The configs are `sentences` (default), `labels_lfm25`, `shapes`. Each folder has a README. The [STAC Collection](stac/collection.json) lets Earth-observation tools find the corpus by area and date.
+The configs are `sentences` (default), `labels_lfm25`, `labels_gemma4`, `shapes`, `embeddings`, `eunis`, `worldcover`, `embeddings_en`. Each folder has a README. The [STAC Collection](stac/collection.json) lets Earth-observation tools find the corpus by area and date.
 
 ## How it was made
 
@@ -258,7 +404,9 @@ The configs are `sentences` (default), `labels_lfm25`, `shapes`. Each folder has
 3. **Language.** [GlotLID v3](https://huggingface.co/cis-lmu/glotlid) reads each web page. [Lingua](https://github.com/pemistahl/lingua-py) reads each description. Wikipedia and Wikivoyage give the language of the article.
 4. **Sentences.** [SaT](https://huggingface.co/segment-any-text/sat-3l-sm) splits the text into sentences. Very short sentences and edit links are removed.
 5. **Labels.** Two LLMs label each sentence with the same prompt. [`benchmarks/relevance/`](https://huggingface.co/datasets/me/data/tree/main/benchmarks/relevance) chose them. It compares 52 model runs on 300 hand-labelled English sentences and their machine translations into 84 other languages.
-
+6. **English translations.** NLLB-200 3.3B ([revision `1a07f7d`](https://huggingface.co/facebook/nllb-200-3.3B/tree/1a07f7d195896b2114afcb79b7b57ab512e7b43e)) translates the other sentences into English, with [CTranslate2](https://github.com/OpenNMT/CTranslate2).
+7. **Embeddings of the relevant sentences.** [`org/model`](https://huggingface.co/org/model) embeds the distinct `text` of the sentences LFM2.5 labelled relevant, with the instruction `Instruct: x\nQuery: `. `embeddings` holds 987 vectors, one per distinct text. Join them on `text_sha256`, the SHA-256 of `text`. It also holds the sentences that only Gemma labelled relevant. The maps leave them out.
+8. **Embeddings of the English translations.** The same model embeds the 4 distinct translations of the sentences that at least one model labelled relevant. `embeddings_en` holds them, keyed by `text_en_sha256`, the SHA-256 of `text_en`.
 
 The two labelling models:
 
@@ -301,6 +449,9 @@ The two models agree on 84.3% of the 96,267,323 sentences that both labelled. Wh
 * OpenStreetMap data (polygons, tags and `osm_description` text): [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), © OpenStreetMap contributors.
 * Wikipedia and Wikivoyage text: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). `url` gives the exact revision.
 * Web text (`license = other`): © the owners of each site, for research only. To remove content, open a discussion on this repository.
+* `text_en`: a machine translation, with the license of `text`. The NLLB-200 weights are CC BY-NC 4.0.
+* EUNIS labels (`polygons/eunis`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from the [EUNIS habitat maps](https://zenodo.org/records/16985100) of Si-moussi et al. (2025).
+* WorldCover labels (`polygons/worldcover`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), © ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.
 * Wikidata facts in `texts/wikidata/`: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The rest of `texts/` has the terms above.
 * `benchmarks/`: the terms above, and the licenses of FLORES+, Tatoeba, NTREX and WMT for their text.
 
