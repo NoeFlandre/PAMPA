@@ -149,7 +149,7 @@ command = "label-corpus-worldcover"
 name = "the vectors of the relevant sentences"
 makes = ["embeddings/*"]
 uses = ["data/**"]
-needs = "relevant sentences that are new, gone, or with a changed `text`"
+needs = "relevant sentences that are new, gone, or with a changed `text` or region"
 run = [
   "PR=<n> FOLDER=embeddings packages/corpus/scripts/g5k/embed_plan_job.sh",
   "packages/corpus/scripts/g5k/embed_job.sh",
@@ -162,7 +162,7 @@ command = "embed-fill"
 name = "the vectors of the English translations"
 makes = ["embeddings_en/*"]
 uses = ["data/**"]
-needs = "relevant sentences that are new, gone, or with a changed `text_en`"
+needs = "relevant sentences that are new, gone, or with a changed `text_en` or region"
 run = [
   "PR=<n> FOLDER=embeddings_en packages/corpus/scripts/g5k/embed_plan_job.sh",
   "packages/corpus/scripts/g5k/embed_job.sh",

@@ -1,11 +1,8 @@
 import inspect
 import io
 import json
-import os
-import shutil
 import sys
 import typing
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -14,10 +11,11 @@ import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from fake_hub import serve
+from huggingface_hub import HfApi
 from pampa_common import harrier
 from pampa_common.digest import sha256_text
 from pampa_common.failures import CannotRunError
-from pampa_common.layout import read_provenance
 from pampa_common.vectors import vector_column
 
 from pampa_corpus import embedding
@@ -120,6 +118,7 @@ def _data():
         {
             "text": ["x", "x", "Hello", "z", "w", "v"],
             "text_en": ["X", "X", "Hello", "Z", "W", "V"],
+            "region": ["austria", "portugal", "austria", "albania", "portugal", "austria"],
             "translation": ["nllb", "nllb", "original", "nllb", "nllb", "nllb"],
             "landuse": [True, True, True, False, False, False],
             "lfm_failed": [False, False, False, False, True, True],
@@ -140,19 +139,22 @@ def test_needed_texts_are_the_distinct_relevant_texts_and_their_translations():
     assert needed["embeddings_en"]["key"].to_list() == [sha256_text(text) for text in ("X", "Z", "W")]
 
 
-def _vectors(path, keys, column="text_sha256"):
+def test_the_home_of_a_text_is_that_of_its_relevant_rows():
+    assert embedding.homes(_data(), "embeddings").rows() == [
+        (sha256_text("x"), "several"),
+        (sha256_text("z"), "albania"),
+        (sha256_text("Hello"), "austria"),
+        (sha256_text("w"), "portugal"),
+    ]
+    assert embedding.homes(_data(), "embeddings_en")["key"].to_list() == [sha256_text(t) for t in "XZW"]
+
+
+def _vectors(path, keys, column="text_sha256", value=1):
     path.parent.mkdir(parents=True, exist_ok=True)
     table = pa.table({column: pa.array(keys, pa.large_string())})
-    table = table.append_column("vector", vector_column(np.ones((len(keys), 2), dtype=np.float32)))
+    table = table.append_column("vector", vector_column(np.full((len(keys), 2), value, dtype=np.float32)))
     pq.write_table(table, path)
     return path
-
-
-def test_orphans_are_the_vectors_no_needed_text_has_with_their_file(tmp_path):
-    files = [_vectors(tmp_path / "a.parquet", ["k1", "k2"]), _vectors(tmp_path / "b.parquet", ["k3"])]
-    needed = pl.DataFrame({"key": ["k1", "k3", "k4"]})
-    orphans = embedding.orphans(files, "text_sha256", needed)
-    assert orphans.rows() == [("a.parquet", "k2")]
 
 
 def test_embed_shard_keeps_each_texts_folder_and_key():
@@ -170,6 +172,7 @@ def _release(scratch, held=("x", "gone")):
             "id": ["1", "2"],
             "text": ["x", "y"],
             "text_en": ["X", "Y"],
+            "region": ["austria", "portugal"],
             "translation": ["nllb", "nllb"],
             "label_lfm25": ["yes", "no"],
             "label_gemma4": ["no", "yes"],
@@ -182,9 +185,7 @@ def _release(scratch, held=("x", "gone")):
     )
 
 
-def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
-    bucket, tmp_path, monkeypatch, steps
-):
+def test_plan_queues_the_missing_texts_and_cleans_up(bucket, tmp_path, monkeypatch, steps):
     scratch, calls = tmp_path / "scratch", []
     monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"{repo}#{pr}"))
     monkeypatch.setattr(embedding.hub, "snapshot", lambda *a: calls.append(a) or _release(scratch))
@@ -204,26 +205,19 @@ def test_plan_queues_the_missing_texts_records_the_orphans_and_cleans_up(
     assert summary["embeddings"] == {
         "needed": 2,
         "new": 1,
-        "orphans": 1,
-        "files": ["embeddings/train-00000-of-00001.parquet"],
     }
     assert summary["embeddings_en"]["new"] == 2
     assert bucket.calls == [
         ("create",),
         ("put", ["work/embeddings/00000.parquet"]),
-        ("put", ["orphans/embeddings.parquet"]),
         ("put", ["plan/embeddings.json"]),
         ("put", ["work/embeddings_en/00000.parquet"]),
-        ("put", ["orphans/embeddings_en.parquet"]),
         ("put", ["plan/embeddings_en.json"]),
     ]
     for folder, texts in [("embeddings", ["y"]), ("embeddings_en", ["X", "Y"])]:
         work = pl.read_parquet(io.BytesIO(bucket.data[f"work/{folder}/00000.parquet"]))
         assert work.rows() == [(folder, sha256_text(text), text) for text in texts]
-    for folder, key in [("embeddings", "gone"), ("embeddings_en", "old")]:
-        orphans = pl.read_parquet(io.BytesIO(bucket.data[f"orphans/{folder}.parquet"]))
-        assert orphans.rows() == [(f"{folder}/train-00000-of-00001.parquet", key)]
-        assert orphans.columns == ["file", "key"]
+    for folder in embedding.FOLDERS:
         assert bucket.data[f"plan/{folder}.json"] == json.dumps(summary[folder], indent=2).encode()
     assert not scratch.exists()
     assert embedding.plan(4, scratch, bucket) == summary
@@ -236,7 +230,7 @@ def test_plan_queues_nothing_when_every_relevant_text_has_its_vector(bucket, tmp
     monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"{repo}#{pr}"))
     monkeypatch.setattr(embedding.hub, "snapshot", lambda *a: _release(scratch, held=("x", "y")))
     summary = embedding.plan(4, scratch, bucket, ["embeddings"])["embeddings"]
-    assert (summary["needed"], summary["new"], summary["orphans"]) == (2, 0, 0)
+    assert (summary["needed"], summary["new"]) == (2, 0)
     assert not bucket.files("work/")
 
 
@@ -252,22 +246,36 @@ def test_plan_of_one_folder_reads_and_queues_only_that_folder(bucket, tmp_path, 
     assert list(embedding.plan(4, scratch, bucket)) == ["embeddings", "embeddings_en"]  # one read, one made
 
 
-def _plan_files(bucket, tmp_path, summary, dropped, results):
-    for folder, part in summary.items():
-        bucket.data[f"plan/{folder}.json"] = json.dumps(part).encode()
-        rows = [(file, key) for in_folder, file, key in dropped if in_folder == folder]
-        orphans = tmp_path / f"o-{folder}.parquet"
-        pl.DataFrame(rows, schema={"file": pl.String, "key": pl.String}, orient="row").write_parquet(orphans)
-        bucket.data[f"orphans/{folder}.parquet"] = orphans.read_bytes()
-    for i, (folder, keys) in enumerate(results):
-        table = pa.table({"folder": [folder] * len(keys), "key": keys})
-        table = table.append_column("vector", vector_column(np.ones((len(keys), 2), dtype=np.float32)))
-        pq.write_table(table, tmp_path / f"r{i}.parquet")
-        bucket.data[f"results/{folder}/{i:05d}.parquet"] = (tmp_path / f"r{i}.parquet").read_bytes()
+OLD = [f"embeddings/train-0000{n}-of-00002.parquet" for n in range(2)]
 
 
-def _summary(new, orphans, needed, files):
-    return {"needed": needed, "new": new, "orphans": orphans, "files": files}
+@pytest.fixture
+def pull(tmp_path, monkeypatch):
+    """Pull request 1: the rows x (austria) and y (portugal), a vector for x and one no text needs."""
+    _release(tmp_path / "hub", held=["gone"])
+    release = tmp_path / "hub" / "release"
+    (release / "embeddings/train-00000-of-00001.parquet").rename(release / OLD[0])
+    _vectors(release / OLD[1], [sha256_text("x")])
+    with serve(monkeypatch) as fake:
+        files = {
+            path.relative_to(release).as_posix(): path.read_bytes() for path in release.rglob("*.parquet")
+        }
+        fake.publish(embedding.REPO, files)
+        HfApi().create_pull_request(embedding.REPO, title="v5.5", repo_type="dataset")
+        yield fake
+
+
+def _changed(fake):
+    """The files the pull request adds or changes, and the names of those it deletes."""
+    before, after = fake.files(embedding.REPO), fake.files(embedding.REPO, "refs/pr/1")
+    return {name: data for name, data in after.items() if before.get(name) != data}, before.keys() - after
+
+
+def _result(bucket, tmp_path, text, name="results/embeddings/00000.parquet"):
+    work = pl.DataFrame({"folder": ["embeddings"], "key": [sha256_text(text)], "text": [text]})
+    table = embedding.embed_shard(lambda texts: np.full((len(texts), 2), 2, dtype=np.float32), work)
+    pq.write_table(table, tmp_path / "r.parquet")
+    bucket.data[name] = (tmp_path / "r.parquet").read_bytes()
 
 
 def test_fill_needs_every_shard_of_its_folders_embedded(bucket, tmp_path):
@@ -279,111 +287,55 @@ def test_fill_needs_every_shard_of_its_folders_embedded(bucket, tmp_path):
     assert e.value.do == "Run embed-work until none is left."
 
 
-def test_fill_of_one_folder_leaves_the_other_alone(bucket, tmp_path, monkeypatch):
-    summary = {"embeddings": _summary(0, 0, 1, ["embeddings/train-00000-of-00001.parquet"])}
-    _plan_files(bucket, tmp_path, summary, [], [])
-    bucket.data["work/embeddings_en/00000.parquet"] = b""
-    monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda *a: pytest.fail("nothing to commit"))
+def test_fill_writes_the_vectors_needed_by_region_old_and_new_in_one_commit(bucket, tmp_path, pull, capsys):
+    bucket.data["work/embeddings_en/00000.parquet"] = b""  # the other folder can wait
+    _result(bucket, tmp_path, "y")
     embedding.fill(1, tmp_path / "scratch", bucket, ["embeddings"])
-
-
-def test_fill_drops_orphans_renames_clean_files_and_adds_the_new_vectors(
-    bucket, tmp_path, monkeypatch, capsys
-):
-    old = ["embeddings/train-00000-of-00002.parquet", "embeddings/train-00001-of-00002.parquet"]
-    hub_files = {
-        old[0]: _vectors(tmp_path / "hub" / old[0], ["a", "b"]),
-        old[1]: _vectors(tmp_path / "hub" / old[1], ["c", "gone"]),
-    }
-    summary = {
-        "embeddings": _summary(2, 1, 5, old),
-        "embeddings_en": _summary(0, 0, 1, ["embeddings_en/train-00000-of-00001.parquet"]),
-    }
-    _plan_files(
-        bucket,
-        tmp_path,
-        summary,
-        [("embeddings", old[1], "gone")],
-        [("embeddings", ["d", "e"]), ("embeddings_en", [])],
-    )
-    commits, added, downloads, written = [], {}, [], []
-    here = tmp_path / "scratch" / "embeddings"
-
-    def download(repo, path, rev, dest):
-        assert (repo, rev, dest) == (embedding.REPO, "head", here / "old")
-        downloads.append(path)
-        (dest / path).parent.mkdir(parents=True, exist_ok=True)
-        return Path(shutil.copy(hub_files[path], dest / path))
-
-    def commit(repo, pr, operations, message):
-        assert repo == embedding.REPO
-        commits.append((pr, message, [(type(op).__name__, op.path_in_repo) for op in operations]))
-        added.update({op.path_in_repo: pq.read_table(op.path_or_fileobj) for op in operations[:2]})
-        written.extend(Path(op.path_or_fileobj).parent for op in operations[:2])
-
-    def revision(repo, pr):
-        assert (repo, pr) == (embedding.REPO, 9)
-        return Revision("head")
-
-    monkeypatch.setattr(embedding.hub, "pull_request_revision", revision)
-    monkeypatch.setattr(embedding.hub, "list_files", lambda repo, rev: frozenset(old))
-    monkeypatch.setattr(embedding.hub, "download", download)
-    monkeypatch.setattr(embedding.hub, "commit_to_pr", commit)
-    embedding.fill(9, tmp_path / "scratch", bucket)
+    one = "embeddings/train-00000-of-00001.parquet"
+    assert pull.messages(embedding.REPO) == ["embeddings: one vector per relevant text, sorted by region"]
+    changed, deleted = _changed(pull)
+    assert (list(changed), deleted) == ([one], set(OLD))
+    found = pq.read_table(pa.BufferReader(changed[one]))
+    assert found.column("text_sha256").to_pylist() == [sha256_text("x"), sha256_text("y")]
+    assert found.column("region").to_pylist() == ["austria", "portugal"]
+    assert found.column("vector").to_pylist() == [[1, 1], [2, 2]]
+    assert not (tmp_path / "scratch").exists()
     said = capsys.readouterr().out
-    assert "Z vector files that lose vectors: started, 1 to do\n" in said
-    assert "Z files of new vectors: started, 1 to do\n" in said
-    assert "Z embeddings: 2 vectors in, 1 out\n" in said
-    assert commits == [
-        (
-            9,
-            embedding.MESSAGE.format(folder="embeddings"),
-            [
-                ("CommitOperationAdd", "embeddings/train-00001-of-00003.parquet"),
-                ("CommitOperationAdd", "embeddings/train-00002-of-00003.parquet"),
-                ("CommitOperationCopy", "embeddings/train-00000-of-00003.parquet"),
-                ("CommitOperationDelete", old[0]),
-                ("CommitOperationDelete", old[1]),
-            ],
-        )
-    ]
-    assert added["embeddings/train-00001-of-00003.parquet"].column("text_sha256").to_pylist() == ["c"]
-    new = added["embeddings/train-00002-of-00003.parquet"]
-    assert new.column("text_sha256").to_pylist() == ["d", "e"]
-    assert new.schema == pq.read_schema(hub_files[old[0]])
-    assert downloads == [old[0], old[1]]  # the first file gives the schema, then the one to rewrite
-    assert written == [here / "out" / "embeddings"] * 2  # every file built in scratch, then cleaned up
-    for table in added.values():
-        assert {
-            "model": harrier.MODEL,
-            "model_revision": harrier.REVISION,
-            "code_commit": os.environ["CODE_COMMIT"],
-        }.items() <= read_provenance(table.schema.metadata).items()
+    for line in (
+        "regions of the texts: started",
+        "vector files whose keys are read: started, 2 to do",
+        "old vector files read: started, 2 to do",
+        "embeddings: 2 vectors in 1 files",
+    ):
+        assert f"Z {line}\n" in said
 
 
-def test_fill_skips_a_folder_an_interrupted_fill_committed(bucket, tmp_path, monkeypatch):
-    old = "embeddings/train-00000-of-00001.parquet"
-    _plan_files(bucket, tmp_path, {"embeddings": _summary(1, 0, 2, [old])}, [], [("embeddings", ["a"])])
-    listed = []
-
-    def list_files(repo, rev):
-        listed.append((repo, rev))
-        return frozenset({f"embeddings/train-0000{i}-of-00002.parquet" for i in range(2)})
-
-    monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision(f"head of {pr}"))
-    monkeypatch.setattr(embedding.hub, "list_files", list_files)
-    monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda *a: pytest.fail("committed twice"))
-    embedding.fill(9, tmp_path / "scratch", bucket, ["embeddings"])
-    assert listed == [(embedding.REPO, "head of 9")]
+def test_fill_leaves_a_folder_that_holds_its_texts_in_order(bucket, tmp_path, pull, capsys):
+    _result(bucket, tmp_path, "y")
+    for _ in range(2):  # the second stands for a job started again after the commit
+        embedding.fill(1, tmp_path / "scratch", bucket, ["embeddings"])
+    assert len(pull.messages(embedding.REPO)) == 1
+    assert "Z embeddings: nothing to change\n" in capsys.readouterr().out
 
 
-def test_fill_refuses_results_that_miss_texts(bucket, tmp_path):
-    summary = {
-        folder: _summary(1, 0, 1, [f"{folder}/train-00000-of-00001.parquet"]) for folder in embedding.FOLDERS
-    }
-    _plan_files(bucket, tmp_path, summary, [], [])
-    with pytest.raises(RuntimeError, match=r"^embeddings: 0 new vectors for 1 texts$"):
-        embedding.fill(1, tmp_path / "scratch", bucket)
+def test_fill_writes_again_a_folder_whose_texts_changed_region(bucket, tmp_path, pull, monkeypatch):
+    _result(bucket, tmp_path, "y")
+    embedding.fill(1, tmp_path / "scratch", bucket, ["embeddings"])
+    homes = embedding.homes
+
+    def moved(data, folder):
+        return homes(data, folder).with_columns(region=pl.lit("albania")).sort("key")
+
+    monkeypatch.setattr(embedding, "homes", moved)
+    embedding.fill(1, tmp_path / "scratch", bucket, ["embeddings"])
+    [only] = _changed(pull)[0].values()
+    assert pl.read_parquet(only, columns=["region"])["region"].to_list() == ["albania"] * 2
+
+
+def test_fill_refuses_results_that_miss_texts(bucket, tmp_path, pull):
+    with pytest.raises(RuntimeError, match=r"^1 of the 2 texts have no vector$"):
+        embedding.fill(1, tmp_path / "scratch", bucket, ["embeddings"])
+    assert pull.messages(embedding.REPO) == []
 
 
 def test_keyed_texts_are_distinct_in_order_and_typed_even_when_none():
@@ -395,34 +347,6 @@ def test_keyed_texts_are_distinct_in_order_and_typed_even_when_none():
     assert none.schema == pl.Schema({"key": pl.String, "text": pl.String})
 
 
-def test_new_files_cut_the_vectors_evenly_into_compressed_files_in_new_folders(tmp_path):
-    new = pa.table({"text_sha256": ["a", "b", "c"], "vector": vector_column(np.ones((3, 2), np.float32))})
-    names = ["embeddings/train-00001-of-00003.parquet", "embeddings/train-00002-of-00003.parquet"]
-    files = embedding._new_files(new, names, new.schema, tmp_path / "out" / "deep")
-    assert list(files) == names
-    tables = [pq.read_table(files[name]) for name in names]
-    assert [t.column("text_sha256").to_pylist() for t in tables] == [["a", "b"], ["c"]]
-    meta = pq.ParquetFile(files[names[0]]).metadata.row_group(0).column(0)
-    assert meta.compression == "ZSTD"
-
-
-def test_vector_files_are_cut_into_row_groups_the_hub_viewer_can_read(tmp_path, monkeypatch):
-    monkeypatch.setattr(embedding, "VECTOR_ROW_GROUP", 1)
-    table = pa.table({"text_sha256": ["a", "b"], "vector": vector_column(np.ones((2, 2), np.float32))})
-    [new] = embedding._new_files(table, ["e/n.parquet"], table.schema, tmp_path / "n").values()
-    kept = embedding._without(new, "text_sha256", pl.Series(["z"]), tmp_path / "k.parquet")
-    for path in (new, kept):
-        meta = pq.ParquetFile(path).metadata
-        assert meta.num_row_groups == 2
-        assert meta.row_group(0).column(0).has_offset_index
-
-
-def test_orphans_of_no_file_are_an_empty_typed_frame():
-    assert embedding.orphans([], "text_sha256", pl.DataFrame({"key": ["a"]})).schema == pl.Schema(
-        {"file": pl.String, "key": pl.String}
-    )
-
-
 def test_work_shards_hold_a_shard_size_each_and_name_their_folder(tmp_path, monkeypatch):
     monkeypatch.setattr(embedding, "ROWS_PER_SHARD", 2)
     todo = pl.DataFrame({"key": ["a", "b", "c"], "text": ["A", "B", "C"]})
@@ -432,24 +356,3 @@ def test_work_shards_hold_a_shard_size_each_and_name_their_folder(tmp_path, monk
     shards = [pl.read_parquet(local) for local, _ in pairs]
     assert [shard.columns for shard in shards] == [["folder", "key", "text"]] * 2
     assert [shard["key"].to_list() for shard in shards] == [["a", "b"], ["c"]]
-
-
-def test_new_vectors_alone_fill_files_the_size_of_the_old_ones(tmp_path, monkeypatch):
-    old = [f"embeddings/train-{i:05d}-of-00002.parquet" for i in range(2)]
-    for name in old:
-        _vectors(tmp_path / "hub" / name, ["k"])
-    committed = []
-    monkeypatch.setattr(embedding.hub, "pull_request_revision", lambda repo, pr: Revision("head"))
-    monkeypatch.setattr(embedding.hub, "list_files", lambda repo, rev: frozenset(old))
-    monkeypatch.setattr(embedding.hub, "download", lambda repo, path, rev, dest: tmp_path / "hub" / path)
-    monkeypatch.setattr(embedding.hub, "commit_to_pr", lambda repo, pr, ops, message: committed.extend(ops))
-    keys = ["a", "b", "c", "d"]
-    new = pa.table({"key": keys, "vector": vector_column(np.ones((4, 2), np.float32))})
-    dropped = pl.DataFrame(schema={"file": pl.String, "key": pl.String})
-    (tmp_path / "scratch").mkdir()
-    embedding.fill_folder(
-        1, "embeddings", tmp_path / "scratch", summary=_summary(4, 0, 6, old), dropped=dropped, new=new
-    )
-    # Two files of one vector each, and four new vectors: four files more.
-    added = [op.path_in_repo for op in committed if type(op).__name__ == "CommitOperationAdd"]
-    assert added == [f"embeddings/train-{i:05d}-of-00006.parquet" for i in range(2, 6)]

@@ -143,7 +143,7 @@ def _folders(folders: list[VectorFolder] | None) -> tuple[str, ...]:
 def embed_plan(
     pr: PullRequest, work: Work = Path("/tmp/pampa-embed-plan"), vectors: VectorFolders = None
 ) -> None:
-    """Queue the relevant texts with no vector and record the vectors no text needs (CPU job)."""
+    """Queue the relevant texts with no vector (CPU job)."""
     from pampa_corpus import embedding
     from pampa_corpus.bucket import Bucket
 
@@ -182,7 +182,7 @@ def embed_work(
 def embed_fill(
     pr: PullRequest, work: Work = Path("/tmp/pampa-embed-fill"), vectors: VectorFolders = None
 ) -> None:
-    """Commit each vector folder of the pull request with its new vectors in, its orphans out (CPU job)."""
+    """Commit each vector folder of the pull request, one vector per text, sorted by region (CPU job)."""
     from pampa_corpus import embedding
     from pampa_corpus.bucket import Bucket
 

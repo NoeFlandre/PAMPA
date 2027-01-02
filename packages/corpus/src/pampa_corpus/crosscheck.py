@@ -20,7 +20,7 @@ from pampa_common import countries, parquet
 from pampa_common.crosscheck import Check, differences, unsaid
 from pampa_common.text_keys import text_key
 
-from pampa_corpus import contracts, facts, issues, links, rebuild
+from pampa_corpus import contracts, embedding, facts, issues, links, rebuild
 from pampa_corpus.explorer import RESOLUTIONS, SENTENCE_COLUMNS
 from pampa_corpus.label import agreement, attach
 from pampa_corpus.publish import card, geo, report, stac, stats
@@ -311,6 +311,14 @@ def embeddings_broken(root: Path) -> pl.DataFrame:
     return differences(_collect(relevant).lazy(), vectors, on="text_sha256")
 
 
+def vector_regions_broken(root: Path) -> pl.DataFrame:
+    """The vectors whose ``region`` is not that of their text in ``data/`` (``vector_files.homes``)."""
+    homes = embedding.homes(attach.corpus(root), "embeddings")
+    vectors = _collect(_scan(root, EMBEDDINGS).select("region", key="text_sha256"))
+    found = vectors.join(homes, on="key", suffix="_of_text")
+    return found.filter(pl.col("region").ne_missing(pl.col("region_of_text")))
+
+
 def benchmark_broken(root: Path) -> pl.DataFrame:
     """The relevance benchmark's counts per run and language that its predictions do not give."""
     items = _scan(root, f"{BENCHMARK}/items.parquet").select("language", "item_id", "label")
@@ -435,6 +443,7 @@ CHECKS = (
         explorer_counts_broken,
     ),
     Check("every relevant text has one vector", (*DECISIONS, EMBEDDINGS), embeddings_broken),
+    Check("every vector has the region of its text", (DATA, EMBEDDINGS), vector_regions_broken),
     Check(
         "the relevance benchmark's counts are those of its predictions",
         (f"{BENCHMARK}/*.parquet",),

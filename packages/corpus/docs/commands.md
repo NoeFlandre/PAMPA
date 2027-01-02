@@ -156,7 +156,7 @@ $ pampa-corpus translate-upload-model [OPTIONS] {folder}
 
 ## `pampa-corpus embed-plan`
 
-Queue the relevant texts with no vector and record the vectors no text needs (CPU job).
+Queue the relevant texts with no vector (CPU job).
 
 **Usage**:
 
@@ -206,7 +206,7 @@ $ pampa-corpus embed-work [OPTIONS]
 
 ## `pampa-corpus embed-fill`
 
-Commit each vector folder of the pull request with its new vectors in, its orphans out (CPU job).
+Commit each vector folder of the pull request, one vector per text, sorted by region (CPU job).
 
 **Usage**:
 

@@ -82,6 +82,7 @@ One row per distinct text of the sentences that at least one model labelled rele
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|
 | `text_sha256` | string | no | The SHA-256 of `text` | any |
+| `region` | string | no | The region of the text, as in `sentences`, or `several` when it is written in more than one. The rows are sorted by it, `several` first | any |
 | `vector` | list[float16, 1024] | no | The embedding of the text, of length 1 | any |
 
 ## `eunis`
@@ -121,4 +122,5 @@ One row per distinct English translation of those sentences. Files: `embeddings_
 | Column | Type | Can be empty | Meaning | Allowed values |
 |---|---|---|---|---|
 | `text_en_sha256` | string | no | The SHA-256 of `text_en` | any |
+| `region` | string | no | The region of the text, as in `sentences`, or `several` when it is written in more than one. The rows are sorted by it, `several` first | any |
 | `vector` | list[float16, 1024] | no | The embedding of the translation, of length 1 | any |
