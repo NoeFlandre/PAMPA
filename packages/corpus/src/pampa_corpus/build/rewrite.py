@@ -15,10 +15,9 @@ from pampa_corpus.build.write import COMPRESSION
 
 @dataclass(frozen=True)
 class Layout:
-    """How one folder's files change: Hub copies, rewrites and new files (new name -> old name)."""
+    """How one folder's files change: Hub copies (new name -> old name), new files and those deleted."""
 
     copies: dict[str, str]
-    rewrites: dict[str, str]
     added: list[str]
     deletes: list[str]
 
@@ -28,14 +27,11 @@ def _names(folder: str, total: int) -> list[str]:
     return [f"{folder}/{shard_file(i, total)}" for i in range(total)]
 
 
-def layout(folder: str, old: list[str], dirty: set[str], new_files: int) -> Layout:
-    """``old`` files renumbered for ``new_files`` more: ``dirty`` ones rewritten, the others copied."""
+def layout(folder: str, old: list[str], new_files: int) -> Layout:
+    """``old`` files renumbered for ``new_files`` more."""
     names = _names(folder, len(old) + new_files)
-    renamed = set(zip(names, old, strict=False))
-    clean = {(new, was) for new, was in renamed if was not in dirty}
     return Layout(
-        copies=dict(sorted(clean - set(zip(old, old, strict=True)))),
-        rewrites=dict(sorted(renamed - clean)),
+        copies={new: was for new, was in zip(names, old, strict=False) if new != was},
         added=names[len(old) :],
         deletes=sorted(set(old) - set(names)),
     )

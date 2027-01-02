@@ -205,7 +205,7 @@ def _beside(file: Path, decided: dict[str, pl.DataFrame]) -> bool:
 def _raw_files(files: frozenset[str], alias: str, *, new: bool) -> Layout:
     """How the files of a model's outputs change: renumbered when there is a ``new`` one."""
     folder = f"labels/{alias}/raw"
-    return layout(folder, sorted(file for file in files if file.startswith(f"{folder}/")), set(), int(new))
+    return layout(folder, sorted(file for file in files if file.startswith(f"{folder}/")), int(new))
 
 
 @dataclasses.dataclass(frozen=True)

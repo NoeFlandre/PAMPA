@@ -118,7 +118,7 @@ def wiki_links(links: pl.DataFrame, read: pl.DataFrame, region: str) -> pl.DataF
 def layouts(published: frozenset[str], folders: list[str]) -> dict[str, Layout]:
     """How the files of each of ``folders`` change when one is added."""
     return {
-        folder: layout(folder, sorted(f for f in published if f.startswith(f"{folder}/")), set(), 1)
+        folder: layout(folder, sorted(f for f in published if f.startswith(f"{folder}/")), 1)
         for folder in folders
     }
 
