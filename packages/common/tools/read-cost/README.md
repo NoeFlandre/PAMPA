@@ -35,5 +35,5 @@ Portugal, 217,895 rows, cost 580 MB instead of 2,469. A local server that answer
   sentence costs the `id` of every sentence, 1.75 GB.
 - **Images of one country.** The files of `data/` are sorted by photo, so the 49,671 photos of Portugal are in 17,523 of
   the 23,782 files.
-- **Vectors of one place.** `embeddings/` is in no useful order either, so the vectors of one place are spread over
-  44 GB.
+- **Vectors of one place.** Up to v5.4 of the Corpus, `embeddings/` is in no useful order either, so the vectors of one
+  place are spread over 44 GB. Later versions are sorted by region.

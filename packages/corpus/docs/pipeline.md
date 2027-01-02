@@ -114,10 +114,12 @@ the `language` column.
 
 ## Vectors and maps
 
-A sentence has a vector when at least one model, LFM2.5 or Gemma, says that it is relevant
+A sentence has a vector when LFM2.5 or Gemma calls it relevant
 ([ADR 0006](adr/0006-vectors-for-either-model.md)). `embeddings/` holds one vector per distinct text of these sentences,
 keyed by `text_sha256`, and `embeddings_en/` one per distinct translation, keyed by `text_en_sha256`. The model is `microsoft/harrier-oss-v1-0.6b`, with the instruction
 `Identify the land use or land cover described`. Vectors have length 1 and are stored as float16.
+
+Both are sorted by `region` ([ADR 0009](adr/0009-vectors-by-region.md)).
 
 The two PCA maps of the card (`pca-compute`, `pca-propose`) show the sentences that LFM2.5 labelled relevant, multilingual and in English. Each
 text counts once in its H3 cell of resolution 5, each cell takes the mean of its texts, and cells with fewer than 20
