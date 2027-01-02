@@ -46,7 +46,7 @@ dataset,NoeFlandre/PAMPA-Corpus,d46c1ef0b44b98b3fab8093e42e2b46d79a53daa,,229933
 dataset,NoeFlandre/PAMPA-Corpus,e2faa73bd86931ce9fe89ceb9bbc6c067be651fc,,303802829853,odbl,ours,packages/corpus/src/pampa_corpus/label/repair.py
 dataset,NoeFlandre/PAMPA-Corpus,890a7cc83296ee59e09e9a7e289e5811796b23cf,,164502926633,odbl,ours,packages/assessment/src/pampa_assessment/settings.py
 dataset,NoeFlandre/PAMPA-Corpus,a631910c0642911c64f43c0107df260a9ba75ee9,,93787169264,odbl,ours,packages/assessment/src/pampa_assessment/settings.py
-dataset,NoeFlandre/PAMPA-Photos,2103c407fc8c5d02dbd3e270d635d469a606bc4c,,814982854852,cc-by-sa-4.0,ours,figures/releases.csv
+dataset,NoeFlandre/PAMPA-Photos,f80437d526bb6824b5cd0235368596e176a4d59b,,815001462960,cc-by-sa-4.0,ours,figures/releases.csv
 dataset,NoeFlandre/PAMPA-Photos,f5e6790298c97426c132489d1e5489139421cbc9,,911122039516,other,ours,packages/assessment/src/pampa_assessment/settings.py
 dataset,NoeFlandre/PAMPA-Photos,29a5b1c43f018a9641f255f4307b8958bfee634b,,814982774624,cc-by-sa-4.0,ours,packages/photos/space/app.py
 file,https://zenodo.org/records/16985100/files/wall_to_wall.zip,md5:5fd268a6d0a644eaab33466598635578,,234701788,cc-by-4.0,,packages/assessment/src/pampa_assessment/prepare/eunis.py

@@ -21,7 +21,7 @@
   },
   "histogram_captioner_agreement.pdf": {
     "dataset": "photos",
-    "revision": "2103c407fc8c5d02dbd3e270d635d469a606bc4c",
+    "revision": "f80437d526bb6824b5cd0235368596e176a4d59b",
     "sha256": "1f1bc89f7d8cb55301b0b40ef597dfd10fd0c355984cb3978239b93a566e08d7"
   },
   "languages.pdf": {
@@ -51,7 +51,7 @@
   },
   "photos_caption_counts.pdf": {
     "dataset": "photos",
-    "revision": "2103c407fc8c5d02dbd3e270d635d469a606bc4c",
+    "revision": "f80437d526bb6824b5cd0235368596e176a4d59b",
     "sha256": "31597f59577d8ea4f45d469d6872f5f1742e449ee78ec89279f269c9f2feed79"
   },
   "translation_pareto.pdf": {
