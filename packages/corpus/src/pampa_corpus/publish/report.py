@@ -58,11 +58,9 @@ VECTOR_COUNTS = "vectors.json"  # in ``work``: the vectors of each folder of the
 
 
 def vector_counts(work: Path) -> dict[str, int]:
-    """How many vectors each folder of the release holds, by its name; empty when nobody counted them."""
-    counts = work / VECTOR_COUNTS
-    if not counts.is_file():
-        return {}
-    return {folder: int(rows) for folder, rows in json.loads(counts.read_text(encoding="utf-8")).items()}
+    """How many vectors each folder of the release holds, by its name."""
+    counts = json.loads((work / VECTOR_COUNTS).read_text(encoding="utf-8"))
+    return {folder: int(rows) for folder, rows in counts.items()}
 
 
 def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
@@ -73,7 +71,6 @@ def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
             vectors=vector_counts(work)[corpus.folder],
         )
         for corpus in themes.CORPORA.values()
-        if (work / "themes" / corpus.name / "summary.json").is_file()
     )
 
 
@@ -89,13 +86,10 @@ class TranslationSummary(TypedDict):
     threshold: float
 
 
-def translation_context(out: Path, work: Path) -> card.Translation | None:
-    """Stats of the English translations (``work/translation.json`` and the shards), if they were added."""
-    summary = work / "translation.json"
-    if not summary.is_file():
-        return None
+def translation_context(out: Path, work: Path) -> card.Translation:
+    """Stats of the English translations (``work/translation.json`` and the shards)."""
     rows = pl.scan_parquet(out / "data" / "*" / "*" / "*.parquet").select(TRANSLATION_COLUMNS)
-    meta = cast("TranslationSummary", json.loads(summary.read_text(encoding="utf-8")))
+    meta = cast("TranslationSummary", json.loads((work / "translation.json").read_text(encoding="utf-8")))
     languages, sentences = stats.redetected_languages(rows)
     return card.Translation(
         kinds=stats.translation_kinds(rows),
@@ -110,32 +104,10 @@ def translation_context(out: Path, work: Path) -> card.Translation | None:
     )
 
 
-def _rows(lazy: pl.LazyFrame) -> int:
-    return int(lazy.select(pl.len()).collect().item())
-
-
-def extras_context(out: Path) -> card.Extras | None:
-    """Counts of the polygons' EUNIS labels (``polygons/eunis``), if the release has them."""
-    folder = out / card.EUNIS_DIR
-    if not folder.is_dir():
-        return None
-    shares = pl.scan_parquet(folder / "*.parquet")
-    return card.Extras(labelled=_rows(shares.filter(pl.col("max_eunis_share_code").is_not_null())))
-
-
-def worldcover_context(out: Path) -> card.WorldCover | None:
-    """Counts of the polygons' WorldCover labels (``polygons/worldcover``), if the release has them."""
-    folder = out / card.WORLDCOVER_DIR
-    if not folder.is_dir():
-        return None
-    labels = pl.scan_parquet(folder / "*.parquet")
-    return card.WorldCover(labelled=_rows(labels.filter(pl.col("max_worldcover_share_code").is_not_null())))
-
-
-def english_context(work: Path) -> card.English | None:
-    """Counts of the English translations' vectors (``embeddings_en``), if the release has them."""
-    embedded = vector_counts(work).get("embeddings_en")
-    return card.English(embedded=embedded) if embedded else None
+def labelled_polygons(out: Path, name: str) -> int:
+    """How many polygons have a label of the map ``name`` (``polygons/<name>``)."""
+    labels = pl.scan_parquet(out / "polygons" / name / "*.parquet")
+    return int(labels.select(pl.col(f"max_{name}_share_code").count()).collect().item())
 
 
 @stage("comparison of the labelling rounds")
@@ -175,9 +147,9 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         labels=labels,
         themes=theme_context(layout.work, layout.out),
         translation=translation_context(layout.out, layout.work),
-        extras=extras_context(layout.out),
-        english=english_context(layout.work),
-        worldcover=worldcover_context(layout.out),
+        extras=card.Extras(labelled=labelled_polygons(layout.out, "eunis")),
+        english=card.English(embedded=vector_counts(layout.work)["embeddings_en"]),
+        worldcover=card.WorldCover(labelled=labelled_polygons(layout.out, "worldcover")),
     )
     save(layout.out / "assets" / "pipeline.svg", partial(shutil.copyfile, str(HERO)))
     stac.write(data.select("lat", "lon"), layout.out, repo_id)
