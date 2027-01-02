@@ -113,7 +113,7 @@ src = ["src", "tests", "."]
 extend-exclude = [
     "tests/golden",
     # Links to files of packages/common, which checks them.
-    "tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py",
+    "tests/fake_hub.py", "tests/killed.py", "tests/offline.py", "tests/test_startup.py",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -149,14 +149,15 @@ truthiness-test-of-none-union = "ignore"
 [tool.vulture]
 paths = ["src", "tests"]
 min_confidence = 60
-ignore_decorators = ["@app.command", "@app.callback"]  # the commands and their options, reached through the command line
+ignore_decorators = [
+    "@app.command", "@app.callback",  # the commands and their options, reached through the command line
+    "@pytest.fixture",  # pytest runs those with autouse, no test names them
+]
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use
 # is reported too. Names reached from outside the code:
 ignore_names = [
-    # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
+    # tests/offline.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
-    # the autouse fixture that keeps the maps' land small
-    "_little_land",
     # scoring.Summary: fields of the published summary.json
     "gold_per_sentence", "predicted_per_sentence", "baseline_class", "baseline_share",
     # tables.DATASET, which pampa_common.card_check and the Tables page read by its name
