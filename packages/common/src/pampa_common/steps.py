@@ -4,9 +4,9 @@ A dataset is a list of steps in the order they run. A ``Step`` says which files 
 and with which commands (the header of ``steps.toml`` describes each field). ``pampa_common.next_steps``
 compares two versions of a dataset with it.
 
-A pattern names files: ``*`` is any name, ``**`` any path, and ``{source}`` a name (``{pool}``: a path) that
-is the same in what a step makes and in what it uses. So the captions of Flickr come from the photos of
-Flickr alone.
+A pattern names files as a glob does (``pampa_common.globs``), and ``{source}`` is a name (``{pool}``: a
+path) that is the same in what a step makes and in what it uses. So the captions of Flickr come from the
+photos of Flickr alone.
 
 Usage, at the root of the repository, which exits 1 on any problem: ``git ls-files | python -m
 pampa_common.steps``. It checks that the list and the repository agree (``problems``). Standard library only.
@@ -23,13 +23,13 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pampa_common import doc_names
+from pampa_common import doc_names, globs
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
 
 LIST = "steps.toml"
-_PART = re.compile(r"\{(\w+)\}|\*\*/?|\*")
+_PART = re.compile(r"\{(\w+)\}")
 _PATHS = {"pool"}  # the parts that are a path of several folders, as eunis/sentences/yes/lfm25
 _FILES = re.compile(r"^.*\bFiles: (.*)\.$", re.MULTILINE)  # the files of a table in docs/tables.md
 
@@ -75,19 +75,17 @@ def read(root: Path) -> dict[str, Plan]:
     }
 
 
-def _any(part: re.Match[str]) -> str:
-    """The regular expression of one ``*``, ``**`` or ``{part}``."""
-    if part[1]:
-        return f"(?P<{part[1]}>{'.+' if part[1] in _PATHS else '[^/]+'})"
-    return {"*": "[^/]*", "**": ".*", "**/": "(?:.*/)?"}[part[0]]
+def _named(name: str) -> str:
+    """The regular expression of ``{name}``."""
+    return f"(?P<{name}>{'.+' if name in _PATHS else '[^/]+'})"
 
 
 @cache
 def _expression(pattern: str) -> re.Pattern[str]:
-    ends = [0, *chain.from_iterable(part.span() for part in _PART.finditer(pattern)), len(pattern)]
-    texts = [re.escape(pattern[start:end]) for start, end in zip(ends[::2], ends[1::2], strict=True)]
-    parts = [*map(_any, _PART.finditer(pattern)), ""]
-    return re.compile("".join(chain.from_iterable(zip(texts, parts, strict=True))))
+    texts = _PART.split(pattern)  # a text, a part's name, a text, ...
+    return re.compile(
+        "".join(_named(text) if n % 2 else globs.expression(text) for n, text in enumerate(texts))
+    )
 
 
 def parts(pattern: str, path: str) -> dict[str, str] | None:
@@ -98,12 +96,12 @@ def parts(pattern: str, path: str) -> dict[str, str] | None:
 
 def fill(pattern: str, values: Mapping[str, str]) -> str:
     """``pattern`` with the parts that ``values`` knows. The others stay."""
-    return _PART.sub(lambda part: values.get(part[1] or "", part[0]), pattern)
+    return _PART.sub(lambda part: values.get(part[1], part[0]), pattern)
 
 
 def example(pattern: str) -> str:
     """A made-up file that ``pattern`` names."""
-    return _PART.sub(lambda part: "x/" if part[0] == "**/" else "x", pattern)
+    return globs.example(_PART.sub("x", pattern))
 
 
 def _meet(one: str, other: str) -> bool:

@@ -45,11 +45,7 @@ def problems(tmp_path, text=LIST, files=FILES):
     ("pattern", "path", "expected"),
     [
         pytest.param("data/*", "data/a.parquet", {}, id="a name"),
-        pytest.param("data/*", "data/a/b.parquet", None, id="a name is not a path"),
         pytest.param("data/**", "data/a/b.parquet", {}, id="a path"),
-        pytest.param("**/m.parquet", "m.parquet", {}, id="a path can be empty"),
-        pytest.param("**/m.parquet", "am.parquet", None, id="a path ends with a slash"),
-        pytest.param("a.png", "aXpng", None, id="a point is a point"),
         pytest.param("data/{source}/*", "data/flickr/a", {"source": "flickr"}, id="a part"),
         pytest.param("data/{source}/*", "data/a/b/c", None, id="a part is one name"),
         pytest.param("{pool}/knn/*", "eunis/yes/knn/m", {"pool": "eunis/yes"}, id="a pool is a path"),
