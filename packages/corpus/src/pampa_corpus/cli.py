@@ -559,13 +559,19 @@ def explorer_publish(
 ) -> None:
     """Open a pull request with the explorer's data, if given, on its dataset, and one with the app.
 
-    Prints their URLs. Merge the data first: the app reads it from the dataset.
+    Prints their URLs. The app reads the data at the commit DATA_REVISION of its app.py. To show new data,
+    merge it, set DATA_REVISION to the merged commit, then run this again without --folder.
     """
     from pampa_corpus import explorer
 
     if folder is not None:
         typer.echo(explorer.publish_data(folder))
     typer.echo(explorer.publish_app(app_dir))
+    if folder is not None:
+        typer.echo(
+            "To show the new data, set DATA_REVISION in space/app.py to the commit of the merged data, "
+            "then run explorer-publish without --folder."
+        )
 
 
 @app.command("geofabrik-fetch")
