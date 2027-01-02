@@ -143,3 +143,18 @@ def test_what_cannot_be_read_gives_no_document(read, entity, page):
     links, sections = read([{"wikidata": "Q1"}], {ENTITY.format("Q1"): entity, LAKE: page})
     assert links == []
     assert sections.is_empty()
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "reason", "urls"),
+    [
+        (_entity(LAKE), "success", None, [LAKE]),
+        (Answer(404, {}), "fetch_error", "http_404", None),
+        (Answer(200, {"content-type": "application/json"}, b"[]"), "fetch_error", "not an entity", None),
+    ],
+)
+def test_reading_an_entity_says_what_was_found_or_why_nothing_was(answer, status, reason, urls):
+    url = ENTITY.format("Q1")
+    sites = {url: answer}
+    web = Web(gap_s=0, ask=lambda asked: sites.get(asked, Answer(404, {})), hosts=lambda _: ["8.8.8.8"])
+    assert wiki.read_entity(web, url) == wiki.Entity(url, status, reason, urls)
