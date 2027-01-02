@@ -1,8 +1,14 @@
+import hashlib
+import time
+
 import polars as pl
 import pyarrow.parquet as pq
 import pytest
+from pampa_common.failures import CannotRunError
+from pampa_common.layout import read_provenance
 
-from pampa_corpus.label import config, new
+from pampa_corpus import workqueue
+from pampa_corpus.label import config, new, repair
 
 COLUMNS = ("id", "text_sha256", "decision", "failure", "answer")
 
@@ -19,6 +25,7 @@ def test_the_published_decisions_keep_their_rows_groups_and_footer(tmp_path):
     file = pq.ParquetFile(out)
     assert [file.metadata.row_group(i).num_rows for i in range(3)] == [2, 1, 1]
     assert file.schema_arrow.metadata[b"round"] == b"r"
+    assert file.metadata.row_group(0).column(0).compression == "ZSTD"
     assert pl.read_parquet(out).equals(_decisions("a", "b", "c", "d"))
 
 
@@ -51,3 +58,72 @@ def test_a_shard_is_named_by_its_texts(tmp_path, monkeypatch):
     assert [pl.read_parquet(file)["text"].to_list() for file in shards.values()] == [["A", "B"], ["C"]]
     fewer = new._shards(todo.filter(pl.col("text") != "C"), "lfm25", tmp_path)
     assert list(fewer) == list(shards)[:1]
+    # Another name would queue again what is already labelled.
+    assert list(fewer) == [f"lfm25/{hashlib.sha256(b'ab').hexdigest()[:16]}.parquet"]
+
+
+def test_a_message_says_which_command_comes_next(bucket):
+    bucket.data["work/lfm25/a.parquet"] = b""
+    with pytest.raises(CannotRunError) as stop:
+        new._refuse_unfinished(bucket)
+    assert stop.value.args == (
+        "Work shards are left: labelling is not finished.",
+        "Run label-new-work until none is left.",
+    )
+    none = pl.DataFrame(schema=dict.fromkeys(COLUMNS[1:], pl.String))
+    with pytest.raises(CannotRunError) as stop:
+        new._decided(pl.DataFrame({"id": ["a"], "text_sha256": ["A"]}), "lfm25", none, none)
+    assert stop.value.args == (
+        "lfm25: 1 new sentences have no answer.",
+        "Run label-new-plan, then label-new-work.",
+    )
+
+
+def test_a_shard_that_a_job_works_on_is_not_free(bucket, monkeypatch):
+    asked = []
+    monkeypatch.setattr(workqueue, "pending", lambda *given, **more: asked.append((given, more)) or "[]")
+    monkeypatch.setattr(time, "time", lambda: 1000.0)
+    assert new.pending(bucket) == "[]"
+    assert asked == [((bucket, "label", 24, 1000.0), {"fp16_ok": False})]
+
+
+def _result(text, **changes):
+    plain = dict.fromkeys(repair.RESULT.names()) | {
+        "text_sha256": text,
+        "decision": "yes",
+        "finish_reason": "stop",
+    }
+    return pl.DataFrame([plain | changes], schema=repair.RESULT)
+
+
+def test_the_first_answer_of_each_text_of_the_model_counts(bucket, tmp_path):
+    for name, rows in {
+        "results/lfm25/a.parquet": [_result("t2"), _result("t1", decision="no")],
+        "results/lfm25/b.parquet": [_result("t1"), _result("t0")],
+        "results/gemma4/a.parquet": [_result("t9")],
+    }.items():
+        pl.concat(rows).write_parquet(tmp_path / "one.parquet")
+        bucket.data[name] = (tmp_path / "one.parquet").read_bytes()
+    found = new._answers(bucket, "lfm25", tmp_path / "scratch")
+    assert found.select("text_sha256", "decision").rows() == [("t2", "yes"), ("t1", "no"), ("t0", "yes")]
+
+
+def test_an_output_that_ran_out_of_tokens_says_so_and_its_file_names_the_round(tmp_path):
+    answers = pl.concat([_result("a", finish_reason="length"), _result("b")])
+    file = new._raw(answers, "gemma4", tmp_path / "raw.parquet")
+    assert pl.read_parquet(file)["truncated"].to_list() == [True, False]
+    assert read_provenance(pq.read_schema(file).metadata)["round"] == new.ROUNDS["gemma4"].name
+
+
+def test_many_sentences_keep_their_order_when_they_get_their_label(tmp_path):
+    count = 5000
+    ids = [f"{i * 7919 % count:04d}" for i in range(count)]
+    sentences = pl.DataFrame({"id": ids, "text_sha256": ids})
+    made = pl.DataFrame(
+        {"text_sha256": sorted(ids), "decision": sorted(ids), "failure": None, "answer": None}
+    )
+    decided = new._decided(sentences, "lfm25", made, made.clear())
+    assert decided["id"].to_list() == decided["decision"].to_list() == ids
+    sentences.with_columns(label_lfm25=pl.lit(None, pl.String)).write_parquet(tmp_path / "data.parquet")
+    assert new._beside(tmp_path / "data.parquet", {"lfm25": decided.sort("id")})
+    assert pl.read_parquet(tmp_path / "data.parquet")["label_lfm25"].to_list() == ids

@@ -46,6 +46,7 @@ def label(run, folder):
 def test_the_new_sentences_get_both_labels(proposed, run, tmp_path):
     before = {path: proposed.read(REPO, path, PULL) for path in proposed.files(REPO, PULL)}
     assert label(run, tmp_path) == {"lfm25": 4, "gemma4": 4}
+    assert proposed.messages(REPO, PULL)[-1] == new.MESSAGE
     english = table(proposed, ENGLISH)
     for model in ("lfm25", "gemma4"):
         assert english[f"label_{model}"].to_list()[-4:] == list(LABELS)
@@ -95,6 +96,14 @@ def test_a_plan_made_again_does_not_queue_what_is_labelled(proposed, run, tmp_pa
     run("label-new-work", "--work", tmp_path / "gpu")
     run("label-new-plan", "--pr", 2, "--work", tmp_path / "again")
     assert [path.split("/")[1] for path in Bucket(new.BUCKET).files("work/")] == ["gemma4"]
+
+
+@pytest.mark.parametrize(("offset", "model", "left"), [(0, "lfm25", "gemma4"), (1, "gemma4", "lfm25")])
+def test_jobs_start_with_different_models(proposed, run, tmp_path, offset, model, left):
+    run("label-new-plan", "--pr", 2, "--work", tmp_path / "plan")
+    said = run("label-new-work", "--work", tmp_path / "gpu", "--offset", offset)
+    assert f"labelling with {model}\n" in said
+    assert [path.split("/")[1] for path in Bucket(new.BUCKET).files("work/")] == [left]
 
 
 def test_the_labels_wait_for_every_shard(proposed, run, tmp_path):
