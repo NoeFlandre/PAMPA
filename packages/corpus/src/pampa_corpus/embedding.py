@@ -1,27 +1,24 @@
-"""Give a pull request's new and edited relevant sentences their vectors; drop the vectors no text needs.
+"""Give a pull request's relevant sentences their vectors, in files sorted by region (``vector_files``).
 
 Both vector folders are keyed by the SHA-256 of the text they embed (``label.text.KEY_COLUMN``):
 ``embeddings`` holds one vector per distinct ``text`` of the relevant sentences, ``embeddings_en`` one per
 distinct ``text_en`` of those NLLB translated. Relevant means that LFM2.5 or Gemma said yes (``needed``).
 
-    plan (CPU job)   the pull request's rows and vectors: per folder, the texts needed that have no vector
-                     (work shards in the bucket ``BUCKET``) and the vectors no text needs, with the file
-                     that holds each (``orphans/<folder>.parquet``); ``plan/<folder>.json`` last, the mark
-                     it is done
+    plan (CPU job)   the pull request's rows and vectors: per folder, the texts needed with no vector, in
+                     work shards in the bucket ``BUCKET``; ``plan/<folder>.json`` last, the mark of its end
     work (GPU jobs)  ``pampa_corpus.workqueue``, one job per free GPU (``pampa_common.dispatch``):
                      ``embed_shard`` with the model, instruction and settings of both folders, so the new
                      vectors share their space
-    fill (CPU job)   per folder, one commit to the pull request: the files holding orphans rewritten without
-                     them, the others renamed on the Hub (copied, not uploaded), the new vectors in new files
+    fill (CPU job)   per folder, one commit to the pull request: every file written again, the new vectors in
+                     their region and those that no text needs left out
 
 Each step can take one folder: ``embeddings`` needs no translation, so it can run while ``translate`` fills
 ``text_en`` for ``embeddings_en``.
 """
 
 import json
-import math
 import shutil
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TypedDict, cast
@@ -32,16 +29,13 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from pampa_common import clock, harrier, parquet
 from pampa_common.failures import CannotRunError
-from pampa_common.layout import code_commit, provenance
 from pampa_common.log import counted, say, stage
 from pampa_common.text_keys import text_key
 from pampa_common.vectors import vector_column
 
-from pampa_corpus import hub, workqueue
+from pampa_corpus import hub, vector_files, workqueue
 from pampa_corpus.bucket import Bucket
 from pampa_corpus.build.release import REPO
-from pampa_corpus.build.rewrite import layout
-from pampa_corpus.build.write import VECTOR_ROW_GROUP, write_table
 from pampa_corpus.label import attach
 from pampa_corpus.label.text import KEY_COLUMN
 
@@ -50,7 +44,7 @@ FOLDERS = tuple(KEY_COLUMN)
 ROWS_PER_SHARD = 50_000  # a few minutes on one GPU
 BATCH = 256
 MEMORY_GB = 16
-MESSAGE = "Vectors of the new and edited relevant sentences in {folder}; vectors no sentence uses dropped"
+MESSAGE = "{folder}: one vector per relevant text, sorted by region"
 
 Encode = Callable[[list[str]], np.ndarray]
 
@@ -100,29 +94,29 @@ def _keyed(texts: pl.LazyFrame) -> pl.DataFrame:
     return distinct.select(text_key().alias("key"), "text")
 
 
-@stage("texts that need a vector")
-def needed(data: pl.LazyFrame) -> dict[str, pl.DataFrame]:
-    """Per vector folder, the texts the release needs a vector of: ``key`` and ``text``.
+def _relevant(data: pl.LazyFrame) -> dict[str, pl.LazyFrame]:
+    """Per vector folder, the ``text`` and ``region`` of each row that needs a vector.
 
     A sentence is relevant when at least one model, LFM2.5 or Gemma, said yes.
     """
     relevant = data.filter(pl.col("landuse") | (pl.col("gemma") == "yes"))
     translated = relevant.filter(pl.col("translation") == "nllb")
     return {
-        "embeddings": _keyed(relevant.select("text")),
-        "embeddings_en": _keyed(translated.select(text="text_en")),
+        "embeddings": relevant.select("text", "region"),
+        "embeddings_en": translated.select("region", text="text_en"),
     }
 
 
-def orphans(files: list[Path], key: str, needed_keys: pl.DataFrame) -> pl.DataFrame:
-    """``file`` (its name) and ``key`` of each vector in ``files`` whose key ``needed_keys`` lacks."""
-    parts = [
-        pl.DataFrame(pq.read_table(path, columns=[key]))
-        .select(file=pl.lit(path.name), key=key)
-        .join(needed_keys, on="key", how="anti")
-        for path in files
-    ]
-    return pl.concat(parts) if parts else pl.DataFrame(schema={"file": pl.String, "key": pl.String})
+@stage("texts that need a vector")
+def needed(data: pl.LazyFrame) -> dict[str, pl.DataFrame]:
+    """Per vector folder, the texts the release needs a vector of: ``key`` and ``text``."""
+    return {folder: _keyed(rows.select("text")) for folder, rows in _relevant(data).items()}
+
+
+@stage("regions of the texts")
+def homes(data: pl.LazyFrame, folder: str) -> pl.DataFrame:
+    """The texts that ``folder`` needs a vector of: ``key`` and ``region`` (``vector_files.homes``)."""
+    return vector_files.homes(_relevant(data)[folder])
 
 
 def embed_shard(encode: Encode, work: pl.DataFrame) -> pa.Table:
@@ -144,33 +138,22 @@ def _work_shards(todo: pl.DataFrame, folder: str, scratch: Path) -> list[tuple[P
 
 
 class FolderPlan(TypedDict):
-    """``plan/<folder>.json``: how many texts need a vector, how many vectors go, and the files to rewrite."""
+    """``plan/<folder>.json``: how many texts need a vector, and how many have none."""
 
     needed: int
     new: int
-    orphans: int
-    files: list[str]
 
 
 def _plan_folder(
     folder: str, files: list[Path], texts: pl.DataFrame, bucket: Bucket, scratch: Path
 ) -> FolderPlan:
-    """Queue ``folder``'s ``texts`` with no vector in ``files``, record its orphans; returns its summary."""
+    """Queue ``folder``'s ``texts`` with no vector in ``files``; returns its summary."""
     key = KEY_COLUMN[folder]
     existing = pl.concat([pl.DataFrame(pq.read_table(p, columns=[key])) for p in files]).rename({key: "key"})
     todo = texts.join(existing, on="key", how="anti")
     if todo.height:
         bucket.put(_work_shards(todo, folder, scratch / "work"))
-    dropped = orphans(files, key, texts.select("key"))
-    local = scratch / f"{folder}.parquet"
-    parquet.save(local, dropped.select(pl.format(f"{folder}/{{}}", "file").alias("file"), "key"))
-    bucket.put([(local, f"orphans/{folder}.parquet")])
-    summary: FolderPlan = {
-        "needed": texts.height,
-        "new": todo.height,
-        "orphans": dropped.height,
-        "files": [f"{folder}/{p.name}" for p in files],
-    }
+    summary: FolderPlan = {"needed": texts.height, "new": todo.height}
     bucket.put([(json.dumps(summary, indent=2).encode(), f"plan/{folder}.json")])
     return summary
 
@@ -187,7 +170,7 @@ def _planned(bucket: Bucket, folders: Sequence[str], scratch: Path) -> dict[str,
 
 
 def plan(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDERS) -> dict[str, FolderPlan]:
-    """Queue the texts to embed and record the orphans of ``folders``; returns each one's summary.
+    """Queue the texts to embed of ``folders``; returns each one's summary.
 
     Done once per folder: a folder already planned is not planned again.
     """
@@ -210,100 +193,65 @@ def _plan_folders(pr: int, folders: list[str], bucket: Bucket, scratch: Path) ->
     }
 
 
-def stamped(table: pa.Table) -> pa.Table:
-    """``table`` with the encoder and this code's commit in its footer, beside what it already holds."""
-    footer = provenance(model=harrier.MODEL, model_revision=harrier.REVISION, code_commit=code_commit())
-    return table.replace_schema_metadata({**(table.schema.metadata or {}), **footer})
+def _held(names: Sequence[str], key: str, rev: hub.Revision) -> pl.DataFrame:
+    """The ``key`` and ``region`` of the vectors in the files ``names``, in their order.
 
-
-def _without(path: Path, key: str, dropped: pl.Series, out: Path) -> Path:
-    """The vectors file at ``path`` written to ``out`` without the vectors keyed ``dropped``."""
-    table = pq.read_table(path)
-    kept = table.filter(pl.DataFrame(table.select([key]))[key].is_in(dropped.implode()).not_().to_arrow())
-    return write_table(stamped(kept), out, row_group_size=VECTOR_ROW_GROUP)
-
-
-def _new_files(new: pa.Table, names: list[str], schema: pa.Schema, out: Path) -> dict[str, Path]:
-    """The ``new`` vectors in ``schema``, cut evenly into the files ``names``."""
-    size = math.ceil(new.num_rows / len(names)) if names else 0
-    files = {}
-    for i, name in enumerate(counted(names, "files of new vectors")):
-        part = stamped(new.slice(i * size, size).cast(schema))
-        files[name] = write_table(part, out / name, row_group_size=VECTOR_ROW_GROUP)
-    return files
-
-
-def _committed(names: Collection[str], rev: hub.Revision) -> bool:
-    """Whether a pull request already holds the files of the new vectors."""
-    return bool(names) and hub.list_files(REPO, rev).issuperset(names)
-
-
-def _rewritten(
-    rewrites: Mapping[str, str], key: str, dropped: pl.DataFrame, rev: hub.Revision, scratch: Path
-) -> dict[str, Path]:
-    """The old files that lose vectors, without them: new name -> file."""
-    adds: dict[str, Path] = {}
-    for name, was in counted(rewrites.items(), "vector files that lose vectors"):
-        path = hub.download(REPO, was, rev, scratch / "old")
-        adds[name] = _without(path, key, dropped.filter(pl.col("file") == was)["key"], scratch / "out" / name)
-    return adds
-
-
-def fill_folder(
-    pr: int, folder: str, scratch: Path, *, summary: FolderPlan, dropped: pl.DataFrame, new: pa.Table
-) -> None:
-    """One commit of ``folder``'s files: ``dropped`` (``file``, ``key``) out, the ``new`` vectors in.
-
-    A folder that already holds the files of the new vectors was committed by a job that died later: it is
-    left as it is.
+    Empty when a file has no regions, as up to v5.4.
     """
-    key, old = KEY_COLUMN[folder], summary["files"]
-    if new.num_rows != summary["new"]:
-        raise RuntimeError(f"{folder}: {new.num_rows:,} new vectors for {summary['new']:,} texts")
-    if not new.num_rows and not dropped.height:
-        return
-    rows_per_file = math.ceil((summary["needed"] - summary["new"] + summary["orphans"]) / len(old))
-    plan_ = layout(folder, old, set(dropped["file"]), math.ceil(new.num_rows / rows_per_file))
-    rev = hub.pull_request_revision(REPO, pr)
-    if _committed(plan_.added, rev):
-        return
-    sample = hub.download(REPO, old[0], rev, scratch / "old")
-    schema = pq.read_schema(sample)
-    adds = _rewritten(plan_.rewrites, key, dropped, rev, scratch)
-    renamed = new.rename_columns([key, "vector"])
-    adds |= _new_files(renamed, plan_.added, schema, scratch / "out")
-    message = MESSAGE.format(folder=folder)
-    hub.commit_to_pr(REPO, pr, hub.operations(adds, plan_.deletes, plan_.copies), message)
-    shutil.rmtree(scratch)
+    tables = [
+        hub.read_columns(REPO, rev, name, [key, "region"])
+        for name in counted(names, "vector files whose keys are read")
+    ]
+    if any(table.column_names != [key, "region"] for table in tables):
+        return pl.DataFrame(schema={"key": pl.String, "region": pl.String})
+    return pl.DataFrame(pa.concat_tables(tables)).rename({key: "key"})
 
 
-def _results(scratch: Path) -> pa.Table:
-    """Every embedded result shard downloaded into ``scratch``, in one table."""
-    results = [pq.read_table(p) for p in sorted((scratch / "results").rglob("*.parquet"))]
-    return pa.concat_tables(results).drop(["folder"]) if results else _NONE
+def _vectors(names: Sequence[str], results: Path, key: str, rev: hub.Revision) -> Iterator[pa.Table]:
+    """The ``key`` and ``vector`` of each old file of the folder, then of each file of ``results``.
+
+    An old file is deleted once read, so that only one is on the disk at a time.
+    """
+    for name in counted(names, "old vector files read"):
+        path = hub.download(REPO, name, rev, results / "old")
+        yield pq.read_table(path, columns=[key, "vector"]).rename_columns(["key", "vector"])
+        path.unlink()
+    for path in sorted((results / "results").rglob("*.parquet")):
+        yield pq.read_table(path, columns=["key", "vector"])
+
+
+def fill_folder(pr: int, folder: str, texts: pl.DataFrame, scratch: Path) -> None:
+    """One commit of ``folder``'s files, with a vector for each of ``texts`` (``homes``) and no other.
+
+    The new vectors are in ``scratch``, under ``results``. A folder that already holds these texts in this
+    order, committed by a job that died later for one, is left as it is.
+    """
+    key, rev = KEY_COLUMN[folder], hub.pull_request_revision(REPO, pr)
+    old = sorted(name for name in hub.list_files(REPO, rev) if name.startswith(f"{folder}/train-"))
+    if _held(old, key, rev).equals(texts):
+        say(f"{folder}: nothing to change")
+        return
+    files = vector_files.write(_vectors(old, scratch, key, rev), texts, key, scratch / "out" / folder)
+    adds = {f"{folder}/{path.name}": path for path in files}
+    hub.commit_to_pr(
+        REPO, pr, hub.operations(adds, sorted(set(old) - set(adds))), MESSAGE.format(folder=folder)
+    )
+    say(f"{folder}: {texts.height:,} vectors in {len(files):,} files")
 
 
 def fill(pr: int, scratch: Path, bucket: Bucket, folders: Sequence[str] = FOLDERS) -> None:
-    """Commit each of ``folders`` of pull request ``pr`` with its orphans out and its new vectors in."""
+    """Commit each of ``folders`` of pull request ``pr``: a vector per text needed, sorted by region."""
     for folder in folders:
         if bucket.files(f"work/{folder}/"):
             raise CannotRunError(
                 f"{folder}: work shards are left, embedding is not finished.",
                 "Run embed-work until none is left.",
             )
+    release = scratch / "release"
+    hub.snapshot(REPO, hub.pull_request_revision(REPO, pr), release, ["data/*"])
     for folder in folders:
         here = scratch / folder
-        names = [f"plan/{folder}.json", f"orphans/{folder}.parquet", *bucket.files(f"results/{folder}/")]
-        bucket.get([(name, here / name) for name in names])
-        summary = json.loads((here / "plan" / f"{folder}.json").read_text(encoding="utf-8"))
-        dropped = pl.read_parquet(here / "orphans" / f"{folder}.parquet")
-        fill_folder(pr, folder, here, summary=summary, dropped=dropped, new=_results(here))
-        say(f"{folder}: {summary['new']:,} vectors in, {summary['orphans']:,} out")
-
-
-_NONE = pa.table(
-    {
-        "key": pa.array([], pa.string()),
-        "vector": pa.array([], pa.list_(pa.float16())),
-    }
-)
+        bucket.get([(name, here / name) for name in bucket.files(f"results/{folder}/")])
+        fill_folder(pr, folder, homes(attach.corpus(release), folder), here)
+        shutil.rmtree(here, ignore_errors=True)
+    shutil.rmtree(scratch)

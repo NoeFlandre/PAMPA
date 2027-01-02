@@ -156,6 +156,12 @@ SHAPE_FIELDS = (
     Field("The shape, as WKB (GeoParquet, WGS 84)", Column("geometry", "binary", required=True)),
 )
 
+_HOME = Field(
+    "The region of the text, as in `sentences`, or `several` when it is written in more than one. The rows "
+    "are sorted by it, `several` first",
+    Column("region", "string", required=True),
+)
+
 
 def _map_labels(prefix: str, name: str) -> Table:
     """The labels that a land map gives the polygons: ``polygons/<prefix>``."""
@@ -216,6 +222,7 @@ DATASET = Dataset(
             "One row per distinct text of the sentences that at least one model labelled relevant",
             (
                 Field("The SHA-256 of `text`", Column("text_sha256", "string", required=True)),
+                _HOME,
                 Field("The embedding of the text, of length 1", _VECTOR),
             ),
         ),
@@ -227,6 +234,7 @@ DATASET = Dataset(
             "One row per distinct English translation of those sentences",
             (
                 Field("The SHA-256 of `text_en`", Column("text_en_sha256", "string", required=True)),
+                _HOME,
                 Field("The embedding of the translation, of length 1", _VECTOR),
             ),
         ),

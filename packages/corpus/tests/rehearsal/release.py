@@ -213,7 +213,8 @@ def vectors(key: str, texts: Sequence[str]) -> bytes:
     drawn = np.stack([standins.vector(harrier.PROMPT + text, 1024) for text in texts])
     flat = pa.array(drawn.astype(np.float16).reshape(-1), type=pa.float16())
     column = pa.FixedSizeListArray.from_arrays(flat, 1024)
-    return parquet(pa.table({key: [sha256_text(text) for text in texts], "vector": column}))
+    keys = [sha256_text(text) for text in texts]
+    return parquet(pa.table({key: keys, "region": ["testland"] * len(keys), "vector": column}))
 
 
 def _vector_files(folder: str, key: str, texts: Sequence[str]) -> dict[str, bytes]:
