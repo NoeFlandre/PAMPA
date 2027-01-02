@@ -20,7 +20,7 @@ written once. The [reference](reference.md) documents every function.
 | `pinned` | files from outside the Hub, refused if they changed | none |
 | `countries` | the country and continent of a point | `places` |
 | `world`, `worldmap`, `cells`, `vectors` | the look and the geometry of the maps, the H3 cell of each row, averages of more vectors than the memory holds | `maps` |
-| `card_check`, `crosscheck`, `steps`, `next_steps` | check a dataset, and say what a new version needs | `tools` |
+| `card_check`, `crosscheck`, `globs`, `steps`, `next_steps` | check a dataset, read file patterns, and say what a new version needs | `tools` |
 | `links`, `examples`, `pages`, `inputs`, `page_flaws`, `versions` | check what comes from outside, and the links and examples of the pages | `tools`, `examples` |
 | `columns`, `doc_names`, `doc_length`, `option_names`, `crap`, `mutation`, `limits`, `made_up`, `watch` | check the code and the docs | `tools` for `crap` and `mutation` |
 

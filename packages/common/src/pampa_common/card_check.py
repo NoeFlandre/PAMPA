@@ -34,7 +34,7 @@ from typing import NotRequired, TypedDict, cast
 import polars as pl
 from polars.datatypes import DataTypeClass
 
-from pampa_common import retry, tables
+from pampa_common import globs, retry, tables
 from pampa_common.hub import DatasetCard, Hub
 from pampa_common.skeleton import changes
 from pampa_common.tables import Dataset
@@ -92,15 +92,10 @@ def unmatched(configs: list[Config], files: list[str]) -> list[str]:
     ]
 
 
-# A glob's wildcards as regular expressions: ``**`` spans folders (``**/`` also none), ``*`` and ``?`` do not.
-_WILDCARDS = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
-_WILDCARD = re.compile(r"(\*\*/|\*\*|\*|\?)")
-
-
 @cache
 def _glob(pattern: str) -> re.Pattern[str]:
     """The glob ``pattern`` as a regular expression."""
-    return re.compile("".join(_WILDCARDS.get(part, re.escape(part)) for part in _WILDCARD.split(pattern)))
+    return re.compile(globs.expression(pattern))
 
 
 def _matches(wanted: Iterable[str], files: list[str]) -> set[str]:
