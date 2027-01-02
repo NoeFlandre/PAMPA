@@ -2,7 +2,7 @@
 # passes-or-waits.sh FILES FOLDER COMMAND...: run COMMAND, a check of the Hub, in FOLDER. When it fails, run it again
 # on each open pull request that changes one of FILES, a regular expression of whole paths. If it passes there, the
 # dataset is ahead of main and only the merge is missing: print a warning that names the pull request, and pass.
-# The code of a pull request from another repository never runs.
+# The oldest goes first, as a later one can be built on it. The code of another repository never runs.
 set -euo pipefail
 files="$1" folder="$2"; shift 2
 (cd "$folder" && "$@") && exit 0
@@ -10,7 +10,7 @@ files="$1" folder="$2"; shift 2
 pulls="repos/$GITHUB_REPOSITORY/pulls"
 copy="$(mktemp -d)"
 trap 'git worktree remove --force "$copy/code" 2> /dev/null || true; rm -rf "$copy"' EXIT
-numbers="$(gh api "$pulls?state=open&per_page=100" |
+numbers="$(gh api "$pulls?state=open&direction=asc&per_page=100" |
   jq -r '.[] | select(.head.repo.full_name == env.GITHUB_REPOSITORY).number')"
 for number in $numbers; do
   gh api --paginate "$pulls/$number/files?per_page=100" |

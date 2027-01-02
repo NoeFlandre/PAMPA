@@ -10,7 +10,7 @@ mkdir "$work/bin"
 cat > "$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
 case "$*" in
-  *"pulls?state=open"*) echo "$PULLS" ;;
+  *"pulls?state=open&direction=asc"*) echo "$PULLS" ;;
   *pulls/*/files*) number="${*: -1}"; number="${number#*pulls/}"; cat "$FILES-${number%%/*}" ;;
 esac
 GH
