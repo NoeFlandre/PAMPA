@@ -1,4 +1,9 @@
+import itertools
+
 import pyarrow as pa
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from pampa_photos import packs
 
@@ -36,6 +41,47 @@ def test_done_names_and_expand_open_the_packs():
         "e/flickr/notes.parquet",
         "top.parquet",
     }
+
+
+@pytest.mark.parametrize(
+    ("sizes", "budget", "expected"),
+    [
+        ([], 10, []),
+        ([3, 3], 10, [(0, 2)]),
+        ([10, 10, 10], 10, [(0, 1), (1, 1), (2, 1)]),
+        ([10, 10, 10], 25, [(0, 2), (2, 1)]),
+        ([10, 10, 10, 10, 10], 25, [(0, 2), (2, 2), (4, 1)]),
+        ([5, 50, 5], 20, [(0, 1), (1, 1), (2, 1)]),  # an oversized item gets a piece of its own
+        ([10, 10, 10, 12, 12, 1], 25, [(0, 2), (2, 2), (4, 2)]),  # each piece starts a new budget
+    ],
+)
+def test_split_offsets_keeps_pieces_within_the_budget(sizes, budget, expected):
+    assert packs.split_offsets(sizes, budget) == expected
+
+
+SIZES = st.lists(st.integers(min_value=0, max_value=100), max_size=40)
+BUDGETS = st.integers(min_value=1, max_value=150)
+
+
+@given(SIZES, BUDGETS)
+def test_split_offsets_covers_every_item_once_and_in_order(sizes, budget):
+    pieces = packs.split_offsets(sizes, budget)
+    covered = [i for start, length in pieces for i in range(start, start + length)]
+    assert covered == list(range(len(sizes)))
+    assert all(length >= 1 for _, length in pieces)
+
+
+@given(SIZES, BUDGETS)
+def test_split_offsets_keeps_each_piece_within_the_budget_unless_it_is_one_item(sizes, budget):
+    for start, length in packs.split_offsets(sizes, budget):
+        assert length == 1 or sum(sizes[start : start + length]) <= budget
+
+
+@given(SIZES, BUDGETS)
+def test_split_offsets_closes_a_piece_only_when_the_next_item_overflows_it(sizes, budget):
+    pieces = packs.split_offsets(sizes, budget)
+    for (start, length), (next_start, _) in itertools.pairwise(pieces):
+        assert sum(sizes[start : start + length]) + sizes[next_start] > budget
 
 
 def _rows(*rows: tuple[str, str]) -> pa.Table:

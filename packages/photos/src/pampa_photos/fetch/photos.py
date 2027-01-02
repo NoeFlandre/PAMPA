@@ -23,7 +23,8 @@ from pampa_photos import hub
 from pampa_photos.config import work_root
 from pampa_photos.download import fetch as download_one
 from pampa_photos.hub import CommitBuffer
-from pampa_photos.schema import SCHEMA, SHARD_IMAGE_BYTES, Link, shard_name, split_offsets
+from pampa_photos.packs import split_offsets
+from pampa_photos.schema import SCHEMA, SHARD_IMAGE_BYTES, Link, shard_name
 
 if TYPE_CHECKING:
     from pampa_photos.download import Fetched, Item

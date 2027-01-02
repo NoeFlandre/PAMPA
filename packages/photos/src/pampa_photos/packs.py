@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import polars as pl
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
     import pyarrow as pa
 
@@ -83,19 +83,22 @@ def expand(paths: Iterable[str]) -> set[str]:
 _SHARD = r"([^/]+)/shard-(\d{5})\.parquet$"  # the source and number of a `shard` value, with or without data/
 
 
-def _cuts(sizes: list[int], max_rows: int) -> list[tuple[int, int]]:
-    """(first, count) of the shards of each pack, for one shard or more (`sizes`, rows per shard).
+def split_offsets(sizes: Sequence[int], budget: int) -> list[tuple[int, int]]:
+    """(start, length) of consecutive pieces. An item joins a piece while the piece stays within `budget`.
 
-    Whole shards, at most `max_rows` rows a pack unless one shard has more.
+    A new piece starts when the next item would overflow the budget. An item bigger than the budget is a piece
+    of its own. The last piece may be short.
     """
-    cuts: list[tuple[int, int]] = []
-    start = rows = 0
+    pieces: list[tuple[int, int]] = []
+    start = total = 0
     for i, size in enumerate(sizes):
-        if i > start and rows + size > max_rows:
-            cuts.append((start, i - start))
-            start, rows = i, 0
-        rows += size
-    return [*cuts, (start, len(sizes) - start)]
+        if i > start and total + size > budget:
+            pieces.append((start, i - start))
+            start, total = i, 0
+        total += size
+    if start < len(sizes):
+        pieces.append((start, len(sizes) - start))
+    return pieces
 
 
 def pack(table: pa.Table, max_rows: int) -> list[tuple[str, pa.Table]]:
@@ -119,7 +122,7 @@ def pack(table: pa.Table, max_rows: int) -> list[tuple[str, pa.Table]]:
     for (source,), rows in order.group_by("source", maintain_order=True):
         shards = rows.group_by("number", maintain_order=True).len()
         numbers, sizes = shards["number"].to_list(), shards["len"].to_list()
-        for first, count in _cuts(sizes, max_rows):
+        for first, count in split_offsets(sizes, max_rows):
             length = sum(sizes[first : first + count])
             name = f"{source}/shards-{numbers[first]:05d}-{numbers[first + count - 1]:05d}.parquet"
             packs.append((name, ordered.slice(offset, length)))
