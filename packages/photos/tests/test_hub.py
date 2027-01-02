@@ -106,6 +106,15 @@ def test_commit_with_nothing_to_do_sends_nothing(hub_root):
     assert fake.deletes == []
 
 
+def test_replace_table_sends_its_files_and_removes_the_others_of_the_table_alone(tmp_path, hub_root):
+    fake = _seed(hub_root, ["index/part-00000.parquet", "index/part-00001.parquet", "index/notes.parquet"])
+    local = tmp_path / "new.bin"
+    local.write_bytes(b"new")
+    hub.replace_table(fake, "index/part-", [(local, "index/part-00000.parquet")], "new index")
+    assert fake.uploads == [("index/part-00000.parquet", "new index")]
+    assert fake.deletes == ["index/part-00001.parquet"]
+
+
 def test_commit_buffer_waits_for_the_limit_then_commits(tmp_path, hub_root):
     fake = FakeHub(hub_root)
     buffer = hub.CommitBuffer(fake, "batch", limit=10)

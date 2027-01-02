@@ -132,10 +132,7 @@ def run(
     open_file: Callable[[str], IO[bytes]],
     work: Path,
 ) -> int:
-    """Copy the embeddings of the photos of `shard_of` as packs that replace the folder. Returns the rows.
-
-    The new packs and the deletion of every other file of the folder go in ONE commit.
-    """
+    """Copy the embeddings of the photos of `shard_of` as packs that replace the folder. Returns the rows."""
     ids, vectors = copy_files(source_paths, open_file, set(shard_of))
     files = counted(packed(ids, vectors, shard_of), "packs written")
     adds = [
@@ -145,9 +142,7 @@ def run(
         )
         for name, rows in files
     ]
-    kept = {repo for _, repo in adds}
-    stale = [path for path in hub.list_files(api, OUT_PREFIX) if path not in kept]
-    hub.commit(api, adds, stale, "Embeddings of the stored iNaturalist photos")
+    hub.replace_table(api, OUT_PREFIX, adds, "Embeddings of the stored iNaturalist photos")
     return len(ids)
 
 

@@ -239,8 +239,7 @@ def _publish(api: HubApi, source: str, scores: pa.Table, work: Path) -> None:
     target = scores_file(source)
     local = work / target
     parquet.save(local, scores, compression="zstd")
-    older = [path for path in hub.list_files(api, f"{SCORES_DIR}/{source}/") if path != target]
-    hub.commit(api, [(local, target)], older, f"scores {source} {VERSION}")
+    hub.replace_table(api, f"{SCORES_DIR}/{source}/", [(local, target)], f"scores {source} {VERSION}")
 
 
 def load_thresholds(path: Path = THRESHOLDS_PATH) -> dict[str, tuple[float, ...]]:

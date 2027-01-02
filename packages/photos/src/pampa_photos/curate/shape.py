@@ -176,9 +176,7 @@ def write(api: HubApi, flags: pl.DataFrame, work: Path) -> pl.DataFrame:
     """Decide `is_360`, commit the table as packs, and remove every other file of the table. Returns it."""
     decided = decide(flags)
     files = pack(decided, work / "flags")
-    kept = {repo for _, repo in files}
-    stale = [path for path in hub.list_files(api, f"{FLAGS_DIR}/") if path not in kept]
-    hub.commit(api, files, stale, "flags")
+    hub.replace_table(api, f"{FLAGS_DIR}/", files, "flags")
     return decided
 
 
