@@ -38,9 +38,14 @@ def _urls(out: Path) -> list[str]:
     return [str(url) for url in pl.concat(files)["url"]]
 
 
-def test_every_address_is_read_once_over_two_runs(lists):
+def test_every_address_is_read_once_over_two_runs(lists, capsys):
     folder, asked = lists
     assert reading.read(folder, sample=None, budget_minutes=1)
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[-1].endswith("Z everything is read")
+    for name in reading.FILES:
+        groups = len(list((folder / reading.READ / name).iterdir()))
+        assert any(line.endswith(f"Z groups of {name} read: started, {groups} to do") for line in printed)
     assert len(asked) == len(set(asked)) == 80
     assert sorted(_urls(folder / reading.READ)) == sorted(asked)
     del asked[:]
@@ -52,17 +57,36 @@ def test_every_address_is_read_once_over_two_runs(lists):
     assert asked == ["https://new.org"]
 
 
-def test_a_run_without_time_starts_no_file(lists):
+def test_an_address_always_goes_to_the_same_file():
+    # Another number would send the addresses already read to other files, and read them again.
+    assert reading._number("https://pages.org/1") == 78_360_752_087_051
+
+
+def test_a_run_without_time_starts_no_file(lists, capsys):
     folder, asked = lists
     assert not reading.read(folder, sample=None, budget_minutes=-1)
     assert asked == []
+    assert capsys.readouterr().out.endswith("Z time is up: run the same command again to go on\n")
+
+
+def test_a_run_stops_after_its_minutes(lists, monkeypatch):
+    folder, asked = lists
+    clock = iter([1000.0])
+    monkeypatch.setattr(reading.time, "monotonic", lambda: next(clock, 1000.0 + 2 * 60))
+    assert reading.read(folder, sample=None, budget_minutes=2)  # the last second still counts
+    assert len(asked) == 80
+    later = iter([1000.0])
+    monkeypatch.setattr(reading.time, "monotonic", lambda: next(later, 1000.1 + 2 * 60))
+    assert not reading.read(folder, sample=None, budget_minutes=2)
 
 
 def test_a_sample_reads_all_that_its_places_name(lists):
     folder, asked = lists
     assert reading.read(folder, sample=3, budget_minutes=1)
     places = {url.rpartition("/")[2] for url in asked}
-    assert len(places) == 3
+    assert places == set(
+        sorted((str(i) for i in range(40)), key=lambda i: reading._number(f"relation/{i}"))[:3]
+    )
     assert len(asked) == 6
 
 
@@ -72,18 +96,20 @@ def test_a_sample_reads_all_that_its_places_name(lists):
 )
 def test_an_article_is_asked_again_while_wikimedia_is_busy(monkeypatch, reasons, asked):
     answers = [wiki.ArticlePage("a", "fetch_error" if why else "success", why) for why in reasons]
-    times = []
-    monkeypatch.setattr(reading.time, "sleep", lambda _: None)
+    times, pauses, web = [], [], reading.Web()
+    monkeypatch.setattr(reading.time, "sleep", pauses.append)
     monkeypatch.setattr(
-        wiki, "read_article", lambda *_: times.append(1) or answers[min(len(times), len(answers)) - 1]
+        wiki, "read_article", lambda *given: times.append(given) or answers[min(len(times), len(answers)) - 1]
     )
-    assert reading._article(reading.Web(), "a") == answers[-1]
-    assert len(times) == asked
+    assert reading._article(web, "a") == answers[-1]
+    assert times == [(web, "a")] * asked
+    assert pauses == [10, 60, 600][: asked - 1]
 
 
 def test_a_run_stops_when_wikimedia_stays_busy(lists, monkeypatch):
     monkeypatch.setattr(reading.time, "sleep", lambda _: None)
     monkeypatch.setattr(wiki, "read_article", lambda _, url: wiki.ArticlePage(url, "fetch_error", "http_429"))
-    with pytest.raises(CannotRunError, match="still busy"):
+    with pytest.raises(CannotRunError, match="still busy") as stop:
         reading.read(lists[0], sample=None, budget_minutes=1)
+    assert stop.value.do == "Run the same command again later."
     assert not (lists[0] / reading.READ / "articles").exists()

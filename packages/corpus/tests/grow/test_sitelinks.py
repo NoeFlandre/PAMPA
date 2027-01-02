@@ -10,7 +10,7 @@ ROWS = [
 LINES = "\n".join(["-- a comment", *(f"INSERT INTO `links` VALUES {row};" for row in ROWS)])  # noqa: S608
 
 
-def test_the_articles_of_the_entities_asked_for(tmp_path):
+def test_the_articles_of_the_entities_asked_for(tmp_path, steps):
     dump = tmp_path / "links.sql.gz"
     dump.write_bytes(gzip.compress(LINES.encode()))
     found = sitelinks.articles(["Q7", "Q9"], dump)
@@ -19,6 +19,7 @@ def test_the_articles_of_the_entities_asked_for(tmp_path):
         ("Q7", "wikivoyage", "fr", "Lac d'Or (site)"),
         ("Q9", "wikipedia", "de", "A\\B"),
     ]
+    assert steps() == {"lines of the links of Wikidata read: started"}
     assert sitelinks.articles([], dump).is_empty()
 
 
