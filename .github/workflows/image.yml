@@ -2,8 +2,8 @@
 # packages/common is in reach) and push them to cr.hf.co on every push to main that changes the package or
 # common. Each image is tagged with the last commit that touched the package or common, which is what
 # scripts/g5k/image.sh looks up (IMAGE_PATHS). Pull requests build the images they touch, without pushing
-# them (.github/scripts/changed-images.sh). "Run workflow" pushes the images of any branch, to try a change on
-# Grid'5000 before merging. An image is published only after its `test` stage has loaded everything its jobs need.
+# them (.github/scripts/changed-images.sh), but not for the settings of the checks alone (image-files.sh). "Run
+# workflow" pushes the images of any branch, to try a change on Grid'5000 before merging. An image is published only after its `test` stage has loaded everything its jobs need.
 # .github/images.json lists the images. Those with `only_by_hand` are published by "Run workflow" alone.
 name: Image
 
@@ -54,6 +54,7 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then
             changed="$(git diff --no-renames --name-only HEAD^1 HEAD)"  # alone, so that a failure stops the job
+            changed="$(bash .github/scripts/image-files.sh HEAD^1 <<< "$changed")"
             mapfile -t files <<< "$changed"
             images="$(bash .github/scripts/changed-images.sh build "${files[@]}")"
           elif [ "$EVENT" = push ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
