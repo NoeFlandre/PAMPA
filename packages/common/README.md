@@ -27,8 +27,8 @@ dev = ["pampa-common[tools]"]
 pampa-common = { path = "../common", editable = true }
 ```
 
-The files that every package holds the same (`image.sh`, the Spaces' `explorer_base/`, the tests' `fake_hub.py` and
-`killed.py`) are kept once, in `shared/`, and each package links to them. Each `mkdocs.yml` starts with
+The files that every package holds the same (`image.sh`, the Spaces' `explorer_base/`, the tests' `fake_hub.py`,
+`killed.py` and `offline.py`) are kept once, in `shared/`, and each package links to them. Each `mkdocs.yml` starts with
 `INHERIT: ../common/mkdocs.base.yml`.
 
 How to set up and send a pull request: [CONTRIBUTING.md](../../CONTRIBUTING.md).

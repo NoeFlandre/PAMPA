@@ -3,24 +3,23 @@
 from __future__ import annotations
 
 import os
-import re
 from typing import TYPE_CHECKING, Any
 
+import offline
 import polars as pl
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from fakes import TESTLAND
-from huggingface_hub import constants
-from pampa_common import countries, worldmap
+from offline import little_land, offline_borders, steps
 from pampa_common.retry import Pacer
 
 from pampa_photos.fetch import links
 from pampa_photos.publish import explorer
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from pathlib import Path
+
+__all__ = ["little_land", "offline_borders", "steps"]
 
 
 @pytest.fixture
@@ -34,17 +33,6 @@ def write_table():
         return path
 
     return _write
-
-
-@pytest.fixture
-def steps(capsys: pytest.CaptureFixture[str]) -> Callable[[], set[str]]:
-    """What the code said it starts (``pampa_common.log``), each with how many items it has to do."""
-
-    def _steps() -> set[str]:
-        said = "".join(capsys.readouterr())
-        return set(re.findall(r"^\S+Z (.+: started.*)$", said, re.MULTILINE))
-
-    return _steps
 
 
 @pytest.fixture
@@ -62,23 +50,9 @@ def _no_pacing(monkeypatch):
 
 
 def pytest_configure() -> None:
-    """The tests never reach the Hub: no token, and huggingface_hub offline.
-
-    A test whose fake misses a call then fails instead of writing to the real repos with the runner's token.
-    """
-    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "PHOTOS_PR"):
-        os.environ.pop(name, None)
-    os.environ["HF_TOKEN_PATH"] = os.devnull  # for pampa_common.hub
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["CODE_COMMIT"] = "0123abc"  # the commit a job exports (dispatch.sh), named in the footers
-    constants.HF_HUB_OFFLINE = True
-    constants.HF_TOKEN_PATH = os.devnull
-
-
-@pytest.fixture(autouse=True)
-def _offline_borders(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`countries.natural_earth` gives TESTLAND instead of downloading the pinned borders."""
-    monkeypatch.setattr(countries, "natural_earth", lambda: TESTLAND)
+    """The tests never reach the Hub, nor join the pull request that the environment names."""
+    offline.pytest_configure()
+    os.environ.pop("PHOTOS_PR", None)
 
 
 @pytest.fixture(autouse=True)
@@ -86,9 +60,3 @@ def _offline_links(monkeypatch: pytest.MonkeyPatch) -> None:
     """`links.wikimedia_links` gives one Commons link instead of downloading the Google Landmarks v2 table."""
     commons = pl.DataFrame({"photo_id": ["5"], "url": ["https://upload.wikimedia.org/5.jpg"]})
     monkeypatch.setattr(links, "wikimedia_links", lambda: commons)
-
-
-@pytest.fixture(autouse=True)
-def _little_land(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Maps draw no land: the world's land cells take seconds a map to draw."""
-    monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])

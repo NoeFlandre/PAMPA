@@ -127,7 +127,7 @@ grat = "grat"  # a Grid'5000 cluster
 [tool.ruff]
 extend = "../ruff.toml"
 # Links to files of packages/common, which checks them.
-extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py"]
+extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/offline.py", "tests/test_startup.py"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = ["D", "ANN", "S101", "S108", "PLR2004", "INP001", "SLF001", "ARG"]
@@ -168,7 +168,7 @@ ignore_decorators = [
 # `make dead-code` runs vulture twice: on src and tests, then on src alone, so that code only the tests use is
 # reported too. Names reached from outside the code:
 ignore_names = [
-    # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
+    # tests/offline.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
     # pytest reads it
     "pytestmark",

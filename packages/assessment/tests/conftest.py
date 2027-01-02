@@ -1,11 +1,11 @@
-import os
-
 import polars as pl
 import pytest
-from huggingface_hub import constants
 from pampa_common import worldmap
 
+from offline import little_land, pytest_configure
 from pampa_assessment.legend import Legend, load_legend
+
+__all__ = ["little_land", "pytest_configure"]
 
 LEGEND_ROWS = [
     {
@@ -74,22 +74,7 @@ def legend(legend_table: pl.DataFrame) -> Legend:
     return load_legend(legend_table)
 
 
-def pytest_configure() -> None:
-    """The tests never reach the Hub: no token, and huggingface_hub offline.
-
-    A test whose fake misses a call then fails instead of writing to the real repos with the runner's token.
-    """
-    for name in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN"):
-        os.environ.pop(name, None)
-    os.environ["HF_TOKEN_PATH"] = os.devnull  # for pampa_common.hub
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["CODE_COMMIT"] = "0123abc"  # the commit a job exports (shared/image.sh), named in the footers
-    constants.HF_HUB_OFFLINE = True
-    constants.HF_TOKEN_PATH = os.devnull
-
-
 @pytest.fixture(autouse=True)
-def _little_land(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Maps draw no land, and few pixels: both take seconds a map, and the land much memory."""
-    monkeypatch.setattr(worldmap, "_land_rings", lambda _resolution: [])
+def _few_pixels(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Maps have few pixels: the usual number takes seconds a map."""
     monkeypatch.setattr(worldmap, "DPI", 50)

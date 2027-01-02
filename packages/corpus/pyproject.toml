@@ -180,7 +180,7 @@ nd = "nd"  # a way's node reference in OSM XML (tests/data/extract.osm)
 [tool.ruff]
 extend = "../ruff.toml"
 # Links to files of packages/common, which checks them.
-extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/test_startup.py"]
+extend-exclude = ["tests/fake_hub.py", "tests/killed.py", "tests/offline.py", "tests/test_startup.py"]
 
 [tool.ruff.lint.flake8-annotations]
 allow-star-arg-any = true  # **kwargs passed through to matplotlib
@@ -242,12 +242,8 @@ ignore_names = [
     "redirect_request", "do_GET", "log_message",
     # settings of FAISS's rotation, which it reads itself
     "max_points_per_centroid", "train_type", "is_orthonormal", "is_trained",
-    # tests/conftest.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
+    # tests/offline.py: the pytest hook that keeps the tests off the Hub, and the constant it sets
     "pytest_configure", "HF_TOKEN_PATH",
-    # tests/conftest.py: the autouse fixture that keeps the maps' land small
-    "_little_land",
-    # tests/conftest.py: the autouse fixture that keeps the tests off the pinned borders
-    "_offline_borders",
     # keys of the TypedDict classes: vulture does not see `row["comet22"]`, the type check does
     "region_changed", "moved_p99", "moved_max",
     "max_tokens", "matches", "completion_tokens", "e2e_latency", "spec_verify_ct", "spec_num_correct_drafts",
