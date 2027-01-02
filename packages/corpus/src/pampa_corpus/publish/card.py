@@ -1,11 +1,8 @@
 """Render the dataset card (README.md) from computed stats."""
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.resources import files
-from importlib.resources.abc import Traversable
-from pathlib import PurePosixPath
 from string import Template
 from typing import Any, NotRequired, TypedDict
 
@@ -24,18 +21,6 @@ from pampa_corpus.normalize.languages import UNDETERMINED
 from pampa_corpus.publish import geo
 
 TEMPLATE = files("pampa_corpus.publish").joinpath("templates/card.md")
-TRANSLATION_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/translation.md")
-TRANSLATION_PARTS = ("headline", "quickstart", "section", "method", "license")
-PCA_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/pca.md")
-EXTRAS_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/extras.md")
-EXTRAS_PARTS = ("files", "section", "license")
-WORLDCOVER_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/worldcover.md")
-WORLDCOVER_PARTS = ("files", "section", "license")
-ENGLISH_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/english.md")
-ENGLISH_PARTS = ("download", "files", "method")
-THEMES_TEMPLATE = files("pampa_corpus.publish").joinpath("templates/themes.md")
-THEME_PARTS = ("files", "method")
-_PART = re.compile(r"^<!-- (\w+) -->\n", re.MULTILINE)
 
 
 def fmt(n: int) -> str:
@@ -98,27 +83,21 @@ def _config(name: str, path: str | list[str]) -> Config:
     return {"config_name": name, "data_files": [{"split": "train", "path": path}]}
 
 
-POLYGONS_DIR = "polygons/shapes"
 # The Hub preview and a stream of ``sentences`` read the sources in this order: articles open the preview.
 SOURCES = ("wikipedia", "wikivoyage", "website", "osm_description")
 
 
-def configs(rounds: tuple[str, ...]) -> list[Config]:
-    """One config per kind of table: ``sentences`` (default), one per round, ``shapes``.
-
-    A round's config is ``labels_`` and its folder's alias (``lfm25-dspark-p2fb4856`` is ``labels_lfm25``).
-    Languages and sources are columns of ``sentences``, and folders of ``data/``, not configs.
-    """
-    return [
-        {**_config("sentences", [f"data/{source}/*/*.parquet" for source in SOURCES]), "default": True},
-        *(_config(f"labels_{attach.ALIASES[r]}", f"{attach.folder(r)}/decisions.parquet") for r in rounds),
-        _config("shapes", f"{POLYGONS_DIR}/*.parquet"),
-    ]
-
-
-def folder_configs(paths: tuple[str, ...]) -> list[Config]:
-    """One config per folder, named by its last segment (``labels/<round>/embeddings`` is ``embeddings``)."""
-    return [_config(PurePosixPath(path).name, f"{path}/*.parquet") for path in paths]
+ROUNDS = (attach.CURRENT, attach.GEMMA)
+# One config per kind of table. Languages and sources are columns of ``sentences``, and folders of ``data/``.
+CONFIGS: list[Config] = [
+    {**_config("sentences", [f"data/{source}/*/*.parquet" for source in SOURCES]), "default": True},
+    *(_config(f"labels_{attach.ALIASES[r]}", f"{attach.folder(r)}/decisions.parquet") for r in ROUNDS),
+    _config("shapes", "polygons/shapes/*.parquet"),
+    _config("embeddings", "embeddings/*.parquet"),
+    _config("eunis", "polygons/eunis/*.parquet"),
+    _config("worldcover", "polygons/worldcover/*.parquet"),
+    _config("embeddings_en", "embeddings_en/*.parquet"),
+]
 
 
 _SIZES = [
@@ -160,17 +139,13 @@ def iso_codes(languages: list[str]) -> list[str]:
 
 @dataclass(frozen=True)
 class Corpus:
-    """The texts of one embeddings PCA, where their vectors live, and what its outputs are called."""
+    """The texts of one embeddings PCA, and what its outputs are called."""
 
     name: str
-    source: str  # parquet glob of the texts in the dataset repo
-    folder: str  # of the dataset repo holding the vectors
     what: str  # the texts, plural
     unit: str  # what a hexagon's texts are counted in
-    selection: str  # which texts, for the methodology
     min_texts: int  # per hexagon
     suffix: str = ""  # of its maps
-    coverage: str = ""  # which texts the vectors folder holds, where it differs from the maps' selection
 
 
 @dataclass(frozen=True)
@@ -183,7 +158,6 @@ class Themes:
     texts: int
     hexagons: int
     explained: list[float]
-    vectors: int = 0  # rows of its vectors folder in the release, which can hold more texts than the maps
 
 
 @dataclass(frozen=True)
@@ -204,27 +178,6 @@ class Translation:
 
 
 @dataclass(frozen=True)
-class Extras:
-    """The polygons' EUNIS labels (``polygons/eunis``) and the relevant sentences' vectors."""
-
-    labelled: int  # polygons with a EUNIS label
-
-
-@dataclass(frozen=True)
-class WorldCover:
-    """The polygons' ESA WorldCover labels (``polygons/worldcover``)."""
-
-    labelled: int  # polygons with a WorldCover label
-
-
-@dataclass(frozen=True)
-class English:
-    """The vectors of the English translations (``embeddings_en``)."""
-
-    embedded: int  # distinct translations with a vector
-
-
-@dataclass(frozen=True)
 class Context:
     """Everything the dataset card template needs, computed from the release."""
 
@@ -235,12 +188,14 @@ class Context:
     polygons: int
     areas: pl.DataFrame
     code_url: str
-    themes: tuple[Themes, ...] = ()
-    translation: Translation | None = None
-    extras: Extras | None = None
-    english: English | None = None
-    worldcover: WorldCover | None = None
-    labels: Agreement | None = None  # both labelling rounds' decisions compared, when the release has them
+    labels: Agreement  # both labelling rounds' decisions compared
+    landuse: Themes  # the map of the relevant sentences
+    pool: Themes  # the map of those in English, original and translated
+    translation: Translation
+    eunis_labelled: int  # polygons with a EUNIS label
+    worldcover_labelled: int  # polygons with a WorldCover label
+    vectors: int  # of ``embeddings``
+    english_vectors: int  # of ``embeddings_en``
 
 
 def _bold_total(df: pl.DataFrame, column: str) -> pl.DataFrame:
@@ -263,36 +218,15 @@ def _total(ctx: Context) -> Total:
 
 TITLE = "PAMPA Corpus"
 TOP_LANGUAGES = 20  # bars of the language chart
-# The source table's label shares: relevant, then no answer; LFM2.5's, then Gemma's when the release has it.
-LFM_SHARES: dict[str, Column] = {
-    "landuse": ("Relevant (LFM2.5)", pct),
-    "lfm_failed": ("No answer (LFM2.5)", pct),
-}
-GEMMA_SHARES: dict[str, Column] = {
-    "gemma": ("Relevant (Gemma)", pct),
-    "gemma_failed": ("No answer (Gemma)", pct),
-}
-_SHARE_ORDER = ("landuse", "gemma", "lfm_failed", "gemma_failed")
-LICENSES = ("odbl", "cc-by-sa-4.0", "other", "cc0-1.0", "cc-by-2.0")  # cc0: Wikidata; cc-by-2.0: Tatoeba
+LICENSES = (  # of the Hub
+    "odbl",
+    "cc-by-sa-4.0",
+    "other",
+    "cc0-1.0",  # Wikidata
+    "cc-by-2.0",  # Tatoeba
+    "cc-by-4.0",  # the EUNIS habitat maps and ESA WorldCover
+)
 TAGS = ("openstreetmap", "land-use", "land-cover", "geospatial", "multilingual")
-EUNIS_DIR = "polygons/eunis"
-WORLDCOVER_DIR = "polygons/worldcover"
-CC_BY_4 = "cc-by-4.0"  # the EUNIS habitat maps and ESA WorldCover
-
-
-def _folders(ctx: Context) -> tuple[str, ...]:
-    """Folders beyond the corpus' own: PCA vectors, EUNIS labels and vectors, WorldCover labels, English."""
-    pca = (themes.corpus.folder for themes in ctx.themes)
-    extras = ("embeddings", EUNIS_DIR) if ctx.extras else ()
-    worldcover = (WORLDCOVER_DIR,) if ctx.worldcover else ()
-    english = ("embeddings_en",) if ctx.english else ()
-    return tuple(dict.fromkeys((*pca, *extras, *worldcover, *english)))
-
-
-def _shares(by_source: pl.DataFrame) -> dict[str, Column]:
-    """The share columns ``by_source`` has, in table order."""
-    shares = LFM_SHARES | GEMMA_SHARES
-    return {name: shares[name] for name in _SHARE_ORDER if name in by_source.columns}
 
 
 def source_table(by_source: pl.DataFrame) -> str:
@@ -304,8 +238,12 @@ def source_table(by_source: pl.DataFrame) -> str:
         "polygons": ("Polygons", fmt),
         "languages": ("Languages", fmt),
         "regions": ("Regions", fmt),
+        "landuse": ("Relevant (LFM2.5)", pct),
+        "gemma": ("Relevant (Gemma)", pct),
+        "lfm_failed": ("No answer (LFM2.5)", pct),
+        "gemma_failed": ("No answer (Gemma)", pct),
     }
-    return table(_bold_total(by_source, "source"), columns | _shares(by_source))
+    return table(_bold_total(by_source, "source"), columns)
 
 
 def continent_table(continents: pl.DataFrame) -> str:
@@ -318,25 +256,9 @@ def continent_table(continents: pl.DataFrame) -> str:
     return table(continents, columns)
 
 
-def _configs(ctx: Context) -> list[Config]:
-    """The card's configs: the corpus' own tables, then the folders beyond them."""
-    return configs(_rounds(ctx)) + folder_configs(_folders(ctx))
-
-
-def _rounds(ctx: Context) -> tuple[str, ...]:
-    """The labelling rounds the release holds, the current one first."""
-    return (attach.CURRENT, attach.GEMMA) if "gemma" in ctx.by_source.columns else (attach.CURRENT,)
-
-
-def _config_names(ctx: Context) -> str:
+def _config_names() -> str:
     """The configs as the Files section lists them, e.g. ```sentences` (default), `labels_lfm25```."""
-    names = (f"`{c['config_name']}`" + (" (default)" if c.get("default") else "") for c in _configs(ctx))
-    return ", ".join(names)
-
-
-def licenses(ctx: Context) -> list[str]:
-    """The Hub licence ids of the release: CC BY 4.0 too when it holds EUNIS or WorldCover labels."""
-    return [*LICENSES, *((CC_BY_4,) if ctx.extras or ctx.worldcover else ())]
+    return ", ".join(f"`{c['config_name']}`" + (" (default)" if c.get("default") else "") for c in CONFIGS)
 
 
 def version() -> str:
@@ -346,87 +268,18 @@ def version() -> str:
 
 def _front_matter(ctx: Context) -> str:
     meta = {
-        "license": licenses(ctx),
+        "license": list(LICENSES),
         "pretty_name": TITLE,
         "language": iso_codes([lang for _, lang in ctx.partitions]),
         "task_categories": ["text-classification"],
         "tags": list(TAGS),
         "size_categories": [size_category(_total(ctx)["sentences"])],
-        "configs": _configs(ctx),
+        "configs": CONFIGS,
     }
     return front_matter.dump(meta)
 
 
-def parts(text: str) -> dict[str, str]:
-    """Named parts of a template split on ``<!-- name -->`` lines, without their final newline."""
-    pieces = _PART.split(text)
-    pairs = zip(pieces[1::2], pieces[2::2], strict=True)  # pragma: no mutate (split pairs are always even)
-    return {name: body.removesuffix("\n") for name, body in pairs}
-
-
-def _fill(template: Traversable, values: dict[str, str]) -> dict[str, str]:
-    """Each named part of ``template``, its ``$name`` placeholders replaced by ``values``."""
-    return {
-        name: Template(body).substitute(values)
-        for name, body in parts(template.read_text(encoding="utf-8")).items()
-    }
-
-
 _COLOURS = ("red", "green", "blue")
-
-
-# Method steps are list items, one per line; the other parts carry their own separators.
-_THEME_JOINS = {"method": "\n"}
-# Where descriptions start in the card's Files block.
-_FILES_COLUMN = 43
-
-
-def _files_cell(path: str) -> str:
-    """A file line's path, padded to the column of its description (one space when the path is longer)."""
-    return path.ljust(_FILES_COLUMN) if len(path) < _FILES_COLUMN else path + " "
-
-
-def _theme_values(themes: Themes, step: int) -> dict[str, str]:
-    corpus = themes.corpus
-    return {
-        "themes_model": themes.model,
-        "themes_prompt": themes.prompt.replace("\n", "\\n"),
-        "themes_vectors": fmt(themes.vectors),
-        "themes_what": corpus.what,
-        "themes_selection": corpus.selection,
-        "themes_coverage": corpus.coverage,
-        "themes_folder": corpus.folder,
-        "themes_files": _files_cell(f"{corpus.folder}/train-*.parquet"),
-        "themes_step": str(step),
-    }
-
-
-def _rendered_themes(ctx: Context) -> list[tuple[Themes, dict[str, str], bool]]:
-    """Each PCA, the themes template's parts filled in for it, and whether its vectors are new.
-
-    A PCA on vectors an earlier one already uses (a subset of them) gets no file, config or method step.
-    """
-    first = _themes_first(ctx)
-    folders: dict[str, int] = {}  # each vectors folder and its method step, in order
-    rendered = []
-    for themes in ctx.themes:
-        new = themes.corpus.folder not in folders
-        step = folders.setdefault(themes.corpus.folder, first + len(folders))
-        values = _theme_values(themes, step)
-        rendered.append((themes, _fill(THEMES_TEMPLATE, values), new))
-    return rendered
-
-
-def theme_parts(ctx: Context) -> dict[str, str]:
-    """The PCAs' files and method steps (empty strings without any)."""
-    return _shared_parts([filled for _, filled, new in _rendered_themes(ctx) if new])
-
-
-def _shared_parts(rendered: list[dict[str, str]]) -> dict[str, str]:
-    """Files and method steps of the PCAs with vectors of their own, joined."""
-    return {
-        name: _THEME_JOINS.get(name, "").join(filled[name] for filled in rendered) for name in THEME_PARTS
-    }
 
 
 def _code(text: str) -> str:
@@ -452,77 +305,21 @@ def flags_table(flags: pl.DataFrame) -> str:
     return table(flags, columns)
 
 
-def _translation_values(ctx: Context, translation: Translation) -> dict[str, str]:
+def _translation_values(translation: Translation) -> dict[str, str]:
     return {
-        "repo_id": ctx.repo_id,
         "translated": fmt(_kind(translation, "nllb")),
-        "original": fmt(_kind(translation, "original")),
-        "distinct": fmt(translation.distinct),
-        "languages": fmt(translation.languages),
+        "originals": fmt(_kind(translation, "original")),
+        "distinct_texts": fmt(translation.distinct),
+        "source_languages": fmt(translation.languages),
         "redetected": fmt(translation.redetected),
         "redetected_sentences": fmt(translation.redetected_sentences),
         "threshold": f"{translation.threshold:g}",
-        "model_url": f"https://huggingface.co/{translation.model}",
-        "model_tree": f"https://huggingface.co/{translation.model}/tree/{translation.revision}",
-        "model_short": translation.revision[:7],
-        "kinds": kinds_table(translation.kinds),
-        "flags": flags_table(translation.flags),
+        "nllb": translation.model,
+        "nllb_revision": translation.revision,
+        "nllb_short": translation.revision[:7],
+        "translation_kinds": kinds_table(translation.kinds),
+        "translation_flags": flags_table(translation.flags),
     }
-
-
-def translation_parts(ctx: Context) -> dict[str, str]:
-    """The translation columns' text, or empty strings for a card without them."""
-    if ctx.translation is None:
-        return dict.fromkeys(TRANSLATION_PARTS, "")
-    return _fill(TRANSLATION_TEMPLATE, _translation_values(ctx, ctx.translation))
-
-
-def extras_parts(ctx: Context) -> dict[str, str]:
-    """The EUNIS labels' text, or empty strings for a card without them."""
-    if ctx.extras is None:
-        return dict.fromkeys(EXTRAS_PARTS, "")
-    values = {
-        "labelled": fmt(ctx.extras.labelled),
-        "polygons": fmt(ctx.polygons),
-        "shares_path": EUNIS_DIR,
-        "files_cell": _files_cell(f"{EUNIS_DIR}/train-*.parquet"),
-    }
-    return _fill(EXTRAS_TEMPLATE, values)
-
-
-def worldcover_parts(ctx: Context) -> dict[str, str]:
-    """The WorldCover labels' text, or empty strings for a card without them."""
-    if ctx.worldcover is None:
-        return dict.fromkeys(WORLDCOVER_PARTS, "")
-    values = {
-        "labelled": fmt(ctx.worldcover.labelled),
-        "polygons": fmt(ctx.polygons),
-        "path": WORLDCOVER_DIR,
-        "files_cell": _files_cell(f"{WORLDCOVER_DIR}/train-*.parquet"),
-    }
-    return _fill(WORLDCOVER_TEMPLATE, values)
-
-
-def _themes_first(ctx: Context) -> int:
-    """The step of the first PCA's method: after the five common steps and the translations."""
-    return 6 + bool(ctx.translation)
-
-
-def english_step(ctx: Context) -> int:
-    """The English vectors' method step: after the PCAs' (one per folder of vectors)."""
-    return _themes_first(ctx) + len({themes.corpus.folder for themes in ctx.themes})
-
-
-def english_parts(ctx: Context) -> dict[str, str]:
-    """The English vectors' text, or empty strings for a card without them."""
-    if ctx.english is None:
-        return dict.fromkeys(ENGLISH_PARTS, "")
-    values = {
-        "embedded": fmt(ctx.english.embedded),
-        "step": str(english_step(ctx)),
-        "english_path": "embeddings_en",
-    }
-    return _fill(ENGLISH_TEMPLATE, values)
 
 
 def _variance(theme: Themes) -> str:
@@ -561,51 +358,19 @@ def _pca_block(theme: Themes) -> str:
     )
 
 
-def pca_parts(ctx: Context) -> dict[str, str]:
-    """The Principal components section, with both PCA maps; empty without them."""
-    by_name = {theme.corpus.name: theme for theme in ctx.themes}
-    if not {"landuse", "english_pool"} <= by_name.keys():
-        return {"section": ""}
-    landuse, pool = by_name["landuse"], by_name["english_pool"]
-    values = {
-        "model": landuse.model,
-        "model_url": f"https://huggingface.co/{landuse.model}",
-        "texts": fmt(landuse.texts),
-        "selection": landuse.corpus.selection,
+def _map_values(landuse: Themes, pool: Themes) -> dict[str, str]:
+    """The numbers and figures of both PCA maps, and the model of their vectors."""
+    return {
+        "embedding_model": landuse.model,
+        "embedding_prompt": landuse.prompt.replace("\n", "\\n"),
+        "landuse_texts": fmt(landuse.texts),
         "pool_texts": fmt(pool.texts),
-        "hexagons": fmt(landuse.hexagons),
-        "pool_hexagons": fmt(pool.hexagons),
+        "landuse_cells": fmt(landuse.hexagons),
+        "pool_cells": fmt(pool.hexagons),
         "min_texts": fmt(landuse.corpus.min_texts),
-        "cell_area": geo.cell_area_km2(),
         "landuse_block": _pca_block(landuse),
         "pool_block": _pca_block(pool),
     }
-    return {"section": Template(PCA_TEMPLATE.read_text(encoding="utf-8")).substitute(values)}
-
-
-_OPTIONAL = {
-    "pca": pca_parts,
-    "translation": translation_parts,
-    "extras": extras_parts,
-    "worldcover": worldcover_parts,
-    "english": english_parts,
-    "themes": theme_parts,
-}
-
-
-def _optional_parts(ctx: Context) -> dict[str, str]:
-    """``<section>_<part>`` template values of each optional section (empty strings when absent)."""
-    return {
-        f"{section}_{name}": text for section, made in _OPTIONAL.items() for name, text in made(ctx).items()
-    }
-
-
-METHOD_PARTS = ("translation_method", "themes_method", "english_method")
-
-
-def _method_steps(parts: dict[str, str]) -> str:
-    """The method steps, one per line; a part with nothing in it (no translations) leaves none."""
-    return "\n".join(parts.get(name, "") for name in METHOD_PARTS if parts.get(name, ""))
 
 
 def render(ctx: Context) -> str:
@@ -616,24 +381,8 @@ def render(ctx: Context) -> str:
     return text
 
 
-LABEL_COUNTS = (
-    "labelled",
-    "lfm_relevant",
-    "gemma_relevant",
-    "lfm_failed",
-    "gemma_failed",
-    "both_decided",
-    "agree_share",
-)
-
-
-def label_counts(labels: Agreement | None) -> dict[str, str]:
-    """The Labels step's numbers: each round's relevant and failed sentences, and how often they agree.
-
-    "n/a" throughout for a release without both rounds' decisions.
-    """
-    if labels is None:
-        return dict.fromkeys(LABEL_COUNTS, "n/a")
+def label_counts(labels: Agreement) -> dict[str, str]:
+    """The Labels step's numbers: each round's relevant and failed sentences, and how often they agree."""
 
     def counted(n: int) -> str:
         return f"{fmt(n)} ({pct(n / labels.rows)})"
@@ -649,12 +398,12 @@ def label_counts(labels: Agreement | None) -> dict[str, str]:
     }
 
 
-def _sentence_fields(ctx: Context) -> str:
-    """The table of the ``sentences`` columns, with the translation's when the release has one."""
-    translation = tables.TRANSLATION_FIELDS if ctx.translation else ()
-    return card_table(
-        (*tables.SENTENCE_FIELDS, *translation, *tables.LABEL_FIELDS, *tables.ISSUE_FIELDS), WITH_TYPE
-    )
+SENTENCE_FIELDS = (
+    *tables.SENTENCE_FIELDS,
+    *tables.TRANSLATION_FIELDS,
+    *tables.LABEL_FIELDS,
+    *tables.ISSUE_FIELDS,
+)
 
 
 def _render(ctx: Context) -> str:
@@ -662,20 +411,16 @@ def _render(ctx: Context) -> str:
     total = _total(ctx)
     template = Template(TEMPLATE.read_text(encoding="utf-8"))
     languages = sorted({lang for _, lang in ctx.partitions})
-    optional = _optional_parts(ctx)
     return template.substitute(
-        optional | {"method_steps": _method_steps(optional)},
+        _translation_values(ctx.translation) | _map_values(ctx.landuse, ctx.pool) | label_counts(ctx.labels),
         front_matter=_front_matter(ctx),
         title=TITLE,
         hero_alt=hero_alt(len(iso_codes(languages))),
         repo_id=ctx.repo_id,
-        polygons_dir=POLYGONS_DIR,
-        labels_dir=attach.folder(attach.CURRENT),
-        models=glossary([attach.ALIASES[r] for r in _rounds(ctx)]),
-        config_names=_config_names(ctx),
-        sentence_fields=_sentence_fields(ctx),
+        models=glossary([attach.ALIASES[r] for r in ROUNDS]),
+        config_names=_config_names(),
+        sentence_fields=card_table(SENTENCE_FIELDS, WITH_TYPE),
         decision_fields=card_table(tables.DECISION_FIELDS, WITH_TYPE),
-        polygons_files=_files_cell(f"{POLYGONS_DIR}/train-*.parquet"),
         sentences=fmt(total["sentences"]),
         polygons=fmt(ctx.polygons),
         polygons_with_text=fmt(total["polygons"]),
@@ -688,5 +433,8 @@ def _render(ctx: Context) -> str:
         areas=area_text(ctx.areas),
         code_url=ctx.code_url,
         explorer_space=EXPLORER_SPACE,
-        **label_counts(ctx.labels),
+        eunis_labelled=fmt(ctx.eunis_labelled),
+        worldcover_labelled=fmt(ctx.worldcover_labelled),
+        vectors=fmt(ctx.vectors),
+        english_vectors=fmt(ctx.english_vectors),
     )

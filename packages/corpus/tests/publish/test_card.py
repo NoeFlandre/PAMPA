@@ -25,40 +25,26 @@ def test_table():
 
 
 def test_configs_give_one_config_per_kind_of_table():
-    configs = card.configs(("lfm25-dspark-p2fb4856", "gemma4-e4b-p2fb4856"))
-    assert [c["config_name"] for c in configs] == [
-        "sentences",
-        "labels_lfm25",
-        "labels_gemma4",
-        "shapes",
-    ]
-    assert configs[0]["default"] is True
-    assert [c["data_files"][0]["path"] for c in configs] == [
-        [
+    assert [c["config_name"] for c in card.CONFIGS if c.get("default")] == ["sentences"]
+    assert {c["config_name"]: c["data_files"][0]["path"] for c in card.CONFIGS} == {
+        "sentences": [
             "data/wikipedia/*/*.parquet",
             "data/wikivoyage/*/*.parquet",
             "data/website/*/*.parquet",
             "data/osm_description/*/*.parquet",
         ],
-        "labels/lfm25/decisions.parquet",
-        "labels/gemma4/decisions.parquet",
-        "polygons/shapes/*.parquet",
-    ]
+        "labels_lfm25": "labels/lfm25/decisions.parquet",
+        "labels_gemma4": "labels/gemma4/decisions.parquet",
+        "shapes": "polygons/shapes/*.parquet",
+        "embeddings": "embeddings/*.parquet",
+        "eunis": "polygons/eunis/*.parquet",
+        "worldcover": "polygons/worldcover/*.parquet",
+        "embeddings_en": "embeddings_en/*.parquet",
+    }
 
 
 def test_the_sentences_config_lists_every_source_once():
     assert sorted(card.SOURCES) == sorted(LICENSES)
-
-
-def test_folder_configs():
-    assert card.folder_configs(("labels/r/embeddings", "polygons/eunis")) == [
-        {
-            "config_name": "embeddings",
-            "data_files": [{"split": "train", "path": "labels/r/embeddings/*.parquet"}],
-        },
-        {"config_name": "eunis", "data_files": [{"split": "train", "path": "polygons/eunis/*.parquet"}]},
-    ]
-    assert card.folder_configs(()) == []
 
 
 @pytest.mark.parametrize(
@@ -80,7 +66,7 @@ def test_iso_codes():
     assert card.iso_codes(["fra_Latn", "fra_Cyrl", "und_Zzzz", "eng_Latn"]) == ["eng", "fra"]
 
 
-def _themes(corpus, texts, hexagons, vectors=0):
+def _themes(corpus, texts, hexagons):
     return card.Themes(
         corpus=corpus,
         model="org/model",
@@ -88,7 +74,6 @@ def _themes(corpus, texts, hexagons, vectors=0):
         texts=texts,
         hexagons=hexagons,
         explained=[0.4, 0.2, 0.1],
-        vectors=vectors,
     )
 
 
@@ -127,11 +112,13 @@ def _context():
         areas=pl.DataFrame({"p10": [10.0], "p25": [25.0], "p50": [500.0], "p75": [20_000.0], "p90": [3e6]}),
         code_url="https://github.com/me/code",
         labels=LABELS,
-        themes=(_themes(themes.LANDUSE, 1234, 56, 987), _themes(themes.ENGLISH_POOL, 1111, 44, 987)),
+        landuse=_themes(themes.LANDUSE, 1234, 56),
+        pool=_themes(themes.ENGLISH_POOL, 1111, 44),
         translation=translation,
-        extras=card.Extras(labelled=6),
-        worldcover=card.WorldCover(labelled=5),
-        english=card.English(embedded=4),
+        eunis_labelled=6,
+        worldcover_labelled=5,
+        vectors=987,
+        english_vectors=4,
     )
 
 
@@ -141,16 +128,7 @@ def test_render_is_a_valid_card():
     assert meta["license"] == ["odbl", "cc-by-sa-4.0", "other", "cc0-1.0", "cc-by-2.0", "cc-by-4.0"]
     assert meta["language"] == ["fra"]
     assert meta["size_categories"] == ["n<1K"]
-    assert [c["config_name"] for c in meta["configs"]] == [
-        "sentences",
-        "labels_lfm25",
-        "labels_gemma4",
-        "shapes",
-        "embeddings",
-        "eunis",
-        "worldcover",
-        "embeddings_en",
-    ]
+    assert meta["configs"] == card.CONFIGS
     assert "# PAMPA Corpus" in text
     assert "| wikipedia | 10 | 50 | 3 | 1 | 2 | 40.0% |" in text
     assert "**total**" in text
@@ -169,10 +147,6 @@ def test_card_keeps_the_top_short_the_detail_maps_folded_and_no_emoji():
     assert "[**PAMPA Assessment**]" in top
     maps = text.index("<summary>Maps per source and of the relevant sentences</summary>")
     assert maps < text.index("](assets/map_website.png)") < text.index("</details>", maps)
-
-
-def test_parts():
-    assert card.parts("<!-- a -->\nx\n\n<!-- b -->\n y\n") == {"a": "x\n", "b": " y"}
 
 
 def test_example_language_prefers_french_else_first():
@@ -201,20 +175,6 @@ def test_area(m2, text):
     assert card.area(m2) == text
 
 
-@pytest.mark.parametrize(
-    ("template", "parts"),
-    [
-        (card.THEMES_TEMPLATE, card.THEME_PARTS),
-        (card.TRANSLATION_TEMPLATE, card.TRANSLATION_PARTS),
-        (card.EXTRAS_TEMPLATE, card.EXTRAS_PARTS),
-        (card.ENGLISH_TEMPLATE, card.ENGLISH_PARTS),
-        (card.WORLDCOVER_TEMPLATE, card.WORLDCOVER_PARTS),
-    ],
-)
-def test_a_template_has_every_part(template, parts):
-    assert tuple(card.parts(template.read_text())) == parts
-
-
 def test_the_english_map_leaves_out_the_translations_the_card_names():
     assert pca.DROPPED_FLAGS == ("length_ratio_outlier", "wrong_language")
     names = " or ".join(f"`{flag}`" for flag in pca.DROPPED_FLAGS)
@@ -222,7 +182,7 @@ def test_the_english_map_leaves_out_the_translations_the_card_names():
 
 
 def test_variance_names_each_axis_share_in_order():
-    assert card._variance(_context().themes[0]) == "40.0%, 20.0% and 10.0%"
+    assert card._variance(_context().landuse) == "40.0%, 20.0% and 10.0%"
 
 
 SNAPSHOT = Path(__file__).parents[1] / "data" / "card_snapshot.md"
@@ -327,9 +287,3 @@ def test_card_body_has_no_semicolon():
     """Plain English, short sentences: no semicolon anywhere in the full card (Noé, 2026-12-13)."""
     body = card.render(_context()).split("---", 2)[2]
     assert ";" not in body
-
-
-def test_a_long_path_keeps_one_space_before_its_description():
-    column = card._FILES_COLUMN
-    assert card._files_cell("a" * (column - 1)) == "a" * (column - 1) + " "
-    assert card._files_cell("a" * column) == "a" * column + " "

@@ -2,7 +2,6 @@
 
 import json
 import shutil
-from dataclasses import replace
 from functools import partial
 from importlib.resources import files
 from pathlib import Path
@@ -63,17 +62,6 @@ def vector_counts(work: Path) -> dict[str, int]:
     return {folder: int(rows) for folder, rows in counts.items()}
 
 
-def theme_context(work: Path, out: Path) -> tuple[card.Themes, ...]:
-    """Maps of each embeddings PCA computed in ``work/themes``, with how many vectors its folder holds."""
-    return tuple(
-        replace(
-            themes.render(work, out / "assets", corpus),
-            vectors=vector_counts(work)[corpus.folder],
-        )
-        for corpus in themes.CORPORA.values()
-    )
-
-
 TRANSLATION_COLUMNS = ["source", "language", "translation", "translation_language", "translation_flags"]
 
 
@@ -124,18 +112,15 @@ def build_card(layout: Layout, repo_id: str) -> Path:
     """Draw the figures, compute the statistics, write the STAC Collection and the card; return its path."""
     from pampa_corpus.publish import figures
 
+    assets, vectors = layout.out / "assets", vector_counts(layout.work)
     data = attach.corpus(layout.out)
     draw_maps(data, layout.out)
-    figures.language_bars(
-        stats.top_languages(data, card.TOP_LANGUAGES), layout.out / "assets" / "languages.png"
-    )
+    figures.language_bars(stats.top_languages(data, card.TOP_LANGUAGES), assets / "languages.png")
     polygons = pl.scan_parquet(layout.out / "polygons" / "shapes" / "*.parquet")
     labels = labels_context(data, layout.out)
     texts = stats.with_text(data, polygons)
     areas = stats.polygon_areas(texts)
-    figures.area_histogram(
-        stats.area_histogram(texts), areas["p50"].item(), layout.out / "assets" / "areas.png"
-    )
+    figures.area_histogram(stats.area_histogram(texts), areas["p50"].item(), assets / "areas.png")
     context = card.Context(
         repo_id=repo_id,
         by_source=stats.by_source(data),
@@ -145,15 +130,17 @@ def build_card(layout: Layout, repo_id: str) -> Path:
         areas=areas,
         code_url=code_reference(CODE_URL),
         labels=labels,
-        themes=theme_context(layout.work, layout.out),
+        landuse=themes.render(layout.work, assets, themes.LANDUSE),
+        pool=themes.render(layout.work, assets, themes.ENGLISH_POOL),
         translation=translation_context(layout.out, layout.work),
-        extras=card.Extras(labelled=labelled_polygons(layout.out, "eunis")),
-        english=card.English(embedded=vector_counts(layout.work)["embeddings_en"]),
-        worldcover=card.WorldCover(labelled=labelled_polygons(layout.out, "worldcover")),
+        eunis_labelled=labelled_polygons(layout.out, "eunis"),
+        worldcover_labelled=labelled_polygons(layout.out, "worldcover"),
+        vectors=vectors["embeddings"],
+        english_vectors=vectors["embeddings_en"],
     )
-    save(layout.out / "assets" / "pipeline.svg", partial(shutil.copyfile, str(HERO)))
+    save(assets / "pipeline.svg", partial(shutil.copyfile, str(HERO)))
     stac.write(data.select("lat", "lon"), layout.out, repo_id)
-    citation.write(context, layout.out)
+    citation.write(repo_id, layout.out)
     readme = layout.out / "README.md"
     save_text(readme, card.render(context))
     return readme

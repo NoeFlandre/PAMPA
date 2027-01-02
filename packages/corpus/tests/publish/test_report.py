@@ -34,7 +34,7 @@ def release_files(layout, monkeypatch):
     monkeypatch.setattr(
         report.themes,
         "render",
-        lambda _work, _assets, corpus: card.Themes(corpus, "m", "p", 1, 1, [0.5, 0.2]),
+        lambda _work, _assets, corpus: card.Themes(corpus, "m", "p", len(corpus.name), 2, [0.5, 0.2]),
     )
     return layout
 
@@ -50,6 +50,8 @@ def test_build_card(release_files):
     assert "**4 sentences in 2 languages about 2 places of OpenStreetMap.**" in text
     assert "4 sentences have an English translation" in text
     assert "`embeddings` holds 3 vectors" in text
+    assert "(7 distinct texts, 2 H3 cells)" in text  # the map of the relevant sentences
+    assert "(12 distinct texts, 2 H3 cells)" in text  # the map of those in English
     assert "The same model embeds the 1 distinct translations" in text
     assert "1 of the 3 polygons have a label" in text  # EUNIS
     assert "2 of the 3 polygons have a label" in text  # WorldCover
@@ -91,22 +93,6 @@ def test_hero_alt_text_walks_the_pipeline():
     ]
     assert [alt.index(step) for step in steps] == sorted(alt.index(step) for step in steps)
     assert "Harrier embeds the relevant sentences" in alt  # embedding.py embeds only those
-
-
-def test_theme_context_renders_both_maps_and_counts_their_vectors(tmp_path, monkeypatch):
-    work, out = tmp_path / "work", tmp_path / "out"
-    work.mkdir()
-    (work / "vectors.json").write_text('{"embeddings": 3}')
-    calls = []
-
-    def render(*given):
-        calls.append(given)
-        return card.Themes(given[-1], "m", "p", 1, 1, [])
-
-    monkeypatch.setattr(report.themes, "render", render)
-    both = [report.themes.LANDUSE, report.themes.ENGLISH_POOL]
-    assert report.theme_context(work, out) == tuple(card.Themes(c, "m", "p", 1, 1, [], 3) for c in both)
-    assert calls == [(work, out / "assets", corpus) for corpus in both]
 
 
 def _translated(out, folder, rows):
