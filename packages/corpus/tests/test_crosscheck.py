@@ -176,7 +176,7 @@ def release(tmp_path: Path) -> Path:
     _explorer(root, data)
     _benchmark(root)
     # At least one model says yes to each of the five sentences.
-    vectors = pl.DataFrame({"text_sha256": [sha256_text(row[5]) for row in SENTENCES]})
+    vectors = pl.DataFrame({"text_sha256": [sha256_text(row[5]) for row in SENTENCES], "region": "testland"})
     _write(root, f"embeddings/{ONE}", vectors)
     counts = agreement.agreement(data.lazy())
     (root / "labels/agreement.json").write_text(counts.json())
@@ -350,6 +350,8 @@ BREAKS: list[tuple[str, str, Callable[[pl.DataFrame], pl.DataFrame]]] = [
     ("the Explorer's sentences", "explorer/sentences.parquet", _more("lat", 1e-5)),
     ("the Explorer's counts", "explorer/breakdown.parquet", _more("relevant", 1)),
     ("every relevant text", f"embeddings/{ONE}", _lose),
+    ("every vector has the region", f"embeddings/{ONE}", _first("region", "several")),
+    ("every vector has the region", f"embeddings/{ONE}", _first("region", None)),
     ("the relevance benchmark's", f"{crosscheck.BENCHMARK}/predictions.parquet", _first("predicted", "no")),
     ("agreement.json and", WEB, _first("label_gemma4", "no")),
     ("agreement.json and", WEB, _more("lat", -1.0)),
