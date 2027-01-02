@@ -6,18 +6,18 @@
   },
   "evals_heldout_regions.pdf": {
     "dataset": "assessment",
-    "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
-    "sha256": "e81604bdb255e6431e38120c0d27df470101911a9900cb8b0d54ce8e44c1f3e5"
+    "revision": "b3752f384169987ffbd8653087050e567c114fd4",
+    "sha256": "2a1637a868387bee60f5a69ae403ce7c7af6b9c77dede2608ddac2b2a197b105"
   },
   "evals_knn_llm.pdf": {
     "dataset": "assessment",
-    "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
-    "sha256": "66d9e248c01e696923c865e572f0fe6989cab1d903ac471dbcc6023d9ca53f6a"
+    "revision": "b3752f384169987ffbd8653087050e567c114fd4",
+    "sha256": "678950ed5481a656536e0d685635cf06066052f570009ed98711b449ae6426ed"
   },
   "evals_landuse_translation.pdf": {
     "dataset": "assessment",
-    "revision": "f5cac722dc0014963ffac36fd83ab3a6e40f1404",
-    "sha256": "4f137f24a52a9184bf46e6400a1916ce40ab22e9c1dd394da90c16579cf0b966"
+    "revision": "b3752f384169987ffbd8653087050e567c114fd4",
+    "sha256": "251839af172f77a937df1cc19c36cd89fdc85c5e8ad9498f04d78b0ad58ea183"
   },
   "histogram_captioner_agreement.pdf": {
     "dataset": "photos",
