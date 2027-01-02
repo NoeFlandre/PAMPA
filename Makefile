@@ -35,6 +35,7 @@ workflows:  ## The CI scripts' tests; the Hub is reached only through pampa_comm
 	bash .github/scripts/test-changed-packages.sh
 	bash .github/scripts/test-not-yet-passed.sh
 	bash .github/scripts/test-changed-images.sh
+	bash .github/scripts/test-image-files.sh
 	bash .github/scripts/test-changed-engines.sh
 	bash .github/scripts/test-package-files.sh
 	bash .github/scripts/test-name-images.sh
