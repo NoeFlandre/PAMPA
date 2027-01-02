@@ -2,7 +2,8 @@
 # its tables: each config finds files, the files hold the columns and types of the package's tables.py, the card's
 # column tables are those made from it, and its headings and table columns match the frozen skeleton
 # (pampa_common.card_check). It reads one Parquet footer per folder. Also check that the report's
-# figures read the newest release of each dataset (figures/releases.py).
+# figures read the newest release of each dataset (figures/releases.py). A dataset often changes on the Hub before its
+# pull request is merged here: if the check passes on that pull request, the job passes with a warning that names it.
 name: Card
 
 on:
@@ -12,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   card:
@@ -22,9 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         package: [assessment, corpus, photos]
-    defaults:
-      run:
-        working-directory: packages/${{ matrix.package }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,8 +34,11 @@ jobs:
           enable-cache: true
           cache-dependency-glob: packages/${{ matrix.package }}/uv.lock
       - run: uv sync --locked
-      - run: make card
+        working-directory: packages/${{ matrix.package }}
+      - run: bash .github/scripts/passes-or-waits.sh "packages/$PACKAGE/.*(tables\.py|card\.skeleton)" "packages/$PACKAGE" make card
         env:
+          PACKAGE: ${{ matrix.package }}
+          GH_TOKEN: ${{ github.token }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
 
   figures:
@@ -52,7 +54,7 @@ jobs:
           version: "0.11.32"
           enable-cache: true
           cache-dependency-glob: packages/corpus/uv.lock
-      - run: uv run --project ../packages/corpus python releases.py
-        working-directory: figures
+      - run: bash .github/scripts/passes-or-waits.sh 'figures/releases\.csv' figures uv run --project ../packages/corpus python releases.py
         env:
+          GH_TOKEN: ${{ github.token }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}  # optional: a read token lifts the anonymous rate limit
